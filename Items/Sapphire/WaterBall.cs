@@ -12,10 +12,11 @@ using Terraria.ModLoader;
 using SariaMod.Dusts;
 using SariaMod.Diagnostics;
 using SariaMod.Items.Strange;
+using SariaMod;
 
 namespace SariaMod.Items.Sapphire
 {
-    public class WaterBall : ModProjectile
+    public class WaterBall : CircularHitboxProjectile
     {
         private const int FrameSpeed = 15;
         private const int StartupFrameSpeed = 8;
@@ -68,6 +69,7 @@ namespace SariaMod.Items.Sapphire
         private float disturbancePhase;
         private bool expirationStarted;
         private int expirationTimer;
+        private bool expirationBurstStarted;
         private bool expirationDrawDiagnosticLogged;
         private WaterBallStartupVisual startupVisual;
         private int startupTimer;
@@ -264,6 +266,13 @@ namespace SariaMod.Items.Sapphire
             if (expirationStarted)
             {
                 expirationTimer++;
+                if (!expirationBurstStarted
+                    && expirationTimer >= WaterBallExpirationVisual.BurstStartTick)
+                {
+                    expirationBurstStarted = true;
+                    OnExpirationBurstStarted();
+                }
+
                 if (expirationTimer >= WaterBallExpirationVisual.LifetimeTicks)
                 {
                     Projectile.Kill();
@@ -1169,6 +1178,14 @@ namespace SariaMod.Items.Sapphire
             return null;
         }
 
+        /// <summary>
+        /// Allows specialized WaterBall projectiles to add gameplay effects
+        /// at the exact tick when the expiration visual launches its globs.
+        /// </summary>
+        protected virtual void OnExpirationBurstStarted()
+        {
+        }
+
         protected void BeginExpiration(string trigger = "AI")
         {
             if (expirationStarted)
@@ -1241,6 +1258,11 @@ namespace SariaMod.Items.Sapphire
             return false;
         }
 
+        protected override float GetCircularHitboxDiameter()
+        {
+            return HitboxRadius * 2f;
+        }
+
         public override void Kill(int timeLeft)
         {
             dropletVisuals.Clear();
@@ -1253,10 +1275,7 @@ namespace SariaMod.Items.Sapphire
             if (expirationStarted)
                 return false;
 
-            return SapphireBarrierHealing.IntersectsBarrierCircle(
-                projHitbox,
-                targetHitbox,
-                HitboxRadius * Projectile.scale);
+            return base.Colliding(projHitbox, targetHitbox);
         }
 
         public override bool MinionContactDamage()

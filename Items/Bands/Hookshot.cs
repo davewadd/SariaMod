@@ -863,7 +863,11 @@ namespace SariaMod.Items.Bands
                     Vector2 toHook = hookPos - Player.MountedCenter;
                     syncedArmRotation = toHook.ToRotation();
                     
-                    // Store the current direction for syncing and for locking when incapacitated
+                    // Resolve facing from the deployed hook rather than from
+                    // the cursor. This is the authoritative direction for a
+                    // player whose movement is controlled by the hookshot and
+                    // is the value sent to observing clients below.
+                    Player.direction = hookPos.X > Player.Center.X ? 1 : -1;
                     syncedDirection = Player.direction;
                     
                     // Apply arm rotation locally

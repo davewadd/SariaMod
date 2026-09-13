@@ -59,7 +59,7 @@ namespace SariaMod.Items.Strange
             FairyPlayer fairyPlayer = player.GetModPlayer<FairyPlayer>();
             if (fairyPlayer.LinkCable)
             {
-                player.MinionAttackTargetNPC = -1;
+                fairyPlayer.ClearMinionAttackTargetAndSync();
             }
 
             if (Main.myPlayer != player.whoAmI)
@@ -97,7 +97,7 @@ namespace SariaMod.Items.Strange
                     // Clear minion target exactly once when crossing the hold threshold.
                     if (!hasUntargetedThisHold)
                     {
-                        player.MinionAttackTargetNPC = -1;
+                        fairyPlayer.ClearMinionAttackTargetAndSync();
                         hasUntargetedThisHold = true;
                     }
                 }

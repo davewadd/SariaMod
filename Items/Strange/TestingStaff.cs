@@ -117,11 +117,14 @@ namespace SariaMod.Items.Strange
             }
 
             TestingStaffUISystem.GetSpawnAI(player, projectileType, out float ai0, out float ai1);
+            int projectileDamage = projectileType == ModContent.ProjectileType<IceBurst>()
+                ? IceBurst.FixedDamage
+                : damage;
             int projectileIndex = Projectile.NewProjectile(source, spawnPosition, shotVelocity, projectileType,
-                damage, knockback, player.whoAmI, ai0, ai1);
+                projectileDamage, knockback, player.whoAmI, ai0, ai1);
             if (Main.projectile.IndexInRange(projectileIndex))
             {
-                Main.projectile[projectileIndex].originalDamage = damage;
+                Main.projectile[projectileIndex].originalDamage = projectileDamage;
             }
 
             return false;

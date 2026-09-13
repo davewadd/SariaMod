@@ -72,22 +72,22 @@ namespace SariaMod.Items.Strange
                 {
                     Projectile.timeLeft = 20;
                 }
-                // This reticle is a personal targeting cue for the OWNER only. Non-owner
-                // clients run this same AI with SYNCED player data: vanilla transmits
-                // MinionAttackTargetNPC (set by right-click before HealBall's HoldItem
-                // clear runs), so the flag can flicker true for a tick remotely — which
-                // used to trip the sound + alpha=0 flip (and its light) on other clients
-                // while the owner was guiding Saria in LinkCable mode. Gate the whole
-                // visible/audible state machine to the local owner: everyone else keeps
-                // the reticle hidden (alpha 300 → no light) and silent.
+                // The target index is synchronized through Terraria's vanilla
+                // MinionAttackTargetUpdate packet. Every client should therefore
+                // render this owner's target marker, but only the owner should hear
+                // the local target and cancel sounds.
                 bool isLocalOwner = Main.myPlayer == Projectile.owner;
-                if (isLocalOwner && player.HasMinionAttackTargetNPC && Projectile.alpha >= 200 && !modPlayer.LinkCable)
+                bool hasVisibleTarget = player.HasMinionAttackTargetNPC && !modPlayer.LinkCable;
+                if (hasVisibleTarget && Projectile.alpha >= 200)
                 {
-                    SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/ZtargetEnemy"), Projectile.Center);
+                    if (isLocalOwner)
+                    {
+                        SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/ZtargetEnemy"), Projectile.Center);
+                    }
                     Projectile.alpha = 0;
                     Projectile.scale = (float).7;
                 }
-                if ((!isLocalOwner || !player.HasMinionAttackTargetNPC || modPlayer.LinkCable) && Projectile.alpha <= 100)
+                if (!hasVisibleTarget && Projectile.alpha <= 100)
                 {
                     // Stay silent when entering/holding LinkCable guide mode; only play the
                     // cancel sound for a normal target loss outside of guide mode.

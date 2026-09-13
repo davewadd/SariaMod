@@ -109,6 +109,14 @@ namespace SariaMod.Items.Bands
                 HookshotSyncMessage.SendSound(HookshotSoundType.Set, player.Center, player.whoAmI);
             }
 
+            // Once a hook is deployed, the projectile controls the player's
+            // facing direction. Do not publish a new mouse-derived direction
+            // while the player is being pulled or the hook is retracting.
+            // Otherwise observers can receive a direction that conflicts with
+            // the forced hookshot direction.
+            if (HookshotHelper.HasActiveHookshotProjectile(player))
+                return;
+
             if (Main.MouseWorld.X > player.Center.X)
                 player.direction = 1;
             else

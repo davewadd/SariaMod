@@ -2558,3 +2558,122 @@ The running clients were not stopped or disturbed. The compile-only check above 
 - Center epochs and beam shot sequences are currently `int` protocol fields. Their practical wrap point is billions of lifecycle events, not thousands, but a truly mathematical forever guarantee across integer wrap would require a wire-protocol revision and is intentionally outside this cleanup.
 - The final installed package needs to be rebuilt after the active tModLoader clients exit before runtime testing can exercise the new code.
 - No historical logs, captures, save data, or user files were deleted. No file was staged, committed, or pushed.
+
+### 2026-09-13 HealBall target visibility and multiplayer synchronization
+
+#### Reported behavior
+
+Single-player HealBall targeting worked, but when Player A selected an NPC in multiplayer, Player B did not see the owner's `Ztarget` react or show the selected enemy.
+
+#### Investigation and supervisor review
+
+This was a new target-synchronization subject. The existing failure ledger and the rest of this work log contain no previous implementation that sends `Player.MinionAttackTargetNPC` from the HealBall click path, so no earlier failed approach was repeated.
+
+Whis was used as the required supervisor. Whis inspected the complete work log and the target, input, and networking paths. Whis confirmed that `Player.MinionNPCTargetAim(false)` only changes the local `Player.MinionAttackTargetNPC` field and contains no network send. Whis also confirmed that `SariaCursorNetworking` synchronizes cursor coordinates only and is not the correct channel for an NPC target index. No files were edited and no runtime state was changed by the supervisor.
+
+The installed tModLoader assembly was inspected with `dnlib` at:
+
+```text
+C:\Program Files (x86)\Steam\steamapps\common\tModLoader\tModLoader.dll
+```
+
+The inspection found these relevant vanilla behaviors:
+
+- `Terraria.Player.MinionNPCTargetAim(bool)` searches the local NPC array and assigns `MinionAttackTargetNPC`; it does not send a packet.
+- `Terraria.NetMessage.SendData` serializes `MessageID.MinionAttackTargetUpdate`, value `115`, with the player's current target as an `Int16`.
+- `Terraria.MessageBuffer.GetData` applies message `115` to the authenticated sending player and the server relays it to the other clients.
+- `Terraria.Main.TrySyncingMyPlayer` also checks this field, but it runs before `DoUpdateInWorld`. The custom release-edge call occurs in `FairyPlayer.PostUpdate`, after that snapshot, so an explicit event send is needed for immediate synchronization.
+
+The visual side had a second, direct cause. `Items/Strange/Ztarget.cs` intentionally gated its entire alpha state machine with `isLocalOwner`, which forced every observer copy to keep the marker hidden even when the target index was available.
+
+#### Exact implementation
+
+Files changed:
+
+- `FairyPlayer.cs`
+- `Items/Strange/HealBall.cs`
+- `Items/Strange/Ztarget.cs`
+
+In `FairyPlayer.cs`, the new helper at lines 684-728 is:
+
+```csharp
+private void SyncMinionAttackTargetIfChanged(int previousTarget)
+{
+    if (previousTarget == Player.MinionAttackTargetNPC
+        || Main.netMode == NetmodeID.SinglePlayer)
+    {
+        return;
+    }
+
+    bool canPublish = Main.netMode == NetmodeID.Server
+        || (Main.netMode == NetmodeID.MultiplayerClient
+            && Player.whoAmI == Main.myPlayer);
+    if (!canPublish)
+        return;
+
+    NetMessage.SendData(
+        MessageID.MinionAttackTargetUpdate,
+        -1,
+        -1,
+        null,
+        Player.whoAmI);
+
+    if (Main.netMode == NetmodeID.MultiplayerClient
+        && Main.clientPlayer != null)
+    {
+        Main.clientPlayer.MinionAttackTargetNPC = Player.MinionAttackTargetNPC;
+    }
+}
+```
+
+`ClearMinionAttackTargetAndSync` at lines 720-728 changes the target to `-1` only when it was not already `-1`, then uses the same helper. This makes hold-threshold clearing and LinkCable clearing transition-only operations. The local `Main.clientPlayer` snapshot is updated after an explicit send because this custom action occurs after vanilla's normal snapshot; that prevents vanilla from sending a duplicate copy on the next frame.
+
+The release-edge click at lines 1057-1059 now stores the previous target, calls `Player.MinionNPCTargetAim(false)`, and sends only if the target index changed. The LinkCable and hold-threshold clear sites at lines 1012, 1268, and 1278 use `ClearMinionAttackTargetAndSync`. The direct target writes previously present in `HealBall.cs` lines 62 and 100 were replaced with that helper. A client observing another player cannot claim that player's target slot because the helper only publishes for the server or the local owning client.
+
+`FairyPlayer.SyncPlayer` lines 765-773 now sends the server's current target to a late joiner with the same vanilla `MinionAttackTargetUpdate` packet.
+
+In `Items/Strange/Ztarget.cs` lines 75-100, the old owner-only visual gate was replaced with:
+
+```csharp
+bool isLocalOwner = Main.myPlayer == Projectile.owner;
+bool hasVisibleTarget = player.HasMinionAttackTargetNPC && !modPlayer.LinkCable;
+if (hasVisibleTarget && Projectile.alpha >= 200)
+{
+    if (isLocalOwner)
+    {
+        SoundEngine.PlaySound(
+            new SoundStyle("SariaMod/Sounds/ZtargetEnemy"),
+            Projectile.Center);
+    }
+    Projectile.alpha = 0;
+    Projectile.scale = (float).7;
+}
+if (!hasVisibleTarget && Projectile.alpha <= 100)
+{
+    // Existing cancel-sound handling remains owner-only.
+    Projectile.alpha = 300;
+}
+```
+
+The owner and every observer now render the same target state from their synchronized player copy. Target and cancel sounds remain local to the owner, so showing the marker to Player B does not create extra sound events.
+
+#### Verification
+
+Source compile command:
+
+```powershell
+dotnet msbuild SariaMod.csproj "/t:ResolveReferences;CoreCompile" /p:RestoreIgnoreFailedSources=true /v:minimal
+```
+
+Result: exit code `0`. The output contained only the repository's existing unused-using, unused-field, and similar warnings. There were no compile errors from the target synchronization change.
+
+Additional source checks:
+
+```powershell
+git diff --check
+rg -n -C 3 "MinionAttackTargetNPC\s*=|MinionNPCTargetAim" --glob '*.cs' --glob '!Tests/**' --glob '!Performance/**' --glob '!07,07,2026 old modsourcestuff/**' .
+```
+
+`git diff --check` reported no whitespace errors. The assignment search shows the gameplay target field is now written through the guarded helper, the one intentional `Main.clientPlayer` snapshot alignment, and the vanilla `MinionNPCTargetAim(false)` call. There are no target sends in `Ztarget.AI`, `Saria.AI`, or cursor publishing, and there is no per-tick target broadcast loop.
+
+No live multiplayer test was started during this source change, and the installed `.tmod` was not replaced. The active tModLoader clients can keep running, but the package must be rebuilt after they exit before Player A and Player B can verify the marker in-world. No historical logs, captures, save data, or user files were deleted. No file was staged, committed, or pushed.

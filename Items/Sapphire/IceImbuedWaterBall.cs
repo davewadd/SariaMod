@@ -25,6 +25,7 @@ namespace SariaMod.Items.Sapphire
         private bool sariaManaged;
         private bool releaseCommitted;
         private bool releaseSplashTriggered;
+        private bool iceBurstSpawned;
         private int releaseSplashSequence;
         private bool hasTargetAssignment;
         private int assignedTargetNpcIndex = -1;
@@ -65,6 +66,41 @@ namespace SariaMod.Items.Sapphire
             Projectile.usesLocalNPCImmunity = true;
             Projectile.localNPCHitCooldown = 0;
             Projectile.DamageType = DamageClass.Summon;
+        }
+
+        protected override void OnExpirationBurstStarted()
+        {
+            bool canSpawnIceBurst = Main.netMode == NetmodeID.SinglePlayer
+                || (Main.netMode == NetmodeID.MultiplayerClient
+                    && Main.myPlayer == Projectile.owner);
+            if (iceBurstSpawned || !canSpawnIceBurst)
+                return;
+
+            iceBurstSpawned = true;
+            int iceBurstType = ModContent.ProjectileType<IceBurst>();
+            int burstIndex = Projectile.NewProjectile(
+                Projectile.GetSource_FromThis(),
+                Projectile.Center,
+                Vector2.Zero,
+                iceBurstType,
+                IceBurst.FixedDamage,
+                0f,
+                Projectile.owner,
+                Projectile.owner,
+                0f);
+            if (Main.projectile.IndexInRange(burstIndex))
+            {
+                Main.projectile[burstIndex].originalDamage =
+                    IceBurst.FixedDamage;
+            }
+
+            SariaDebug.LogSilent(
+                "IceWaterBallBurst",
+                $"Spawned IceBurst index={burstIndex}, "
+                    + $"waterBall={Projectile.whoAmI}, "
+                    + $"center={Projectile.Center}, trigger=SplashGlobLaunch, "
+                    + $"burstTick={WaterBallExpirationVisual.BurstStartTick}, "
+                    + $"netMode={Main.netMode}.");
         }
 
         public override void AI()

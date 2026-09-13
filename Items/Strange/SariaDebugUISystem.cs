@@ -6,6 +6,7 @@ using Terraria;
 using Terraria.GameContent;
 using Terraria.ModLoader;
 using Terraria.UI;
+using SariaMod;
 using SariaMod.Items.Ruby;
 using SariaMod.Items.Sapphire;
 using SariaMod.Items.zTalking;
@@ -158,30 +159,6 @@ namespace SariaMod.Items.Strange
                     if (!p.active)
                         continue;
 
-                    if (p.ModProjectile is IceBarrier
-                        or IceBarrierDummy
-                        or HealBarrier
-                        or WaterBarrier
-                        or WaterBarrier2
-                        or WaterBarrier3
-                        or WaterBarrierSmall
-                        or Explosion
-                        or Explosion2
-                        or Explosion3)
-                    {
-                        DrawCircularHitbox(
-                            spriteBatch,
-                            pixel,
-                            p.Center - Main.screenPosition,
-                            p.width * 0.5f * p.scale,
-                            hitboxColor,
-                            borderColor);
-                        continue;
-                    }
-
-                    if (p.ModProjectile is WaterBallFoam or WaterBallFoamUnderlay)
-                        continue;
-
                     if (p.ModProjectile is IceImbuedWaterBall)
                     {
                         DrawCircularHitbox(
@@ -201,17 +178,23 @@ namespace SariaMod.Items.Strange
                         continue;
                     }
 
-                    if (p.ModProjectile is WaterBall)
+                    if (p.ModProjectile is CircularHitboxProjectile circularProjectile)
                     {
                         DrawCircularHitbox(
                             spriteBatch,
                             pixel,
                             p.Center - Main.screenPosition,
-                            WaterBall.HitboxRadius * p.scale,
+                            circularProjectile.GetCircularHitboxRadius(),
                             hitboxColor,
                             borderColor);
                         continue;
                     }
+
+                    if (p.ModProjectile is IcyWindVisual)
+                        continue;
+
+                    if (p.ModProjectile is WaterBallFoam or WaterBallFoamUnderlay)
+                        continue;
 
                     Rectangle hitbox = p.Hitbox;
                     Rectangle screenRect = new Rectangle(

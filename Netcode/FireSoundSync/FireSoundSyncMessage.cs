@@ -8,6 +8,7 @@ using Terraria.Audio;
 using Terraria.ID;
 using Terraria.ModLoader;
 using SariaMod.Items.Ruby;
+using SariaMod.Items.Sapphire;
 
 namespace SariaMod.Netcode.FireSoundSync
 {
@@ -16,6 +17,8 @@ namespace SariaMod.Netcode.FireSoundSync
         Bomb = 1,
         Item116 = 2,
         Dragon = 3,
+        IceBurst1 = 4,
+        IceBurst2 = 5,
     }
 
     public static class FireSoundSyncMessage
@@ -47,7 +50,13 @@ namespace SariaMod.Netcode.FireSoundSync
             Projectile proj = null;
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
-                if (Main.projectile[i].active && Main.projectile[i].owner == owner && Main.projectile[i].identity == identity && ((Main.projectile[i].type == ModContent.ProjectileType<Explosion>()) || (Main.projectile[i].type == ModContent.ProjectileType<Explosion2>()) || (Main.projectile[i].type == ModContent.ProjectileType<Explosion3>())))
+                if (Main.projectile[i].active
+                    && Main.projectile[i].owner == owner
+                    && Main.projectile[i].identity == identity
+                    && ((Main.projectile[i].type == ModContent.ProjectileType<Explosion>())
+                        || (Main.projectile[i].type == ModContent.ProjectileType<Explosion2>())
+                        || (Main.projectile[i].type == ModContent.ProjectileType<Explosion3>())
+                        || (Main.projectile[i].type == ModContent.ProjectileType<IceBurst>())))
                 {
                     proj = Main.projectile[i];
                     break;
@@ -62,6 +71,8 @@ namespace SariaMod.Netcode.FireSoundSync
                 FireSoundId.Bomb => new SoundStyle("SariaMod/Sounds/Bomb"),
                 FireSoundId.Item116 => SoundID.Item116,
                 FireSoundId.Dragon => SoundID.DD2_SkyDragonsFuryShot,
+                FireSoundId.IceBurst1 => new SoundStyle("SariaMod/Sounds/IceBurst1"),
+                FireSoundId.IceBurst2 => new SoundStyle("SariaMod/Sounds/IceBurst2"),
                 _ => default
             };
 

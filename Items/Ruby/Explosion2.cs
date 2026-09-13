@@ -9,9 +9,10 @@ using Terraria;
 using Terraria.Audio;
 using Terraria.ID;
 using Terraria.ModLoader;
+using SariaMod;
 namespace SariaMod.Items.Ruby
 {
-    public class Explosion2 : ModProjectile
+    public class Explosion2 : CircularHitboxProjectile
     {
         private const int VisualTailTicks = EruptionSmokeVisuals.LifetimeTicks;
         private const int CoreDiskSpawnInterval = 3;
@@ -55,10 +56,6 @@ namespace SariaMod.Items.Ruby
         public override bool? CanCutTiles()
         {
             return false;
-        }
-        public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
-        {
-            return global::SariaMod.Items.Sapphire.SapphireBarrierHealing.IntersectsBarrierCircle(projHitbox, targetHitbox, projHitbox.Width * 0.5f);
         }
         public override void AI()
         {

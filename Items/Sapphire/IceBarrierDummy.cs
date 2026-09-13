@@ -11,7 +11,7 @@ using SariaMod.Netcode;
 
 namespace SariaMod.Items.Sapphire
 {
-    public class IceBarrierDummy : ModProjectile
+    public class IceBarrierDummy : CircularHitboxProjectile
     {
         private static readonly SoundStyle IceBarrierBreakSound =
             new SoundStyle("SariaMod/Sounds/Water2")
@@ -116,9 +116,9 @@ namespace SariaMod.Items.Sapphire
             }
         }
 
-        public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
+        protected override float GetCircularHitboxDiameter()
         {
-            return SapphireBarrierHealing.IntersectsBarrierCircle(projHitbox, targetHitbox, SapphireBarrierHealing.ProjectileCollisionRadius);
+            return SapphireBarrierHealing.ProjectileCollisionRadius * 2f;
         }
 
         public override void ModifyHitNPC(NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)

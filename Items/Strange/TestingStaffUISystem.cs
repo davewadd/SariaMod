@@ -25,6 +25,7 @@ namespace SariaMod.Items.Strange
             nameof(IceBarrierDummy),
             nameof(WaterBall),
             nameof(IceImbuedWaterBall),
+            nameof(IceBurst),
         };
 
         private const int MinimumShootSpeed = 0;
@@ -243,6 +244,7 @@ namespace SariaMod.Items.Strange
                 8 => ModContent.ProjectileType<IceBarrierDummy>(),
                 9 => ModContent.ProjectileType<WaterBall>(),
                 10 => ModContent.ProjectileType<IceImbuedWaterBall>(),
+                11 => ModContent.ProjectileType<IceBurst>(),
                 _ => ModContent.ProjectileType<ColdWaveCenter>(),
             };
         }

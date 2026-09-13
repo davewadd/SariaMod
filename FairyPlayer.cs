@@ -152,6 +152,8 @@ namespace SariaMod
         public int totalTalkingTime;
         public int smallTalkingTime;
         private bool wasDialogueActive;
+        private const int InteractiveCooldownMinimumWhileUnwell = 5 * 60 * 60;
+        private bool wasInteractiveCooldownExtended;
 
         public bool DebugPanelOpen;
         public bool NetworkProfilerOpen;
@@ -681,6 +683,52 @@ namespace SariaMod
             sariaDirectionSyncActive = true;
         }
 
+        private void SyncMinionAttackTargetIfChanged(int previousTarget)
+        {
+            if (previousTarget == Player.MinionAttackTargetNPC
+                || Main.netMode == NetmodeID.SinglePlayer)
+            {
+                return;
+            }
+
+            // MinionAttackTargetUpdate is Terraria's existing authoritative route:
+            // an owning client sends the target to the server, and the server relays
+            // it to the other clients. The server can also publish a correction when
+            // it clears a replicated target. Do not let an observer client claim the
+            // target slot for another player.
+            bool canPublish = Main.netMode == NetmodeID.Server
+                || (Main.netMode == NetmodeID.MultiplayerClient
+                    && Player.whoAmI == Main.myPlayer);
+            if (!canPublish)
+                return;
+
+            NetMessage.SendData(
+                MessageID.MinionAttackTargetUpdate,
+                -1,
+                -1,
+                null,
+                Player.whoAmI);
+
+            // This target change happens during entity updates, after vanilla's
+            // TrySyncingMyPlayer snapshot. Keep that snapshot aligned so vanilla
+            // does not send a second copy on the next frame.
+            if (Main.netMode == NetmodeID.MultiplayerClient
+                && Main.clientPlayer != null)
+            {
+                Main.clientPlayer.MinionAttackTargetNPC = Player.MinionAttackTargetNPC;
+            }
+        }
+
+        internal void ClearMinionAttackTargetAndSync()
+        {
+            int previousTarget = Player.MinionAttackTargetNPC;
+            if (previousTarget == -1)
+                return;
+
+            Player.MinionAttackTargetNPC = -1;
+            SyncMinionAttackTargetIfChanged(previousTarget);
+        }
+
         public override void SyncPlayer(int toWho, int fromWho, bool newPlayer)
         {
             // Push this player's LinkCable state through the standard tML sync path.
@@ -716,6 +764,16 @@ namespace SariaMod
                 && toWho < Main.maxPlayers
                 && Player.active)
             {
+                // Replay the server's current target to a late joiner. This is the
+                // same vanilla packet used for live target transitions, so the new
+                // client can render the owner's Ztarget immediately.
+                NetMessage.SendData(
+                    MessageID.MinionAttackTargetUpdate,
+                    toWho,
+                    -1,
+                    null,
+                    Player.whoAmI);
+
                 RovaLifecycleNetworking.SendOwnerManifestToClient(
                     Player.whoAmI,
                     toWho,
@@ -862,6 +920,32 @@ namespace SariaMod
         {
             KingsDinnerCooldownTimer = 0;
         }
+
+        private bool HasCursedSariaOrSickness()
+        {
+            if (Player.HasBuff(ModContent.BuffType<Sickness>()))
+                return true;
+
+            int sariaType = ModContent.ProjectileType<Saria>();
+            if (Player.ownedProjectileCounts[sariaType] <= 0)
+                return false;
+
+            for (int i = 0; i < Main.maxProjectiles; i++)
+            {
+                Projectile projectile = Main.projectile[i];
+                if (projectile.active
+                    && projectile.owner == Player.whoAmI
+                    && projectile.type == sariaType
+                    && projectile.ModProjectile is Saria saria
+                    && saria.CursedValue)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public override void PostUpdate()
         {
             SyncLocalSariaProgressionIfChanged();
@@ -875,11 +959,19 @@ namespace SariaMod
             
             // Timer Logic
             bool isDialogueActive = SariaUISystem.IsDialogueActive;
+            bool extendInteractiveCooldown = HasCursedSariaOrSickness();
             if (!isDialogueActive)
             {
                 if (totalTalkingTime > 0) totalTalkingTime--;
                 if (smallTalkingTime > 0) smallTalkingTime--;
             }
+
+            // Apply the five-minute floor once when Saria becomes cursed or the
+            // player first receives Sickness. Let the timer count down normally
+            // afterward instead of refreshing it every frame.
+            if (extendInteractiveCooldown && !wasInteractiveCooldownExtended)
+                totalTalkingTime = Math.Max(totalTalkingTime, InteractiveCooldownMinimumWhileUnwell);
+            wasInteractiveCooldownExtended = extendInteractiveCooldown;
 
             // Detect UI Close
             if (wasDialogueActive && !isDialogueActive)
@@ -887,7 +979,9 @@ namespace SariaMod
                 if (InteractionManager.IsInteractiveSession)
                 {
                     // Interactive session ended
-                    totalTalkingTime = Main.rand.Next(8 * 3600, 24 * 3600 + 1); // 8-24 minutes
+                    totalTalkingTime = Math.Max(
+                        Main.rand.Next(8 * 3600, 24 * 3600 + 1),
+                        extendInteractiveCooldown ? InteractiveCooldownMinimumWhileUnwell : 0);
                     InteractionManager.IsInteractiveSession = false;
                 }
                 else
@@ -953,7 +1047,7 @@ namespace SariaMod
             // The click action is applied exactly once on the release edge below.
             HealBallRightClick = false;
             if (LinkCable)
-                Player.MinionAttackTargetNPC = -1;
+                ClearMinionAttackTargetAndSync();
 
             if (Main.myPlayer == Player.whoAmI)
             {
@@ -997,7 +1091,11 @@ namespace SariaMod
                     if (LinkCableControlActive)
                         TryPlaceLinkCableTarget();
                     else
+                    {
+                        int previousTarget = Player.MinionAttackTargetNPC;
                         Player.MinionNPCTargetAim(false);
+                        SyncMinionAttackTargetIfChanged(previousTarget);
+                    }
                 }
 
                 // Spawn/cleanup ZtargetReal based on HealBallRightHoldActive (hold only)
@@ -1205,7 +1303,7 @@ namespace SariaMod
             // vanilla crowd control skips ItemCheck and HoldItem.
             CaptureLinkCableControls();
             if (LinkCable)
-                Player.MinionAttackTargetNPC = -1;
+                ClearMinionAttackTargetAndSync();
 
             // Clear only after the input has crossed the hold threshold, and do it
             // before ItemCheck runs. The undecided click window must preserve an
@@ -1215,7 +1313,7 @@ namespace SariaMod
                 && Main.mouseRight
                 && HealBallRightHoldTimer >= HealBall.RightHoldThresholdTicks)
             {
-                Player.MinionAttackTargetNPC = -1;
+                ClearMinionAttackTargetAndSync();
             }
 
             int owner = Player.whoAmI;

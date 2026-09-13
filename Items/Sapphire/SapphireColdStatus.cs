@@ -19,6 +19,7 @@ namespace SariaMod.Items.Sapphire
                 or Bubble2
                 or ColdWaveCenter
                 or ColdWaveHitBox
+                or IceBurst
                 or IceBarrier
                 or HealBubble
                 || projectile.ModProjectile is Saria saria && saria.Transform == 1;
@@ -35,6 +36,7 @@ namespace SariaMod.Items.Sapphire
         {
             return projectile.ModProjectile is ColdWaveCenter
                 or ColdWaveHitBox
+                or IceBurst
                 or IceBarrier
                 or HealBubble;
         }

@@ -17,9 +17,10 @@ using SariaMod.Items.Topaz;
 using System;
 using System.IO;
 using SariaMod.Netcode;
+using SariaMod;
 namespace SariaMod.Items.Sapphire
 {
-    public class HealBarrier : ModProjectile
+    public class HealBarrier : CircularHitboxProjectile
     {
         public override void SetStaticDefaults()
         {
@@ -51,10 +52,6 @@ namespace SariaMod.Items.Sapphire
         public override bool? CanHitNPC(NPC target)
         {
             return false;
-        }
-        public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
-        {
-            return SapphireBarrierHealing.IntersectsBarrierCircle(projHitbox, targetHitbox, projHitbox.Width * 0.5f);
         }
         public override bool MinionContactDamage()
         {
