@@ -1,11 +1,13 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Buffs;
+using SariaMod.Diagnostics;
 using SariaMod.Dusts;
 using SariaMod.Items;
 using SariaMod.Items.Strange;
 using SariaMod.Netcode.SariaSoundSync;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text;
@@ -39,13 +41,23 @@ namespace SariaMod
 
         public static void Ztargets(this Projectile projectile, int ChannelState, int Transform)
         {
-            Player player = Main.player[projectile.owner];
-            if (Transform == 2 && (!player.channel || player.HeldItem.type != ModContent.ItemType<HealBall>() || Main.mouseRight))
+            if (Main.netMode == NetmodeID.Server
+                || Main.myPlayer != projectile.owner)
             {
                 return;
             }
 
-            if (Transform >= 0 && Transform < ZtargetTypes.Length && ZtargetTypes[Transform].HasValue && ChannelState > 40 && Main.myPlayer == projectile.owner)
+            Player player = Main.player[projectile.owner];
+            FairyPlayer modPlayer = player.Fairy();
+            if (Transform == 2
+                && (!modPlayer.SariaLeftControlDown
+                    || player.HeldItem.type != ModContent.ItemType<HealBall>()
+                    || modPlayer.SariaRightControlDown))
+            {
+                return;
+            }
+
+            if (Transform >= 0 && Transform < ZtargetTypes.Length && ZtargetTypes[Transform].HasValue && ChannelState > 40)
             {
                 int ztargetType = ZtargetTypes[Transform].Value;
                 if (player.ownedProjectileCounts[ztargetType] <= 0f)
@@ -61,6 +73,7 @@ namespace SariaMod
             Player player2 = Main.LocalPlayer;
             FairyPlayer modPlayer = player.Fairy();
             int owner = player.whoAmI;
+            bool holdingHealBall = player.HeldItem.type == ModContent.ItemType<HealBall>();
             //Main.NewText(projectile.ai[0] + " is state, " + projectile.ai[1] + " is timer. Test");
             for (int U = 0; U < 1000; U++)
             {
@@ -169,7 +182,10 @@ namespace SariaMod
                                         }
                                     }
                                 }
-                                if (ChannelAttack == 0 && projectile.frame == 45 && (player.ownedProjectileCounts[ModContent.ProjectileType<IceBarrier>()] <= 0f))
+                                if (ChannelAttack == 0
+                                    && projectile.frame == 45
+                                    && player.ownedProjectileCounts[ModContent.ProjectileType<IceBarrier>()] <= 0f
+                                    && player.ownedProjectileCounts[ModContent.ProjectileType<IceBarrierDummy>()] <= 0f)
                                 {
                                     if (Main.netMode == NetmodeID.SinglePlayer)
                                     {
@@ -190,11 +206,91 @@ namespace SariaMod
                                             packet.Send();
                                         }
                                     }
-                                    if (Main.myPlayer == projectile.owner) Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.position.X + 40, projectile.position.Y + 20, 0, 0, ModContent.ProjectileType<IceBarrier>(), (int)(projectile.damage), 0f, projectile.owner, player.whoAmI, projectile.whoAmI);
+                                    int barrierType = holdingHealBall
+                                        ? ModContent.ProjectileType<IceBarrier>()
+                                        : ModContent.ProjectileType<IceBarrierDummy>();
+                                    if (Main.myPlayer == projectile.owner)
+                                    {
+                                        Vector2 barrierPosition = projectile.position + new Vector2(40f, 20f);
+                                        if (SariaAttackMarkedSpot.TryGetMarkedProjectileSpawnPosition(
+                                            projectile,
+                                            out Vector2 markedBarrierPosition))
+                                        {
+                                            barrierPosition = markedBarrierPosition;
+                                        }
+
+                                        Projectile.NewProjectile(
+                                            projectile.GetSource_FromThis(),
+                                            barrierPosition,
+                                            Vector2.Zero,
+                                            barrierType,
+                                            (int)(projectile.damage),
+                                            0f,
+                                            projectile.owner,
+                                            player.whoAmI,
+                                            projectile.whoAmI);
+                                    }
                                 }
-                                if (ChannelAttack == 0 && projectile.frame == 49)
+                                if (ChannelAttack == 0 && projectile.frame == 45)
                                 {
-                                    if (foundTarget && (Main.myPlayer == projectile.owner)) Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.Center, projectile.DirectionTo(targetCenter) * 2f, ModContent.ProjectileType<ColdWaveCenter>(), projectile.damage, 0f, projectile.owner);
+                                    if (foundTarget
+                                        && (Main.myPlayer == projectile.owner)
+                                        && holdingHealBall)
+                                    {
+                                        Vector2 handPosition =
+                                            WaterBall.GetHandPosition(projectile);
+                                        Vector2 startupPosition = handPosition;
+                                        bool usedMarkedStartupPosition =
+                                            SariaAttackMarkedSpot.TryGetMarkedProjectileSpawnPosition(
+                                            projectile,
+                                            out Vector2 markedStartupPosition);
+                                        if (usedMarkedStartupPosition)
+                                        {
+                                            startupPosition = markedStartupPosition;
+                                        }
+
+                                        SariaDebug.LogSilent(
+                                            "WaterBall",
+                                            $"Saria startup spawn frame={projectile.frame} "
+                                                + $"marked={usedMarkedStartupPosition} "
+                                                + $"hand={handPosition} "
+                                                + $"requestedCenter={startupPosition}.");
+
+                                        int waterBallIndex =
+                                            SariaAttackAttachment.SpawnFollowingProjectile(
+                                            projectile,
+                                            startupPosition,
+                                            Vector2.Zero,
+                                            ModContent.ProjectileType<IceImbuedWaterBall>(),
+                                            projectile.damage,
+                                            0f,
+                                            projectile.owner,
+                                            projectile.frame,
+                                            51,
+                                            projectile.whoAmI,
+                                            1f);
+                                        if (Main.projectile.IndexInRange(waterBallIndex))
+                                        {
+                                            Projectile waterBall = Main.projectile[waterBallIndex];
+                                            SariaDebug.LogSilent(
+                                                "WaterBall",
+                                                $"Saria startup WaterBall spawned index={waterBallIndex} "
+                                                    + $"actualCenter={waterBall.Center} "
+                                                    + $"centerDelta={waterBall.Center - startupPosition}.");
+                                            if (waterBall.ModProjectile
+                                                is IceImbuedWaterBall)
+                                            {
+                                                IceImbuedWaterBall iceWaterBall =
+                                                    (IceImbuedWaterBall)waterBall.ModProjectile;
+
+                                                IceWaterBallStuckDiagnostics.LogSpawn(
+                                                    projectile,
+                                                    waterBall,
+                                                    projectile.frame,
+                                                    51);
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             else if (Transform == 2)
@@ -311,7 +407,7 @@ namespace SariaMod
                                         if (((Main.rand.NextBool(60)) && (player.ownedProjectileCounts[ModContent.ProjectileType<GreenMoth>()] <= 0f) && (player.ownedProjectileCounts[ModContent.ProjectileType<GreenMothGoliath2>()] <= 0f) && (player.ownedProjectileCounts[ModContent.ProjectileType<AmberGreen>()] <= 0f) && (player.ownedProjectileCounts[ModContent.ProjectileType<GreenMothGiant>()] <= 0f) && (player.ownedProjectileCounts[ModContent.ProjectileType<GreenMothGoliath>()] <= 0f) && ((player.ownedProjectileCounts[ModContent.ProjectileType<RedMoth>()] == 1f) || (player.ownedProjectileCounts[ModContent.ProjectileType<RedMothGiant>()] == 1f)) && ((player.ownedProjectileCounts[ModContent.ProjectileType<PurpleMoth>()] == 1f) || (player.ownedProjectileCounts[ModContent.ProjectileType<PurpleMothGiant>()] == 1f))))
                                         {
                                             {
-                                                modPlayer.SariaXp++;
+                                                modPlayer.AwardSariaXp(1);
                                                 SoundEngine.PlaySound(SoundID.Item77, projectile.Center);
                                                 SoundEngine.PlaySound(SoundID.Item77, projectile.Center);
                                                 if (Main.myPlayer == projectile.owner) Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.Center + Utils.RandomVector2(Main.rand, -24f, 24f), Vector2.One.RotatedByRandom(6.2831854820251465) * 4f, ModContent.ProjectileType<AmberGreen>(), (int)(projectile.damage), 0f, projectile.owner, player.whoAmI, projectile.whoAmI);
@@ -323,18 +419,18 @@ namespace SariaMod
                                             {
                                                 if (((player.ownedProjectileCounts[ModContent.ProjectileType<RedMoth>()] <= 0f) && (player.ownedProjectileCounts[ModContent.ProjectileType<RedMothGiant>()] <= 0f)))
                                                 {
-                                                    modPlayer.SariaXp++;
+                                                    modPlayer.AwardSariaXp(1);
                                                     if (Main.myPlayer == projectile.owner) Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.Center + new Vector2(-250f, 370f), Vector2.One.RotatedByRandom(6.2831854820251465) * 4f, ModContent.ProjectileType<AmberRed>(), (int)(projectile.damage), 0f, projectile.owner, player.whoAmI, projectile.whoAmI);
                                                 }
                                                 if (((player.ownedProjectileCounts[ModContent.ProjectileType<PurpleMoth>()] <= 0f) && (player.ownedProjectileCounts[ModContent.ProjectileType<PurpleMothGiant>()] <= 0f)))
                                                 {
-                                                    modPlayer.SariaXp++;
+                                                    modPlayer.AwardSariaXp(1);
                                                     if (Main.myPlayer == projectile.owner) Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.Center + new Vector2(250f, 370f), Vector2.One.RotatedByRandom(6.2831854820251465) * 4f, ModContent.ProjectileType<AmberPurple>(), (int)(projectile.damage), 0f, projectile.owner, player.whoAmI, projectile.whoAmI);
                                                 }
                                                 SoundEngine.PlaySound(SoundID.Item77, projectile.Center);
                                                 for (int j = 0; j < 1; j++) //set to 2
                                                 {
-                                                    modPlayer.SariaXp++;
+                                                    modPlayer.AwardSariaXp(1);
                                                     if (Main.myPlayer == projectile.owner) Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.Center + new Vector2(-500f, 370f), Vector2.One.RotatedByRandom(6.2831854820251465) * 4f, ModContent.ProjectileType<AmberBlack1>(), (int)(projectile.damage), 0f, projectile.owner, player.whoAmI, projectile.whoAmI);
                                                     if (Main.myPlayer == projectile.owner) Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.Center + new Vector2(500f, 370f), Vector2.One.RotatedByRandom(6.2831854820251465) * 4f, ModContent.ProjectileType<AmberBlack2>(), (int)(projectile.damage), 0f, projectile.owner, player.whoAmI, projectile.whoAmI);
                                                 }
@@ -357,6 +453,13 @@ namespace SariaMod
                                 }
                             }
                         }
+                        TryReleasePendingIceWaterBall(
+                            projectile,
+                            modProjectile,
+                            Transform,
+                            ChannelAttack,
+                            foundTarget,
+                            targetCenter);
                         if (projectile.frame == 48 && player.HasBuff(ModContent.BuffType<HealpulseBuff>()))
                         {
                             SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Error"), projectile.Center);
@@ -372,6 +475,13 @@ namespace SariaMod
                     }
                     if (projectile.ai[0] == 1) //this is set when a target is found
                     {
+                        if (Main.netMode != NetmodeID.MultiplayerClient
+                            || Main.myPlayer == projectile.owner)
+                        {
+                            modProjectile.BeginAttackSequence();
+                            projectile.netUpdate = true;
+                        }
+
                         projectile.frame = 43; //animation setup
                         projectile.frameCounter += 16;
                         SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Step1"), projectile.Center);
@@ -380,53 +490,237 @@ namespace SariaMod
                 }
             }
         }
+
+        private static void TryReleasePendingIceWaterBall(
+            Projectile sariaProjectile,
+            Saria saria,
+            int transform,
+            int channelAttack,
+            bool foundTarget,
+            Vector2 targetCenter)
+        {
+            if (transform != 1
+                || channelAttack != 0
+                || Main.myPlayer != sariaProjectile.owner)
+            {
+                return;
+            }
+
+            bool matchingChildFound = false;
+            int scannedProjectiles = 0;
+            for (int i = 0; i < Main.maxProjectiles; i++)
+            {
+                scannedProjectiles++;
+                Projectile waterBallProjectile = Main.projectile[i];
+                if (!waterBallProjectile.active
+                    || waterBallProjectile.owner != sariaProjectile.owner
+                    || waterBallProjectile.ModProjectile
+                        is not IceImbuedWaterBall iceWaterBall
+                    || (int)waterBallProjectile.ai[0]
+                        != sariaProjectile.whoAmI)
+                {
+                    continue;
+                }
+
+                matchingChildFound = true;
+
+                if (iceWaterBall.HasReleaseBeenCommitted)
+                {
+                    IceWaterBallStuckDiagnostics.LogHandoffCheckpoint(
+                        sariaProjectile,
+                        iceWaterBall,
+                        attachmentFollowing:
+                            SariaAttackAttachmentGlobalProjectile.IsFollowingHand(
+                                waterBallProjectile),
+                        "AlreadyCommitted");
+                    continue;
+                }
+
+                bool releaseAtNormalFrame = sariaProjectile.frame == 51;
+                bool attachmentFollowing =
+                    SariaAttackAttachmentGlobalProjectile.IsFollowingHand(
+                        waterBallProjectile);
+                if (sariaProjectile.frame < 45
+                    || (!releaseAtNormalFrame && attachmentFollowing))
+                {
+                    IceWaterBallStuckDiagnostics.LogHandoffCheckpoint(
+                        sariaProjectile,
+                        iceWaterBall,
+                        attachmentFollowing,
+                        sariaProjectile.frame < 45
+                            ? "BeforeReleaseFrame"
+                            : "StillFollowingHand");
+                    break;
+                }
+
+                IceWaterBallStuckDiagnostics.LogHandoffCheckpoint(
+                    sariaProjectile,
+                    iceWaterBall,
+                    attachmentFollowing,
+                    "ReleaseEligible");
+
+                bool hasValidTargetPoint = foundTarget
+                    && !float.IsNaN(targetCenter.X)
+                    && !float.IsNaN(targetCenter.Y)
+                    && !float.IsInfinity(targetCenter.X)
+                    && !float.IsInfinity(targetCenter.Y);
+                Vector2 launchDirection = hasValidTargetPoint
+                    ? targetCenter - waterBallProjectile.Center
+                    : Vector2.Zero;
+                if (launchDirection.LengthSquared() <= 0.0001f
+                    || float.IsNaN(launchDirection.X)
+                    || float.IsNaN(launchDirection.Y)
+                    || float.IsInfinity(launchDirection.X)
+                    || float.IsInfinity(launchDirection.Y))
+                {
+                    hasValidTargetPoint = false;
+                    launchDirection = new Vector2(
+                        sariaProjectile.spriteDirection < 0 ? -1f : 1f,
+                        0f);
+                }
+
+                launchDirection.Normalize();
+                Vector2 launchVelocity =
+                    launchDirection * IceImbuedWaterBall.ReleaseSpeed;
+                string releaseMode = hasValidTargetPoint
+                    ? "CurrentTarget"
+                    : "FacingFallback";
+                Vector2 aimPoint = hasValidTargetPoint
+                    ? targetCenter
+                    : waterBallProjectile.Center + launchVelocity;
+                iceWaterBall.ReleaseAtVelocity(launchVelocity);
+                SariaDebug.LogSilent(
+                    "IceWaterBallTargeting",
+                    $"Committed Ice WaterBall release. projectile="
+                        + $"{waterBallProjectile.whoAmI}, "
+                        + $"saria={sariaProjectile.whoAmI}, "
+                        + $"sequence={saria.AttackSequenceId}, "
+                        + $"targetAvailable={foundTarget}, "
+                        + $"targetCenter={targetCenter}, "
+                        + $"mode={releaseMode}, "
+                        + $"aimPoint={aimPoint}, "
+                        + $"origin={waterBallProjectile.Center}, "
+                        + $"velocity={launchVelocity}, "
+                        + $"speed={launchVelocity.Length()}, "
+                        + $"attached={attachmentFollowing}, "
+                        + $"frame={sariaProjectile.frame}, "
+                        + $"netMode={Main.netMode}.");
+                IceWaterBallStuckDiagnostics.LogHandoffCheckpoint(
+                    sariaProjectile,
+                    iceWaterBall,
+                    attachmentFollowing,
+                    "ReleaseCommandIssued");
+                break;
+            }
+
+            if (!matchingChildFound
+                && sariaProjectile.frame >= 51
+                && sariaProjectile.frame <= 56)
+            {
+                IceWaterBallStuckDiagnostics.LogNoMatchingChildAtRelease(
+                    sariaProjectile,
+                    transform,
+                    channelAttack,
+                    scannedProjectiles);
+            }
+        }
+
        public static void SariaAI(this Projectile projectile, int Transform, int ChannelTime, bool NotActive, bool foundTarget, bool Sleep, bool HoldingHealBall, int CantAttackTimer, int ChannelState, int Eating, bool CanActuallySee)
         {
             Player player = Main.player[projectile.owner];
-            ///Saria second form healing when player is damaged
-            float between33 = Vector2.Distance(player.Center, projectile.Center);
-            for (int i = 0; i < 100; i++)
+            bool sariaInSnowBiome = projectile.ModProjectile is Saria saria
+                && saria.SariaZoneSnow;
+            bool isOwnerAuthority = Main.netMode == NetmodeID.SinglePlayer
+                || (Main.netMode == NetmodeID.MultiplayerClient
+                    && Main.myPlayer == projectile.owner);
+            if (isOwnerAuthority)
             {
-                Player player3 = Main.player[i];
-                float between35 = Vector2.Distance(Main.player[i].Center, projectile.Center);
-                if (((Main.player[i].statLife < Main.player[i].statLifeMax2) && Main.player[i].active && Main.player[i] != player && (Main.player[i].team == player.team) && (between35 <= 100) && Transform == 1 && projectile.ai[0] == 0 && ChannelTime <= 10 && NotActive))
+                float previousAttackState = projectile.ai[0];
+                ///Saria second form healing when a nearby ally is damaged
+                if (Transform == 1
+                    && !sariaInSnowBiome
+                    && projectile.ai[0] == 0
+                    && ChannelTime <= 10
+                    && NotActive)
                 {
-                    if (CantAttackTimer <= 0)
+                    List<Vector2> healingAllies = new List<Vector2>();
+
+                    for (int i = 0; i < 100; i++)
+                    {
+                        Player ally = Main.player[i];
+                        float between35 = Vector2.Distance(ally.Center, projectile.Center);
+                        if (ally.statLife < ally.statLifeMax2
+                            && ally.active
+                            && ally != player
+                            && ally.team == player.team
+                            && between35 <= SapphireBarrierHealing.AllyDetectionRange)
+                        {
+                            healingAllies.Add(ally.Center);
+                        }
+                    }
+
+                    float between33 = Vector2.Distance(player.Center, projectile.Center);
+                    if (player.statLife < player.statLifeMax2
+                        && player.active
+                        && between33 <= 250)
+                    {
+                        healingAllies.Add(player.Center);
+                    }
+
+                    for (int i = 0; i < Main.maxNPCs; i++)
+                    {
+                        NPC ally = Main.npc[i];
+                        float between35 = Vector2.Distance(ally.Center, projectile.Center);
+                        if (ally.active
+                            && (ally.townNPC || ally.friendly)
+                            && ally.lifeMax > 0
+                            && ally.life > 0
+                            && ally.life < ally.lifeMax
+                            && !ally.dontTakeDamage
+                            && !ally.immortal
+                            && between35 <= SapphireBarrierHealing.AllyDetectionRange)
+                        {
+                            healingAllies.Add(ally.Center);
+                        }
+                    }
+
+                    if (CantAttackTimer <= 0 && healingAllies.Count > 0)
                     {
                         projectile.ai[0] = 1;
                     }
                 }
-            }
-            if ((player.statLife < player.statLifeMax2) && player.active && (between33 <= 250) && Transform == 1 && projectile.ai[0] == 0 && ChannelTime <= 10 && NotActive)
-            {
-                if (CantAttackTimer <= 0)
+                /// End of saria healing player code
+                if (CantAttackTimer <= 0 && !(player.sleeping.isSleeping) && ChannelTime <= 20 && ChannelState <= 0 && foundTarget && projectile.ai[0] == 0 && !Sleep && Eating <= 0 && HoldingHealBall)
                 {
-                    projectile.ai[0] = 1;
-                }
-            }
-            /// End of saria healing player code
-            if (CantAttackTimer <= 0 && !(player.sleeping.isSleeping) && ChannelTime <= 20 && ChannelState <= 0 && foundTarget && projectile.ai[0] == 0 && !Sleep && Eating <= 0 && HoldingHealBall)
-            {
-                if (Transform == 2)
-                {
-                    if (player.ownedProjectileCounts[ModContent.ProjectileType<RubyPsychicSeeker>()] <= 0f)
+                    if (Transform == 2)
+                    {
+                        if (player.ownedProjectileCounts[ModContent.ProjectileType<RubyPsychicSeeker>()] <= 0f)
+                        {
+                            projectile.ai[0] = 1;
+                        }
+                    }
+                    else if (Transform == 3)
+                    {
+                        if (CanActuallySee && player.ownedProjectileCounts[ModContent.ProjectileType<LightningHeadSaria>()] <= 0f && player.ownedProjectileCounts[ModContent.ProjectileType<LightningBodySaria>()] <= 0f)
+                        {
+                            projectile.ai[0] = 1;
+                        }
+                    }
+                    else
                     {
                         projectile.ai[0] = 1;
                     }
                 }
-                else if (Transform == 3)
+
+                if (projectile.ai[0] != previousAttackState)
                 {
-                    if (CanActuallySee && player.ownedProjectileCounts[ModContent.ProjectileType<LightningHeadSaria>()] <= 0f && player.ownedProjectileCounts[ModContent.ProjectileType<LightningBodySaria>()] <= 0f)
-                    {
-                        projectile.ai[0] = 1;
-                    }
-                }
-                else
-                {
-                    projectile.ai[0] = 1;
+                    projectile.netUpdate = true;
                 }
             }
-            if (Transform == 6 && CantAttackTimer <= 0)
+
+            bool isTransformSixAuthority = Main.netMode != NetmodeID.MultiplayerClient
+                || Main.myPlayer == projectile.owner;
+            if (isTransformSixAuthority && Transform == 6 && CantAttackTimer <= 0)
             {
                 for (int b = 0; b < Main.maxNPCs; b++)
                 {
@@ -451,8 +745,11 @@ namespace SariaMod
                                     if (npc.HasBuff(ModContent.BuffType<SariaCurse3>()))
                                         if (!player.HasBuff(ModContent.BuffType<StatLower>()))
                                         {
-                                            if (Main.myPlayer == projectile.owner) Projectile.NewProjectile(projectile.GetSource_FromThis(), npc.position.X + 0, npc.position.Y + -24, 0, 0, ModContent.ProjectileType<ShadowClaw>(), (int)(projectile.damage), 0f, projectile.owner, player.whoAmI, projectile.whoAmI);
-                                            projectile.netUpdate = true;
+                                            if (Main.myPlayer == projectile.owner)
+                                            {
+                                                Projectile.NewProjectile(projectile.GetSource_FromThis(), npc.position.X + 0, npc.position.Y + -24, 0, 0, ModContent.ProjectileType<ShadowClaw>(), (int)(projectile.damage), 0f, projectile.owner, player.whoAmI, projectile.whoAmI);
+                                                projectile.netUpdate = true;
+                                            }
                                         }
                                 }
                             }
@@ -478,13 +775,28 @@ namespace SariaMod
 
             int locatorType = (hasZtargetReal || modProjectile.LinkCableFollowActive) ? ModContent.ProjectileType<Locator2>() : ModContent.ProjectileType<Locator>();
 
-            if (projectile.spriteDirection == -1 && Main.myPlayer == projectile.owner)
+            if (Main.myPlayer == projectile.owner)
             {
-                Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.position.X + 40, projectile.position.Y + 20, 0, 0, locatorType, (int)(projectile.damage), 0f, projectile.owner, projectile.whoAmI, 0);
-            }
-            if (projectile.spriteDirection == 1 && Main.myPlayer == projectile.owner)
-            {
-                Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.position.X + 70, projectile.position.Y + 20, 0, 0, locatorType, (int)(projectile.damage), 0f, projectile.owner, projectile.whoAmI, 0);
+                Vector2 spawnPosition = projectile.spriteDirection == -1
+                    ? projectile.position + new Vector2(40f, 20f)
+                    : projectile.position + new Vector2(70f, 20f);
+                if (SariaAttackMarkedSpot.TryGetMarkedProjectileSpawnPosition(
+                    projectile,
+                    out Vector2 markedSpawnPosition))
+                {
+                    spawnPosition = markedSpawnPosition;
+                }
+
+                Projectile.NewProjectile(
+                    projectile.GetSource_FromThis(),
+                    spawnPosition,
+                    Vector2.Zero,
+                    locatorType,
+                    (int)(projectile.damage),
+                    0f,
+                    projectile.owner,
+                    projectile.whoAmI,
+                    0);
             }
         }
     }

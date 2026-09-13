@@ -19,6 +19,28 @@ namespace SariaMod.Items.Bands
     /// </summary>
     public static class HookshotHelper
     {
+        public static bool IsHookshotProjectile(Projectile projectile)
+        {
+            return projectile != null
+                && projectile.active
+                && projectile.ModProjectile is BaseHookshotProjectile;
+        }
+
+        public static bool HasActiveHookshotProjectile(Player player)
+        {
+            if (player == null)
+                return false;
+
+            for (int i = 0; i < Main.maxProjectiles; i++)
+            {
+                Projectile projectile = Main.projectile[i];
+                if (projectile.owner == player.whoAmI && IsHookshotProjectile(projectile))
+                    return true;
+            }
+
+            return false;
+        }
+
         public static int FindEnemyToHook(Vector2 position, float checkRadius = 24f)
         {
             for (int i = 0; i < Main.maxNPCs; i++)
@@ -43,8 +65,7 @@ namespace SariaMod.Items.Bands
                 Projectile proj = Main.projectile[i];
                 if (proj.active && proj.owner == ownerIndex)
                 {
-                    if (proj.type == ModContent.ProjectileType<HookshotProjectile>() ||
-                        proj.type == ModContent.ProjectileType<LongshotProjectile>())
+                    if (proj.ModProjectile is BaseHookshotProjectile)
                     {
                         return proj;
                     }

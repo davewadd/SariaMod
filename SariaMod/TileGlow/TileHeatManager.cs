@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Buffs;
 using SariaMod.Dusts;
 using SariaMod.Items.Ruby;
+using SariaMod.Netcode;
 using Terraria;
 using Terraria.Audio;
 using Terraria.DataStructures;
@@ -13,10 +14,11 @@ using Terraria.Graphics.Effects;
 using Terraria.Graphics.Shaders;
 using Terraria.ID;
 using Terraria.ModLoader;
+using SariaMod.Performance;
 
 namespace SariaMod.TileGlow
 {
-    public class TileHeatManager : ModSystem
+    public partial class TileHeatManager : ModSystem
     {
         private static Dictionary<(int x, int y), TileHeatData> heatedTiles = new Dictionary<(int x, int y), TileHeatData>();
         private static List<(int x, int y)> tilesToRemove = new List<(int x, int y)>();
@@ -25,9 +27,6 @@ namespace SariaMod.TileGlow
         private static Dictionary<(int x, int y), VisualHeatState> visualHeatStates = new Dictionary<(int x, int y), VisualHeatState>();
         private static List<(int x, int y)> visualStatesToRemove = new List<(int x, int y)>();
         private static List<(int x, int y)> visualStateKeys = new List<(int x, int y)>();
-        private static List<VisibleHeatEntry> visibleHeatEntries = new List<VisibleHeatEntry>();
-        private static List<AdjacentHeatSpillEntry> visibleHeatSpillEntries = new List<AdjacentHeatSpillEntry>();
-        private static Dictionary<long, int> visibleHeatSpillIndices = new Dictionary<long, int>();
         private static Dictionary<(int x, int y), int> buriedDepthCache = new Dictionary<(int x, int y), int>();
         private static int[] heatFieldProjectileIndices;
         private static bool[] heatFieldOwnerNeeded;
@@ -56,6 +55,15 @@ namespace SariaMod.TileGlow
         private static List<Point> platformHeatCenters = new List<Point>();
         private static float localScreenHeatIntensity;
         private static bool heatDistortionFilterRegistered;
+        private static int[] heatTerrainMaterialStamps;
+        private static int heatTerrainMaterialStampGeneration;
+        private static int visibleHeatedTilesThisDraw;
+        private static int visibleMoltenTilesThisDraw;
+        private static int heatSpillTargetsThisDraw;
+        private static int heatContourRunsThisDraw;
+        private static int heatSpriteSubmissionsThisDraw;
+        private static int heatTerrainMaterialsThisDraw;
+        private static volatile bool optimizedHeatGraphicsPrewarmPending;
 
         public const int DefaultHeatDuration = 1200;
         public const int HeatDamageIntervalTicks = 60;
@@ -123,6 +131,8 @@ namespace SariaMod.TileGlow
         private const float MaximumHeatDistortionIntensity = 1.5f;
         private const string RovaHeatDistortionFilterKey = "SariaMod:RovaHeatDistortion";
         internal const int MaxBeamPlatformBatchTiles = 4096;
+        private const int InitialVisibleHeatCapacity = 1024;
+        private const int InitialHeatSpillCapacity = 2048;
 
         private struct VisualHeatState
         {
@@ -135,32 +145,6 @@ namespace SariaMod.TileGlow
                 Intensity = intensity;
                 NormalizedDistance = normalizedDistance;
                 Reveal = reveal;
-            }
-        }
-
-        private struct VisibleHeatEntry
-        {
-            public int X;
-            public int Y;
-            public Tile Tile;
-            public Vector2 ScreenPosition;
-            public VisualHeatState State;
-            public int BuriedDepth;
-
-            public VisibleHeatEntry(
-                int x,
-                int y,
-                Tile tile,
-                Vector2 screenPosition,
-                VisualHeatState state,
-                int buriedDepth)
-            {
-                X = x;
-                Y = y;
-                Tile = tile;
-                ScreenPosition = screenPosition;
-                State = state;
-                BuriedDepth = buriedDepth;
             }
         }
 
@@ -254,9 +238,8 @@ namespace SariaMod.TileGlow
             platformHeatSpreadSamples ??= new Dictionary<long, BeamHeatSpreadSample>();
             platformHeatCenters ??= new List<Point>();
             centerSlotsByHandle ??= new Dictionary<(int owner, int handle), int>();
-            visibleHeatEntries ??= new List<VisibleHeatEntry>();
-            visibleHeatSpillEntries ??= new List<AdjacentHeatSpillEntry>();
-            visibleHeatSpillIndices ??= new Dictionary<long, int>();
+            EnsureTransientTileHeatBufferCapacities();
+            InitializeOptimizedTileHeatRenderer();
             Array.Fill(heatFieldProjectileIndices, -1);
 
             if (!Main.dedServ)
@@ -276,6 +259,7 @@ namespace SariaMod.TileGlow
         {
             DeactivateRovaHeatDistortion();
             heatDistortionFilterRegistered = false;
+            UnloadOptimizedTileHeatRenderer();
             heatedTiles?.Clear();
             heatedTiles = null;
             tilesToRemove?.Clear();
@@ -290,12 +274,6 @@ namespace SariaMod.TileGlow
             visualStatesToRemove = null;
             visualStateKeys?.Clear();
             visualStateKeys = null;
-            visibleHeatEntries?.Clear();
-            visibleHeatEntries = null;
-            visibleHeatSpillEntries?.Clear();
-            visibleHeatSpillEntries = null;
-            visibleHeatSpillIndices?.Clear();
-            visibleHeatSpillIndices = null;
             buriedDepthCache?.Clear();
             buriedDepthCache = null;
             heatFieldProjectileIndices = null;
@@ -329,6 +307,11 @@ namespace SariaMod.TileGlow
             adjacentHeatSpillAtlas?.Dispose();
             adjacentHeatSpillAtlas = null;
             localScreenHeatIntensity = 0f;
+            heatTerrainMaterialStamps = null;
+            heatTerrainMaterialStampGeneration = 0;
+            optimizedHeatGraphicsPrewarmPending = false;
+            ResetHeatDrawCounters();
+            PublishHeatDrawCounters();
             Instance = null;
         }
 
@@ -336,30 +319,49 @@ namespace SariaMod.TileGlow
         {
             localScreenHeatIntensity = 0f;
             ClearAllHeat();
+            optimizedHeatGraphicsPrewarmPending = !Main.dedServ;
         }
 
         public override void OnWorldUnload()
         {
             localScreenHeatIntensity = 0f;
+            optimizedHeatGraphicsPrewarmPending = false;
             DeactivateRovaHeatDistortion();
             ClearAllHeat();
         }
 
         public override void PreUpdatePlayers()
         {
-            buriedDepthCache?.Clear();
-            heatParticlesSpawnedThisTick = 0;
-            DecayCooldowns(playerHeatDamageCooldowns);
-            UpdateRovaCenterOverheatEmbers();
-            UpdateHeatedTiles();
-            UpdateVisualHeatStates();
-            UpdateHeatFieldProjectiles();
-            ApplyHeatedTileEffects();
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.TileHeatUpdate);
+
+            using (PerformanceProfiler.Measure(PerformanceCategory.TileHeatHeatedTilesUpdate))
+            {
+                buriedDepthCache?.Clear();
+                heatParticlesSpawnedThisTick = 0;
+                DecayCooldowns(playerHeatDamageCooldowns);
+            }
+
+            using (PerformanceProfiler.Measure(PerformanceCategory.TileHeatOverheatUpdate))
+                UpdateRovaCenterOverheatEmbers();
+
+            using (PerformanceProfiler.Measure(PerformanceCategory.TileHeatHeatedTilesUpdate))
+                UpdateHeatedTiles();
+
+            using (PerformanceProfiler.Measure(PerformanceCategory.TileHeatVisualStatesUpdate))
+                UpdateVisualHeatStates();
+
+            using (PerformanceProfiler.Measure(PerformanceCategory.TileHeatFieldUpdate))
+                UpdateHeatFieldProjectiles();
+
+            using (PerformanceProfiler.Measure(PerformanceCategory.TileHeatEffectsUpdate))
+                ApplyHeatedTileEffects();
         }
 
         public override void PostUpdateEverything()
         {
-            UpdateLocalScreenHeatEffect();
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.TileHeatUpdate);
+            using (PerformanceProfiler.Measure(PerformanceCategory.TileHeatScreenUpdate))
+                UpdateLocalScreenHeatEffect();
         }
 
         private static bool IsTileExposedToAir(int x, int y)
@@ -439,411 +441,146 @@ namespace SariaMod.TileGlow
             return depth;
         }
 
+        private static void EnsureTransientTileHeatBufferCapacities()
+        {
+            EnsureListCapacity(tilesToRemove, InitialVisibleHeatCapacity);
+            EnsureListCapacity(visualStatesToRemove, InitialVisibleHeatCapacity);
+            EnsureListCapacity(visualStateKeys, InitialVisibleHeatCapacity);
+            buriedDepthCache?.EnsureCapacity(InitialVisibleHeatCapacity);
+        }
+
+        private static void EnsureListCapacity<T>(List<T> list, int minimumCapacity)
+        {
+            if (list != null && list.Capacity < minimumCapacity)
+                list.Capacity = minimumCapacity;
+        }
+
+        private static void PrepareHeatTerrainMaterialStamps()
+        {
+            int requiredLength = TextureAssets.Tile?.Length ?? 0;
+            if (requiredLength <= 0)
+                return;
+
+            if (heatTerrainMaterialStamps == null)
+            {
+                heatTerrainMaterialStamps = new int[requiredLength];
+                return;
+            }
+
+            if (heatTerrainMaterialStamps.Length < requiredLength)
+            {
+                Array.Resize(ref heatTerrainMaterialStamps, requiredLength);
+                PerformanceProfiler.IncrementCounter(PerformanceCounter.HeatBufferGrowths);
+            }
+        }
+
+        private static void ResetHeatDrawCounters()
+        {
+            visibleHeatedTilesThisDraw = 0;
+            visibleMoltenTilesThisDraw = 0;
+            heatSpillTargetsThisDraw = 0;
+            heatContourRunsThisDraw = 0;
+            heatSpriteSubmissionsThisDraw = 0;
+            heatTerrainMaterialsThisDraw = 0;
+
+            if (heatTerrainMaterialStampGeneration == int.MaxValue)
+            {
+                if (heatTerrainMaterialStamps != null)
+                    Array.Clear(heatTerrainMaterialStamps, 0, heatTerrainMaterialStamps.Length);
+                heatTerrainMaterialStampGeneration = 1;
+            }
+            else
+            {
+                heatTerrainMaterialStampGeneration++;
+            }
+        }
+
+        private static void PublishHeatDrawCounters()
+        {
+            PerformanceProfiler.SetCounter(
+                PerformanceCounter.VisibleHeatedTiles,
+                visibleHeatedTilesThisDraw);
+            PerformanceProfiler.SetCounter(
+                PerformanceCounter.VisibleMoltenTiles,
+                visibleMoltenTilesThisDraw);
+            PerformanceProfiler.SetCounter(
+                PerformanceCounter.HeatSpillTargets,
+                heatSpillTargetsThisDraw);
+            PerformanceProfiler.SetCounter(
+                PerformanceCounter.HeatContourRuns,
+                heatContourRunsThisDraw);
+            PerformanceProfiler.SetCounter(
+                PerformanceCounter.HeatSpriteSubmissions,
+                heatSpriteSubmissionsThisDraw);
+            PerformanceProfiler.SetCounter(
+                PerformanceCounter.HeatTerrainMaterials,
+                heatTerrainMaterialsThisDraw);
+        }
+
+        private static void RecordHeatSpriteSubmission()
+        {
+            heatSpriteSubmissionsThisDraw++;
+        }
+
+        private static void RecordHeatContourRun()
+        {
+            heatContourRunsThisDraw++;
+        }
+
+        private static void RecordHeatTerrainMaterial(int tileType)
+        {
+            if (tileType < 0)
+                return;
+
+            if (heatTerrainMaterialStamps == null
+                || tileType >= heatTerrainMaterialStamps.Length)
+            {
+                int previousLength = heatTerrainMaterialStamps?.Length ?? 0;
+                int requiredLength = Math.Max(
+                    tileType + 1,
+                    Math.Max(64, previousLength * 2));
+                Array.Resize(ref heatTerrainMaterialStamps, requiredLength);
+                PerformanceProfiler.IncrementCounter(PerformanceCounter.HeatBufferGrowths);
+            }
+
+            if (heatTerrainMaterialStamps[tileType] == heatTerrainMaterialStampGeneration)
+                return;
+
+            heatTerrainMaterialStamps[tileType] = heatTerrainMaterialStampGeneration;
+            heatTerrainMaterialsThisDraw++;
+        }
+
+        private static void RecordHeatBufferGrowth(int capacityBefore, int capacityAfter)
+        {
+            if (capacityAfter > capacityBefore)
+                PerformanceProfiler.IncrementCounter(PerformanceCounter.HeatBufferGrowths);
+        }
+
         public override void PostDrawTiles()
         {
-            if (Main.dedServ)
-                return;
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.TileHeatDraw);
+            ResetHeatDrawCounters();
 
-            if (visualHeatStates == null || visualHeatStates.Count == 0)
-                return;
-
-            int currentTick = (int)Main.GameUpdateCount;
-            BuildVisibleHeatEntries();
-            if (visibleHeatEntries.Count == 0)
-                return;
-            EnsureMoltenVisualAtlases();
-
-            // Lay down a deep red molten base, or a blackened cooling tint.
-            // Both stay clipped to the original tile silhouette so only the
-            // later glow contour extends into otherwise unaffected terrain.
-            Main.spriteBatch.Begin(
-                SpriteSortMode.Deferred,
-                BlendState.AlphaBlend,
-                SamplerState.PointClamp,
-                DepthStencilState.None,
-                RasterizerState.CullNone,
-                null,
-                Main.GameViewMatrix.ZoomMatrix
-            );
-
-            for (int i = 0; i < visibleHeatEntries.Count; i++)
+            try
             {
-                VisibleHeatEntry entry = visibleHeatEntries[i];
-                VisualHeatState state = entry.State;
-                bool isDoor = IsDoorHeatSurfaceTile(entry.Tile);
+                if (Main.dedServ)
+                    return;
 
-                if (state.Intensity > MoltenVisualThreshold)
+                if (optimizedHeatGraphicsPrewarmPending)
                 {
-                    float hotAmount = GetMoltenVisualStrength(state.Intensity);
-                    float moltenOpacity = GetMoltenVisualOpacity(state.Intensity) * state.Reveal;
-                    float distanceFalloff = GetSpatialVisualFade(state.NormalizedDistance);
-                    float buriedMultiplier = entry.BuriedDepth >= 2 ? 0.30f : entry.BuriedDepth == 1 ? 0.68f : 1f;
-                    Color deepMoltenColor = Color.Lerp(MoltenShadowRed, MoltenBodyRed, hotAmount);
-                    float deepMoltenAlpha = (0.24f + hotAmount * 0.42f)
-                        * moltenOpacity * distanceFalloff * buriedMultiplier;
-                    if (isDoor)
-                        DrawTileHeat(entry.Tile, entry.X, entry.Y, entry.ScreenPosition, deepMoltenColor * deepMoltenAlpha);
-                    else
-                        DrawTileShapeOverlay(entry.Tile, entry.ScreenPosition, deepMoltenColor * deepMoltenAlpha);
-                    continue;
+                    PrepareHeatTerrainMaterialStamps();
+                    PrewarmOptimizedTileHeatGraphics();
+                    optimizedHeatGraphicsPrewarmPending = false;
                 }
 
-                float coolingAmount = MathHelper.Clamp(
-                    (MoltenVisualThreshold - state.Intensity) / MoltenVisualThreshold,
-                    0f,
-                    1f);
-                float finalFade = MathHelper.Clamp(state.Intensity / 0.05f, 0f, 1f);
-                float coolingAlpha = coolingAmount * finalFade * state.Reveal
-                    * GetSpatialVisualFade(state.NormalizedDistance) * 0.58f;
-                if (isDoor)
-                    DrawTileHeat(entry.Tile, entry.X, entry.Y, entry.ScreenPosition, CoolingBlack * coolingAlpha);
-                else
-                    DrawTileShapeOverlay(entry.Tile, entry.ScreenPosition, CoolingBlack * coolingAlpha);
+                if (visualHeatStates == null || visualHeatStates.Count == 0)
+                    return;
+
+                DrawOptimizedTileHeat();
             }
-
-            Main.spriteBatch.End();
-
-            Main.spriteBatch.Begin(
-                SpriteSortMode.Deferred,
-                BlendState.Additive,
-                SamplerState.PointClamp,
-                DepthStencilState.None,
-                RasterizerState.CullNone,
-                null,
-                Main.GameViewMatrix.ZoomMatrix
-            );
-
-            // Keep terrain textures together before switching to MagicPixel.
-            // This avoids forcing a texture batch change for every heated tile.
-            for (int i = 0; i < visibleHeatEntries.Count; i++)
+            finally
             {
-                VisibleHeatEntry entry = visibleHeatEntries[i];
-                VisualHeatState state = entry.State;
-                if (state.Intensity <= MoltenVisualThreshold)
-                    continue;
-
-                float intensity = state.Intensity;
-                Color bodyColor = GetMoltenBodyColor(intensity);
-                float textureAlpha = GetMoltenBodyVisualOpacity(state, entry.BuriedDepth);
-                DrawTileHeat(entry.Tile, entry.X, entry.Y, entry.ScreenPosition, bodyColor * textureAlpha);
-            }
-
-            // Let a hot tile tint only the nearest half of an adjacent unheated
-            // surface. This is visual-only: the neighbor receives no heat state,
-            // damage, particles, projectile work, or network traffic.
-            for (int i = 0; i < visibleHeatSpillEntries.Count; i++)
-            {
-                AdjacentHeatSpillEntry spill = visibleHeatSpillEntries[i];
-                DrawAdjacentHeatSpill(spill);
-            }
-
-            for (int i = 0; i < visibleHeatEntries.Count; i++)
-            {
-                VisibleHeatEntry entry = visibleHeatEntries[i];
-                VisualHeatState state = entry.State;
-                if (state.Intensity <= MoltenVisualThreshold || IsDoorHeatSurfaceTile(entry.Tile))
-                    continue;
-
-                float hotAmount = GetMoltenVisualStrength(state.Intensity);
-                float moltenOpacity = GetMoltenVisualOpacity(state.Intensity) * state.Reveal;
-                float distanceFalloff = GetSpatialVisualFade(state.NormalizedDistance);
-                float buriedMultiplier = entry.BuriedDepth >= 2 ? 0.28f : entry.BuriedDepth == 1 ? 0.62f : 1f;
-                float pulse = 0.90f + (float)Math.Sin(
-                    currentTick * 0.055f + entry.X * 0.41f + entry.Y * 0.23f) * 0.10f;
-
-                Color moltenFill = Color.Lerp(MoltenBodyRed, LavaRed, hotAmount) *
-                    (0.08f + hotAmount * 0.32f) * moltenOpacity
-                    * distanceFalloff * buriedMultiplier * pulse;
-                DrawTileShapeOverlay(entry.Tile, entry.ScreenPosition, moltenFill);
-            }
-
-            // Common full blocks and flat platforms use one atlas draw for the
-            // complete moving melt line instead of several MagicPixel strips.
-            for (int i = 0; i < visibleHeatEntries.Count; i++)
-            {
-                VisibleHeatEntry entry = visibleHeatEntries[i];
-                VisualHeatState state = entry.State;
-                if (state.Intensity <= MoltenVisualThreshold || !CanUseMeltHighlightAtlas(entry.Tile))
-                    continue;
-
-                float hotAmount = GetMoltenVisualStrength(state.Intensity);
-                float moltenOpacity = GetMoltenVisualOpacity(state.Intensity) * state.Reveal;
-                float distanceFalloff = GetSpatialVisualFade(state.NormalizedDistance);
-                float buriedMultiplier = entry.BuriedDepth >= 2 ? 0.28f : entry.BuriedDepth == 1 ? 0.62f : 1f;
-                DrawMoltenMeltHighlightAtlas(
-                    entry.Tile,
-                    entry.X,
-                    entry.Y,
-                    entry.ScreenPosition,
-                    hotAmount,
-                    moltenOpacity * distanceFalloff * buriedMultiplier,
-                    currentTick);
-            }
-
-            // Irregular geometry keeps the exact row-clipped fallback.
-            for (int i = 0; i < visibleHeatEntries.Count; i++)
-            {
-                VisibleHeatEntry entry = visibleHeatEntries[i];
-                VisualHeatState state = entry.State;
-                if (state.Intensity <= MoltenVisualThreshold
-                    || IsDoorHeatSurfaceTile(entry.Tile)
-                    || CanUseMeltHighlightAtlas(entry.Tile))
-                    continue;
-
-                float hotAmount = GetMoltenVisualStrength(state.Intensity);
-                float moltenOpacity = GetMoltenVisualOpacity(state.Intensity) * state.Reveal;
-                float distanceFalloff = GetSpatialVisualFade(state.NormalizedDistance);
-                float buriedMultiplier = entry.BuriedDepth >= 2 ? 0.28f : entry.BuriedDepth == 1 ? 0.62f : 1f;
-                DrawMoltenMeltHighlights(
-                    entry.Tile,
-                    entry.X,
-                    entry.Y,
-                    entry.ScreenPosition,
-                    hotAmount,
-                    moltenOpacity * distanceFalloff * buriedMultiplier,
-                    currentTick);
-            }
-
-            // Draw the contour after every body tile so adjacent hot tiles form
-            // one shape with no bright seams between them.
-            for (int i = 0; i < visibleHeatEntries.Count; i++)
-            {
-                VisibleHeatEntry entry = visibleHeatEntries[i];
-                if (entry.State.Intensity <= MoltenVisualThreshold
-                    || IsDoorHeatSurfaceTile(entry.Tile))
-                    continue;
-
-                DrawWavyMoltenBoundary(
-                    entry.X,
-                    entry.Y,
-                    entry.State.Intensity,
-                    entry.State.Reveal,
-                    entry.State.NormalizedDistance,
-                    currentTick);
-            }
-
-            Main.spriteBatch.End();
-        }
-
-        private static void BuildVisibleHeatEntries()
-        {
-            visibleHeatEntries.Clear();
-            visibleHeatSpillEntries.Clear();
-            visibleHeatSpillIndices.Clear();
-            foreach (var kvp in visualHeatStates)
-            {
-                VisualHeatState state = kvp.Value;
-                if (state.Intensity <= VisualHeatRemovalThreshold
-                    || GetSpatialVisualFade(state.NormalizedDistance) <= VisualHeatRemovalThreshold)
-                    continue;
-
-                int x = kvp.Key.x;
-                int y = kvp.Key.y;
-                if (x < 0 || x >= Main.maxTilesX || y < 0 || y >= Main.maxTilesY)
-                    continue;
-
-                Vector2 screenPosition = new Vector2(x * 16f, y * 16f) - Main.screenPosition;
-                if (!IsHeatTileOnScreen(screenPosition, MaximumMoltenOverhangPixels + 2f))
-                    continue;
-
-                Tile tile = Main.tile[x, y];
-                if (!IsHeatSurfaceTile(tile) && !IsDoorHeatSurfaceTile(tile))
-                    continue;
-
-                int buriedDepth = state.Intensity > MoltenVisualThreshold
-                    ? GetCachedBuriedDepth(x, y)
-                    : 0;
-                visibleHeatEntries.Add(new VisibleHeatEntry(
-                    x,
-                    y,
-                    tile,
-                    screenPosition,
-                    state,
-                    buriedDepth));
-            }
-
-            BuildVisibleHeatSpillEntries();
-        }
-
-        private static void BuildVisibleHeatSpillEntries()
-        {
-            for (int i = 0; i < visibleHeatEntries.Count; i++)
-            {
-                VisibleHeatEntry source = visibleHeatEntries[i];
-                VisualHeatState state = source.State;
-                if (state.Intensity <= MoltenVisualThreshold || IsDoorHeatSurfaceTile(source.Tile))
-                    continue;
-
-                Color bodyColor = GetMoltenBodyColor(state.Intensity);
-                float desiredDisplayedRed = GetMoltenBodyVisualRed(state, source.BuriedDepth)
-                    * AdjacentHeatSpillStrength;
-                if (desiredDisplayedRed <= 0.001f)
-                    continue;
-
-                GetSourceEdgeCoverages(
-                    source.Tile,
-                    out ushort sourceLeftCoverage,
-                    out ushort sourceRightCoverage,
-                    out ushort sourceTopCoverage,
-                    out ushort sourceBottomCoverage);
-                AddVisibleHeatSpill(
-                    source.X - 1,
-                    source.Y,
-                    SpillFromRight,
-                    sourceLeftCoverage,
-                    bodyColor,
-                    desiredDisplayedRed);
-                AddVisibleHeatSpill(
-                    source.X + 1,
-                    source.Y,
-                    SpillFromLeft,
-                    sourceRightCoverage,
-                    bodyColor,
-                    desiredDisplayedRed);
-                AddVisibleHeatSpill(
-                    source.X,
-                    source.Y - 1,
-                    SpillFromBottom,
-                    sourceTopCoverage,
-                    bodyColor,
-                    desiredDisplayedRed);
-                AddVisibleHeatSpill(
-                    source.X,
-                    source.Y + 1,
-                    SpillFromTop,
-                    sourceBottomCoverage,
-                    bodyColor,
-                    desiredDisplayedRed);
-            }
-
-        }
-
-        private static void AddVisibleHeatSpill(
-            int tileX,
-            int tileY,
-            byte directionMask,
-            ushort sourceEdgeCoverage,
-            Color tint,
-            float desiredDisplayedRed)
-        {
-            if (sourceEdgeCoverage == 0
-                || tileX < 0
-                || tileX >= Main.maxTilesX
-                || tileY < 0
-                || tileY >= Main.maxTilesY)
-            {
-                return;
-            }
-
-            Tile tile = Main.tile[tileX, tileY];
-            if (!IsHeatSurfaceTile(tile))
-                return;
-
-            Vector2 screenPosition = new Vector2(tileX * 16f, tileY * 16f) - Main.screenPosition;
-            if (!IsHeatTileOnScreen(screenPosition, 2f))
-                return;
-
-            int buriedDepth = GetCachedBuriedDepth(tileX, tileY);
-            float buriedMultiplier = buriedDepth >= 2 ? 0.28f : buriedDepth == 1 ? 0.62f : 1f;
-            desiredDisplayedRed *= buriedMultiplier;
-            float nativeDisplayedRed = visualHeatStates.TryGetValue((tileX, tileY), out VisualHeatState targetState)
-                ? GetMoltenBodyVisualRed(targetState, buriedDepth)
-                : 0f;
-            if (nativeDisplayedRed >= desiredDisplayedRed - 0.001f)
-                return;
-
-            float nativeRatio = MathHelper.Clamp(nativeDisplayedRed / desiredDisplayedRed, 0f, 1f);
-            int nativeRatioLevel = (int)Math.Ceiling(nativeRatio * AdjacentHeatSpillNativeRatioLevels);
-            if (nativeRatioLevel >= AdjacentHeatSpillNativeRatioLevels)
-                return;
-
-            float tintRed = Math.Max(0.001f, tint.R / 255f);
-            // SpriteBatch's additive blend applies source alpha. Square-rooting
-            // both scalar factors makes their on-screen red contribution linear.
-            float opacity = (float)Math.Sqrt(desiredDisplayedRed / tintRed);
-            if (opacity <= 0.001f)
-                return;
-
-            long packedKey = PackHeatSpillDirectionKey(tileX, tileY, directionMask);
-            if (visibleHeatSpillIndices.TryGetValue(packedKey, out int existingIndex))
-            {
-                AdjacentHeatSpillEntry existing = visibleHeatSpillEntries[existingIndex];
-                if (desiredDisplayedRed > existing.DesiredDisplayedRed)
-                {
-                    existing.Tint = tint;
-                    existing.Opacity = opacity;
-                    existing.NativeRatioLevel = (byte)nativeRatioLevel;
-                    existing.SourceEdgeCoverage = sourceEdgeCoverage;
-                    existing.DesiredDisplayedRed = desiredDisplayedRed;
-                    existing.NativeDisplayedRed = nativeDisplayedRed;
-                }
-
-                visibleHeatSpillEntries[existingIndex] = existing;
-                return;
-            }
-
-            visibleHeatSpillIndices[packedKey] = visibleHeatSpillEntries.Count;
-            visibleHeatSpillEntries.Add(new AdjacentHeatSpillEntry(
-                tileX,
-                tileY,
-                tile,
-                screenPosition,
-                directionMask,
-                (byte)nativeRatioLevel,
-                sourceEdgeCoverage,
-                tint,
-                opacity,
-                desiredDisplayedRed,
-                nativeDisplayedRed));
-        }
-
-        private static long PackHeatSpillDirectionKey(int tileX, int tileY, byte directionMask)
-        {
-            return ((long)tileX << 36) | ((long)(uint)tileY << 4) | directionMask;
-        }
-
-        private static void GetSourceEdgeCoverages(
-            Tile tile,
-            out ushort leftCoverage,
-            out ushort rightCoverage,
-            out ushort topCoverage,
-            out ushort bottomCoverage)
-        {
-            leftCoverage = 0;
-            rightCoverage = 0;
-            topCoverage = 0;
-            bottomCoverage = 0;
-            if (tile.Slope == SlopeType.Solid
-                && !tile.IsHalfBlock
-                && !IsPlatformTile(tile))
-            {
-                leftCoverage = ushort.MaxValue;
-                rightCoverage = ushort.MaxValue;
-                topCoverage = ushort.MaxValue;
-                bottomCoverage = ushort.MaxValue;
-                return;
-            }
-
-            for (int localY = 0; localY < 16; localY++)
-            {
-                if (!TryGetGeometryRowRange(tile, localY, out int left, out int right))
-                    continue;
-
-                if (left == 0)
-                    leftCoverage |= (ushort)(1 << localY);
-                if (right == 15)
-                    rightCoverage |= (ushort)(1 << localY);
-
-                if (localY == 0)
-                {
-                    for (int localX = left; localX <= right; localX++)
-                        topCoverage |= (ushort)(1 << localX);
-                }
-                else if (localY == 15)
-                {
-                    for (int localX = left; localX <= right; localX++)
-                        bottomCoverage |= (ushort)(1 << localX);
-                }
+                PublishHeatDrawCounters();
             }
         }
 
@@ -869,6 +606,8 @@ namespace SariaMod.TileGlow
                 }
 
                 moltenBoundaryAtlas.SetData(boundaryPixels);
+                PerformanceProfiler.IncrementCounter(
+                    PerformanceCounter.HeatAtlasBuilds);
             }
 
             if (moltenHighlightAtlas == null || moltenHighlightAtlas.IsDisposed)
@@ -904,6 +643,8 @@ namespace SariaMod.TileGlow
                 }
 
                 moltenHighlightAtlas.SetData(highlightPixels);
+                PerformanceProfiler.IncrementCounter(
+                    PerformanceCounter.HeatAtlasBuilds);
             }
 
             if (adjacentHeatSpillAtlas == null || adjacentHeatSpillAtlas.IsDisposed)
@@ -940,6 +681,8 @@ namespace SariaMod.TileGlow
                 }
 
                 adjacentHeatSpillAtlas.SetData(spillPixels);
+                PerformanceProfiler.IncrementCounter(
+                    PerformanceCounter.HeatAtlasBuilds);
             }
         }
 
@@ -1072,13 +815,6 @@ namespace SariaMod.TileGlow
                 + (1f - MinimumMoltenContourFade) * GetSpatialBoundaryFade(normalizedDistance);
         }
 
-        private static bool CanUseMeltHighlightAtlas(Tile tile)
-        {
-            return !IsDoorHeatSurfaceTile(tile)
-                && (IsFullSolidTileGeometry(tile)
-                    || (IsPlatformTile(tile) && tile.Slope == SlopeType.Solid));
-        }
-
         private static void DrawMoltenMeltHighlightAtlas(
             Tile tile,
             int tileX,
@@ -1108,154 +844,12 @@ namespace SariaMod.TileGlow
                 HighlightFrameSize,
                 height);
             float highlightAlpha = (0.10f + meltAmount * 0.24f) * opacity;
+            RecordHeatSpriteSubmission();
             Main.spriteBatch.Draw(
                 moltenHighlightAtlas,
                 destination,
                 source,
                 Color.White * highlightAlpha);
-        }
-
-        private static void DrawMoltenMeltHighlights(
-            Tile tile,
-            int tileX,
-            int tileY,
-            Vector2 screenPos,
-            float hotAmount,
-            float opacity,
-            int currentTick)
-        {
-            float meltAmount = MathHelper.Clamp((hotAmount - 0.52f) / 0.48f, 0f, 1f);
-            meltAmount = meltAmount * meltAmount * (3f - 2f * meltAmount);
-            if (meltAmount <= 0.001f)
-                return;
-
-            Texture2D pixel = TextureAssets.MagicPixel.Value;
-            int screenX = (int)screenPos.X;
-            int screenY = (int)screenPos.Y;
-            float highlightAlpha = (0.10f + meltAmount * 0.24f) * opacity;
-            int meltCenterY = IsPlatformTile(tile) && tile.Slope == SlopeType.Solid ? 3 : 8;
-
-            int runStart = -1;
-            int runY = 0;
-            for (int localX = 0; localX <= 16; localX++)
-            {
-                bool validPixel = false;
-                int localY = 0;
-                if (localX < 16)
-                {
-                    int worldX = tileX * 16 + localX;
-                    float broadFlow = (float)Math.Sin(worldX * 0.22f + currentTick * 0.018f + tileY * 0.61f);
-                    float fineFlow = (float)Math.Sin(worldX * 0.49f - currentTick * 0.011f + tileY * 0.27f);
-                    localY = meltCenterY + (int)Math.Round(broadFlow * 1.4f + fineFlow * 0.6f);
-                    validPixel = IsTileGeometryPixel(tile, localX, localY);
-                }
-
-                if (validPixel && runStart >= 0 && localY == runY)
-                    continue;
-
-                if (runStart >= 0)
-                {
-                    Main.spriteBatch.Draw(
-                        pixel,
-                        new Rectangle(screenX + runStart, screenY + runY, localX - runStart, 1),
-                        MoltenHighlightRed * highlightAlpha);
-                }
-
-                runStart = validPixel ? localX : -1;
-                runY = localY;
-            }
-
-            // One occasional drip keeps the melting motion without adding four
-            // separate pixel draws to every hot tile.
-            if (meltAmount > 0.72f)
-            {
-                int dripX = (tileX * 7 + tileY * 3 + currentTick / 12) & 15;
-                int worldX = tileX * 16 + dripX;
-                float broadFlow = (float)Math.Sin(worldX * 0.22f + currentTick * 0.018f + tileY * 0.61f);
-                float fineFlow = (float)Math.Sin(worldX * 0.49f - currentTick * 0.011f + tileY * 0.27f);
-                int dripY = meltCenterY + (int)Math.Round(broadFlow * 1.4f + fineFlow * 0.6f) + 1;
-                if (IsTileGeometryPixel(tile, dripX, dripY))
-                {
-                    Main.spriteBatch.Draw(
-                        pixel,
-                        new Rectangle(screenX + dripX, screenY + dripY, 1, 2),
-                        LavaRed * highlightAlpha * 0.62f);
-                }
-            }
-        }
-
-        private void DrawTileHeat(Tile tile, int tileX, int tileY, Vector2 screenPos, Color color)
-        {
-            int tileType = tile.TileType;
-
-            Texture2D tileTexture = TextureAssets.Tile[tileType].Value;
-            if (tileTexture == null)
-                return;
-
-            int frameX = tile.TileFrameX;
-            int frameY = tile.TileFrameY;
-
-            if (Main.tileFrame[tileType] > 0)
-            {
-                int animFrameOffset = GetAnimationFrameOffset(tileType, tileX, tileY);
-                frameY += Main.tileFrame[tileType] * animFrameOffset;
-            }
-
-            int sourceWidth = 16;
-            int sourceHeight = 16;
-
-            if (frameX < 0) frameX = 0;
-            if (frameY < 0) frameY = 0;
-            if (frameX + sourceWidth > tileTexture.Width) return;
-            if (frameY + sourceHeight > tileTexture.Height) return;
-
-            var slope = tile.Slope;
-            bool isHalfBlock = tile.IsHalfBlock;
-
-            // Platforms occupy only a thin band, including when hammered into
-            // stairs. Clip both the texture tint and solid overlay to that band.
-            if (IsPlatformTile(tile))
-            {
-                if (slope == SlopeType.Solid)
-                {
-                    Rectangle platformSource = new Rectangle(frameX, frameY, 16, 8);
-                    Rectangle platformDestination = new Rectangle(
-                        (int)screenPos.X,
-                        (int)screenPos.Y,
-                        16,
-                        8);
-                    Main.spriteBatch.Draw(tileTexture, platformDestination, platformSource, color);
-                    return;
-                }
-
-                for (int row = 0; row < 16; row++)
-                {
-                    if (!TryGetGeometryRowRange(tile, row, out int firstPixel, out int lastPixel))
-                        continue;
-
-                    int width = lastPixel - firstPixel + 1;
-                    Rectangle platformSource = new Rectangle(frameX + firstPixel, frameY + row, width, 1);
-                    Rectangle platformDestination = new Rectangle(
-                        (int)screenPos.X + firstPixel,
-                        (int)screenPos.Y + row,
-                        width,
-                        1);
-                    Main.spriteBatch.Draw(tileTexture, platformDestination, platformSource, color);
-                }
-
-                return;
-            }
-
-            if (slope != SlopeType.Solid || isHalfBlock)
-            {
-                DrawSlopedOrHalfTileHeat(tile, tileTexture, frameX, frameY, slope, isHalfBlock, screenPos, color);
-                return;
-            }
-
-            Rectangle sourceRect = new Rectangle(frameX, frameY, sourceWidth, sourceHeight);
-            Rectangle destRect = new Rectangle((int)screenPos.X, (int)screenPos.Y, 16, 16);
-
-            Main.spriteBatch.Draw(tileTexture, destRect, sourceRect, color);
         }
 
         private int GetAnimationFrameOffset(int tileType, int tileX, int tileY)
@@ -1278,300 +872,6 @@ namespace SariaMod.TileGlow
             return 18;
         }
 
-        private void DrawSlopedOrHalfTileHeat(Tile tile, Texture2D texture, int frameX, int frameY,
-            SlopeType slope, bool isHalfBlock, Vector2 screenPos, Color color)
-        {
-            if (frameX < 0 || frameY < 0 || frameX + 16 > texture.Width || frameY + 16 > texture.Height)
-                return;
-
-            if (isHalfBlock && slope == SlopeType.Solid)
-            {
-                if (frameY + 16 > texture.Height) return;
-
-                Rectangle sourceRect = new Rectangle(frameX, frameY + 8, 16, 8);
-                Rectangle destRect = new Rectangle((int)screenPos.X, (int)screenPos.Y + 8, 16, 8);
-                Main.spriteBatch.Draw(texture, destRect, sourceRect, color);
-                return;
-            }
-
-            for (int row = 0; row < 16; row++)
-            {
-                if (frameY + row >= texture.Height) break;
-
-                int clipLeft = 0;
-                int clipRight = 0;
-
-                switch (slope)
-                {
-                    case SlopeType.SlopeDownRight:
-                        clipLeft = 15 - row;
-                        break;
-                    case SlopeType.SlopeDownLeft:
-                        clipRight = 15 - row;
-                        break;
-                    case SlopeType.SlopeUpRight:
-                        clipLeft = row;
-                        break;
-                    case SlopeType.SlopeUpLeft:
-                        clipRight = row;
-                        break;
-                }
-
-                int width = 16 - clipLeft - clipRight;
-
-                if (width > 0 && frameX + clipLeft + width <= texture.Width)
-                {
-                    Rectangle srcRow = new Rectangle(frameX + clipLeft, frameY + row, width, 1);
-                    Rectangle destRow = new Rectangle((int)screenPos.X + clipLeft, (int)screenPos.Y + row, width, 1);
-                    Main.spriteBatch.Draw(texture, destRow, srcRow, color);
-                }
-            }
-        }
-
-        private static void DrawTileShapeOverlay(Tile tile, Vector2 screenPos, Color color)
-        {
-            if (!tile.HasTile || tile.IsActuated || color == Color.Transparent)
-                return;
-
-            Texture2D pixel = TextureAssets.MagicPixel.Value;
-            int screenX = (int)screenPos.X;
-            int screenY = (int)screenPos.Y;
-
-            if (IsPlatformTile(tile))
-            {
-                if (tile.Slope == SlopeType.Solid)
-                {
-                    Main.spriteBatch.Draw(pixel, new Rectangle(screenX, screenY, 16, 8), color);
-                    return;
-                }
-
-                for (int row = 0; row < 16; row++)
-                {
-                    if (TryGetGeometryRowRange(tile, row, out int firstPixel, out int lastPixel))
-                    {
-                        Main.spriteBatch.Draw(
-                            pixel,
-                            new Rectangle(screenX + firstPixel, screenY + row, lastPixel - firstPixel + 1, 1),
-                            color);
-                    }
-                }
-
-                return;
-            }
-
-            if (tile.IsHalfBlock && tile.Slope == SlopeType.Solid)
-            {
-                Main.spriteBatch.Draw(pixel, new Rectangle(screenX, screenY + 8, 16, 8), color);
-                return;
-            }
-
-            if (tile.Slope == SlopeType.Solid)
-            {
-                Main.spriteBatch.Draw(pixel, new Rectangle(screenX, screenY, 16, 16), color);
-                return;
-            }
-
-            for (int row = 0; row < 16; row++)
-            {
-                int clipLeft = 0;
-                int clipRight = 0;
-
-                switch (tile.Slope)
-                {
-                    case SlopeType.SlopeDownRight:
-                        clipLeft = 15 - row;
-                        break;
-                    case SlopeType.SlopeDownLeft:
-                        clipRight = 15 - row;
-                        break;
-                    case SlopeType.SlopeUpRight:
-                        clipLeft = row;
-                        break;
-                    case SlopeType.SlopeUpLeft:
-                        clipRight = row;
-                        break;
-                }
-
-                int width = 16 - clipLeft - clipRight;
-                if (width > 0)
-                {
-                    Main.spriteBatch.Draw(
-                        pixel,
-                        new Rectangle(screenX + clipLeft, screenY + row, width, 1),
-                        color);
-                }
-            }
-        }
-
-        private static void DrawAdjacentHeatSpill(AdjacentHeatSpillEntry spill)
-        {
-            if (adjacentHeatSpillAtlas == null
-                || spill.DirectionMask == 0
-                || (spill.DirectionMask & (spill.DirectionMask - 1)) != 0
-                || spill.Opacity <= 0.001f
-                || spill.SourceEdgeCoverage == 0
-                || !spill.Tile.HasTile
-                || spill.Tile.IsActuated)
-            {
-                return;
-            }
-
-            Span<int> directionEntryIndices = stackalloc int[AdjacentHeatSpillDirectionCount];
-            directionEntryIndices.Fill(-1);
-            int firstDirectionIndex = -1;
-            int directionEntryCount = 0;
-            for (int directionIndex = 0; directionIndex < AdjacentHeatSpillDirectionCount; directionIndex++)
-            {
-                byte direction = (byte)(1 << directionIndex);
-                if (!visibleHeatSpillIndices.TryGetValue(
-                    PackHeatSpillDirectionKey(spill.X, spill.Y, direction),
-                    out int entryIndex))
-                {
-                    continue;
-                }
-
-                directionEntryIndices[directionIndex] = entryIndex;
-                directionEntryCount++;
-                if (firstDirectionIndex < 0)
-                    firstDirectionIndex = directionIndex;
-            }
-
-            // The outer draw loop visits every directional entry. Only the first
-            // one for this target builds and draws the combined pixel-local field.
-            if (firstDirectionIndex < 0
-                || spill.DirectionMask != (byte)(1 << firstDirectionIndex))
-            {
-                return;
-            }
-
-            int screenX = (int)spill.ScreenPosition.X;
-            int screenY = (int)spill.ScreenPosition.Y;
-            if (directionEntryCount == 1
-                && spill.SourceEdgeCoverage == ushort.MaxValue
-                && spill.Tile.Slope == SlopeType.Solid
-                && !spill.Tile.IsHalfBlock
-                && !IsPlatformTile(spill.Tile))
-            {
-                DrawAdjacentHeatSpillRectangle(
-                    screenX,
-                    screenY,
-                    firstDirectionIndex * AdjacentHeatSpillFrameSize,
-                    spill.NativeRatioLevel * AdjacentHeatSpillFrameSize,
-                    0,
-                    0,
-                    AdjacentHeatSpillFrameSize,
-                    AdjacentHeatSpillFrameSize,
-                    spill.Tint * spill.Opacity);
-                return;
-            }
-
-            Span<byte> winningDirections = stackalloc byte[AdjacentHeatSpillFrameSize * AdjacentHeatSpillFrameSize];
-            winningDirections.Clear();
-            for (int localY = 0; localY < AdjacentHeatSpillFrameSize; localY++)
-            {
-                for (int localX = 0; localX < AdjacentHeatSpillFrameSize; localX++)
-                {
-                    if (!IsTileGeometryPixel(spill.Tile, localX, localY))
-                        continue;
-
-                    float strongestContribution = 0.001f;
-                    byte winningDirection = 0;
-                    for (int directionIndex = 0; directionIndex < AdjacentHeatSpillDirectionCount; directionIndex++)
-                    {
-                        int entryIndex = directionEntryIndices[directionIndex];
-                        if (entryIndex < 0)
-                            continue;
-
-                        AdjacentHeatSpillEntry candidate = visibleHeatSpillEntries[entryIndex];
-                        bool sourceCoversPixel = candidate.DirectionMask == SpillFromLeft
-                            || candidate.DirectionMask == SpillFromRight
-                                ? (candidate.SourceEdgeCoverage & (1 << localY)) != 0
-                                : (candidate.SourceEdgeCoverage & (1 << localX)) != 0;
-                        if (!sourceCoversPixel)
-                            continue;
-
-                        float fade = GetAdjacentHeatSpillDirectionFade(
-                            candidate.DirectionMask,
-                            localX,
-                            localY);
-                        float contribution = candidate.DesiredDisplayedRed * fade
-                            - candidate.NativeDisplayedRed;
-                        if (contribution > strongestContribution)
-                        {
-                            strongestContribution = contribution;
-                            winningDirection = candidate.DirectionMask;
-                        }
-                    }
-
-                    winningDirections[localY * AdjacentHeatSpillFrameSize + localX]
-                        = winningDirection;
-                }
-            }
-
-            // Greedily combine equal winners into rectangles. A single-sided
-            // full block remains one draw, while complex corners and slopes use
-            // only the small number of rectangles their silhouettes require.
-            for (int localY = 0; localY < 16; localY++)
-            {
-                int localX = 0;
-                while (localX < 16)
-                {
-                    byte direction = winningDirections[localY * 16 + localX];
-                    if (direction == 0)
-                    {
-                        localX++;
-                        continue;
-                    }
-
-                    int width = 1;
-                    while (localX + width < 16
-                        && winningDirections[localY * 16 + localX + width] == direction)
-                    {
-                        width++;
-                    }
-
-                    int height = 1;
-                    bool canExtend = true;
-                    while (localY + height < 16 && canExtend)
-                    {
-                        for (int scanX = localX; scanX < localX + width; scanX++)
-                        {
-                            if (winningDirections[(localY + height) * 16 + scanX] != direction)
-                            {
-                                canExtend = false;
-                                break;
-                            }
-                        }
-
-                        if (canExtend)
-                            height++;
-                    }
-
-                    int directionIndex = GetAdjacentHeatSpillDirectionIndex(direction);
-                    AdjacentHeatSpillEntry winner = visibleHeatSpillEntries[
-                        directionEntryIndices[directionIndex]];
-                    DrawAdjacentHeatSpillRectangle(
-                        screenX,
-                        screenY,
-                        directionIndex * AdjacentHeatSpillFrameSize,
-                        winner.NativeRatioLevel * AdjacentHeatSpillFrameSize,
-                        localX,
-                        localY,
-                        width,
-                        height,
-                        winner.Tint * winner.Opacity);
-
-                    for (int clearY = localY; clearY < localY + height; clearY++)
-                    {
-                        for (int clearX = localX; clearX < localX + width; clearX++)
-                            winningDirections[clearY * 16 + clearX] = 0;
-                    }
-
-                    localX += width;
-                }
-            }
-        }
-
         private static void DrawAdjacentHeatSpillRectangle(
             int screenX,
             int screenY,
@@ -1583,6 +883,7 @@ namespace SariaMod.TileGlow
             int height,
             Color color)
         {
+            RecordHeatSpriteSubmission();
             Main.spriteBatch.Draw(
                 adjacentHeatSpillAtlas,
                 new Rectangle(screenX + localX, screenY + localY, width, height),
@@ -1601,231 +902,6 @@ namespace SariaMod.TileGlow
             if (direction == SpillFromBottom)
                 return 3;
             return -1;
-        }
-
-        private static void DrawWavyMoltenBoundary(
-            int tileX,
-            int tileY,
-            float intensity,
-            float reveal,
-            float normalizedDistance,
-            int currentTick)
-        {
-            if (tileX < 0 || tileX >= Main.maxTilesX || tileY < 0 || tileY >= Main.maxTilesY)
-                return;
-
-            Tile tile = Main.tile[tileX, tileY];
-            if (!tile.HasTile || tile.IsActuated)
-                return;
-
-            int worldLeft = tileX * 16;
-            int worldTop = tileY * 16;
-            float strength = GetMoltenVisualStrength(intensity);
-            float moltenOpacity = GetMoltenVisualOpacity(intensity) * reveal
-                * GetSpatialContourFade(normalizedDistance);
-            if (moltenOpacity <= 0.001f)
-                return;
-
-            bool fullSolidTile = IsFullSolidTileGeometry(tile);
-            float visualCoverage = GetMoltenVisualCoverage(tileX, tileY);
-
-            if (!fullSolidTile || !IsMoltenFullSolidTile(tileX, tileY - 1, visualCoverage))
-                DrawHorizontalBoundaryRuns(tile, worldLeft, worldTop, -1, strength, moltenOpacity, reveal, visualCoverage, currentTick);
-            if (!fullSolidTile || !IsMoltenFullSolidTile(tileX, tileY + 1, visualCoverage))
-                DrawHorizontalBoundaryRuns(tile, worldLeft, worldTop, 1, strength, moltenOpacity, reveal, visualCoverage, currentTick);
-            if (!fullSolidTile || !IsMoltenFullSolidTile(tileX - 1, tileY, visualCoverage))
-                DrawVerticalBoundaryRuns(tile, worldLeft, worldTop, -1, strength, moltenOpacity, reveal, visualCoverage, currentTick);
-            if (!fullSolidTile || !IsMoltenFullSolidTile(tileX + 1, tileY, visualCoverage))
-                DrawVerticalBoundaryRuns(tile, worldLeft, worldTop, 1, strength, moltenOpacity, reveal, visualCoverage, currentTick);
-        }
-
-        private static void DrawHorizontalBoundaryRuns(
-            Tile tile,
-            int worldLeft,
-            int worldTop,
-            int normalY,
-            float strength,
-            float moltenOpacity,
-            float reveal,
-            float visualCoverage,
-            int currentTick)
-        {
-            int runStart = -1;
-            int runWorldY = 0;
-            int runOverhang = 0;
-            float runTransition = 0f;
-
-            for (int localX = 0; localX <= 16; localX++)
-            {
-                bool exposed = false;
-                int worldY = 0;
-                int overhang = 0;
-                float transition = 0f;
-
-                if (localX < 16)
-                {
-                    int localY = FindVerticalGeometryEdge(tile, localX, normalY < 0);
-                    if (localY >= 0)
-                    {
-                        int worldX = worldLeft + localX;
-                        worldY = worldTop + localY;
-                        float neighborCoverage = GetMoltenVisualPixelCoverage(worldX, worldY + normalY);
-                        transition = GetMoltenBoundaryTransition(visualCoverage, neighborCoverage);
-                        exposed = transition > 0f;
-                        if (exposed)
-                        {
-                            overhang = GetMoltenBoundaryOverhang(
-                                worldX,
-                                worldY,
-                                0,
-                                normalY,
-                                reveal,
-                                currentTick);
-                        }
-                    }
-                }
-
-                bool continuesRun = exposed
-                    && runStart >= 0
-                    && worldY == runWorldY
-                    && overhang == runOverhang
-                    && Math.Abs(transition - runTransition) <= 0.0001f;
-                if (continuesRun)
-                    continue;
-
-                if (runStart >= 0)
-                {
-                    DrawMoltenBoundaryRun(
-                        worldLeft + runStart,
-                        runWorldY,
-                        1,
-                        0,
-                        0,
-                        normalY,
-                        localX - runStart,
-                        runOverhang,
-                        strength,
-                        moltenOpacity * runTransition,
-                        currentTick);
-                }
-
-                if (exposed)
-                {
-                    runStart = localX;
-                    runWorldY = worldY;
-                    runOverhang = overhang;
-                    runTransition = transition;
-                }
-                else
-                {
-                    runStart = -1;
-                }
-            }
-        }
-
-        private static void DrawVerticalBoundaryRuns(
-            Tile tile,
-            int worldLeft,
-            int worldTop,
-            int normalX,
-            float strength,
-            float moltenOpacity,
-            float reveal,
-            float visualCoverage,
-            int currentTick)
-        {
-            int runStart = -1;
-            int runWorldX = 0;
-            int runOverhang = 0;
-            float runTransition = 0f;
-
-            for (int localY = 0; localY <= 16; localY++)
-            {
-                bool exposed = false;
-                int worldX = 0;
-                int overhang = 0;
-                float transition = 0f;
-
-                if (localY < 16)
-                {
-                    int localX = FindHorizontalGeometryEdge(tile, localY, normalX < 0);
-                    if (localX >= 0)
-                    {
-                        worldX = worldLeft + localX;
-                        int worldY = worldTop + localY;
-                        float neighborCoverage = GetMoltenVisualPixelCoverage(worldX + normalX, worldY);
-                        transition = GetMoltenBoundaryTransition(visualCoverage, neighborCoverage);
-                        exposed = transition > 0f;
-                        if (exposed)
-                        {
-                            overhang = GetMoltenBoundaryOverhang(
-                                worldX,
-                                worldY,
-                                normalX,
-                                0,
-                                reveal,
-                                currentTick);
-                        }
-                    }
-                }
-
-                bool continuesRun = exposed
-                    && runStart >= 0
-                    && worldX == runWorldX
-                    && overhang == runOverhang
-                    && Math.Abs(transition - runTransition) <= 0.0001f;
-                if (continuesRun)
-                    continue;
-
-                if (runStart >= 0)
-                {
-                    DrawMoltenBoundaryRun(
-                        runWorldX,
-                        worldTop + runStart,
-                        0,
-                        1,
-                        normalX,
-                        0,
-                        localY - runStart,
-                        runOverhang,
-                        strength,
-                        moltenOpacity * runTransition,
-                        currentTick);
-                }
-
-                if (exposed)
-                {
-                    runStart = localY;
-                    runWorldX = worldX;
-                    runOverhang = overhang;
-                    runTransition = transition;
-                }
-                else
-                {
-                    runStart = -1;
-                }
-            }
-        }
-
-        private static int FindVerticalGeometryEdge(Tile tile, int localX, bool findTop)
-        {
-            return TryGetGeometryColumnRange(tile, localX, out int top, out int bottom)
-                ? findTop ? top : bottom
-                : -1;
-        }
-
-        private static int FindHorizontalGeometryEdge(Tile tile, int localY, bool findLeft)
-        {
-            return TryGetGeometryRowRange(tile, localY, out int left, out int right)
-                ? findLeft ? left : right
-                : -1;
-        }
-
-        private static bool IsTileGeometryPixel(Tile tile, int localX, int localY)
-        {
-            return TryGetGeometryRowRange(tile, localY, out int left, out int right)
-                && localX >= left
-                && localX <= right;
         }
 
         private static bool IsPlatformTile(Tile tile)
@@ -1872,32 +948,6 @@ namespace SariaMod.TileGlow
                 && !IsPlatformTile(tile)
                 && !tile.IsHalfBlock
                 && tile.Slope == SlopeType.Solid;
-        }
-
-        private static bool IsMoltenFullSolidTile(int tileX, int tileY, float requiredCoverage)
-        {
-            if (tileX < 0 || tileX >= Main.maxTilesX
-                || tileY < 0 || tileY >= Main.maxTilesY
-                || visualHeatStates == null
-                || !visualHeatStates.TryGetValue((tileX, tileY), out VisualHeatState state))
-            {
-                return false;
-            }
-
-            return state.Intensity > MoltenVisualThreshold
-                && HasComparableMoltenCoverage(GetMoltenVisualCoverage(tileX, tileY, state), requiredCoverage)
-                && IsFullSolidTileGeometry(Main.tile[tileX, tileY]);
-        }
-
-        private static float GetMoltenVisualCoverage(int tileX, int tileY)
-        {
-            if (visualHeatStates == null
-                || !visualHeatStates.TryGetValue((tileX, tileY), out VisualHeatState state))
-            {
-                return 0f;
-            }
-
-            return GetMoltenVisualCoverage(tileX, tileY, state);
         }
 
         private static float GetMoltenVisualCoverage(int tileX, int tileY, VisualHeatState state)
@@ -2058,26 +1108,6 @@ namespace SariaMod.TileGlow
             return true;
         }
 
-        private static float GetMoltenVisualPixelCoverage(int worldX, int worldY)
-        {
-            if (worldX < 0 || worldY < 0
-                || worldX >= Main.maxTilesX * 16 || worldY >= Main.maxTilesY * 16
-                || visualHeatStates == null)
-            {
-                return 0f;
-            }
-
-            int tileX = worldX / 16;
-            int tileY = worldY / 16;
-            if (!visualHeatStates.TryGetValue((tileX, tileY), out VisualHeatState state))
-                return 0f;
-
-            Tile tile = Main.tile[tileX, tileY];
-            return IsTileGeometryPixel(tile, worldX - tileX * 16, worldY - tileY * 16)
-                ? GetMoltenVisualCoverage(tileX, tileY, state)
-                : 0f;
-        }
-
         private static float GetMoltenBoundaryTransition(float sourceCoverage, float neighborCoverage)
         {
             if (sourceCoverage <= 0.001f
@@ -2173,6 +1203,8 @@ namespace SariaMod.TileGlow
 
             Color boundaryTint = Color.Lerp(new Color(180, 88, 62), Color.White, strength)
                 * (0.38f + strength * 0.42f) * moltenOpacity * pulse;
+            RecordHeatContourRun();
+            RecordHeatSpriteSubmission();
             Main.spriteBatch.Draw(
                 moltenBoundaryAtlas,
                 destination,
@@ -2186,6 +1218,8 @@ namespace SariaMod.TileGlow
 
         public static void ApplyHeatInRadius(Vector2 worldCenter, float radius, int duration = DefaultHeatDuration, int owner = -1, int damage = 0)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.TileHeatApply);
+
             if (heatedTiles == null)
                 return;
 
@@ -2221,6 +1255,8 @@ namespace SariaMod.TileGlow
 
         public static void ApplyBeamImpact(int tileX, int tileY, int duration, int owner, int damage)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.TileHeatApply);
+
             if (heatedTiles == null)
                 return;
 
@@ -2358,6 +1394,8 @@ namespace SariaMod.TileGlow
             List<Point> platformHits = null,
             HashSet<long> platformHitKeys = null)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.TileHeatApply);
+
             if (heatedTiles == null
                 || !float.IsFinite(beamStart.X)
                 || !float.IsFinite(beamStart.Y)
@@ -2476,6 +1514,8 @@ namespace SariaMod.TileGlow
             int owner,
             int damage)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.TileHeatApply);
+
             if (heatedTiles == null || platformTiles == null || platformTiles.Count == 0)
                 return;
 
@@ -2742,6 +1782,8 @@ namespace SariaMod.TileGlow
             if (!heatedTiles.TryGetValue(key, out TileHeatData existing))
             {
                 heatedTiles[key] = incoming;
+                PerformanceProfiler.IncrementCounter(
+                    PerformanceCounter.HeatedTileAdditions);
                 return;
             }
 
@@ -2764,6 +1806,8 @@ namespace SariaMod.TileGlow
                     strongestProfile.MaxRadius,
                     owner,
                     Math.Max(existing.Damage, damage));
+                PerformanceProfiler.IncrementCounter(
+                    PerformanceCounter.HeatedTileReheats);
                 return;
             }
 
@@ -2788,13 +1832,18 @@ namespace SariaMod.TileGlow
                     maxRadius,
                     owner,
                     damage);
+                PerformanceProfiler.IncrementCounter(
+                    PerformanceCounter.HeatedTileReheats);
             }
         }
 
         private void UpdateHeatedTiles()
         {
             if (heatedTiles == null || heatedTiles.Count == 0)
+            {
+                PerformanceProfiler.SetCounter(PerformanceCounter.HeatedTiles, 0);
                 return;
+            }
 
             int currentTick = (int)Main.GameUpdateCount;
             bool allowVisuals = !Main.dedServ;
@@ -2807,6 +1856,8 @@ namespace SariaMod.TileGlow
                 if (data.IsExpired(currentTick))
                 {
                     tilesToRemove.Add(kvp.Key);
+                    PerformanceProfiler.IncrementCounter(
+                        PerformanceCounter.HeatedTileExpirations);
                     continue;
                 }
 
@@ -2886,6 +1937,8 @@ namespace SariaMod.TileGlow
             {
                 heatedTiles.Remove(key);
             }
+
+            PerformanceProfiler.SetCounter(PerformanceCounter.HeatedTiles, heatedTiles.Count);
         }
 
         private static void UpdateVisualHeatStates()
@@ -2905,6 +1958,7 @@ namespace SariaMod.TileGlow
                     if (!hadVisualState)
                     {
                         state = new VisualHeatState(0f, kvp.Value.NormalizedDistance, 0f);
+                        TrackOptimizedVisualHeatTile(kvp.Key.x, kvp.Key.y);
                     }
 
                     float rate = targetIntensity > state.Intensity
@@ -2945,7 +1999,15 @@ namespace SariaMod.TileGlow
             }
 
             for (int i = 0; i < visualStatesToRemove.Count; i++)
-                visualHeatStates.Remove(visualStatesToRemove[i]);
+            {
+                (int x, int y) key = visualStatesToRemove[i];
+                if (visualHeatStates.Remove(key))
+                {
+                    UntrackOptimizedVisualHeatTile(key.x, key.y);
+                    PerformanceProfiler.IncrementCounter(
+                        PerformanceCounter.VisualHeatRemovals);
+                }
+            }
         }
 
         private static void UpdateHeatFieldProjectiles()
@@ -3012,7 +2074,8 @@ namespace SariaMod.TileGlow
                     && projectileIndex < Main.maxProjectiles
                     && Main.projectile[projectileIndex].active
                     && Main.projectile[projectileIndex].type == heatFieldType
-                    && Main.projectile[projectileIndex].owner == owner;
+                    && Main.projectile[projectileIndex].ModProjectile is RovaHeatField linkedHeatField
+                    && linkedHeatField.SourceOwner == owner;
 
                 if (!validProjectile)
                 {
@@ -3023,7 +2086,7 @@ namespace SariaMod.TileGlow
                 if (!heatFieldOwnerNeeded[owner])
                 {
                     if (validProjectile)
-                        Main.projectile[projectileIndex].Kill();
+                        TerminateHeatField(Main.projectile[projectileIndex]);
 
                     heatFieldProjectileIndices[owner] = -1;
                     continue;
@@ -3034,19 +2097,12 @@ namespace SariaMod.TileGlow
                 if (validProjectile)
                 {
                     Projectile activeHeatField = Main.projectile[projectileIndex];
-                    bool changed = activeHeatField.position.X != bounds.X
-                        || activeHeatField.position.Y != bounds.Y
-                        || activeHeatField.width != bounds.Width
-                        || activeHeatField.height != bounds.Height
-                        || activeHeatField.damage != damage;
                     activeHeatField.position = new Vector2(bounds.X, bounds.Y);
                     activeHeatField.width = Math.Max(2, bounds.Width);
                     activeHeatField.height = Math.Max(2, bounds.Height);
                     activeHeatField.damage = damage;
                     activeHeatField.velocity = Vector2.Zero;
                     activeHeatField.timeLeft = 60;
-                    if (changed && Main.netMode == NetmodeID.Server)
-                        activeHeatField.netUpdate = true;
                     continue;
                 }
 
@@ -3057,7 +2113,9 @@ namespace SariaMod.TileGlow
                     heatFieldType,
                     damage,
                     0f,
-                    owner);
+                    GetServerHelperNetworkOwner(owner),
+                    owner,
+                    RovaHeatField.SourceOwnerMarker);
 
                 if (newIndex < 0 || newIndex >= Main.maxProjectiles)
                     continue;
@@ -3067,9 +2125,20 @@ namespace SariaMod.TileGlow
                 heatField.width = Math.Max(2, bounds.Width);
                 heatField.height = Math.Max(2, bounds.Height);
                 heatField.timeLeft = 60;
-                heatField.netUpdate = true;
+                heatField.netUpdate = false;
                 heatFieldProjectileIndices[owner] = newIndex;
             }
+        }
+
+        private static void TerminateHeatField(Projectile heatField)
+        {
+            if (heatField == null || !heatField.active)
+                return;
+
+            // The server owns this projectile in owner 255's identity space,
+            // so its normal kill packet cannot collide with any player's Saria
+            // and also removes the invisible client replicas cleanly.
+            heatField.Kill();
         }
 
         internal static bool TryGetHeatFieldBounds(int owner, out Rectangle bounds, out int damage)
@@ -3138,14 +2207,18 @@ namespace SariaMod.TileGlow
                 }
 
                 RovaEmber ember = projectile.active ? projectile.ModProjectile as RovaEmber : null;
-                if (!ReferenceEquals(centerOverheatEmberInstances[i], ember))
-                    centerOverheatEmberInstances[i] = null;
-                if (!ReferenceEquals(tileHeatEmberInstances[i], ember))
-                    tileHeatEmberInstances[i] = null;
+                centerOverheatEmberInstances[i] = ember?.SourceKind
+                    == RovaEmberSourceKind.CenterOverheat
+                    ? ember
+                    : null;
+                tileHeatEmberInstances[i] = ember?.SourceKind
+                    == RovaEmberSourceKind.FallingTile
+                    ? ember
+                    : null;
 
                 if (ember != null)
                 {
-                    int emberOwner = projectile.owner;
+                    int emberOwner = ember.SourceOwner;
                     if (ReferenceEquals(centerOverheatEmberInstances[i], ember))
                     {
                         activeCenterEmberCount++;
@@ -3400,28 +2473,19 @@ namespace SariaMod.TileGlow
             Vector2 velocity = new Vector2(
                 Main.rand.NextFloat(-0.55f, 0.55f),
                 Main.rand.NextFloat(1.6f, 3.2f));
-            int projectileIndex = Projectile.NewProjectile(
-                new EntitySource_Misc("SariaRovaCenterOverheat"),
-                position,
-                velocity,
-                ModContent.ProjectileType<RovaEmber>(),
-                damage,
-                0f,
-                owner
-            );
-
-            if (projectileIndex < 0 || projectileIndex >= Main.maxProjectiles)
-                return false;
-
-            if (centerOverheatEmberInstances != null
-                && projectileIndex < centerOverheatEmberInstances.Length)
-            {
-                centerOverheatEmberInstances[projectileIndex] =
-                    Main.projectile[projectileIndex].ModProjectile as RovaEmber;
-            }
-
-            Main.projectile[projectileIndex].netUpdate = true;
-            return true;
+            return Main.netMode == NetmodeID.Server
+                ? RovaEmberSpawnNetworking.SendSpawnRequest(
+                    owner,
+                    RovaEmberSourceKind.CenterOverheat,
+                    position,
+                    velocity,
+                    damage)
+                : RovaEmberSpawnNetworking.TrySpawnLocally(
+                    owner,
+                    RovaEmberSourceKind.CenterOverheat,
+                    position,
+                    velocity,
+                    damage);
         }
 
         private static bool SpawnFallingTileEmber(int x, int y, TileHeatData data)
@@ -3439,25 +2503,37 @@ namespace SariaMod.TileGlow
             Vector2 velocity = new Vector2(
                 Main.rand.NextFloat(-0.4f, 0.4f),
                 Main.rand.NextFloat(1.6f, 3.2f));
-            int projectileIndex = Projectile.NewProjectile(
-                new EntitySource_Misc("SariaTileHeat"),
-                position,
-                velocity,
-                ModContent.ProjectileType<RovaEmber>(),
-                damage,
-                0f,
-                data.Owner);
-
-            if (projectileIndex < 0 || projectileIndex >= Main.maxProjectiles)
+            bool spawned = Main.netMode == NetmodeID.Server
+                ? RovaEmberSpawnNetworking.SendSpawnRequest(
+                    data.Owner,
+                    RovaEmberSourceKind.FallingTile,
+                    position,
+                    velocity,
+                    damage)
+                : RovaEmberSpawnNetworking.TrySpawnLocally(
+                    data.Owner,
+                    RovaEmberSourceKind.FallingTile,
+                    position,
+                    velocity,
+                    damage);
+            if (!spawned)
                 return false;
 
-            if (tileHeatEmberInstances != null && projectileIndex < tileHeatEmberInstances.Length)
-                tileHeatEmberInstances[projectileIndex] = Main.projectile[projectileIndex].ModProjectile as RovaEmber;
             if (tileEmberCountsByOwner != null && data.Owner < tileEmberCountsByOwner.Length)
                 tileEmberCountsByOwner[data.Owner]++;
 
-            Main.projectile[projectileIndex].netUpdate = true;
             return true;
+        }
+
+        private static int GetServerHelperNetworkOwner(int sourceOwner)
+        {
+            // A dedicated server must never allocate a helper in a player's
+            // owner/identity namespace. Terraria's projectile packets do not
+            // include a type, so a colliding Ember or HeatField identity can
+            // otherwise overwrite or kill Saria. The helper synchronizes its
+            // real gameplay owner separately; the server owns only the network
+            // identity.
+            return Main.netMode == NetmodeID.Server ? Main.myPlayer : sourceOwner;
         }
 
         private static float GetHeatIntensity(TileHeatData data, int currentTick)
@@ -3564,18 +2640,21 @@ namespace SariaMod.TileGlow
                 if (Main.netMode == NetmodeID.MultiplayerClient && i != Main.myPlayer)
                     continue;
 
-                bool isFireProtected = IsPlayerFireProtected(player);
-                bool isTouchingBurningHeat = !isFireProtected
-                    && HasExactHeatInArea(
+                bool isTouchingHeatedArea = HasExactHeatInArea(
+                    player.Hitbox,
+                    HeatCollisionOverhangPixels,
+                    minIntensity: PlayerTileHeatBurnRules.DirectBurnIntensityThreshold);
+                bool isNearHeatedArea = isTouchingHeatedArea
+                    || HasHeatInArea(
                         player.Hitbox,
-                        HeatCollisionOverhangPixels,
-                        minIntensity: PlayerTileHeatBurnRules.DirectBurnIntensityThreshold);
-                bool isNearBurningHeat = !isFireProtected
-                    && (isTouchingBurningHeat
-                        || HasHeatInArea(
-                            player.Hitbox,
-                            PlayerHeatProximityPaddingPixels,
-                            PlayerTileHeatBurnRules.NearbyBurnIntensityThreshold));
+                        PlayerHeatProximityPaddingPixels,
+                        PlayerTileHeatBurnRules.NearbyBurnIntensityThreshold);
+                if (isNearHeatedArea)
+                    SariaFireWarmth.ApplyToPlayer(player);
+
+                bool isFireProtected = IsPlayerFireProtected(player);
+                bool isTouchingBurningHeat = !isFireProtected && isTouchingHeatedArea;
+                bool isNearBurningHeat = !isFireProtected && isNearHeatedArea;
                 int minimumBurnDurationTicks = PlayerTileHeatBurnRules.ResolveMinimumDurationTicks(
                     isTouchingBurningHeat,
                     isNearBurningHeat);
@@ -3598,7 +2677,7 @@ namespace SariaMod.TileGlow
             }
         }
 
-        private static void RefreshPlayerTileBurn(Player player, int minimumDurationTicks)
+        internal static void RefreshPlayerTileBurn(Player player, int minimumDurationTicks)
         {
             int burningType = ModContent.BuffType<Burning2>();
             player.buffImmune[burningType] = false;
@@ -3711,6 +2790,8 @@ namespace SariaMod.TileGlow
             out TileHeatData hottestHeat,
             out float hottestIntensity)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.TileHeatCollision);
+
             hottestHeat = default;
             hottestIntensity = 0f;
 
@@ -3813,7 +2894,20 @@ namespace SariaMod.TileGlow
                 return;
 
             int damage = Math.Max(1, player.statLifeMax2 / 15);
-            player.Hurt(PlayerDeathReason.ByCustomReason(player.name + " was scorched by Rova's fire."), damage, 0, false, false, false, -1);
+            if (Main.netMode == NetmodeID.Server)
+            {
+                if (!FirePlayerDamageNetworking.SendHeatedTileDamageAttempt(
+                    player,
+                    damage))
+                {
+                    return;
+                }
+            }
+            else
+            {
+                // Preserve the original single-player path exactly.
+                player.Hurt(PlayerDeathReason.ByCustomReason(player.name + " was scorched by Rova's fire."), damage, 0, false, false, false, -1);
+            }
             playerHeatDamageCooldowns[player.whoAmI] = HeatDamageIntervalTicks;
         }
 
@@ -3970,10 +3064,26 @@ namespace SariaMod.TileGlow
         private static void UpdateRovaHeatDistortion(Player player)
         {
             if (!heatDistortionFilterRegistered)
+            {
+                PerformanceProfiler.SetCounter(
+                    PerformanceCounter.HeatDistortionActive,
+                    0);
+                PerformanceProfiler.SetCounter(
+                    PerformanceCounter.HeatDistortionPermille,
+                    0);
                 return;
+            }
 
             Filter heatFilter = Filters.Scene[RovaHeatDistortionFilterKey];
             bool shouldBeActive = Main.UseHeatDistortion && localScreenHeatIntensity > 0.005f;
+            PerformanceProfiler.SetCounter(
+                PerformanceCounter.HeatDistortionActive,
+                shouldBeActive ? 1 : 0);
+            PerformanceProfiler.SetCounter(
+                PerformanceCounter.HeatDistortionPermille,
+                shouldBeActive
+                    ? Math.Clamp((int)Math.Round(localScreenHeatIntensity * 1000f), 0, 1000)
+                    : 0);
             if (!shouldBeActive)
             {
                 if (heatFilter.IsActive())
@@ -3992,6 +3102,13 @@ namespace SariaMod.TileGlow
 
         private static void DeactivateRovaHeatDistortion()
         {
+            PerformanceProfiler.SetCounter(
+                PerformanceCounter.HeatDistortionActive,
+                0);
+            PerformanceProfiler.SetCounter(
+                PerformanceCounter.HeatDistortionPermille,
+                0);
+
             if (Main.dedServ || !heatDistortionFilterRegistered)
                 return;
 
@@ -4039,7 +3156,7 @@ namespace SariaMod.TileGlow
                             && Main.projectile[projectileIndex].active
                             && Main.projectile[projectileIndex].type == heatFieldType)
                         {
-                            Main.projectile[projectileIndex].Kill();
+                            TerminateHeatField(Main.projectile[projectileIndex]);
                         }
                     }
                 }
@@ -4091,10 +3208,8 @@ namespace SariaMod.TileGlow
             visualHeatStates?.Clear();
             visualStatesToRemove?.Clear();
             visualStateKeys?.Clear();
-            visibleHeatEntries?.Clear();
-            visibleHeatSpillEntries?.Clear();
-            visibleHeatSpillIndices?.Clear();
             buriedDepthCache?.Clear();
+            ClearOptimizedTileHeatWorldState();
             heatParticlesSpawnedThisTick = 0;
             lastFallingEmberSpawnTick = -1000000;
         }

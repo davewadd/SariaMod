@@ -3,22 +3,22 @@ using Terraria;
 using Terraria.ID;
 using Terraria.ModLoader;
 using SariaMod.Diagnostics;
+using SariaMod.Performance;
 
 namespace SariaMod
 {
     /// <summary>
-    /// Redirects natural NPC spawns to Saria's location while LinkCable mode is active.
-    /// For the duration of the synchronous <see cref="NPC.SpawnNPC"/> call only, the
-    /// owning player's spawn anchor (world position + town-NPC suppression count) is moved
-    /// to Saria's center, then restored immediately in a finally block before any
-    /// rendering, AI, lighting, or networking runs.
+    /// Splits natural NPC spawning between the player and Saria while LinkCable mode is
+    /// active. Vanilla runs once at the player's real anchor and once with that anchor
+    /// temporarily relocated to Saria. Each pass has its own environment and target,
+    /// while post-pass isolation prevents a candidate from populating the other region.
     ///
     /// Diagnostics proved the earlier "fake decoy player slot" approach never works:
     /// vanilla builds its spawn box around REAL active player slots, so a decoy slot is
-    /// never chosen as a spawn anchor (newSpawns stayed 0 every tick). Relocating the real
-    /// owner is the only reliable anchor — and because the player's real position no longer
-    /// hosts a spawn anchor during the call, it also stops enemies spawning at the player
-    /// while in link mode.
+    /// never chosen as a spawn anchor (newSpawns stayed 0 every tick). Temporarily
+    /// relocating the real owner for Saria's pass is the reliable way to create her spawn
+    /// box; the finally block restores all owner state before rendering, AI, or networking
+    /// can observe the relocation.
     /// </summary>
     public class SariaSpawnSystem : ModSystem
     {
@@ -190,9 +190,9 @@ namespace SariaMod
         private static int _playerPassSpawnsAccum;
         private static int _sariaPassSpawnsAccum;
 
-        // New spawns REMOVED by the cross-view veto (CullNewSpawnsInsideView) in the same
-        // window — logged next to the spawn totals so "region is quiet" and "region is
-        // spawning fine but everything is being vetoed" are distinguishable in the log.
+        // New spawns removed by the pass-isolation veto (CullNewSpawnsForPass) in the same
+        // window. This includes candidates assigned to the opposite region and candidates
+        // inside its protected view.
         private static int _playerPassCulledAccum;
         private static int _sariaPassCulledAccum;
 
@@ -216,17 +216,16 @@ namespace SariaMod
         // independent budgets there let the shared area legally fill to BOTH targets
         // combined (~2× the cap) before either gate closed — the "enemies exceed the
         // cap when Saria is near the player" report. Under this distance the gate
-        // treats both regions as one merged budget: population = playerSlots +
-        // sariaSlots, target = max(playerTarget, sariaTarget) — spawning stays fully
-        // alive (both passes still run and can spawn), it just stops double-counting
-        // the budget. At or beyond this distance the regions are separate places and
-        // the independent budgets stand unchanged.
+        // treats both regions as one merged population while each pass keeps its own
+        // target. This stops double-counting without allowing one side's nonzero target
+        // to reopen a zero-cap pass on the other side. At or beyond this distance the
+        // regions use independent populations and targets.
         public static float RegionMergeDistance => BoxHalfWidth;
 
         /// <summary>
-        /// True when the last region gate ran in merged-budget mode (owner and Saria
+        /// True when the last region gate ran in merged-population mode (owner and Saria
         /// within <see cref="RegionMergeDistance"/>). Mirrored to the owner's client via
-        /// SyncSpawnDebug so the debug panel can present the shared budget correctly.
+        /// SyncSpawnDebug so the debug panel can present both shared-population gates.
         /// </summary>
         public static bool LastRegionsMerged { get; set; }
 
@@ -235,7 +234,7 @@ namespace SariaMod
         // a spawn tile: safeRange = (int)(assumedScreenTiles * 0.52) tiles per axis,
         // centred on the player. Vanilla applies that rect to real players only — Saria
         // isn't one, and during her pass the owner is relocated onto her, so the owner's
-        // REAL view loses its protection for that pass. CullNewSpawnsInsideView uses
+        // REAL view loses its protection for that pass. CullNewSpawnsForPass uses
         // these to give the unprotected party the exact same no-spawn margin vanilla
         // gives a real player — and NOT MORE. An earlier version added half a screen on
         // top (0.5*screen + safeRange ≈ 1952×1084 px), which is LARGER than vanilla's
@@ -320,6 +319,8 @@ namespace SariaMod
 
         private void Hook_SpawnNPC(On.Terraria.NPC.orig_SpawnNPC orig)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.SpawnSystem);
+
             // Vanilla SpawnNPC is a no-op on clients; don't relocate anything there.
             if (Main.netMode == NetmodeID.MultiplayerClient)
             {
@@ -370,7 +371,7 @@ namespace SariaMod
             Vector2 savedVelocity = owner.velocity;
             float savedTownNPCs = owner.townNPCs;
 
-            // The owner's REAL view center — needed by the Saria pass's cross-view veto,
+            // The owner's REAL view center — needed by the Saria pass's isolation veto,
             // because by the time that pass runs the owner has been relocated onto Saria
             // and owner.Center no longer points at the player's actual screen.
             Vector2 ownerRealCenter = savedPosition + new Vector2(owner.width * 0.5f, owner.height * 0.5f);
@@ -418,10 +419,10 @@ namespace SariaMod
                 LastPlayerTownNPCs = owner.townNPCs;
                 SnapshotActiveNPCs();
                 orig();
-                // Cross-view veto: the player's pass must never pop an enemy inside
-                // SARIA's view. Cull first (flips vetoed spawns inactive), then count —
-                // so the spawn total reflects survivors only.
-                _playerPassCulledAccum += CullNewSpawnsInsideView(sariaCenter);
+                // Pass isolation: the player's pass may only populate the player region
+                // and must still respect Saria's vanilla-sized protected view. Cull first
+                // (flips vetoed spawns inactive), then count survivors from this snapshot.
+                _playerPassCulledAccum += CullNewSpawnsForPass(SpawnPass.Player, sariaCenter);
                 _playerPassSpawnsAccum += CountNewSpawnsSinceSnapshot();
                 playerPassCompleted = true;
 
@@ -444,10 +445,10 @@ namespace SariaMod
 
                 SnapshotActiveNPCs();
                 orig();
-                // Cross-view veto: Saria's pass must never pop an enemy inside the
-                // PLAYER's real view (vanilla is protecting Saria's position this pass,
-                // not the player's). Cull first, then count survivors.
-                _sariaPassCulledAccum += CullNewSpawnsInsideView(ownerRealCenter);
+                // Pass isolation: Saria's pass may only populate her region and must
+                // still respect the player's vanilla-sized protected view (vanilla is
+                // protecting Saria's position during this pass). Cull first, then count.
+                _sariaPassCulledAccum += CullNewSpawnsForPass(SpawnPass.Saria, ownerRealCenter);
                 _sariaPassSpawnsAccum += CountNewSpawnsSinceSnapshot();
             }
             catch (System.Exception ex)
@@ -570,6 +571,8 @@ namespace SariaMod
         /// </summary>
         private static void RecomputeBiomesAt(Player owner, Vector2 center)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.SpawnRefresh);
+
             Main.SceneMetrics.ScanAndExportToMain(new SceneMetricsScanSettings
             {
                 BiomeScanCenterPositionInWorld = center,
@@ -611,10 +614,13 @@ namespace SariaMod
         }
 
         /// <summary>
-        /// Cross-view spawn veto: despawns any NPC that spawned during the pass that just
-        /// ran (post-snapshot diff) whose center landed inside the protected view rect
-        /// around <paramref name="protectedCenter"/> (<see cref="ViewVetoHalfWidth"/> ×
-        /// <see cref="ViewVetoHalfHeight"/> — vanilla's own per-player safe-rect size).
+        /// Pass-isolation veto: despawns any NPC that spawned during the pass that just
+        /// ran (post-snapshot diff) when it landed inside the protected view rect around
+        /// <paramref name="protectedCenter"/>. It also rejects ordinary cap-counted
+        /// hostile roots that belong to the opposite anchor's region.
+        /// Region ownership uses the exact same box and nearest-anchor classification as
+        /// <see cref="CountRegionSlots"/>. The view rect retains vanilla's own per-player
+        /// safe margin (<see cref="ViewVetoHalfWidth"/> by <see cref="ViewVetoHalfHeight"/>).
         /// The spawn attempt is simply lost; the pass retries on its next tick and
         /// near-certainly rolls a different spot, which is exactly vanilla's own behavior
         /// when a candidate tile fails its player-proximity check. Runs before
@@ -624,20 +630,36 @@ namespace SariaMod
         /// which hasn't run yet — culling the head here means no orphaned segments.
         /// Returns how many spawns were vetoed.
         /// </summary>
-        private static int CullNewSpawnsInsideView(Vector2 protectedCenter)
+        private static int CullNewSpawnsForPass(SpawnPass pass, Vector2 protectedCenter)
         {
-            if (_npcActiveBefore == null)
+            if (_npcActiveBefore == null || (pass != SpawnPass.Player && pass != SpawnPass.Saria))
                 return 0;
             float halfW = ViewVetoHalfWidth;
             float halfH = ViewVetoHalfHeight;
+            SpawnPass oppositeRegion = pass == SpawnPass.Player ? SpawnPass.Saria : SpawnPass.Player;
             int culled = 0;
             for (int i = 0; i < Main.maxNPCs; i++)
             {
                 NPC npc = Main.npc[i];
                 if (!npc.active || _npcActiveBefore[i] || npc.townNPC)
                     continue;
-                if (npc.Center.X < protectedCenter.X - halfW || npc.Center.X > protectedCenter.X + halfW ||
-                    npc.Center.Y < protectedCenter.Y - halfH || npc.Center.Y > protectedCenter.Y + halfH)
+                bool insideProtectedView =
+                    npc.Center.X >= protectedCenter.X - halfW && npc.Center.X <= protectedCenter.X + halfW &&
+                    npc.Center.Y >= protectedCenter.Y - halfH && npc.Center.Y <= protectedCenter.Y + halfH;
+                // Limit the new region-ownership veto to ordinary natural-spawn roots.
+                // OnSpawn can synchronously create boss parts, worm segments, minions,
+                // and visual/helper NPCs in the same snapshot; deactivating those here
+                // could orphan their parent or delete an encounter that was not selected
+                // by the regional cap. The protected-view veto intentionally retains its
+                // previous all-new-non-town behavior.
+                bool belongsToOppositeRegion =
+                    CountsTowardSpawnCap(npc) &&
+                    !npc.friendly &&
+                    !npc.boss &&
+                    npc.realLife < 0 &&
+                    npc.npcSlots > 0f &&
+                    ClassifySpawnRegion(npc.Center, PlayerAnchor, SariaAnchor) == oppositeRegion;
+                if (!insideProtectedView && !belongsToOppositeRegion)
                     continue;
 
                 npc.active = false;
@@ -780,6 +802,39 @@ namespace SariaMod
         }
 
         /// <summary>
+        /// Attributes a world position to one spawn region using the shared region boxes.
+        /// A position inside both boxes belongs to the nearest anchor (ties go to the
+        /// player, matching the existing gate behavior); a position in neither belongs
+        /// to no region.
+        /// </summary>
+        private static SpawnPass ClassifySpawnRegion(
+            Vector2 center,
+            Vector2 playerAnchor,
+            Vector2 sariaAnchor)
+        {
+            float halfW = BoxHalfWidth;
+            float halfH = BoxHalfHeight;
+            bool inPlayerBox =
+                center.X >= playerAnchor.X - halfW && center.X <= playerAnchor.X + halfW &&
+                center.Y >= playerAnchor.Y - halfH && center.Y <= playerAnchor.Y + halfH;
+            bool inSariaBox =
+                center.X >= sariaAnchor.X - halfW && center.X <= sariaAnchor.X + halfW &&
+                center.Y >= sariaAnchor.Y - halfH && center.Y <= sariaAnchor.Y + halfH;
+
+            if (inPlayerBox && inSariaBox)
+            {
+                float playerDistance = Vector2.DistanceSquared(center, playerAnchor);
+                float sariaDistance = Vector2.DistanceSquared(center, sariaAnchor);
+                return sariaDistance < playerDistance ? SpawnPass.Saria : SpawnPass.Player;
+            }
+            if (inPlayerBox)
+                return SpawnPass.Player;
+            if (inSariaBox)
+                return SpawnPass.Saria;
+            return SpawnPass.None;
+        }
+
+        /// <summary>
         /// Box-scoped regional attribution with an exact global tally, all in one loop.
         ///
         /// Region membership: an NPC occupies a region's slots only if its center is
@@ -804,8 +859,6 @@ namespace SariaMod
         {
             Vector2 playerAnchor = PlayerAnchor;
             Vector2 sariaAnchor = SariaAnchor;
-            float halfW = BoxHalfWidth;
-            float halfH = BoxHalfHeight;
             playerSlots = 0f;
             sariaSlots = 0f;
             globalSlots = 0f;
@@ -816,28 +869,16 @@ namespace SariaMod
                     continue;
                 globalSlots += npc.npcSlots;
 
-                bool inPlayerBox =
-                    npc.Center.X >= playerAnchor.X - halfW && npc.Center.X <= playerAnchor.X + halfW &&
-                    npc.Center.Y >= playerAnchor.Y - halfH && npc.Center.Y <= playerAnchor.Y + halfH;
-                bool inSariaBox =
-                    npc.Center.X >= sariaAnchor.X - halfW && npc.Center.X <= sariaAnchor.X + halfW &&
-                    npc.Center.Y >= sariaAnchor.Y - halfH && npc.Center.Y <= sariaAnchor.Y + halfH;
-
-                if (inPlayerBox && inSariaBox)
-                {
-                    // Overlap: nearest anchor wins so the NPC lands in exactly one region.
-                    float dPlayer = Vector2.DistanceSquared(npc.Center, playerAnchor);
-                    float dSaria = Vector2.DistanceSquared(npc.Center, sariaAnchor);
-                    if (dSaria < dPlayer)
-                        sariaSlots += npc.npcSlots;
-                    else
-                        playerSlots += npc.npcSlots;
-                }
-                else if (inPlayerBox)
+                SpawnPass region = ClassifySpawnRegion(npc.Center, playerAnchor, sariaAnchor);
+                if (region == SpawnPass.Player)
                     playerSlots += npc.npcSlots;
-                else if (inSariaBox)
+                else if (region == SpawnPass.Saria)
                     sariaSlots += npc.npcSlots;
             }
+
+            PerformanceProfiler.SetCounter(
+                PerformanceCounter.NpcSlots,
+                (long)System.Math.Round(globalSlots));
         }
 
         /// <summary>
@@ -856,8 +897,6 @@ namespace SariaMod
         public static void CountRegionDisplay(Vector2 playerCenter, Vector2 sariaCenter,
             out float playerSlots, out int playerBodies, out float sariaSlots, out int sariaBodies)
         {
-            float halfW = BoxHalfWidth;
-            float halfH = BoxHalfHeight;
             playerSlots = 0f;
             sariaSlots = 0f;
             playerBodies = 0;
@@ -868,23 +907,9 @@ namespace SariaMod
                 if (!CountsTowardSpawnCap(npc))
                     continue;
 
-                bool inPlayerBox =
-                    npc.Center.X >= playerCenter.X - halfW && npc.Center.X <= playerCenter.X + halfW &&
-                    npc.Center.Y >= playerCenter.Y - halfH && npc.Center.Y <= playerCenter.Y + halfH;
-                bool inSariaBox =
-                    npc.Center.X >= sariaCenter.X - halfW && npc.Center.X <= sariaCenter.X + halfW &&
-                    npc.Center.Y >= sariaCenter.Y - halfH && npc.Center.Y <= sariaCenter.Y + halfH;
-
-                if (inPlayerBox && inSariaBox)
-                {
-                    // Overlap: nearest anchor wins — identical to CountRegionSlots.
-                    float dPlayer = Vector2.DistanceSquared(npc.Center, playerCenter);
-                    float dSaria = Vector2.DistanceSquared(npc.Center, sariaCenter);
-                    if (dSaria < dPlayer) { sariaSlots += npc.npcSlots; sariaBodies++; }
-                    else { playerSlots += npc.npcSlots; playerBodies++; }
-                }
-                else if (inPlayerBox) { playerSlots += npc.npcSlots; playerBodies++; }
-                else if (inSariaBox) { sariaSlots += npc.npcSlots; sariaBodies++; }
+                SpawnPass region = ClassifySpawnRegion(npc.Center, playerCenter, sariaCenter);
+                if (region == SpawnPass.Player) { playerSlots += npc.npcSlots; playerBodies++; }
+                else if (region == SpawnPass.Saria) { sariaSlots += npc.npcSlots; sariaBodies++; }
             }
         }
 

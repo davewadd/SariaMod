@@ -44,6 +44,8 @@ namespace SariaMod.Items.zTalking
 
         // Cache for recolored mouth textures to avoid re-creating each frame
         private static readonly Dictionary<(string, int), Texture2D> _recoloredMouthCache = new();
+        private const int MaximumRecolorFailureNotices = 64;
+        private static readonly HashSet<(string MouthPrefix, int Transform)> _recolorFailureNotices = new();
 
         static DialogueFaceSetRegistry()
         {
@@ -112,14 +114,20 @@ namespace SariaMod.Items.zTalking
                 }
                 catch (Exception ex)
                 {
-                    SariaMod.Instance?.Logger?.Warn($"Mouth recolor failed for transform {transform}: {ex.Message}");
+                    LogRecolorFailure(
+                        cacheKey,
+                        $"Mouth recolor failed for transform {transform}: {ex.Message}");
                 }
 
                 // Recoloring failed: return per-form fallback WITHOUT caching
                 // so the next access retries recoloring (base texture may not have been ready)
                 var fallbackTexture = TryResolveVariantTexture(set.MouthPrefix, transform);
                 if (fallbackTexture != null)
-                    SariaMod.Instance?.Logger?.Info($"Mouth recolor: using per-form fallback for transform {transform} (will retry)");
+                {
+                    LogRecolorFailure(
+                        cacheKey,
+                        $"Mouth recolor unavailable for transform {transform}; using per-form fallback.");
+                }
                 return fallbackTexture;
             }
 
@@ -193,7 +201,6 @@ namespace SariaMod.Items.zTalking
 
             if (topCount == 0 || secondCount == 0)
             {
-                SariaMod.Instance?.Logger?.Warn("Mouth recolor: failed to detect two source colors from base texture");
                 return null;
             }
 
@@ -213,12 +220,20 @@ namespace SariaMod.Items.zTalking
             Texture2D result = new Texture2D(Main.graphics.GraphicsDevice, source.Width, source.Height);
             result.SetData(pixels);
 
-            SariaMod.Instance?.Logger?.Info(
-                $"Mouth recolor: detected border=({new Color { PackedValue = topKey }.R},{new Color { PackedValue = topKey }.G},{new Color { PackedValue = topKey }.B}) x{topCount}, "
-                + $"inner=({new Color { PackedValue = secondKey }.R},{new Color { PackedValue = secondKey }.G},{new Color { PackedValue = secondKey }.B}) x{secondCount} "
-                + $"-> border=({newBorder.R},{newBorder.G},{newBorder.B}), inner=({newInner.R},{newInner.G},{newInner.B})");
-
             return result;
+        }
+
+        private static void LogRecolorFailure(
+            (string MouthPrefix, int Transform) cacheKey,
+            string message)
+        {
+            if (_recolorFailureNotices.Count >= MaximumRecolorFailureNotices
+                || !_recolorFailureNotices.Add(cacheKey))
+            {
+                return;
+            }
+
+            SariaMod.Instance?.Logger?.Warn(message);
         }
     }
 }

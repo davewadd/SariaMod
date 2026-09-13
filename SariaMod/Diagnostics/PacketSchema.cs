@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Terraria.DataStructures;
 using Terraria.ModLoader;
 using SariaMod.Netcode;
 using SariaMod.Netcode.FireSoundSync;
 using SariaMod.Netcode.SariaSoundSync;
 using SariaMod.Netcode.HookshotNetworking;
 using SariaMod.TileGlow;
+using PacketType = SariaMod.SariaMod.SoundMessageType;
 
 namespace SariaMod.Diagnostics
 {
@@ -73,23 +75,24 @@ namespace SariaMod.Diagnostics
                  ("positionY",      4, r => RF(r)));
 
             // ----------------------------------------------------------------
-            // SoundMessageType packets  (byte ID 0-11, 200)
+            // SoundMessageType packets. Enum members are used as keys so the
+            // schema cannot silently drift when a packet is added.
             // ----------------------------------------------------------------
             // 0 = PlaySound: npcWhoAmI(4), soundIndex(4)
-            Flat(0,  ("npcWhoAmI",  4, r => RI(r)),
+            Flat((byte)PacketType.PlaySound, ("npcWhoAmI",  4, r => RI(r)),
                      ("soundIndex", 4, r => RI(r)));
 
             // 1 = RemoveBuff: npcWhoAmI(4)
-            Flat(1,  ("npcWhoAmI", 4, r => RI(r)));
+            Flat((byte)PacketType.RemoveBuff, ("npcWhoAmI", 4, r => RI(r)));
 
             // 2 = PlayFrozenHitEffect: npcWhoAmI(4)
-            Flat(2,  ("npcWhoAmI", 4, r => RI(r)));
+            Flat((byte)PacketType.PlayFrozenHitEffect, ("npcWhoAmI", 4, r => RI(r)));
 
             // 3 = SyncRainSoundState: rainState(1)
-            Flat(3,  ("rainState", 1, r => RBool(r)));
+            Flat((byte)PacketType.SyncRainSoundState, ("rainState", 1, r => RBool(r)));
 
             // 4 = StartRain: isResponse(1) [+ wasRaining(1) if response — handled via sub-dispatch below]
-            _schemas[4] = (r) =>
+            _schemas[(byte)PacketType.StartRain] = (r) =>
             {
                 try
                 {
@@ -106,39 +109,41 @@ namespace SariaMod.Diagnostics
             };
 
             // 5 = SyncBuff: playerIndex(4), buffType(4), buffTime(4)
-            Flat(5,  ("playerIndex", 4, r => RI(r)),
+            Flat((byte)PacketType.SyncBuff, ("playerIndex", 4, r => RI(r)),
                      ("buffType",    4, r => RI(r)),
                      ("buffTime",    4, r => RI(r)));
 
             // 6 = SyncProjectileState: projWhoAmI(4), frame(4), spriteDir(4), frameCounter(4)
-            Flat(6,  ("projWhoAmI",   4, r => RI(r)),
+            Flat((byte)PacketType.SyncProjectileState, ("projWhoAmI",   4, r => RI(r)),
                      ("frame",        4, r => RI(r)),
                      ("spriteDir",    4, r => RI(r)),
                      ("frameCounter", 4, r => RI(r)));
 
             // 7 = SyncSariaLevel: playerIndex(4), sariaLevel(4), sariaXp(4)
-            Flat(7,  ("playerIndex", 4, r => RI(r)),
+            Flat((byte)PacketType.SyncSariaLevel, ("playerIndex", 4, r => RI(r)),
                      ("sariaLevel",  4, r => RI(r)),
                      ("sariaXp",     4, r => RI(r)));
 
-            // 8 = SyncSariaLevelTo: senderIndex(4), sariaLevel(4), sariaXp(4)
-            Flat(8,  ("senderIndex", 4, r => RI(r)),
-                     ("sariaLevel",  4, r => RI(r)),
-                     ("sariaXp",     4, r => RI(r)));
+            // 8 = RainOcarinaEffect: no payload
+            _schemas[(byte)PacketType.RainOcarinaEffect] = (_) => true;
 
-            // 9 = RainOcarinaEffect: no payload
-            _schemas[9] = (_) => true;
+            // 9 = SetTime: targetHour(4)
+            Flat((byte)PacketType.SetTime, ("targetHour", 4, r => RF(r)));
 
-            // 10 = SetTime: targetHour(4)
-            Flat(10, ("targetHour", 4, r => RF(r)));
+            // 10 = SyncTimeTransition: startHour(4), targetHour(4), sourcePlayer(1)
+            Flat((byte)PacketType.SyncTimeTransition,
+                 ("startHour",    4, r => RF(r)),
+                 ("targetHour",   4, r => RF(r)),
+                 ("sourcePlayer", 1, r => RB(r)));
 
-            // 11 = SyncTimeTransition: startHour(4), targetHour(4), sourcePlayer(1)
-            Flat(11, ("startHour",   4, r => RF(r)),
-                     ("targetHour",  4, r => RF(r)),
-                     ("sourcePlayer",1, r => RB(r)));
+            // 11 = SyncSariaLevelTo: senderIndex(4), sariaLevel(4), sariaXp(4)
+            Flat((byte)PacketType.SyncSariaLevelTo,
+                 ("senderIndex", 4, r => RI(r)),
+                 ("sariaLevel",  4, r => RI(r)),
+                 ("sariaXp",     4, r => RI(r)));
 
             // 12 = StartSandstorm: isResponse(1) [+ wasSandstorming(1) if response]
-            _schemas[12] = (r) =>
+            _schemas[(byte)PacketType.StartSandstorm] = (r) =>
             {
                 try
                 {
@@ -155,7 +160,7 @@ namespace SariaMod.Diagnostics
             };
 
             // 13 = SandstormOcarinaEffect: no payload
-            _schemas[13] = (_) => true;
+            _schemas[(byte)PacketType.SandstormOcarinaEffect] = (_) => true;
 
             // 17 = SyncSariaCursor: owner(1), positionX(4), positionY(4)
             Flat(SariaCursorNetworking.PacketId,
@@ -163,9 +168,157 @@ namespace SariaMod.Diagnostics
                  ("positionX", 4, r => RF(r)),
                  ("positionY", 4, r => RF(r)));
 
+            // 18 = RequestRovaEmberSpawn: owner(1), eventId(8),
+            // sourceKind(1), positionX/Y(8), velocityX/Y(8), damage(4)
+            Flat(RovaEmberSpawnNetworking.PacketId,
+                 ("owner",      1, r => RB(r)),
+                 ("eventId",    8, r => r.ReadUInt64().ToString()),
+                 ("sourceKind", 1, r => RB(r)),
+                 ("positionX",  4, r => RF(r)),
+                 ("positionY",  4, r => RF(r)),
+                 ("velocityX",  4, r => RF(r)),
+                 ("velocityY",  4, r => RF(r)),
+                 ("damage",     4, r => RI(r)));
+
+            // 19 = RovaLifecycle: subtype-specific exact generation keys.
+            _schemas[RovaLifecycleNetworking.PacketId] = (r) =>
+            {
+                try
+                {
+                    byte subType = r.ReadByte();
+                    LastSentPacketRecord.AddField("subType", subType.ToString(), 1);
+
+                    void CenterKey()
+                    {
+                        LastSentPacketRecord.AddField("owner", r.ReadByte().ToString(), 1);
+                        LastSentPacketRecord.AddField("centerIdentity", r.ReadInt32().ToString(), 4);
+                        LastSentPacketRecord.AddField("centerEpoch", r.ReadInt32().ToString(), 4);
+                    }
+
+                    void BeamKey()
+                    {
+                        CenterKey();
+                        LastSentPacketRecord.AddField("shotSequence", r.ReadInt32().ToString(), 4);
+                        LastSentPacketRecord.AddField("beamIdentity", r.ReadInt32().ToString(), 4);
+                    }
+
+                    switch ((RovaLifecycleMessageKind)subType)
+                    {
+                        case RovaLifecycleMessageKind.CenterAdmissionRequest:
+                            LastSentPacketRecord.AddField("owner", r.ReadByte().ToString(), 1);
+                            LastSentPacketRecord.AddField("admissionNonce", r.ReadUInt64().ToString(), 8);
+                            LastSentPacketRecord.AddField("centerIdentity", r.ReadInt32().ToString(), 4);
+                            LastSentPacketRecord.AddField("sariaIdentity", r.ReadInt32().ToString(), 4);
+                            LastSentPacketRecord.AddField("positionX", r.ReadSingle().ToString(), 4);
+                            LastSentPacketRecord.AddField("positionY", r.ReadSingle().ToString(), 4);
+                            LastSentPacketRecord.AddField("persistenceUpgrade", r.ReadBoolean().ToString(), 1);
+                            LastSentPacketRecord.AddField("damageScale", r.ReadInt32().ToString(), 4);
+                            break;
+
+                        case RovaLifecycleMessageKind.BeamAdmissionRequest:
+                            BeamKey();
+                            LastSentPacketRecord.AddField("admissionNonce", r.ReadUInt64().ToString(), 8);
+                            break;
+
+                        case RovaLifecycleMessageKind.CenterUnsummonRequest:
+                            CenterKey();
+                            break;
+
+                        case RovaLifecycleMessageKind.RetireCenter:
+                            LastSentPacketRecord.AddField("lifecycleRevision", r.ReadUInt64().ToString(), 8);
+                            CenterKey();
+                            LastSentPacketRecord.AddField("admissionNonce", r.ReadUInt64().ToString(), 8);
+                            LastSentPacketRecord.AddField("reason", r.ReadByte().ToString(), 1);
+                            LastSentPacketRecord.AddField("spawnEruption", r.ReadBoolean().ToString(), 1);
+                            break;
+
+                        case RovaLifecycleMessageKind.RetireBeam:
+                            LastSentPacketRecord.AddField("lifecycleRevision", r.ReadUInt64().ToString(), 8);
+                            BeamKey();
+                            LastSentPacketRecord.AddField("admissionNonce", r.ReadUInt64().ToString(), 8);
+                            LastSentPacketRecord.AddField("reason", r.ReadByte().ToString(), 1);
+                            break;
+
+                        case RovaLifecycleMessageKind.ManifestRequest:
+                            LastSentPacketRecord.AddField("owner", r.ReadByte().ToString(), 1);
+                            break;
+
+                        case RovaLifecycleMessageKind.Manifest:
+                            LastSentPacketRecord.AddField("owner", r.ReadByte().ToString(), 1);
+                            LastSentPacketRecord.AddField("lifecycleRevision", r.ReadUInt64().ToString(), 8);
+                            LastSentPacketRecord.AddField("centerPresent", r.ReadBoolean().ToString(), 1);
+                            LastSentPacketRecord.AddField("centerIdentity", r.ReadInt32().ToString(), 4);
+                            LastSentPacketRecord.AddField("centerEpoch", r.ReadInt32().ToString(), 4);
+                            LastSentPacketRecord.AddField("shotSequence", r.ReadInt32().ToString(), 4);
+                            LastSentPacketRecord.AddField("activeBeamIdentity", r.ReadInt32().ToString(), 4);
+                            LastSentPacketRecord.AddField("beamPresent", r.ReadBoolean().ToString(), 1);
+                            break;
+
+                        default:
+                            return false;
+                    }
+
+                    return true;
+                }
+                catch
+                {
+                    return false;
+                }
+            };
+
+            // 20 = SyncSariaProgression: authenticated owner snapshot.
+            Flat((byte)PacketType.SyncSariaProgression,
+                 ("playerIndex",   1, r => RB(r)),
+                 ("sariaLevel",    1, r => RB(r)),
+                 ("sariaXp",       4, r => RI(r)),
+                 ("tmPointsUsed",  1, r => RB(r)),
+                 ("sariaUpgrade4", 1, r => RBool(r)));
+
+            // 21 = FirePlayerDamageAttempt: server-validated hit routed only
+            // to the affected player, followed by a serialized death reason.
+            _schemas[FirePlayerDamageNetworking.PacketId] = (r) =>
+            {
+                try
+                {
+                    RecordFields(r,
+                        ("sourceKind", 1, r => RB(r)),
+                        ("targetPlayer", 1, r => RB(r)),
+                        ("damage", 4, r => RI(r)),
+                        ("hitDirection", 1, r => r.ReadSByte()),
+                        ("impulseX", 4, r => RF(r)),
+                        ("impulseY", 4, r => RF(r)),
+                        ("sourceOwner", 4, r => RI(r)),
+                        ("sourceProjectileHandle", 4, r => RI(r)));
+
+                    long reasonStart = r.BaseStream.Position;
+                    PlayerDeathReason reason = PlayerDeathReason.FromReader(r);
+                    int reasonBytes = (int)(r.BaseStream.Position - reasonStart);
+                    LastSentPacketRecord.AddField(
+                        "deathReason",
+                        reason.ToString(),
+                        reasonBytes);
+                    return true;
+                }
+                catch
+                {
+                    return false;
+                }
+            };
+
+            // 22 = DerpyRodSpawnRequest: npcIndex(1), aiMode(1), condition(1),
+            // durationSeconds(2), positionX/Y(8)
+            Flat(DerpyRodNetworking.PacketId,
+                 ("npcIndex",       1, r => RB(r)),
+                 ("aiMode",         1, r => RB(r)),
+                 ("condition",      1, r => RB(r)),
+                 ("durationSeconds", 2, r => RS(r)),
+                 ("positionX",      4, r => RF(r)),
+                 ("positionY",      4, r => RF(r)));
+
             // 200 = SyncFogBreath: playerIndex(1), showFog(1)
-            Flat(200, ("playerIndex", 1, r => RB(r)),
-                      ("showFog",     1, r => RBool(r)));
+            Flat((byte)PacketType.SyncFogBreath,
+                 ("playerIndex", 1, r => RB(r)),
+                 ("showFog",     1, r => RBool(r)));
 
             // ----------------------------------------------------------------
             // 248 = PlayerDebuffSync — subtype dispatch
@@ -357,8 +510,7 @@ namespace SariaMod.Diagnostics
             };
 
             // ----------------------------------------------------------------
-            // TileGlow (same PacketId as FrozenNPC = 252) — handled above via FrozenNPC id
-            // If TileGlow has its own ID, add it here.
+            // TileGlow uses ID 247. It currently has no outgoing field schema here.
             // ----------------------------------------------------------------
             _schemas[TileHeatNetworking.PacketId] = (r) =>
             {

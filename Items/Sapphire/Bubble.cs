@@ -70,8 +70,8 @@ namespace SariaMod.Items.Sapphire
             target.buffImmune[ModContent.BuffType<Frostburn2>()] = false;
             target.AddBuff(ModContent.BuffType<Frostburn2>(), 200);
             FairyPlayer modPlayer = player.Fairy();
-            modPlayer.SariaXp++;
-            if (Main.rand.NextBool())
+            modPlayer.AwardSariaXp(1);
+            if (Main.rand.NextBool() && VisualDustLimiter.TryReserveColdDustSlot())
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(34 * 34));
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
@@ -103,13 +103,13 @@ namespace SariaMod.Items.Sapphire
             Player player2 = Main.LocalPlayer;
             Projectile mother = Main.projectile[(int)base.Projectile.ai[1]];
             Projectile.SariaBaseDamage();
-            if (Main.rand.NextBool(20))
+            if (Main.rand.NextBool(20) && VisualDustLimiter.TryReserveColdDustSlot())
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius2 * sphereRadius2));
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
                 Dust.NewDust(new Vector2((Projectile.Center.X) + radius * (float)Math.Cos(angle), (Projectile.Center.Y) + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Cold>(), 0f, 0f, 0, default(Color), 1.5f);
             }
-            if (Main.rand.NextBool(20))
+            if (Main.rand.NextBool(20) && VisualDustLimiter.TryReserveColdDustSlot())
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius2 * sphereRadius2));
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
@@ -119,13 +119,13 @@ namespace SariaMod.Items.Sapphire
             if (Projectile.timeLeft <= 10)
             {
                 Projectile.scale = 1.5f;
-                if (Main.rand.NextBool())
+                if (Main.rand.NextBool() && VisualDustLimiter.TryReserveColdDustSlot())
                 {
                     float radius = (float)Math.Sqrt(Main.rand.Next(34 * 34));
                     double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
                     Dust.NewDust(new Vector2(Projectile.Center.X + radius * (float)Math.Cos(angle), Projectile.Center.Y + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Water>(), 0f, 0f, 0, default(Color), 1.5f);
                 }//end of dust stuff
-                if (Main.rand.NextBool())
+                if (Main.rand.NextBool() && VisualDustLimiter.TryReserveColdDustSlot())
                 {
                     float radius = (float)Math.Sqrt(Main.rand.Next(34 * 34));
                     double angle = Main.rand.NextDouble() * 5.0 * Math.PI;

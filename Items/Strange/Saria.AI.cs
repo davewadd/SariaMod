@@ -34,10 +34,17 @@ namespace SariaMod.Items.Strange
         public override void AI()
         {
             {
+                BeginFollowDiagnosticTick();
                 Player player = Main.player[Projectile.owner];
                 Player player2 = Main.LocalPlayer;
                 FairyPlayer modPlayer = player.Fairy();
                 FairyProjectile modprojectile = Projectile.Fairy();
+                bool isOwnerAuthority = Main.netMode == NetmodeID.SinglePlayer
+                    || (Main.netMode == NetmodeID.MultiplayerClient
+                        && Main.myPlayer == Projectile.owner);
+                TickUniversalDirectionFlipCooldown();
+                UpdateOwnerMovementHealthBand(player, isOwnerAuthority);
+                UpdateRemoteFollowSimulation();
 
                 Rectangle movehitbox = Projectile.Hitbox;
                 int owner = player.whoAmI;
@@ -57,9 +64,11 @@ namespace SariaMod.Items.Strange
                 ///
                 //////////////Transformation Timer
                 ///
+                bool transformFinishedThisTick = false;
                 if (TransformTimer > 0)
                 {
                     TransformTimer--;
+                    transformFinishedThisTick = TransformTimer == 0;
 
                     // All clients play the loop — each manages their own SlotId instance
                     if (Main.netMode != NetmodeID.Server)
@@ -98,26 +107,51 @@ namespace SariaMod.Items.Strange
                         }
                     }
 
-                    if (TransformTimer == 0 && PendingTransform >= 0)
+                    if (transformFinishedThisTick
+                        && PendingTransform >= 0
+                        && isOwnerAuthority)
                     {
                         Transform = PendingTransform;
                         PendingTransform = -1;
                         BiomeTime = 100;
                         Projectile.netUpdate = true;
+                    }
 
-                        // Stop the loop and play the completion sting
-                        if (Main.netMode != NetmodeID.Server)
-                        {
-                            if (SoundEngine.TryGetActiveSound(_transformLoopSlot, out ActiveSound done))
-                                done.Stop();
-                            SoundEngine.PlaySound(SoundID.Item4, Projectile.Center);
-                            _transformLoopAge = -1;
-                        }
+                    // Presentation can finish from the locally interpolated
+                    // countdown, but only the owner commits gameplay state.
+                    if (transformFinishedThisTick
+                        && Main.netMode != NetmodeID.Server)
+                    {
+                        if (SoundEngine.TryGetActiveSound(_transformLoopSlot, out ActiveSound done))
+                            done.Stop();
+                        SoundEngine.PlaySound(SoundID.Item4, Projectile.Center);
+                        _transformLoopAge = -1;
                     }
                 }
                 ///
-                Projectile.SariaBaseDamage();
+                if (Main.netMode == NetmodeID.SinglePlayer
+                    || (Main.netMode == NetmodeID.MultiplayerClient
+                        && Main.myPlayer == Projectile.owner))
+                {
+                    // Saria's owner has the authoritative level/XP and buff
+                    // state. The contact body intentionally deals half of the
+                    // shared base damage; remote peers keep this synchronized
+                    // value instead of recomputing from stale player data.
+                    int ownerDamageScale = Math.Clamp(
+                        SariaCombatExtensions.GetSariaDamage(player),
+                        1,
+                        SariaCombatExtensions.MaximumNetworkSariaDamageScale);
+                    int ownerContactDamage = Math.Max(1, ownerDamageScale / 2);
+                    if (CurrentDamageScale != ownerDamageScale
+                        || Projectile.damage != ownerContactDamage)
+                    {
+                        CurrentDamageScale = ownerDamageScale;
+                        Projectile.damage = ownerContactDamage;
+                        Projectile.netUpdate = true;
+                    }
+                }
                 Projectile.SariaBiomeEffectivness((int)BiomeTime, (int)Transform);
+                UpdateForm2PassiveHealingGlow();
 
                 // Extinguished visuals/audio — runs on all clients since Extinguished buff is synced.
                 // Mood is also set here so all clients see the sad face reaction.
@@ -131,24 +165,49 @@ namespace SariaMod.Items.Strange
                     }
                 }
                 Projectile.SariaBubbleFaceSpawner((bool)Sleep, (int)CanMove, (bool)Cursed, (int)Mood);
-                Projectile.damage /= 2;
                 Projectile.knockBack = 10;
-                bool newXpTimer = player.HasBuff(ModContent.BuffType<XPBuff>());
-                if (XpTimer != newXpTimer)
+                if (isOwnerAuthority)
                 {
-                    XpTimer = newXpTimer;
-                    Projectile.netUpdate = true;
+                    bool newXpTimer = player.HasBuff(ModContent.BuffType<XPBuff>());
+                    if (XpTimer != newXpTimer)
+                    {
+                        XpTimer = newXpTimer;
+                        Projectile.netUpdate = true;
+                    }
                 }
                 ///Channeling
                 bool NotActive = Eating <= 0 && !IsPlayerAsleep && !Sleep;
                 bool HoldingHealBall = player.HeldItem.type == ModContent.ItemType<HealBall>();
                 bool HoldingHealBallInInventory = player.HasItem(ModContent.ItemType<HealBall>());
-                bool CanChanneltoBeginWith = (ChannelTime > 20 && Eating <= 0 && !IsPlayerAsleep && !Sleep && !SariaTalking); /// if you only want her to attack after certain frames after charging edit this to match what frames you want to look for
-                bool playerischanneling = (player.channel == true && HoldingHealBall && ChangeForm <= 0 && !SariaTalking && Main.myPlayer == Projectile.owner && !Main.mouseRight && !player.noItems);
                 bool notActive = Eating <= 0 && !IsPlayerAsleep && !Sleep && !SariaTalking;
                 bool holdingHealBall = player.HeldItem.type == ModContent.ItemType<HealBall>();
                 bool canChanneltoBeginWith = (ChannelTime > ShortChannelThreshold && notActive);
-                bool playerIsChanneling = (player.channel && holdingHealBall && ChangeForm <= 0 && !SariaTalking && Main.myPlayer == Projectile.owner && !Main.mouseRight && !player.noItems);
+                bool sariaLeftControlDown =
+                    isOwnerAuthority && modPlayer.SariaLeftControlDown;
+                bool ownerRightMouseDown =
+                    isOwnerAuthority && modPlayer.SariaRightControlDown;
+
+                // A left click made while the form wheel is open belongs to
+                // that UI. Keep it from becoming a fresh short HealBall
+                // channel after the wheel closes, then release the latch only
+                // after both the item channel and physical click have ended.
+                if (isOwnerAuthority && FormOverlayHealBallUseConsumed)
+                {
+                    ChannelTime = 0;
+                    ChannelState = 0;
+                    IsCharging = 0;
+                    if (!sariaLeftControlDown && !Main.mouseLeft)
+                        FormOverlayHealBallUseConsumed = false;
+                }
+
+                bool playerIsChanneling = isOwnerAuthority
+                    && !FormOverlayHealBallUseConsumed
+                    && sariaLeftControlDown
+                    && holdingHealBall
+                    && ChangeForm <= 0
+                    && !SariaTalking
+                    && !ownerRightMouseDown
+                    && (!player.noItems || modPlayer.LinkCableControlActive);
                 // 1. Handle Channeling and Time Progression
                 if (playerIsChanneling)
                 {
@@ -160,7 +219,9 @@ namespace SariaMod.Items.Strange
                     SpawnTransformUI(player);
                 }
                 // 3. Handle Channel Release and Actions
-                if (player.ownedProjectileCounts[ModContent.ProjectileType<Transform>()] > 0f && !player.channel)
+                if (isOwnerAuthority
+                    && ChannelTime > 0
+                    && !sariaLeftControlDown)
                 {
                     HandleChannelRelease(player, NotActive);
                 }
@@ -210,27 +271,46 @@ namespace SariaMod.Items.Strange
                 {
                     if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 0, Projectile.position.Y + -24, 0, 0, ModContent.ProjectileType<FormChangeOverlay>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
                 }
-                if (player.HeldItem.type != ModContent.ItemType<HealBall>() && CantAttackTimer < 100)
+                if (player.HeldItem.type != ModContent.ItemType<HealBall>()
+                    && Transform != 1
+                    && CantAttackTimer < 100)
                 {
                     CantAttackTimer = 100;
                 }
                 // Charging is allowed while the normal CantAttackTimer is active.
                 // That timer still governs other attack/cooldown behavior below.
-                if (ChannelTime > 20 && NotActive && player.channel == true && HoldingHealBall && !player.HasBuff(ModContent.BuffType<HealpulseBuff>()) && !Main.mouseRight && !IsTransforming)
+                if (isOwnerAuthority)
                 {
-                    ChannelState++;
+                    int previousChannelState = ChannelState;
+                    int previousIsCharging = IsCharging;
+                    if (ChannelTime > 20
+                        && NotActive
+                        && sariaLeftControlDown
+                        && HoldingHealBall
+                        && !player.HasBuff(
+                            ModContent.BuffType<HealpulseBuff>())
+                        && !ownerRightMouseDown
+                        && !IsTransforming)
+                    {
+                        ChannelState++;
+                    }
+
+                    IsCharging = ChannelState > 20 && NotActive ? 1 : 0;
+                    bool channelStarted = previousChannelState <= 0
+                        && ChannelState > 0;
+                    if (channelStarted
+                        || previousIsCharging != IsCharging)
+                        Projectile.netUpdate = true;
                 }
+                if (IsTransforming)
                 {
-                    if (ChannelState > 20 && NotActive)
-                    {
-                        IsCharging = 1;
-                    }
-                    else
-                    {
-                        IsCharging = 0;
-                    }
+                    CantAttackTimer = 120;
                 }
-                if (CantAttackTimer > 0)
+                else if (transformFinishedThisTick)
+                {
+                    CantAttackTimer = 1;
+                }
+                else if (CantAttackTimer > 0)
                 {
                     CantAttackTimer--;
                 }
@@ -238,6 +318,10 @@ namespace SariaMod.Items.Strange
                 {
                     BiomeTime--;
                 }
+                if (StatRaiseVisualTimer > 0)
+                    StatRaiseVisualTimer--;
+                if (StatLowerVisualTimer > 0)
+                    StatLowerVisualTimer--;
                 // --- Period timer + natural SicknessBar decay ---
                 // Every 360 ticks: base -4; ×3 in bad biome; ×2 if Drained; +10 if Soothing (additive); +15 if Overcharged (additive).
                 if (Main.myPlayer == Projectile.owner)
@@ -281,13 +365,13 @@ namespace SariaMod.Items.Strange
                     if (_statLowerSoundCooldown > 0) _statLowerSoundCooldown--;
                 }
                 // --- End Period timer ---
-                if (FlashCooldownTimer > 0)
+                if (isOwnerAuthority && FlashCooldownTimer > 0)
                 {
                     FlashCooldownTimer--;
                     if (FlashCooldownTimer == 0)
                         Projectile.netUpdate = true;
                 }
-                if (_moodOverrideTimer > 0)
+                if (isOwnerAuthority && _moodOverrideTimer > 0)
                 {
                     _moodOverrideTimer--;
                     Mood = _moodOverrideTarget;
@@ -305,7 +389,9 @@ namespace SariaMod.Items.Strange
                         if (Main.myPlayer == Projectile.owner) player.AddBuff(ModContent.BuffType<Sickness>(), 30000);
                     }
                 }
-                if ((!(HoldingHealBall) && SariaTalking) || (!SariaUISystem.IsDialogueActive))
+                if (isOwnerAuthority
+                    && ((!(HoldingHealBall) && SariaTalking)
+                        || (!SariaUISystem.IsDialogueActive)))
                 {
                     SariaTalking = false;
                 }
@@ -313,11 +399,13 @@ namespace SariaMod.Items.Strange
                 {
                     SoundTimer2--;
                 }
-                if (ChangeForm <= 0)
+                if (isOwnerAuthority && ChangeForm <= 0)
                 {
                     SelectSound = false;
                 }
-                bool newCursed = player.HasBuff(ModContent.BuffType<BloodmoonBuff>()) || player.HasBuff(ModContent.BuffType<EclipseBuff>()) || Mood == (int)MoodState.Cursed;
+                bool newCursed = player.HasBuff(ModContent.BuffType<BloodmoonBuff>())
+                    || player.HasBuff(ModContent.BuffType<EclipseBuff>())
+                    || Mood == (int)MoodState.Cursed;
                 if (Cursed != newCursed)
                 {
                     Cursed = newCursed;
@@ -698,12 +786,20 @@ namespace SariaMod.Items.Strange
                 {
                     Projectile.SneezeDust(ModContent.DustType<FlameDustSaria>(), 30, 100, -10, 3, -12);
                 }
-                // Emit MediumXpPearl-like light when Transform == 1 and in water (non-lava)
+                // Emit MediumXpPearl-like light while form 2's passive-healing glow is active.
                 if (Transform == 1)
                 {
+                    if (Main.netMode != NetmodeID.Server
+                        && Form2PassiveHealingGlowStrength > 0f)
+                    {
+                        Lighting.AddLight(
+                            Projectile.Center,
+                            Color.Blue.ToVector3()
+                                * (1.2f * Form2PassiveHealingGlowStrength));
+                    }
+
                     if (Projectile.IsMostlyInNonLavaLiquid())
                     {
-                        Lighting.AddLight(Projectile.Center, Color.Blue.ToVector3() * 1.2f);
                         if (Main.myPlayer == Projectile.owner)
                         {
                             Main.player[Projectile.owner].AddBuff(BuffID.Gills, 2);
@@ -711,23 +807,37 @@ namespace SariaMod.Items.Strange
                     }
                 }
 
-                // Emit air bubbles when underwater using custom BubbleDust
-                // Bubbles float up slowly, emit light, and despawn when they exit water
-                if (Projectile.IsTopHalfMostlyInNonLavaLiquid() && Main.netMode != NetmodeID.Server)
+                // Emit air bubbles only while Saria's head is underwater.
+                if (Main.netMode != NetmodeID.Server)
                 {
-                    // Slower spawn rate: ~1 out of 25 ticks
-                    if (Main.rand.NextBool(25))
+                    Vector2 headPosition = new Vector2(
+                        Projectile.position.X + Projectile.width * 0.5f,
+                        Projectile.position.Y + 6f);
+                    bool headInTileWater = Collision.WetCollision(
+                        headPosition,
+                        2,
+                        2)
+                        && !Collision.LavaCollision(
+                            headPosition,
+                            2,
+                            2);
+                    bool headInWaterBall =
+                        WaterBall.IsProjectileHeadInsideAnyWaterBall(Projectile);
+                    if ((headInTileWater || headInWaterBall)
+                        && Main.rand.NextBool(25)
+                        && VisualDustLimiter.TryReserveColdDustSlot())
                     {
-                        // Calculate spawn position near Saria's mouth/face area
                         float sneezespot = (Projectile.spriteDirection > 0) ? 3f : -12f;
                         Vector2 spawnPos = new Vector2(
                             Projectile.Center.X + sneezespot + Main.rand.NextFloat(-2f, 2f),
                             Projectile.Center.Y - 10f + Main.rand.NextFloat(-3f, 3f)
                         );
 
-                        // Create bubble with slow upward velocity
                         Vector2 vel = new Vector2(Main.rand.NextFloat(-0.1f, 0.1f), Main.rand.NextFloat(-0.4f, -0.15f));
-                        Dust bubble = Dust.NewDustPerfect(spawnPos, ModContent.DustType<BubbleDust>(), vel);
+                        Dust bubble = Dust.NewDustPerfect(
+                            spawnPos,
+                            ModContent.DustType<WaterBallAirBubbleDust>(),
+                            vel);
                         bubble.noGravity = true;
                     }
                 }
@@ -762,13 +872,13 @@ namespace SariaMod.Items.Strange
                 bool isUnderwater = Projectile.IsTopHalfMostlyInNonLavaLiquid();
                 if (!isUnderwater && (((SariaZoneSnow) && !(SariaExtensions1.IsLineSegmentPartiallyWalled(new Vector2(Projectile.Center.X, Projectile.position.Y), Projectile.Center, 0.75f) && SariaHasCampfire)) || (SariaZoneSpace) && !(SariaExtensions1.IsLineSegmentPartiallyWalled(new Vector2(Projectile.Center.X, Projectile.position.Y), Projectile.Center, 0.75f) && SariaHasCampfire) || (SariaZoneDesert && !Main.dayTime) && !(SariaExtensions1.IsLineSegmentPartiallyWalled(new Vector2(Projectile.Center.X, Projectile.position.Y), Projectile.Center, 0.75f) && SariaHasCampfire) || (SariaZoneRain && !SariaZoneJungle && !(SariaZoneDesert && Main.dayTime)) && !(SariaExtensions1.IsLineSegmentPartiallyWalled(new Vector2(Projectile.Center.X, Projectile.position.Y), Projectile.Center, 0.75f) && SariaHasCampfire)))
                 {
-                    if (Projectile.velocity.X <= 1)
+                    if (Math.Abs(Projectile.velocity.X) <= 1)
                     {
-                        Projectile.SneezeDust(ModContent.DustType<Fog>(), 50, 1, -10, 10, -17);
+                        Projectile.SneezeDust(ModContent.DustType<Fog>(), 50, 1, -10, 10, -17, coldVisual: true);
                     }
-                    else if (Projectile.velocity.X > 1)
+                    else if (Math.Abs(Projectile.velocity.X) > 1)
                     {
-                        Projectile.SneezeDust(ModContent.DustType<Fog>(), 5, 1, -10, 10, -17);
+                        Projectile.SneezeDust(ModContent.DustType<Fog>(), 5, 1, -10, 10, -17, coldVisual: true);
                     }
                 }//end of dust stuff
                 if (Projectile.localAI[0] == 0f && Main.myPlayer == Projectile.owner)
@@ -791,27 +901,44 @@ namespace SariaMod.Items.Strange
                 }
                 Projectile.Ztargets((int)ChannelState, (int)Transform);
                 ///
-                if (player.dead)
+                if (player.dead && modPlayer.HasLocalSariaProgressionAuthority)
                 {
                     modPlayer.SariaXp /= 2;
                 }
-                if (player.HasBuff(ModContent.BuffType<SariaBuff>()))
+                bool hasSariaBuff = player.HasBuff(ModContent.BuffType<SariaBuff>());
+                bool hasHealBall = HoldingHealBallInInventory || HoldingHealBall;
+                bool lifetimeAuthority = Main.netMode == NetmodeID.SinglePlayer
+                    || (Main.netMode == NetmodeID.MultiplayerClient
+                        && Main.myPlayer == Projectile.owner);
+                if (lifetimeAuthority)
                 {
+                    // Single-player and the owning client have authoritative
+                    // item and held-item state. Give buff/projectile sync a
+                    // short grace period, then let that authority unsummon.
+                    if (!hasSariaBuff || !hasHealBall)
+                    {
+                        if (NaturalUnsummonMissingTimer++ >= NaturalUnsummonGraceTicks)
+                        {
+                            Projectile.Kill();
+                            return;
+                        }
+
+                        Projectile.timeLeft = 2;
+                    }
+                    else
+                    {
+                        NaturalUnsummonMissingTimer = 0;
+                        Projectile.timeLeft = 10;
+                    }
+                }
+                else
+                {
+                    // The owner alone decides natural lifetime. Observers and
+                    // the server keep their replica alive until the owner's
+                    // normal kill packet arrives, so projectile and buff
+                    // packet order cannot despawn a valid Saria.
+                    NaturalUnsummonMissingTimer = 0;
                     Projectile.timeLeft = 10;
-                }
-                if (!player.HasBuff(ModContent.BuffType<SariaBuff>()) && Projectile.timeLeft == 1)
-                {
-                    if (Main.myPlayer == Projectile.owner)
-                    {
-                        Projectile.Kill();
-                    }
-                }
-                if ((!HoldingHealBallInInventory && !HoldingHealBall) && Projectile.timeLeft == 1)
-                {
-                    if (Main.myPlayer == Projectile.owner)
-                    {
-                        Projectile.Kill();
-                    }
                 }
                 /// AiStuff
                 Vector2 targetCenter = Projectile.position;
@@ -848,7 +975,10 @@ namespace SariaMod.Items.Strange
                 }
 
                 // --- FALLBACK: your existing NPC targeting logic ---
-                if (!foundTarget && player.HasMinionAttackTargetNPC && player.HeldItem.type == ModContent.ItemType<HealBall>())
+                if (!foundTarget
+                    && !modPlayer.LinkCable
+                    && player.HasMinionAttackTargetNPC
+                    && player.HeldItem.type == ModContent.ItemType<HealBall>())
                 {
                     NPC npc = Main.npc[player.MinionAttackTargetNPC];
                     bool CanSeeit = Collision.CanHitLine(Projectile.Center, 1, 1, npc.position, npc.width, npc.height);
@@ -941,15 +1071,66 @@ namespace SariaMod.Items.Strange
                 }
                 Projectile.SariaAI((int)Transform, (int)ChannelTime, (bool)NotActive, (bool)foundTarget, (bool)Sleep, (bool)HoldingHealBall, (int)CantAttackTimer, (int)ChannelState, (int)Eating, (bool)CanSee);
 
-                if ((Main.rand.NextBool(550) || foundTarget) && SpecialAnimate <= 0)
+                if (isOwnerAuthority)
                 {
-                    SpecialAnimate = 60;
-                }
-                if (SpecialAnimate > 0)
-                {
-                    SpecialAnimate--;
+                    if ((Main.rand.NextBool(550) || foundTarget)
+                        && SpecialAnimate <= 0)
+                    {
+                        SpecialAnimate = 60;
+                        Projectile.netUpdate = true;
+                    }
+                    if (SpecialAnimate > 0)
+                    {
+                        SpecialAnimate--;
+                        if (SpecialAnimate == 0)
+                            Projectile.netUpdate = true;
+                    }
                 }
                 /////end
+                bool playerThreatNearby = false;
+                bool playerIsStationary = player.velocity.Length() < 1f;
+                NPC closestThreatNpc = null;
+                float closestThreatNpcDistance = float.MaxValue;
+                for (int i = 0; i < Main.maxProjectiles; i++)
+                {
+                    Projectile nearbyProjectile = Main.projectile[i];
+                    if (!nearbyProjectile.active || i == Projectile.whoAmI)
+                        continue;
+
+                    bool isHarmfulProjectile = ((!nearbyProjectile.friendly && nearbyProjectile.hostile)
+                        || nearbyProjectile.trap)
+                        && nearbyProjectile.damage > 0;
+                    if (isHarmfulProjectile
+                        && Vector2.Distance(nearbyProjectile.Center, player.Center) <= PlayerThreatRadius)
+                    {
+                        playerThreatNearby = true;
+                        break;
+                    }
+                }
+
+                for (int i = 0; i < Main.maxNPCs; i++)
+                {
+                    NPC nearbyNpc = Main.npc[i];
+                    if (!nearbyNpc.active
+                        || nearbyNpc.friendly
+                        || nearbyNpc.damage <= 0
+                        || !nearbyNpc.CanBeChasedBy())
+                    {
+                        continue;
+                    }
+
+                    float nearbyNpcDistance = Vector2.Distance(nearbyNpc.Center, player.Center);
+                    if (nearbyNpcDistance <= PlayerThreatRadius)
+                    {
+                        playerThreatNearby = true;
+                        if (playerIsStationary && nearbyNpcDistance < closestThreatNpcDistance)
+                        {
+                            closestThreatNpc = nearbyNpc;
+                            closestThreatNpcDistance = nearbyNpcDistance;
+                        }
+                    }
+                }
+
                 //Flashupdate stuff
                 for (int i = 0; i < Main.maxProjectiles; i++)
                 {
@@ -987,7 +1168,7 @@ namespace SariaMod.Items.Strange
                 }
                 if (Projectile.frame >= 44 && Projectile.frame <= 55 && Transform == 1)
                 {
-                    Projectile.AttackDust(ModContent.DustType<BubbleDust>(), 8, 34);
+                    Projectile.AttackDust(ModContent.DustType<BubbleDust>(), 8, 34, coldVisual: true);
                 }
                 if (Projectile.frame >= 44 && Projectile.frame <= 55 && Transform == 2)
                 {
@@ -1026,14 +1207,8 @@ namespace SariaMod.Items.Strange
                     }
                     if (player.HeldItem.type != ModContent.ItemType<FrozenYogurt>() && player.HeldItem.type != ModContent.ItemType<SariasConfect>() && player.HeldItem.type != ModContent.ItemType<HealBall>())
                     {
-                        if (player.statLife >= (player.statLifeMax2 - player.statLifeMax2 / 12))
-                        {
-                            Close = 30;
-                        }
-                        else
-                        {
-                            Close = 60;
-                        }
+                        Close = SariaMovementHealthPolicy.GetIdleCloseDistance(
+                            _ownerMovementHealthBand);
                         if (Holding)
                         {
                             Holding = false;
@@ -1068,11 +1243,34 @@ namespace SariaMod.Items.Strange
                 // Also mirror the player's facing direction continuously while latched.
                 if (_followSight)
                 {
-                    Projectile.spriteDirection = player.direction;
+                    TrySetSariaDirection(player.direction);
                     idlePosition = _lockedIdlePosition;
                     vectorToIdlePosition = idlePosition - Projectile.Center;
                     distanceToIdlePosition = vectorToIdlePosition.Length();
                     _debugIdlePosition = idlePosition;
+                }
+                if (closestThreatNpc != null
+                    && playerIsStationary
+                    && !Sleep
+                    && !IsPlayerAsleep
+                    && !Sneezing
+                    && Eating <= 0
+                    && ChannelState <= 0
+                    && !IsTransforming
+                    && !SariaTalking
+                    && !_followSight
+                    && !Follow
+                    && !_linkCableFollow)
+                {
+                    float idleSideOffset = Math.Abs(SariaOffsetX);
+                    float enemySide = closestThreatNpc.Center.X - player.Center.X;
+                    if (idleSideOffset > 0f && Math.Abs(enemySide) > 0.01f)
+                    {
+                        idlePosition.X = player.Center.X + Math.Sign(enemySide) * idleSideOffset;
+                        vectorToIdlePosition = idlePosition - Projectile.Center;
+                        distanceToIdlePosition = vectorToIdlePosition.Length();
+                        _debugIdlePosition = idlePosition;
+                    }
                 }
                 if (player.HasBuff(ModContent.BuffType<Veil>()) && Transform == 1)
                 {
@@ -1270,7 +1468,7 @@ namespace SariaMod.Items.Strange
                 }
                 if (foundTarget)
                 {
-                    {
+                {
                         speed = 2;
                         // GreenPause: if the inner Green line of a wall detector is solid,
                         // suppress direction.X toward that wall so the movement formula
@@ -1288,7 +1486,7 @@ namespace SariaMod.Items.Strange
                 {
                     newCanMove = 0;
                 }
-                else if ((MoveTimer >= 275 && ((Projectile.frame >= 0) && (Projectile.frame <= 36)) && distanceToIdlePosition <= 180 && (Math.Abs(Projectile.velocity.X) <= .5) && (player.statLife >= player.statLifeMax2)))
+                else if ((MoveTimer >= 275 && ((Projectile.frame >= 0) && (Projectile.frame <= 36)) && distanceToIdlePosition <= 180 && (Math.Abs(Projectile.velocity.X) <= .5) && SariaMovementHealthPolicy.IsFullForIdleStop(_ownerMovementHealthBand) && !playerThreatNearby))
                 {
                     newCanMove = 0;
                 }
@@ -1554,18 +1752,6 @@ namespace SariaMod.Items.Strange
                                 // Execute teleport.
                                 if (_inWallEscapeTarget != Vector2.Zero)
                                 {
-                                    // Burst: source position (where she was).
-                                    if (Main.netMode != NetmodeID.Server)
-                                    {
-                                        // Stop wind-up loop and play completion sting (mirrors transform end).
-                                            if (SoundEngine.TryGetActiveSound(_tpLoopSlot, out ActiveSound tpDone))
-                                                tpDone.Stop();
-                                            if (SoundEngine.TryGetActiveSound(_tpDestLoopSlot, out ActiveSound tpDestDone))
-                                                tpDestDone.Stop();
-                                        SpawnTeleportBurst(Projectile.Center);
-                                        SoundEngine.PlaySound(SoundID.Item4, Projectile.Center);
-                                    }
-
                                     // Align body-fit box bottom (spritePos.Y + 76) with the footprint bottom.
                                     const float bBottomOffset     = 76f;
                                     float footprintHalfPx = FollowPathFootprintHeight * 8f; // 3 * 8 = 24
@@ -1574,15 +1760,6 @@ namespace SariaMod.Items.Strange
                                         _inWallEscapeTarget.Y + footprintHalfPx - bBottomOffset);
                                     Projectile.velocity  = Vector2.Zero;
                                     Projectile.netUpdate = true;
-
-                                    // Burst: destination position (where she landed).
-                                    if (Main.netMode != NetmodeID.Server)
-                                    {
-                                        SpawnTeleportBurst(Projectile.Center);
-                                        // Play without position so it's always audible even when
-                                        // the destination is far off-screen.
-                                        SoundEngine.PlaySound(SoundID.Item4);
-                                    }
                                 }
                                 // Reset all in-wall escape state.
                                 bool wasInWallEscape = _pathTeleportTimer <= 0 && _idleTeleportTimer <= 0;
@@ -1659,7 +1836,8 @@ namespace SariaMod.Items.Strange
 
                     SariaDetector.Apply(_detectorConfigs, _detectorResults, Projectile.position,
                         applyProbes, Sleep, ref Projectile.position, ref Projectile.velocity,
-                        Projectile.width, Projectile.spriteDirection);
+                        Projectile.width, Projectile.spriteDirection,
+                        out _lastProbeApplyDiagnostics);
 
                     // Cache results for debug draw.
                     _dbgHitboxInTile   = _detectorResults[0].Pink;
@@ -1842,7 +2020,7 @@ namespace SariaMod.Items.Strange
                         }
                     }
                 }
-                if (Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<FrozenYogurtSignal>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
+                if (isOwnerAuthority && Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<FrozenYogurtSignal>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
                 {
                     SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Healpulse"), player.Center);
                     player.AddBuff(ModContent.BuffType<Soothing>(), 18000);
@@ -1850,7 +2028,7 @@ namespace SariaMod.Items.Strange
                     Eating = 3;
                     Projectile.frame = 0;
                 }
-                if (Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<Competitivetime>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
+                if (isOwnerAuthority && Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<Competitivetime>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
                 {
                     player.AddBuff(ModContent.BuffType<Overcharged>(), 45000);
                     SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/StatRaise"), Projectile.Center);
@@ -1863,7 +2041,7 @@ namespace SariaMod.Items.Strange
                 {
                     Projectile.spriteDirection = 1;
                 }
-                if (player.statLife < (player.statLifeMax2) / 4 && !player.HasBuff(ModContent.BuffType<HealpulseBuff>()) && !player.HasBuff(ModContent.BuffType<Sickness>()) && !player.HasBuff(ModContent.BuffType<BloodmoonBuff>()) && !player.HasBuff(ModContent.BuffType<EclipseBuff>()))
+                if (isOwnerAuthority && !SariaZoneSnow && player.statLife < (player.statLifeMax2) / 4 && !player.HasBuff(ModContent.BuffType<HealpulseBuff>()) && !player.HasBuff(ModContent.BuffType<Sickness>()) && !player.HasBuff(ModContent.BuffType<BloodmoonBuff>()) && !player.HasBuff(ModContent.BuffType<EclipseBuff>()))
                 {
                     SetMoodFor(MoodState.Sad, 420, priority: 1);
                     player.statLife += 500;
@@ -1877,22 +2055,22 @@ namespace SariaMod.Items.Strange
                 {
                     if (Projectile.velocity.X >= 0.25)
                     {
-                        Projectile.spriteDirection = 1;
+                        TrySetSariaDirection(1);
                     }
                     if (Projectile.velocity.X <= -0.25)
                     {
-                        Projectile.spriteDirection = -1;
+                        TrySetSariaDirection(-1);
                     }
                 }
                 else if (!Projectile.NewIdlePosition(51))
                 {
                     if (Projectile.velocity.X >= 1.25)
                     {
-                        Projectile.spriteDirection = 1;
+                        TrySetSariaDirection(1);
                     }
                     if (Projectile.velocity.X <= -1.25)
                     {
-                        Projectile.spriteDirection = -1;
+                        TrySetSariaDirection(-1);
                     }
                 }
 
@@ -1997,9 +2175,9 @@ namespace SariaMod.Items.Strange
                 ///eatingAI
                 if (Projectile.frame == 25 && (Eating == 3 || Eating == 4))
                 {
-                    Projectile.SneezeDust(ModContent.DustType<Fog>(), 1, 1, -10, 10, -17);
+                    Projectile.SneezeDust(ModContent.DustType<Fog>(), 1, 1, -10, 10, -17, coldVisual: true);
                 }
-                if (Projectile.frame == 37 && (Eating == 3 || Eating == 4))
+                if (isOwnerAuthority && Projectile.frame == 37 && (Eating == 3 || Eating == 4))
                 {
                     Eating = 5;
                     Projectile.frame = 22;
@@ -2007,7 +2185,8 @@ namespace SariaMod.Items.Strange
                     Throw.Y += 0f;
                     Throw.X += 40f;
                     Vector2 ThrowToo = Projectile.DirectionTo(Main.MouseWorld).SafeNormalize(Vector2.Zero);
-                    if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Throw, ThrowToo * 10, ModContent.ProjectileType<EmptyCup>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
+                    Projectile.NewProjectile(Projectile.GetSource_FromThis(), Throw, ThrowToo * 10, ModContent.ProjectileType<EmptyCup>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
+                    Projectile.netUpdate = true;
                 }
 
                 ///end of sleep ai
@@ -2059,11 +2238,11 @@ namespace SariaMod.Items.Strange
                     }
                 }
 
-                // Teleport wind-up detection — outside the non-owner block so it runs for all clients.
-                if (Main.netMode != NetmodeID.Server && Projectile.owner != Main.myPlayer)
+                // Shared teleport presentation runs for the owner and observers alike.
+                if (Main.netMode != NetmodeID.Server)
                 {
-                    bool tpJustStarted = _prevTeleportTimerRemote <= 0 && _inWallTeleportTimer > 0;
-                    bool tpJustEnded   = _prevTeleportTimerRemote > 0  && _inWallTeleportTimer == 0;
+                    bool tpJustStarted = _prevTeleportTimerPresentation <= 0 && _inWallTeleportTimer > 0;
+                    bool tpJustEnded   = _prevTeleportTimerPresentation > 0  && _inWallTeleportTimer == 0;
 
                     if (tpJustStarted)
                     {
@@ -2103,13 +2282,12 @@ namespace SariaMod.Items.Strange
                     }
 
                     // Snapshot BEFORE the decrement so that on the tick after the countdown
-                    // reaches 0, _prevTeleportTimerRemote is still positive and tpJustEnded fires.
-                    _prevTeleportTimerRemote = _inWallTeleportTimer;
+                    // reaches 0, the previous presentation timer is still positive and tpJustEnded fires.
+                    _prevTeleportTimerPresentation = _inWallTeleportTimer;
 
-                    if (_inWallTeleportTimer > 0)
+                    if (Projectile.owner != Main.myPlayer && _inWallTeleportTimer > 0)
                     {
                         _inWallTeleportTimer--;
-                        TickTeleportPhase();
                         if (SoundEngine.TryGetActiveSound(_tpLoopSlot, out ActiveSound tpActive))
                             tpActive.Position = Projectile.Center;
                     }
@@ -2247,7 +2425,7 @@ namespace SariaMod.Items.Strange
                                     BloodSneeze = false;
                                 }
                                 ////this is the random heal timer for when player is standng still. this one will need to be reworked to be on a seperate timer during idle animation.
-                                if (Projectile.frame == 18 && player.statLife < ((player.statLifeMax2) - (player.statLifeMax2 / 4)) && !player.HasBuff(ModContent.BuffType<Healpulse2Buff>()))
+                                if (!SariaZoneSnow && Projectile.frame == 18 && player.statLife < ((player.statLifeMax2) - (player.statLifeMax2 / 4)) && !player.HasBuff(ModContent.BuffType<Healpulse2Buff>()))
                                                 {
                                                     SetMoodFor(MoodState.Sad, 420, priority: 1);
                                                     player.statLife += 500;
@@ -2330,6 +2508,41 @@ namespace SariaMod.Items.Strange
                             }
                         }
                         Projectile.SariaAttacks((int)Transform, (int)CantAttackTimer, (int)ChannelAttack, (bool)foundTarget, (Vector2)targetCenter);
+                        bool isAttackFacingPhase = Projectile.ai[0] == 1 || Projectile.ai[0] == 2;
+                        bool canUseAttackFacing = playerIsStationary
+                            && !Sleep
+                            && !IsPlayerAsleep
+                            && !Sneezing
+                            && Eating <= 0
+                            && ChannelState <= 0
+                            && !IsTransforming
+                            && !SariaTalking
+                            && HoldingHealBall
+                            && foundTarget
+                            && isAttackFacingPhase;
+                        if (!canUseAttackFacing)
+                        {
+                            AttackFacingLockTimer = 0;
+                        }
+                        else if (AttackFacingLockTimer > 0)
+                        {
+                            Projectile.spriteDirection = AttackFacingLockedDirection;
+                            AttackFacingLockTimer--;
+                        }
+                        else if (AttackFacingLastSequenceId != AttackSequenceId)
+                        {
+                            int attackTargetDirection = targetCenter.X < Projectile.Center.X ? -1 : 1;
+                            if (Projectile.spriteDirection == attackTargetDirection)
+                            {
+                                AttackFacingLastSequenceId = AttackSequenceId;
+                            }
+                            else if (TrySetSariaDirection(attackTargetDirection))
+                            {
+                                AttackFacingLastSequenceId = AttackSequenceId;
+                                AttackFacingLockedDirection = attackTargetDirection;
+                                AttackFacingLockTimer = AttackFacingLockTicks;
+                            }
+                        }
                     }
                     // --- Sneeze Timer (ticks constantly, not just during idle) ---
                     // Biome rates with indoor/outdoor distinction
@@ -2469,11 +2682,23 @@ namespace SariaMod.Items.Strange
                     }
                     // --- End Forced Sneeze ---
                 }
+
             }
             UpdatePsychicMovementWaves();
             // Tick teleport phase every AI tick so it advances even when Saria is off-screen.
             if (Main.netMode != NetmodeID.Server)
                 TickTeleportPhase();
+            FinalizeRemoteFollowSimulation();
+            RecordFollowDiagnosticTick(
+                Main.player[Projectile.owner],
+                Main.netMode == NetmodeID.SinglePlayer
+                    || (Main.netMode == NetmodeID.MultiplayerClient
+                        && Main.myPlayer == Projectile.owner));
+            LogRemoteFollowSimulationSample(
+                Main.player[Projectile.owner],
+                Main.netMode == NetmodeID.SinglePlayer
+                    || (Main.netMode == NetmodeID.MultiplayerClient
+                        && Main.myPlayer == Projectile.owner));
         }
     }
 }

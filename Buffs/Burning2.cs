@@ -4,6 +4,7 @@ using SariaMod.Gores;
 using System;
 using Terraria;
 using Terraria.ModLoader;
+using SariaMod.Performance;
 namespace SariaMod.Buffs
 {
     /*
@@ -34,6 +35,8 @@ namespace SariaMod.Buffs
 
         public override void Update(Player player, ref int buffIndex)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.BurningUpdate);
+
             player.GetModPlayer<FairyPlayer>().Burning2 = true;
             Lighting.AddLight(player.Center, new Vector3(1f, 0.32f, 0.04f) * 0.65f);
             // Keep the yellow motes as an accent. The red-orange smoke mote now
@@ -54,6 +57,8 @@ namespace SariaMod.Buffs
         }
         public override void Update(NPC npc, ref int buffIndex)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.BurningUpdate);
+
             {
                 npc.GetGlobalNPC<FairyGlobalNPC>().Burning2 = true;
                 // Refresh Charred at the same point tModLoader confirms Burning2 is

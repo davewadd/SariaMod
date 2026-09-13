@@ -160,7 +160,7 @@ namespace SariaMod.Items.Ruby
             target.AddBuff(ModContent.BuffType<Burning2>(), 6400);
             target.AddBuff(BuffID.Confused, 300);
             int myPlayer = Main.myPlayer;
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             knockback = 10;
         }
         public override void DrawBehind(int index, List<int> behindNPCsAndTiles, List<int> behindNPCs, List<int> behindProjectiles, List<int> overPlayers, List<int> overWiresUI)

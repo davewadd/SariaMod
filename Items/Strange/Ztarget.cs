@@ -122,7 +122,7 @@ namespace SariaMod.Items.Strange
                 idlePosition.X += minionPositionOffsetX;
                 Vector2 vectorToIdlePosition = idlePosition - Projectile.Center;
                 float distanceToIdlePosition = vectorToIdlePosition.Length();
-                if (player.HasMinionAttackTargetNPC && !modPlayer.LinkCable)
+                if (foundTarget)
                 {
                     // The immediate range around the target (so it doesn't latch onto it when close)
                     Projectile.Center = targetCenter;

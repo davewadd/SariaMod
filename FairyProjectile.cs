@@ -18,6 +18,7 @@ using Terraria.ModLoader.IO;
 using SariaMod.Items.zDinner;
 using SariaMod.Items;
 using SariaMod.Gores;
+using SariaMod.Performance;
 namespace SariaMod
 {
     public class FairyProjectile : GlobalProjectile
@@ -61,6 +62,10 @@ namespace SariaMod
         {
             if (TestingStaffDamageOverride >= 0)
                 projectile.damage = TestingStaffDamageOverride;
+
+            SariaFireWarmth.ApplyAroundProjectile(projectile);
+            if (projectile.ModProjectile is RovaBeam rovaBeam)
+                rovaBeam.ApplyFireWarmth();
         }
 
         public override void SendExtraAI(
@@ -108,6 +113,8 @@ namespace SariaMod
 
         public override void AI(Projectile projectile)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.GlobalProjectileAI);
+
             Player player = Main.player[projectile.owner];
             if (projectile.ModProjectile is Saria modProjectile)
             {
@@ -210,43 +217,51 @@ namespace SariaMod
                 SariaisThinking = false;
             }
             // First, find an active reflection shield projectile
-            for (int i = 0; i < Main.maxProjectiles; i++)
+            int projectileSlotsScanned = 0;
+            using (PerformanceProfiler.Measure(PerformanceCategory.ProjectileReflectionScan))
             {
-                Projectile shield = Main.projectile[i];
-                // Check if the projectile is a "HoveringArea" and is active
-                if (shield.active && (shield.type == ModContent.ProjectileType<ReflectingProjectile>() || shield.type == ModContent.ProjectileType<FlashBarrier>()) )
+                for (int i = 0; i < Main.maxProjectiles; i++)
                 {
-                    // Check for collision between the shield and another projectile
-                    if (projectile.active && !projectile.friendly && !projectile.minion && !projectile.sentry && i != projectile.whoAmI && projectile.hostile)
+                    projectileSlotsScanned++;
+                    Projectile shield = Main.projectile[i];
+                    // Check if the projectile is a "HoveringArea" and is active
+                    if (shield.active && (shield.type == ModContent.ProjectileType<ReflectingProjectile>() || shield.type == ModContent.ProjectileType<FlashBarrier>()) )
                     {
-                        // Check if the other projectile is within the shield's hitbox
-                        if (shield.Hitbox.Intersects(projectile.Hitbox))
+                        // Check for collision between the shield and another projectile
+                        if (projectile.active && !projectile.friendly && !projectile.minion && !projectile.sentry && i != projectile.whoAmI && projectile.hostile)
                         {
-                            // A projectile has collided, so reflect it
-                            NPC target = projectile.Center.MinionHoming(500f, player);
-                            if (target != null && shield.type == ModContent.ProjectileType<FlashBarrier>())
+                            // Check if the other projectile is within the shield's hitbox
+                            if (shield.Hitbox.Intersects(projectile.Hitbox))
                             {
-                                projectile.tileCollide = false;
-                                projectile.timeLeft = 200;
-                                projectile.velocity = projectile.DirectionTo(target.Center) * 20f;
+                                // A projectile has collided, so reflect it
+                                NPC target = projectile.Center.MinionHoming(500f, player);
+                                if (target != null && shield.type == ModContent.ProjectileType<FlashBarrier>())
+                                {
+                                    projectile.tileCollide = false;
+                                    projectile.timeLeft = 200;
+                                    projectile.velocity = projectile.DirectionTo(target.Center) * 20f;
+                                }
+                                else
+                                {
+                                    projectile.velocity *= -1f;
+                                }
+                                // Change ownership to the player to make it friendly
+                                projectile.friendly = true;
+                                projectile.hostile = false;
+                                projectile.damage *= 2;
+                                projectile.owner = shield.owner;
+                                // Prevent the same projectile from being reflected again immediately
+                                projectile.netUpdate = true;
+                                // Optional: Make it deal bonus damage
+                                // projectile.damage = (int)(projectile.damage * 1.5);
                             }
-                            else 
-                            {
-                                projectile.velocity *= -1f;
-                            }
-                            // Change ownership to the player to make it friendly
-                            projectile.friendly = true;
-                            projectile.hostile = false;
-                            projectile.damage *= 2;
-                            projectile.owner = shield.owner;
-                            // Prevent the same projectile from being reflected again immediately
-                            projectile.netUpdate = true;
-                            // Optional: Make it deal bonus damage
-                            // projectile.damage = (int)(projectile.damage * 1.5);
                         }
                     }
                 }
             }
+            PerformanceProfiler.IncrementCounter(
+                PerformanceCounter.ProjectileSlotsScanned,
+                projectileSlotsScanned);
         }
         public override void ModifyHitNPC(Projectile projectile, NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)
         {

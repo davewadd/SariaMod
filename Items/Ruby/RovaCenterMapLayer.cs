@@ -1,8 +1,10 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SariaMod.Netcode;
 using Terraria;
 using Terraria.DataStructures;
 using Terraria.GameContent;
+using Terraria.ID;
 using Terraria.Map;
 using Terraria.ModLoader;
 using Terraria.UI;
@@ -37,7 +39,12 @@ namespace SariaMod.Items.Ruby
 
                 if (Main.mouseLeft && Main.mouseLeftRelease)
                 {
-                    center.Kill();
+                    RovaCenter rovaCenter = (RovaCenter)center.ModProjectile;
+                    if (Main.netMode == NetmodeID.SinglePlayer)
+                        rovaCenter.RetireCanonically(RovaRetireReason.OwnerUnsummon);
+                    else
+                        RovaLifecycleNetworking.RequestCenterUnsummon(rovaCenter);
+
                     Main.mouseLeftRelease = false;
                 }
             }

@@ -31,6 +31,7 @@ using Terraria.ObjectData;
 using Terraria.ModLoader.IO;
 using SariaMod.Gores;
 using SariaMod.Diagnostics;
+using SariaMod.Performance;
 namespace SariaMod
 {
     public class FairyGlobalNPC : GlobalNPC
@@ -38,6 +39,7 @@ namespace SariaMod
         public override bool InstancePerEntity => true;
         private readonly int buffToRemove = ModContent.BuffType<EnemyFrozen>();
         private static bool[] hasBuffSynced = new bool[Main.maxNPCs];
+        private static bool[] chilledDeathGoresSpawnedByNpc = new bool[Main.maxNPCs];
         public bool SariaCurseD;
         public bool Burning2;
         public bool GhostBurning;
@@ -50,9 +52,22 @@ namespace SariaMod
         private int sapphireBarrierHealCooldown;
 
         // Ice Dome Animation Fields
+        private const int SmallIceDomeSize = 9;
+        private const int MediumIceDomeSize = 10;
+        private const int LargeIceDomeSize = 11;
+        private const float IceDomePadding = 12f;
+        private const float IceDomePaddingStep = 4f;
+        private const float IceDomeBottomPadding = 4f;
+        private const float IceDomeSpriteBottomMargin = 4f;
+        private const float IceDomeFullOpacity = 0.48f;
+        private static readonly Rectangle IceDomeSourceBounds = new Rectangle(0, 0, 54, 54);
+        private static Asset<Texture2D> smallIceDomeTexture;
+        private static Asset<Texture2D> mediumIceDomeTexture;
+        private static Asset<Texture2D> largeIceDomeTexture;
         public int IceDomeTimer;
         public bool IceDomeActive;
         private bool wasFrozen;
+        private ulong nextChilledGoreEmissionTick;
         public int freezeInitiatorPlayer = -1;
         public bool visualsAuthorized = false;
         
@@ -92,6 +107,29 @@ namespace SariaMod
         private static int _aggroEligibleSamples;
         private static int _aggroRedirectSamples;
         private static int _aggroLogCooldown;
+
+        public override void SetStaticDefaults()
+        {
+            if (Main.dedServ)
+                return;
+
+            smallIceDomeTexture = ModContent.Request<Texture2D>(
+                "SariaMod/Items/Sapphire/IceDome",
+                AssetRequestMode.ImmediateLoad);
+            mediumIceDomeTexture = ModContent.Request<Texture2D>(
+                "SariaMod/Items/Sapphire/IceDome2",
+                AssetRequestMode.ImmediateLoad);
+            largeIceDomeTexture = ModContent.Request<Texture2D>(
+                "SariaMod/Items/Sapphire/IceDome3",
+                AssetRequestMode.ImmediateLoad);
+        }
+
+        public override void Unload()
+        {
+            smallIceDomeTexture = null;
+            mediumIceDomeTexture = null;
+            largeIceDomeTexture = null;
+        }
 
         public void StartIceDomeAnimation(int randomSize)
         {
@@ -165,16 +203,13 @@ namespace SariaMod
                 float blendStrength = frozenTint.Value.A / 255f;
                 
                 // ADD LIGHT BLUE LIGHT at NPC center
-                // This makes the NPC glow with icy blue light
-                // Light values are 0-1 range for RGB
-                float lightIntensity = blendStrength * 1.2f; // Slightly boost intensity
-                float lightR = 0.6f * lightIntensity;   // Pale blue - some red
-                float lightG = 0.85f * lightIntensity;  // High green for cyan tint
-                float lightB = 1.0f * lightIntensity;   // Full blue for icy effect
-                
-                // Add the light at NPC center - this illuminates the NPC sprite
-                Lighting.AddLight(npc.Center, lightR, lightG, lightB);
-                
+                float lightIntensity = blendStrength * 1.2f;
+                Lighting.AddLight(
+                    npc.Center,
+                    0.6f * lightIntensity,
+                    0.85f * lightIntensity,
+                    lightIntensity);
+
                 // Use exactly the same lighting-aware base palette as frozen gores.
                 // The blend still fades naturally as the Chilled timer expires.
                 Color targetColor = FrozenNPCVisualManager.ApplyFrozenPalette(drawColor);
@@ -186,7 +221,7 @@ namespace SariaMod
                 // Spawn Fog dust for misty frozen effect
                 if (effectStrength > 0.2f
                     && Main.rand.NextBool(25)
-                    && VisualDustLimiter.TryReserveHalfCapacitySlot())
+                    && VisualDustLimiter.TryReserveColdDustSlot())
                 {
                     Vector2 dustPos = npc.Center + new Vector2(
                         Main.rand.NextFloat(-npc.width / 2f, npc.width / 2f),
@@ -200,7 +235,7 @@ namespace SariaMod
                 // Spawn Snow2 dust for icy particle effects
                 if (effectStrength > 0.15f
                     && Main.rand.NextBool(15)
-                    && VisualDustLimiter.TryReserveHalfCapacitySlot())
+                    && VisualDustLimiter.TryReserveColdDustSlot())
                 {
                     Vector2 dustPos = npc.Center + new Vector2(
                         Main.rand.NextFloat(-npc.width / 2f, npc.width / 2f),
@@ -260,10 +295,11 @@ namespace SariaMod
         public int RandomSize { get; private set; }
         public override void SetDefaults(NPC npc)
         {
-            RandomSize = Main.rand.Next(9, 12);
+            RandomSize = Main.rand.Next(SmallIceDomeSize, LargeIceDomeSize + 1);
             IceDomeActive = false;
             IceDomeTimer = 0;
             wasFrozen = false;
+            nextChilledGoreEmissionTick = 0;
             freezeInitiatorPlayer = -1;
             visualsAuthorized = false;
             sapphireBarrierHealCooldown = 0;
@@ -272,16 +308,27 @@ namespace SariaMod
             {
                 hasBuffSynced[npc.whoAmI] = false;
             }
+            if (npc.whoAmI >= 0 && npc.whoAmI < chilledDeathGoresSpawnedByNpc.Length)
+            {
+                chilledDeathGoresSpawnedByNpc[npc.whoAmI] = false;
+            }
+            BurningBodyFlameVisuals.ResetNPCIceGoreVariants(npc.whoAmI);
         }
         public override void OnSpawn(NPC npc, IEntitySource source)
         {
-            RandomSize = Main.rand.Next(9, 12);
+            RandomSize = Main.rand.Next(SmallIceDomeSize, LargeIceDomeSize + 1);
             IceDomeActive = false;
             IceDomeTimer = 0;
             wasFrozen = false;
+            nextChilledGoreEmissionTick = 0;
             freezeInitiatorPlayer = -1;
             visualsAuthorized = false;
             sapphireBarrierHealCooldown = 0;
+            if (npc.whoAmI >= 0 && npc.whoAmI < chilledDeathGoresSpawnedByNpc.Length)
+            {
+                chilledDeathGoresSpawnedByNpc[npc.whoAmI] = false;
+            }
+            BurningBodyFlameVisuals.ResetNPCIceGoreVariants(npc.whoAmI);
         }
 
         internal bool TryHealFromSapphireBarrier(NPC npc, int requestedHealing)
@@ -316,6 +363,19 @@ namespace SariaMod
                     bitWriter.WriteBit(false);
                 }
             }
+
+            // Chilled-only state is not an NPC buff, so it is not covered by the
+            // buff synchronization above. Include it in the normal NPC payload so
+            // late-joining clients do not miss an already-active chilled marker.
+            if (FrozenNPCVisualManager.TryGetChilledTimer(npc.whoAmI, out int chilledTimer))
+            {
+                bitWriter.WriteBit(true);
+                binaryWriter.Write((short)chilledTimer);
+            }
+            else
+            {
+                bitWriter.WriteBit(false);
+            }
         }
         // This hook is called on the client to read the packet.
         public override void ReceiveExtraAI(NPC npc, BitReader bitReader, BinaryReader binaryReader)
@@ -334,6 +394,9 @@ namespace SariaMod
                     npc.buffType[i] = 0;
                 }
             }
+
+            bool hasChilledState = bitReader.ReadBit();
+            int chilledTimer = hasChilledState ? binaryReader.ReadInt16() : 0;
             
             // JIP PROTECTION: When a client joins and receives NPC data
             // Check if NPC has frozen buff and mark it for visual overlay
@@ -346,6 +409,15 @@ namespace SariaMod
                 // Mark NPC for frozen overlay visual effect (for late joiners)
                 // This ensures the light blue tint appears on already-frozen enemies
                 FrozenNPCVisualManager.MarkNPCAsFrozenForLateJoiner(npc.whoAmI);
+            }
+            else if (hasChilledState)
+            {
+                FrozenNPCVisualManager.MarkNPCAsChilledForLateJoiner(npc.whoAmI, chilledTimer);
+            }
+            else
+            {
+                // Do not let a later NPC sync leave a stale chilled marker behind.
+                FrozenNPCVisualManager.UnmarkNPC(npc.whoAmI);
             }
         }
         public override void UpdateLifeRegen(NPC npc, ref int damage)
@@ -561,7 +633,7 @@ namespace SariaMod
                 int target = SariaSpawnSystem.LastSariaCap;
                 bool merged = SariaSpawnSystem.LastRegionsMerged;
                 float gatePop = merged ? SariaSpawnSystem.LastPlayerRegionSlots + regionSlots : regionSlots;
-                int gateTarget = merged ? System.Math.Max(target, SariaSpawnSystem.LastPlayerCap) : target;
+                int gateTarget = target;
                 float headroom = gateTarget - gatePop;
                 SariaDebug.Log("SpawnRate",
                     $"SARIA pass: spawnRate={spawnRate} candle={candle} " +
@@ -576,7 +648,7 @@ namespace SariaMod
                 int target = SariaSpawnSystem.LastPlayerCap;
                 bool merged = SariaSpawnSystem.LastRegionsMerged;
                 float gatePop = merged ? SariaSpawnSystem.LastSariaRegionSlots + regionSlots : regionSlots;
-                int gateTarget = merged ? System.Math.Max(target, SariaSpawnSystem.LastSariaCap) : target;
+                int gateTarget = target;
                 float headroom = gateTarget - gatePop;
                 SariaDebug.Log("SpawnRate",
                     $"PLAYER pass: spawnRate={spawnRate} " +
@@ -611,13 +683,14 @@ namespace SariaMod
         //    map — fill NO region: they used to fill both via nearest-anchor and froze
         //    all split spawning in multiplayer.
         //  * The gate per pass:
-        //      headroom = target − regionSlots
+        //      gatePopulation = merged ? playerSlots + sariaSlots : regionSlots
+        //      headroom = target − gatePopulation
         //      headroom <= 0  →  feed maxSpawns = 0 (bulletproof: vanilla can never
         //                        spawn past a full region, regardless of accounting)
         //      headroom  > 0  →  feed maxSpawns = globalSlots + headroom, where
         //                        globalSlots is the EXACT world tally under vanilla's
         //                        own predicate, so vanilla's check (global < fed)
-        //                        reduces algebraically to (regionSlots < target) —
+        //                        reduces algebraically to (gatePopulation < target) —
         //                        out-of-region NPCs appear on both sides and cancel.
         private void ApplyRegionGate(ref int maxSpawns)
         {
@@ -642,16 +715,14 @@ namespace SariaMod
             SariaSpawnSystem.LastSariaRegionSlots  = sariaSlots;
             SariaSpawnSystem.LastPlayerRegionSlots = playerSlots;
 
-            // ── Merged budget when the two anchors describe the same place ──────
+            // ── Merged population when the two anchors describe the same place ──
             // With Saria near her owner the boxes mostly overlap; nearest-anchor
             // attribution then SPLITS one shared population across two independent
             // budgets, so the overlap area could legally fill to BOTH targets
-            // combined (~2× cap) before either gate closed — the "exceeds the cap
-            // only when near the player" report. Merge into one budget: population
-            // is the sum of both attributions (== everything near the pair), target
-            // is the LARGER of the two (never the sum), so the shared area holds
-            // exactly one region's worth of enemies. Both passes stay live under
-            // the merged gate — spawning never freezes, it just shares one budget.
+            // combined (~2× cap) before either gate closed. Merge the population by
+            // summing both attributions, but keep the current pass's own target. This
+            // prevents double-counting without letting Saria's nonzero target reopen a
+            // player pass that a Calming Candle correctly reduced to zero (or vice versa).
             bool merged = SariaSpawnSystem.LastOwnerToSariaDistance < SariaSpawnSystem.RegionMergeDistance;
             SariaSpawnSystem.LastRegionsMerged = merged;
 
@@ -664,7 +735,7 @@ namespace SariaMod
                 SariaSpawnSystem.LastSariaCap = target;
 
                 float regionPop = merged ? playerSlots + sariaSlots : sariaSlots;
-                int gateTarget = merged ? System.Math.Max(target, SariaSpawnSystem.LastPlayerCap) : target;
+                int gateTarget = target;
                 float headroom = gateTarget - regionPop;
                 maxSpawns = headroom <= 0f ? 0 : (int)(globalSlots + headroom);
                 SariaSpawnSystem.LastSariaFedMaxSpawns = maxSpawns;
@@ -679,11 +750,8 @@ namespace SariaMod
                     target = 0;
                 SariaSpawnSystem.LastPlayerCap = target;
 
-                // NOTE: on the player pass LastSariaCap still holds the previous Saria-pass
-                // value — the passes run back-to-back each tick, so it's at most 1 tick
-                // stale, and only consulted while merged (anchors nearly overlapping).
                 float regionPop = merged ? playerSlots + sariaSlots : playerSlots;
-                int gateTarget = merged ? System.Math.Max(target, SariaSpawnSystem.LastSariaCap) : target;
+                int gateTarget = target;
                 float headroom = gateTarget - regionPop;
                 maxSpawns = headroom <= 0f ? 0 : (int)(globalSlots + headroom);
                 SariaSpawnSystem.LastPlayerFedMaxSpawns = maxSpawns;
@@ -762,6 +830,8 @@ namespace SariaMod
         }
         public override bool CheckActive(NPC npc)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.NpcCheckActive);
+
             if (npc.HasBuff(ModContent.BuffType<EnemyFrozen>()))
             {
                 return false;
@@ -787,8 +857,10 @@ namespace SariaMod
             int sariaType = ModContent.ProjectileType<Items.Strange.Saria>();
             float halfW = SariaSpawnSystem.BoxHalfWidth;
             float halfH = SariaSpawnSystem.BoxHalfHeight;
+            int anchorSlotsScanned = 0;
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
+                anchorSlotsScanned++;
                 Projectile proj = Main.projectile[i];
                 if (!proj.active || proj.type != sariaType)
                     continue;
@@ -804,10 +876,16 @@ namespace SariaMod
                     npc.Center.Y >= proj.Center.Y - halfH &&
                     npc.Center.Y <= proj.Center.Y + halfH)
                 {
+                    PerformanceProfiler.IncrementCounter(
+                        PerformanceCounter.NpcAnchorSlotsScanned,
+                        anchorSlotsScanned);
                     return false;
                 }
             }
 
+            PerformanceProfiler.IncrementCounter(
+                PerformanceCounter.NpcAnchorSlotsScanned,
+                anchorSlotsScanned);
             return true;
         }
         // ── LinkCable aggro redirect ───────────────────────────────────────────────
@@ -854,11 +932,65 @@ namespace SariaMod
             npc.target = ownerIndex; // ensure target selection resolves to the relocated owner
             return true;
         }
+
+        public override bool? CanFallThroughPlatforms(NPC npc)
+        {
+            // This is a temporary collision rule for the frozen state. It does not change
+            // noTileCollide or any other NPC defaults, so vanilla behavior resumes as soon
+            // as EnemyFrozen is removed.
+            if (npc.HasBuff(ModContent.BuffType<EnemyFrozen>()))
+                return false;
+
+            return null;
+        }
+
         public override void PostAI(NPC npc)
         {
             // Static restore: survives NPC.Transform() rebuilding this GlobalNPC instance
             // mid-AI (the rebuilt instance still sees the pending static relocation).
             RestoreAggroRelocation();
+
+            ResolveFrozenNoTileCollision(npc);
+        }
+
+        /// <summary>
+        /// Resolves only downward movement for frozen NPCs that normally pass through tiles.
+        /// This keeps their noTileCollide trait untouched while making the frozen body stop
+        /// at the tile surface it would have crossed during this update.
+        /// </summary>
+        private static void ResolveFrozenNoTileCollision(NPC npc)
+        {
+            if (!npc.active || !npc.noTileCollide || !npc.HasBuff(ModContent.BuffType<EnemyFrozen>()))
+                return;
+
+            Vector2 movementThisTick = npc.position - npc.oldPosition;
+            const float maxExpectedFrozenFall = 32f;
+
+            // Avoid treating a teleport or a large network correction as ordinary movement.
+            if (movementThisTick.Y <= 0f || movementThisTick.Y > maxExpectedFrozenFall)
+                return;
+
+            // The frozen state normally sets horizontal velocity to zero. Use the current X
+            // position anyway so a small AI correction does not make the vertical sweep test
+            // a different column of tiles than the NPC currently occupies.
+            Vector2 collisionPosition = new Vector2(npc.position.X, npc.oldPosition.Y);
+            Vector2 downwardMovement = new Vector2(0f, movementThisTick.Y);
+            Vector2 resolvedMovement = Collision.TileCollision(
+                collisionPosition,
+                downwardMovement,
+                npc.width,
+                npc.height,
+                fallThrough: false,
+                fall2: false,
+                gravDir: 1);
+
+            if (resolvedMovement.Y >= downwardMovement.Y - 0.01f)
+                return;
+
+            npc.position.Y = npc.oldPosition.Y + resolvedMovement.Y;
+            npc.velocity.Y = 0f;
+            npc.collideY = true;
+            npc.netUpdate = true;
         }
 
         /// <summary>
@@ -921,13 +1053,17 @@ namespace SariaMod
         // (for the activity counters), independent of whether a redirect was warranted.
         private static bool TryGetAggroSariaAnchor(Vector2 npcCenter, out int ownerIndex, out Vector2 sariaCenter, out bool anyLinkCableSaria)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.NpcAggroScan);
+
             ownerIndex = -1;
             sariaCenter = Vector2.Zero;
             anyLinkCableSaria = false;
             float bestSariaDist = float.MaxValue;
             int sariaType = ModContent.ProjectileType<Items.Strange.Saria>();
+            int anchorSlotsScanned = 0;
             for (int p = 0; p < Main.maxProjectiles; p++)
             {
+                anchorSlotsScanned++;
                 Projectile proj = Main.projectile[p];
                 if (!proj.active || proj.type != sariaType)
                     continue;
@@ -953,6 +1089,9 @@ namespace SariaMod
                     sariaCenter = proj.Center;
                 }
             }
+            PerformanceProfiler.IncrementCounter(
+                PerformanceCounter.NpcAnchorSlotsScanned,
+                anchorSlotsScanned);
             return ownerIndex >= 0;
         }
         private void RemoveFrozenBuff(NPC npc)
@@ -994,6 +1133,7 @@ namespace SariaMod
             {
                 RemoveFrozenBuff(npc);
             }
+
         }
         public override void OnHitByProjectile(NPC npc, Projectile projectile, int damage, float knockback, bool crit)
         {
@@ -1006,6 +1146,7 @@ namespace SariaMod
             {
                 npc.position.Y = (player.position.Y - 50);
             }
+
         }
 
         public override bool StrikeNPC(
@@ -1168,7 +1309,7 @@ namespace SariaMod
                 }
                 npc.direction = -1;
                 npc.rotation = 0;
-                if (Main.rand.NextBool(20) && VisualDustLimiter.TryReserveHalfCapacitySlot())
+                if (Main.rand.NextBool(20) && VisualDustLimiter.TryReserveColdDustSlot())
                 {
                     float radius = (float)Math.Sqrt(Main.rand.Next(150 * 150));
                     double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
@@ -1177,7 +1318,7 @@ namespace SariaMod
                 if (IceDomeActive
                     && IceDomeTimer < 90
                     && Main.rand.NextBool(10)
-                    && VisualDustLimiter.TryReserveHalfCapacitySlots(2))
+                    && VisualDustLimiter.TryReserveColdDustSlots(2))
                 {
                     Vector2 leftPos = npc.Center + new Vector2(-npc.width / 2 - Main.rand.Next(10), Main.rand.Next(-npc.height / 2, npc.height / 2));
                     Dust.NewDustPerfect(leftPos, ModContent.DustType<Fog>(), new Vector2(-2f, 0f), 0, default, 1.5f);
@@ -1254,6 +1395,10 @@ namespace SariaMod
         }
         public override void PostDraw(NPC npc, SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
         {
+            // Ice shards belong to the enemy body, so draw them beneath the
+            // enclosing frozen dome when both visuals are active.
+            BurningBodyFlameVisuals.DrawNPCIceGores(npc, spriteBatch, screenPos);
+
             // Draw for EnemyFrozen buff
             if (npc.HasBuff(ModContent.BuffType<EnemyFrozen>()) && visualsAuthorized)
             {
@@ -1295,12 +1440,32 @@ namespace SariaMod
                     // else: progress stays 0 (invisible start state)
                 }
                 
-                float currentScale = MathHelper.Lerp(0.01f, (RandomSize * 0.08f) * npc.scale, progress);
-                float currentAlpha = MathHelper.Lerp(1f, 0.20f, progress);
-                Vector2 startOffset = new Vector2(0f, npc.height / 2f);
-                Vector2 currentOffset = Vector2.Lerp(startOffset, new Vector2(0f, -40f), progress);
+                Texture2D iceDomeTexture = GetIceDomeTexture(RandomSize);
+                SpriteEffects iceDomeEffects = GetIceDomeSpriteEffects(npc);
+                GetIceDomeLayout(
+                    npc,
+                    IceDomeSourceBounds,
+                    RandomSize,
+                    out Vector2 finalPosition,
+                    out Vector2 finalScale,
+                    out float coveredHeight);
+                Vector2 currentScale = Vector2.Lerp(new Vector2(0.01f), finalScale, progress);
+                // Keep the finished dome bright but translucent enough for the
+                // white-hot frozen NPC to remain readable beneath the ice.
+                float currentAlpha = MathHelper.Lerp(1f, 1f - IceDomeFullOpacity, progress);
+                Vector2 startOffset = new Vector2(0f, coveredHeight / 2f);
+                Vector2 currentOffset = Vector2.Lerp(startOffset, Vector2.Zero, progress);
 
-                DrawBuffEffect(npc, spriteBatch, screenPos, "SariaMod/Items/Sapphire/IceDome", Color.Lerp(drawColor, Color.LightBlue, 0.80f), currentOffset, npc.velocity.X * -0.05f, SpriteEffects.None, currentScale, 1, currentAlpha);
+                DrawIceDomeEffect(
+                    spriteBatch,
+                    screenPos,
+                    iceDomeTexture,
+                    IceDomeSourceBounds,
+                    Color.Lerp(drawColor, Color.LightBlue, 0.80f),
+                    finalPosition + currentOffset,
+                    currentScale,
+                    currentAlpha,
+                    iceDomeEffects);
             }
             // Draw effects for MeteorSpikeDebuff
             if (npc.HasBuff(ModContent.BuffType<MeteorSpikeDebuff>()))
@@ -1320,7 +1485,87 @@ namespace SariaMod
             }
 
             BurningBodyFlameVisuals.DrawNPCFlames(npc, spriteBatch, screenPos);
-            BurningBodyFlameVisuals.DrawNPCIceGores(npc, spriteBatch, screenPos);
+        }
+        private static Texture2D GetIceDomeTexture(int randomSize)
+        {
+            // The existing synchronized 9/10/11 roll selects both the artwork here
+            // and the matching padding/minimum-size variation in GetIceDomeLayout.
+            Asset<Texture2D> texture = randomSize switch
+            {
+                MediumIceDomeSize => mediumIceDomeTexture,
+                LargeIceDomeSize => largeIceDomeTexture,
+                _ => smallIceDomeTexture
+            };
+            return texture.Value;
+        }
+
+        private static SpriteEffects GetIceDomeSpriteEffects(NPC npc)
+        {
+            // RandomSize is synchronized for the NPC, so this stable hash gives all
+            // clients the same 50/50 horizontal orientation without another packet.
+            return ((npc.whoAmI + npc.GetGlobalNPC<FairyGlobalNPC>().RandomSize) & 1) == 0
+                ? SpriteEffects.None
+                : SpriteEffects.FlipHorizontally;
+        }
+
+        private static void GetIceDomeLayout(
+            NPC npc,
+            Rectangle sourceRectangle,
+            int randomSize,
+            out Vector2 position,
+            out Vector2 scale,
+            out float coveredHeight)
+        {
+            int sizeIndex = Math.Clamp(randomSize, SmallIceDomeSize, LargeIceDomeSize) - SmallIceDomeSize;
+            float padding = IceDomePadding + sizeIndex * IceDomePaddingStep;
+            float npcScale = Math.Max(Math.Abs(npc.scale), 0.01f);
+            float frameWidth = npc.frame.Width * npcScale;
+            float frameHeight = npc.frame.Height * npcScale;
+
+            // Terraria draws ordinary NPC frames from a near-bottom origin. Build the
+            // actual frame bounds and union them with the hitbox so tall or offset art
+            // is surrounded without moving the dome away from the NPC.
+            float spriteLeft = npc.Center.X - frameWidth / 2f;
+            float spriteRight = spriteLeft + frameWidth;
+            float spriteBottom = npc.Bottom.Y
+                + npc.gfxOffY
+                + Main.NPCAddHeight(npc)
+                + IceDomeSpriteBottomMargin * npcScale;
+            float spriteTop = spriteBottom - frameHeight;
+            float coveredLeft = Math.Min(npc.position.X, spriteLeft);
+            float coveredRight = Math.Max(npc.position.X + npc.width, spriteRight);
+            float coveredTop = Math.Min(npc.position.Y, spriteTop);
+            float coveredBottom = Math.Max(npc.position.Y + npc.height, spriteBottom);
+
+            float coveredWidth = coveredRight - coveredLeft;
+            coveredHeight = coveredBottom - coveredTop;
+            position = new Vector2(
+                (coveredLeft + coveredRight) / 2f,
+                (coveredTop - padding + coveredBottom + IceDomeBottomPadding) / 2f);
+
+            float minimumScale = randomSize * 0.08f * npcScale;
+            scale = new Vector2(
+                Math.Max(minimumScale, (coveredWidth + padding * 2f) / sourceRectangle.Width),
+                Math.Max(minimumScale, (coveredHeight + padding + IceDomeBottomPadding) / sourceRectangle.Height));
+        }
+
+        private static void DrawIceDomeEffect(
+            SpriteBatch spriteBatch,
+            Vector2 screenPos,
+            Texture2D texture,
+            Rectangle sourceRectangle,
+            Color buffColor,
+            Vector2 worldPosition,
+            Vector2 scale,
+            float transparentAlpha,
+            SpriteEffects spriteEffects)
+        {
+            Vector2 drawPosition = worldPosition - screenPos;
+            Vector2 origin = sourceRectangle.Size() / 2f;
+            float visibleAlpha = 1f - MathHelper.Clamp(transparentAlpha, 0f, 1f);
+            Color finalDrawColor = buffColor;
+            finalDrawColor.A = (byte)(finalDrawColor.A * visibleAlpha);
+            spriteBatch.Draw(texture, drawPosition, sourceRectangle, finalDrawColor, 0f, origin, scale, spriteEffects, 0f);
         }
         // A helper method that now uses screenPos for accurate drawing
         private void DrawBuffEffect(
@@ -1356,7 +1601,18 @@ namespace SariaMod
             bool usesIceGores = !hasCharredGoreEffect && (hasFrozenBuff || hasChilledGoreEffect);
             bool hasBurning2 = Burning2 || npc.HasBuff(ModContent.BuffType<Burning2>());
 
-            if (usesIceGores && npc.life > 0 && damage > 0d && Main.netMode != NetmodeID.Server)
+            if (usesIceGores)
+            {
+                IceGoreTrace.RecordNPCEvent(
+                    "FairyGlobalNPC.HitEffect",
+                    npc,
+                    $"hitDirection={hitDirection} damage={damage:F1} frozenBuff={hasFrozenBuff} immortal={npc.immortal}");
+            }
+
+            if (usesIceGores
+                && npc.life > 0
+                && damage > 0d
+                && Main.netMode != NetmodeID.Server)
             {
                 SpawnChilledHitGore(npc, hitDirection);
             }
@@ -1379,8 +1635,26 @@ namespace SariaMod
                     npc.buffImmune[ModContent.BuffType<EnemyFrozen>()] = false;
                     return;
                 }
-                if (npc.life <= 0)
+                bool chilledDeathGoresAlreadySpawned = npc.whoAmI >= 0
+                    && npc.whoAmI < chilledDeathGoresSpawnedByNpc.Length
+                    && chilledDeathGoresSpawnedByNpc[npc.whoAmI];
+                // Persistent/immortal NPCs can use life = 0 as a forced
+                // disappearance signal without actually dying. Their HitEffect
+                // must not be interpreted as a chilled death.
+                if (npc.life <= 0 && !npc.immortal && !chilledDeathGoresAlreadySpawned)
                 {
+                    IceGoreTrace.RecordNPCEvent(
+                        "FairyGlobalNPC.DeathGores",
+                        npc,
+                        $"hitDirection={hitDirection} damage={damage:F1}");
+
+                    // HitEffect can be called more than once during an NPC's death
+                    // window. Emit this NPC's death gores only once, before any gore
+                    // creation can re-enter the callback path.
+                    if (npc.whoAmI >= 0 && npc.whoAmI < chilledDeathGoresSpawnedByNpc.Length)
+                    {
+                        chilledDeathGoresSpawnedByNpc[npc.whoAmI] = true;
+                    }
                     int backGoreType = ModContent.GoreType<IceGore1>();
                     int frontGoreType = ModContent.GoreType<IceGore2>();
                     var entitySource = npc.GetSource_Death();
@@ -1395,10 +1669,6 @@ namespace SariaMod
                         if (g2 >= 0 && g2 < Main.maxGore) { Main.gore[g2].scale = goreScale; FrozenGoreSystem.TrackFrozenGore(Main.gore[g2]); }
                     }
 
-                    // Vanilla NPC.HitEffect already ran BEFORE this override, so vanilla death gores
-                    // are already in Main.gore[]. Scan by proximity to pick them all up.
-                    float radius = Math.Max(npc.width, npc.height) * 2f + 80f;
-                    FrozenGoreSystem.TrackGoresNearPosition(npc.Center, radius);
                 }
             }
             npc.buffImmune[ModContent.BuffType<EnemyFrozen>()] = false;
@@ -1406,6 +1676,11 @@ namespace SariaMod
 
         private static void SpawnChilledHitGore(NPC npc, int hitDirection)
         {
+            IceGoreTrace.RecordNPCEvent(
+                "FairyGlobalNPC.SpawnChilledHitGore",
+                npc,
+                $"hitDirection={hitDirection}");
+
             int goreType = ModContent.GoreType<ChilledHitGore>();
             Vector2 spawnPosition = npc.Center + new Vector2(
                 Main.rand.NextFloat(-npc.width * 0.2f, npc.width * 0.2f),
@@ -1427,6 +1702,7 @@ namespace SariaMod
                 goreScale);
             gore.timeLeft = ChilledHitGore.LifetimeTicks;
             gore.light = 0.2f;
+            FrozenGoreSystem.TryPlayChilledHitSound(npc.Center);
         }
         public override bool PreKill(NPC npc)
         {

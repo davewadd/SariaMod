@@ -173,7 +173,7 @@ namespace SariaMod.Items.Amethyst
             target.buffImmune[BuffID.Electrified] = false;
             target.buffImmune[ModContent.BuffType<SariaCurse>()] = false;
             target.AddBuff(ModContent.BuffType<SariaCurse>(), 2000);
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             {
                 SoundEngine.PlaySound(SoundID.DD2_LightningBugDeath, base.Projectile.Center);
             }

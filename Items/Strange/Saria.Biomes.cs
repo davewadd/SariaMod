@@ -25,6 +25,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using System.Linq;
 using SariaMod.Diagnostics;
+using SariaMod.Performance;
 using SariaMod.Netcode.SariaSoundSync;
 using ReLogic.Utilities;
 namespace SariaMod.Items.Strange
@@ -62,9 +63,6 @@ namespace SariaMod.Items.Strange
         public bool SariaHasPeaceCandle;   // net positive peace candles nearby
         public bool SariaHasCalmMindCandle;  // Calming Candle tile nearby
         public bool SariaHasReajCandle;      // Reaj Candle tile nearby
-
-        private Vector2 _lastBiomeScanPos;
-        private const float BiomeScanMoveThreshold = 16f; // 1 tile in world units
 
         // Modded biomes active at Saria's location.
         // Populated each scan by temporarily relocating the owner to Saria's center and
@@ -111,14 +109,6 @@ namespace SariaMod.Items.Strange
         {
             if (Main.myPlayer != Projectile.owner)
                 return;
-
-            // Only re-scan when Saria has moved at least one tile from the last scan position.
-            // When she is stationary the zone flags from the previous scan are preserved as-is,
-            // matching the "last biome she landed on" behaviour the user requested.
-            if (Vector2.DistanceSquared(Projectile.Center, _lastBiomeScanPos) < BiomeScanMoveThreshold * BiomeScanMoveThreshold)
-                return;
-
-            _lastBiomeScanPos = Projectile.Center;
 
             Point tilePos = new Point((int)(Projectile.Center.X / 16f), (int)(Projectile.Center.Y / 16f));
             SceneMetrics metrics = new SceneMetrics();
@@ -298,6 +288,8 @@ namespace SariaMod.Items.Strange
         /// </summary>
         public void RefreshCandleEnvironment()
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.SpawnRefresh);
+
             int halfW = Math.Max(30, Main.buffScanAreaWidth / 2);
             int halfH = Math.Max(30, Main.buffScanAreaHeight / 2);
             int centerX = (int)(Projectile.Center.X / 16f);

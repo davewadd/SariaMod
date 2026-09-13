@@ -8,6 +8,8 @@ using SariaMod.Dusts;
 using Terraria.Audio;
 using System.IO;
 using SariaMod.Buffs;
+using SariaMod.Gores;
+using SariaMod.Diagnostics;
 using SariaMod.Netcode;
 namespace SariaMod.Items.Sapphire
 {
@@ -62,14 +64,22 @@ namespace SariaMod.Items.Sapphire
             target.buffImmune[BuffID.Poisoned] = false;
             target.buffImmune[BuffID.Venom] = false;
             target.buffImmune[BuffID.Electrified] = false;
-            modPlayer.SariaXp++;
-            int backGoreType = Mod.Find<ModGore>("IceGore3").Type;
+            modPlayer.AwardSariaXp(1);
             if (!target.boss)
             {
+                int backGoreType = Mod.Find<ModGore>("IceGore3").Type;
                 for (int G = 0; G < 3; G++)
                 {
+                    IceGoreTrace.RecordSource(
+                        "HealBubble.ModifyHitNPC.IceGore3",
+                        target.Center,
+                        $"npc={target.whoAmI} projectile={Projectile.whoAmI} owner={Projectile.owner}");
                     Gore B = Gore.NewGorePerfect(Projectile.GetSource_FromThis(), target.position, new Vector2(Main.rand.Next(-6, 7), Main.rand.Next(-6, 7)), backGoreType, 2f);
-                    B.light = .5f;
+                    if (B != null)
+                    {
+                        B.light = .5f;
+                        FrozenGoreSystem.RegisterAppearanceOnlyGore(B);
+                    }
                 }
             }
             damage = 10;

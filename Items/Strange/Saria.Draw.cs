@@ -31,6 +31,56 @@ namespace SariaMod.Items.Strange
 {
     public partial class Saria
     {
+        private const int StatLowerVisualFadeInTicks = 12;
+        private const int StatLowerVisualFadeOutTicks = 18;
+        private const float StatLowerVisualPeakOpacity = 0.50f;
+        private const float StatLowerVisualColorBoost = 1.35f;
+        private const int StatRaiseVisualFadeInTicks = 12;
+        private const int StatRaiseVisualFadeOutTicks = 18;
+        private const float StatRaiseVisualPeakOpacity = 0.50f;
+        private const float StatRaiseVisualColorBoost = 1.35f;
+
+        private float GetStatLowerVisualOpacity()
+        {
+            if (StatLowerVisualTimer <= 0)
+            {
+                return 0f;
+            }
+
+            int lifetime = global::SariaMod.Items.PowerDown.LifetimeInGameTicks;
+            int elapsed = Math.Max(0, lifetime - StatLowerVisualTimer);
+            float fadeIn = MathHelper.Clamp(
+                elapsed / (float)StatLowerVisualFadeInTicks,
+                0f,
+                1f);
+            float fadeOut = MathHelper.Clamp(
+                StatLowerVisualTimer / (float)StatLowerVisualFadeOutTicks,
+                0f,
+                1f);
+
+            return StatLowerVisualPeakOpacity * Math.Min(fadeIn, fadeOut);
+        }
+
+        private float GetStatRaiseVisualOpacity()
+        {
+            if (StatRaiseVisualTimer <= 0)
+            {
+                return 0f;
+            }
+
+            int lifetime = global::SariaMod.Items.PowerUp.LifetimeInGameTicks;
+            int elapsed = Math.Max(0, lifetime - StatRaiseVisualTimer);
+            float fadeIn = MathHelper.Clamp(
+                elapsed / (float)StatRaiseVisualFadeInTicks,
+                0f,
+                1f);
+            float fadeOut = MathHelper.Clamp(
+                StatRaiseVisualTimer / (float)StatRaiseVisualFadeOutTicks,
+                0f,
+                1f);
+
+            return StatRaiseVisualPeakOpacity * Math.Min(fadeIn, fadeOut);
+        }
 
         public override void PostDraw(Color lightColor)
         {
@@ -62,29 +112,31 @@ namespace SariaMod.Items.Strange
                 FairyPlayer modPlayer = player.Fairy();
                 float sneezespot = 5;
                 {
-                    Vector2 drawPosition;
-                    Vector2 mouse = Main.MouseWorld;
-                    mouse.X += 10f;
-                    mouse.Y -= 5f;
-                    float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius3 * sphereRadius3));
-                    double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
-                    Vector2 startPos2 = Projectile.Center;
-                    float radius2 = ((Projectile.Center.Y - 10) + radius * (float)Math.Sin(angle));
-                    startPos2.Y = radius2;
-                    if (Projectile.spriteDirection > 0)
+                    float between = float.MaxValue;
+                    bool Rightclick = false;
+                    if (Main.myPlayer == Projectile.owner)
                     {
-                        sneezespot = 18;
-                    }
-                    if (Projectile.spriteDirection < 0)
-                    {
-                        sneezespot = 3;
-                    }
-                    startPos2.X += sneezespot;
-                    float between = Vector2.Distance(mouse, startPos2);
-                    bool Rightclick = (player.HeldItem.type == ModContent.ItemType<HealBall>() && Main.mouseLeft && (Main.myPlayer == Projectile.owner));
-                    if (between > 30)
-                    {
-                        SelectSound = false;
+                        Vector2 mouse = Main.MouseWorld;
+                        mouse.X += 10f;
+                        mouse.Y -= 5f;
+                        float radius = (float)Math.Sqrt(
+                            Main.rand.Next(sphereRadius3 * sphereRadius3));
+                        double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
+                        Vector2 startPos2 = Projectile.Center;
+                        float radius2 = (Projectile.Center.Y - 10)
+                            + radius * (float)Math.Sin(angle);
+                        startPos2.Y = radius2;
+                        if (Projectile.spriteDirection > 0)
+                            sneezespot = 18;
+                        if (Projectile.spriteDirection < 0)
+                            sneezespot = 3;
+                        startPos2.X += sneezespot;
+                        between = Vector2.Distance(mouse, startPos2);
+                        Rightclick = player.HeldItem.type
+                                == ModContent.ItemType<HealBall>()
+                            && Main.mouseLeft;
+                        if (between > 30)
+                            SelectSound = false;
                     }
 
                     // Check for pending cutscenes (Persistent Icon Logic)
@@ -278,6 +330,126 @@ namespace SariaMod.Items.Strange
                         Projectile.SariaSparksDraw(TextureAssets.Projectile[ModContent.ProjectileType<SariaSparks>()].Value, sariaLightColor);
                     }
 
+                    float statLowerOpacity = GetStatLowerVisualOpacity();
+                    if (statLowerOpacity > 0f)
+                    {
+                        SariaPowerDownPatternShader.TryLoad(out Effect gpuEffect);
+
+                        var statLowerEffect = new SariaLayerEffectDefinition
+                        {
+                            TexturePath = "SariaMod/Items/StatLowerImage",
+                            FrameCount = 4,
+                            TicksPerFrame = 6,
+                            Tint = Color.White,
+                            Opacity = statLowerOpacity,
+                            TextureScale = 2f,
+                            // The cached mask is already built in Saria's current
+                            // left/right orientation. Do not mirror it a second time.
+                            FlipWithSaria = false,
+                            PointSample = true
+                        };
+
+                        Texture2D effectTexture = SariaLayerEffectRenderer.GetEffectTexture(statLowerEffect);
+                        Rectangle effectFrame = statLowerEffect.GetFrame(effectTexture, Main.GameUpdateCount);
+
+                        if (effectTexture != null && effectFrame != Rectangle.Empty)
+                        {
+                            Vector2 effectPosition = Projectile.Center - Main.screenPosition
+                                + new Vector2(0f, Projectile.gfxOffY);
+                            SpriteEffects effectSprite = SpriteEffects.None;
+                            Texture2D silhouetteMask = SariaSilhouetteMaskBuilder.GetMask(
+                                this,
+                                effectFrame.Width,
+                                effectFrame.Height);
+                            if (gpuEffect != null && silhouetteMask != null)
+                            {
+                                float clampedOpacity = MathHelper.Clamp(
+                                    statLowerEffect.Opacity,
+                                    0f,
+                                    1f);
+                                Color statLowerDrawColor = new Color(
+                                    statLowerEffect.Tint.R,
+                                    statLowerEffect.Tint.G,
+                                    statLowerEffect.Tint.B,
+                                    (byte)(statLowerEffect.Tint.A * clampedOpacity));
+
+                                SariaLayerEffectRenderer.DrawGpuMasked(
+                                    gpuEffect,
+                                    effectTexture,
+                                    effectFrame,
+                                    silhouetteMask,
+                                    effectPosition,
+                                    Projectile.GetAlpha(statLowerDrawColor),
+                                    Projectile.rotation,
+                                    effectFrame.Size() * 0.5f,
+                                    Projectile.scale * statLowerEffect.TextureScale,
+                                    effectSprite,
+                                    statLowerEffect.PointSample,
+                                    StatLowerVisualColorBoost);
+                            }
+                        }
+                    }
+
+                    float statRaiseOpacity = GetStatRaiseVisualOpacity();
+                    if (statRaiseOpacity > 0f)
+                    {
+                        SariaPowerDownPatternShader.TryLoad(out Effect gpuEffect);
+
+                        var statRaiseEffect = new SariaLayerEffectDefinition
+                        {
+                            TexturePath = "SariaMod/Items/StatRaiseImage",
+                            FrameCount = 4,
+                            TicksPerFrame = 6,
+                            Tint = Color.White,
+                            Opacity = statRaiseOpacity,
+                            TextureScale = 2f,
+                            // The cached mask is already built in Saria's current
+                            // left/right orientation. Do not mirror it a second time.
+                            FlipWithSaria = false,
+                            PointSample = true
+                        };
+
+                        Texture2D effectTexture = SariaLayerEffectRenderer.GetEffectTexture(statRaiseEffect);
+                        Rectangle effectFrame = statRaiseEffect.GetFrame(effectTexture, Main.GameUpdateCount);
+
+                        if (effectTexture != null && effectFrame != Rectangle.Empty)
+                        {
+                            Vector2 effectPosition = Projectile.Center - Main.screenPosition
+                                + new Vector2(0f, Projectile.gfxOffY);
+                            SpriteEffects effectSprite = SpriteEffects.None;
+                            Texture2D silhouetteMask = SariaSilhouetteMaskBuilder.GetMask(
+                                this,
+                                effectFrame.Width,
+                                effectFrame.Height);
+                            if (gpuEffect != null && silhouetteMask != null)
+                            {
+                                float clampedOpacity = MathHelper.Clamp(
+                                    statRaiseEffect.Opacity,
+                                    0f,
+                                    1f);
+                                Color statRaiseDrawColor = new Color(
+                                    statRaiseEffect.Tint.R,
+                                    statRaiseEffect.Tint.G,
+                                    statRaiseEffect.Tint.B,
+                                    (byte)(statRaiseEffect.Tint.A * clampedOpacity));
+
+                                SariaLayerEffectRenderer.DrawGpuMasked(
+                                    gpuEffect,
+                                    effectTexture,
+                                    effectFrame,
+                                    silhouetteMask,
+                                    effectPosition,
+                                    Projectile.GetAlpha(statRaiseDrawColor),
+                                    Projectile.rotation,
+                                    effectFrame.Size() * 0.5f,
+                                    Projectile.scale * statRaiseEffect.TextureScale,
+                                    effectSprite,
+                                    statRaiseEffect.PointSample,
+                                    StatRaiseVisualColorBoost);
+                            }
+                        }
+                    }
+
                     if (XpTimer && Main.myPlayer == Projectile.owner)
                     {
                         Projectile.SariaDrawInterface(lightColor, SariaExtensions1.InterfaceType.XPBar);
@@ -425,6 +597,27 @@ namespace SariaMod.Items.Strange
             // Convert world positions to screen positions once.
             Vector2 idleScreenPos  = _debugIdlePosition - Main.screenPosition;
             Vector2 playerScreenPos = player.Center     - Main.screenPosition;
+
+            // Player-centered threat radius used by the idle-stop safety check.
+            {
+                const int threatRingSegments = 48;
+                Color threatRingColor = new Color(255, 90, 90, 190);
+                for (int seg = 0; seg < threatRingSegments; seg++)
+                {
+                    float a1 = seg       * MathHelper.TwoPi / threatRingSegments;
+                    float a2 = (seg + 1) * MathHelper.TwoPi / threatRingSegments;
+                    Vector2 rp1 = playerScreenPos + new Vector2((float)Math.Cos(a1), (float)Math.Sin(a1)) * PlayerThreatRadius;
+                    Vector2 rp2 = playerScreenPos + new Vector2((float)Math.Cos(a2), (float)Math.Sin(a2)) * PlayerThreatRadius;
+                    Vector2 rdiff = rp2 - rp1;
+                    float   rlen = rdiff.Length();
+                    if (rlen > 0f)
+                    {
+                        float rangle = (float)Math.Atan2(rdiff.Y, rdiff.X);
+                        spriteBatch.Draw(pixel, rp1, new Rectangle(0, 0, 1, 1), threatRingColor,
+                            rangle, Vector2.Zero, new Vector2(rlen, 2f), SpriteEffects.None, 0f);
+                    }
+                }
+            }
 
             // Red dot: idle position.
             spriteBatch.Draw(pixel,

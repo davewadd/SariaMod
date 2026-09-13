@@ -42,6 +42,8 @@ namespace SariaMod.Items.zPearls
         {
             Player player = Main.player[base.Projectile.owner];
             FairyPlayer modPlayer = player.Fairy();
+            if (!modPlayer.HasLocalSariaProgressionAuthority)
+                return;
             {
                 // Unlock every base ability (Psychic is always available) up through Saria's Amethyst (7th) Form.
                 modPlayer.SariaUnlockWater = true;

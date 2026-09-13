@@ -51,7 +51,7 @@ namespace SariaMod.Items.Strange
                 return map;
             }
 
-            log?.Info($"[TextureColorSwap] Loading {assetPath} — size {swapTex.Width}x{swapTex.Height}");
+            log?.Info($"[TextureColorSwap] Loading {assetPath}, size {swapTex.Width}x{swapTex.Height}");
 
             int halfW = swapTex.Width / 2;
             Color[] pixels = new Color[swapTex.Width * swapTex.Height];
@@ -65,12 +65,10 @@ namespace SariaMod.Items.Strange
                 // Skip only when both sides are fully transparent
                 if (src.A == 0 && dst.A == 0)
                 {
-                    log?.Debug($"  Row {y}: SKIP (both transparent)");
                     continue;
                 }
 
-                bool added = map.TryAdd(src, dst);
-                log?.Info($"  Row {y}: ({src.R},{src.G},{src.B},{src.A}) → ({dst.R},{dst.G},{dst.B},{dst.A}) {(added ? "OK" : "DUPLICATE-SKIPPED")}");
+                map.TryAdd(src, dst);
             }
 
             log?.Info($"[TextureColorSwap] Loaded {map.Count} swap entries from {assetPath}");

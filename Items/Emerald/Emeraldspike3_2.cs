@@ -58,7 +58,7 @@ namespace SariaMod.Items.Emerald
             target.buffImmune[BuffID.Electrified] = false;
             target.AddBuff(BuffID.Electrified, 300);
             target.AddBuff(BuffID.Slow, 300);
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             knockback = 10;
             if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), player.Center.X, player.Center.Y + 50, 0, 0, ModContent.ProjectileType<HitCheck3>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
             if (target.position.X + (float)(target.width / 2) > Projectile.position.X + (float)(Projectile.width / 2))

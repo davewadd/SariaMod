@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using SariaMod.Buffs;
 using SariaMod.Dusts;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Terraria;
 using Terraria.Audio;
@@ -55,6 +56,7 @@ namespace SariaMod.Items.Ruby
             base.Projectile.penetrate = -1;
             base.Projectile.timeLeft = 200;
             base.Projectile.ignoreWater = true;
+            base.Projectile.hide = true;
             base.Projectile.usesLocalNPCImmunity = true;
             base.Projectile.localNPCHitCooldown = 1000;
         }
@@ -62,6 +64,10 @@ namespace SariaMod.Items.Ruby
         public override bool? CanCutTiles()
         {
             return false;
+        }
+        public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
+        {
+            return global::SariaMod.Items.Sapphire.SapphireBarrierHealing.IntersectsBarrierCircle(projHitbox, targetHitbox, projHitbox.Width * 0.5f);
         }
         public override void AI()
         {
@@ -211,6 +217,17 @@ namespace SariaMod.Items.Ruby
             }
         }
 
+        public override void DrawBehind(
+            int index,
+            List<int> behindNPCsAndTiles,
+            List<int> behindNPCs,
+            List<int> behindProjectiles,
+            List<int> overPlayers,
+            List<int> overWiresUI)
+        {
+            overPlayers.Add(index);
+        }
+
         public override bool PreDraw(ref Color lightColor)
         {
             eruptionSmokeVisuals.Draw();
@@ -237,7 +254,7 @@ namespace SariaMod.Items.Ruby
             target.buffImmune[BuffID.Electrified] = false;
             target.buffImmune[ModContent.BuffType<Burning2>()] = false;
             target.AddBuff(ModContent.BuffType<Burning2>(), 200);
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             knockback = 20f;
             if (target.type == NPCID.Mothron || target.type == NPCID.MourningWood || target.type == NPCID.Everscream)
             {

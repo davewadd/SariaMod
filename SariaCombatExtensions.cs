@@ -36,55 +36,56 @@ namespace SariaMod
 {
     public static class SariaCombatExtensions
     {
-        private static readonly Dictionary<int, List<RovaLavaGlob>> ChargeGlobVortices = new();
+        internal const int MaximumNetworkSariaDamageScale = 150_000_000;
+        private static readonly List<RovaLavaGlob>[] ChargeGlobVortices =
+            new List<RovaLavaGlob>[Main.maxProjectiles];
+        private static readonly int[] ChargeGlobProjectileOwners =
+            new int[Main.maxProjectiles];
+        private static readonly int[] ChargeGlobProjectileIdentities =
+            new int[Main.maxProjectiles];
+        private static readonly bool[] HasChargeGlobProjectile =
+            new bool[Main.maxProjectiles];
+
+        public static int GetSariaDamage(Player player)
+        {
+            if (player == null)
+                return 1;
+
+            FairyPlayer modPlayer = player.Fairy();
+            int damage = modPlayer.Sarialevel switch
+            {
+                6 => 900 + (modPlayer.SariaXp / 20),
+                5 => 200 + (modPlayer.SariaXp / 342),
+                4 => 75 + (modPlayer.SariaXp / 640),
+                3 => 50 + (modPlayer.SariaXp / 1600),
+                2 => 26 + (modPlayer.SariaXp / 833),
+                1 => 15 + (modPlayer.SariaXp / 818),
+                _ => 10 + (modPlayer.SariaXp / 600)
+            };
+
+            if (player.HasBuff(ModContent.BuffType<StatRaise>()))
+                damage += damage / 4;
+            else if (player.HasBuff(ModContent.BuffType<StatLower>()))
+                damage /= 2;
+
+            return Math.Max(1, damage);
+        }
 
         public static void SariaBaseDamage(Projectile projectile)
         {
+            if (Main.netMode != NetmodeID.SinglePlayer
+                && (Main.netMode != NetmodeID.MultiplayerClient
+                    || Main.myPlayer != projectile.owner))
+            {
+                // Player-owned damage is synchronized from the owner. A
+                // dedicated server must not recalculate from a stale copy of
+                // the owner's level and XP every tick.
+                return;
+            }
+
             Player player = Main.player[projectile.owner];
-            FairyPlayer modPlayer = player.Fairy();
-            if (modPlayer.Sarialevel == 6)
-            {
-                projectile.damage = 900 + (modPlayer.SariaXp / 20);
-                projectile.netUpdate = true;
-            }
-            else if (modPlayer.Sarialevel == 5)
-            {
-                projectile.damage = 200 + (modPlayer.SariaXp / 342);
-                projectile.netUpdate = true;
-            }
-            else if (modPlayer.Sarialevel == 4)
-            {
-                projectile.damage = 75 + (modPlayer.SariaXp / 640);
-                projectile.netUpdate = true;
-            }
-            else if (modPlayer.Sarialevel == 3)
-            {
-                projectile.damage = 50 + (modPlayer.SariaXp / 1600);
-                projectile.netUpdate = true;
-            }
-            else if (modPlayer.Sarialevel == 2)
-            {
-                projectile.damage = 26 + (modPlayer.SariaXp / 833);
-                projectile.netUpdate = true;
-            }
-            else if (modPlayer.Sarialevel == 1)
-            {
-                projectile.damage = 15 + (modPlayer.SariaXp / 818);
-                projectile.netUpdate = true;
-            }
-            else
-            {
-                projectile.damage = 10 + (modPlayer.SariaXp / 600);
-                projectile.netUpdate = true;
-            }
-            if (player.HasBuff(ModContent.BuffType<StatRaise>()))
-            {
-                projectile.damage += (projectile.damage) / 4;
-            }
-            else if (player.HasBuff(ModContent.BuffType<StatLower>()))
-            {
-                projectile.damage /= 2;
-            }
+            projectile.damage = GetSariaDamage(player);
+            projectile.netUpdate = true;
         }
 
         public static void SariaBiomeEffectivness(Projectile projectile, int biometime, int transform)
@@ -114,7 +115,7 @@ namespace SariaMod
                     {
                         player.AddBuff(ModContent.BuffType<Frostburn2>(), 2);
                     }
-                    if ((saria.SariaZoneRain && !saria.SariaZoneSpace && NoCover) || (Collision.WetCollision(projectile.position, projectile.width / 2, projectile.height / 2) && !Collision.LavaCollision(projectile.position, projectile.width / 2, projectile.height / 2)) || (projectile.IsUnderThunderCloud()) || projectile.IsTouchingWaterBarrier())
+                    if (saria.HasPassiveHealingEnvironment())
                     {
                         player.AddBuff(ModContent.BuffType<PassiveHealing>(), 2);
                     }
@@ -129,7 +130,7 @@ namespace SariaMod
                 }
                 if (transform == 2)
                 {
-                    if ((Collision.WetCollision(projectile.position, projectile.width / 2, projectile.height / 2)) && (!Collision.LavaCollision(projectile.position, projectile.width / 2, projectile.height / 2)))
+                    if (((Collision.WetCollision(projectile.position, projectile.width / 2, projectile.height / 2)) && (!Collision.LavaCollision(projectile.position, projectile.width / 2, projectile.height / 2))) || WaterBall.IsInsideAnyWaterBall(projectile.Hitbox))
                     {
                         player.AddBuff(ModContent.BuffType<Extinguished>(), 20);
                     }
@@ -280,9 +281,15 @@ namespace SariaMod
             }
         }
 
-        public static void AttackDust(Projectile projectile, int dusttype, int Severity, int Range)
+        public static void AttackDust(
+            Projectile projectile,
+            int dusttype,
+            int Severity,
+            int Range,
+            bool coldVisual = false)
         {
-            if (Main.rand.NextBool(Severity))
+            if (Main.rand.NextBool(Severity)
+                && (!coldVisual || VisualDustLimiter.TryReserveColdDustSlot()))
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(Range * Range));
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
@@ -339,10 +346,19 @@ namespace SariaMod
             }
         }
 
-        public static void SneezeDust(Projectile projectile, int dusttype, int Severity, int Range, int dustspotY, int sneezespotGreater, int sneezespotLesser)
+        public static void SneezeDust(
+            Projectile projectile,
+            int dusttype,
+            int Severity,
+            int Range,
+            int dustspotY,
+            int sneezespotGreater,
+            int sneezespotLesser,
+            bool coldVisual = false)
         {
             float sneezespot = 5;
-            if (Main.rand.NextBool(Severity))
+            if (Main.rand.NextBool(Severity)
+                && (!coldVisual || VisualDustLimiter.TryReserveColdDustSlot()))
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(Range * Range));
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
@@ -364,14 +380,20 @@ namespace SariaMod
             Saria saria = projectile.ModProjectile as Saria;
             if (!player.HasBuff(ModContent.BuffType<StatRaise>()))
             {
-                if (saria != null && saria.StatRaiseSoundCooldown == 0)
+                bool playStatRaiseEffect = saria != null && saria.StatRaiseSoundCooldown == 0;
+                if (playStatRaiseEffect)
                 {
                     SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/StatRaise"), projectile.Center);
                     saria.StatRaiseSoundCooldown = Saria.StatSoundCooldownMax;
                 }
                 for (int j = 0; j < 1; j++) //set to 2
                 {
-                    if (Main.myPlayer == projectile.owner) Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.position.X + 0, projectile.position.Y + -24, 0, 0, ModContent.ProjectileType<PowerUp>(), (int)(projectile.damage), 0f, projectile.owner, player.whoAmI, projectile.whoAmI);
+                    if (Main.myPlayer == projectile.owner) Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.position.X + 0, projectile.position.Y + -24, 0, 0, ModContent.ProjectileType<PowerUp>(), (int)(projectile.damage), 0f, projectile.owner, playStatRaiseEffect ? player.whoAmI : PowerUp.SuppressDustFlag, projectile.whoAmI);
+                }
+                if (saria != null)
+                {
+                    saria.StatRaiseVisualTimer = PowerUp.LifetimeInGameTicks;
+                    projectile.netUpdate = true;
                 }
                 player.AddBuff(ModContent.BuffType<StatRaise>(), 20);
             }
@@ -387,14 +409,20 @@ namespace SariaMod
             Saria saria = projectile.ModProjectile as Saria;
             if (!player.HasBuff(ModContent.BuffType<StatLower>()))
             {
-                if (saria != null && saria.StatLowerSoundCooldown == 0)
+                bool playStatLowerEffect = saria != null && saria.StatLowerSoundCooldown == 0;
+                if (playStatLowerEffect)
                 {
                     SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/StatLower"), projectile.Center);
                     saria.StatLowerSoundCooldown = Saria.StatSoundCooldownMax;
                 }
                 for (int j = 0; j < 1; j++) //set to 2
                 {
-                    if (Main.myPlayer == projectile.owner) Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.position.X + 0, projectile.position.Y + -24, 0, 0, ModContent.ProjectileType<PowerDown>(), (int)(projectile.damage), 0f, projectile.owner, player.whoAmI, projectile.whoAmI);
+                    if (Main.myPlayer == projectile.owner) Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.position.X + 0, projectile.position.Y + -24, 0, 0, ModContent.ProjectileType<PowerDown>(), (int)(projectile.damage), 0f, projectile.owner, playStatLowerEffect ? player.whoAmI : PowerDown.SuppressDustFlag, projectile.whoAmI);
+                }
+                if (saria != null)
+                {
+                    saria.StatLowerVisualTimer = PowerDown.LifetimeInGameTicks;
+                    projectile.netUpdate = true;
                 }
                 player.AddBuff(ModContent.BuffType<StatLower>(), 20);
             }
@@ -442,7 +470,7 @@ namespace SariaMod
             }
             if (transform == 1)
             {
-                if (Main.rand.NextBool(30))
+                if (Main.rand.NextBool(30) && VisualDustLimiter.TryReserveColdDustSlots(50))
                 {
                     for (int i = 0; i < 50; i++)
                     {
@@ -523,13 +551,26 @@ namespace SariaMod
 
         private static void DrawFireChargeGlobVortex(Projectile projectile, Vector2 center)
         {
-            if (Main.dedServ)
+            if (Main.dedServ || projectile == null)
                 return;
 
-            if (!ChargeGlobVortices.TryGetValue(projectile.whoAmI, out List<RovaLavaGlob> globs))
+            int slot = projectile.whoAmI;
+            if (slot < 0 || slot >= ChargeGlobVortices.Length)
+                return;
+
+            List<RovaLavaGlob> globs = ChargeGlobVortices[slot];
+            if (!HasChargeGlobProjectile[slot]
+                || ChargeGlobProjectileOwners[slot] != projectile.owner
+                || ChargeGlobProjectileIdentities[slot] != projectile.identity)
             {
-                globs = new List<RovaLavaGlob>();
-                ChargeGlobVortices[projectile.whoAmI] = globs;
+                RovaLavaGlobVisual.ClearAndRecycle(globs);
+                if (globs == null)
+                    globs = new List<RovaLavaGlob>(6);
+
+                ChargeGlobVortices[slot] = globs;
+                ChargeGlobProjectileOwners[slot] = projectile.owner;
+                ChargeGlobProjectileIdentities[slot] = projectile.identity;
+                HasChargeGlobProjectile[slot] = true;
             }
 
             if (globs.Count < 6 && Main.rand.NextBool(6))
@@ -554,6 +595,18 @@ namespace SariaMod
                 0.9f);
 
             Lighting.AddLight(center, Color.Red.ToVector3() * 4f);
+        }
+
+        internal static void ClearTransientVisualCaches()
+        {
+            for (int i = 0; i < ChargeGlobVortices.Length; i++)
+            {
+                RovaLavaGlobVisual.ClearAndRecycle(ChargeGlobVortices[i]);
+                ChargeGlobVortices[i] = null;
+                ChargeGlobProjectileOwners[i] = 0;
+                ChargeGlobProjectileIdentities[i] = 0;
+                HasChargeGlobProjectile[i] = false;
+            }
         }
     }
 }

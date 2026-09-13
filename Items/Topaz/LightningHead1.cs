@@ -54,7 +54,7 @@ namespace SariaMod.Items.Topaz
             target.buffImmune[BuffID.Electrified] = false;
             target.AddBuff(BuffID.Electrified, 300);
             FairyPlayer modPlayer = player.Fairy();
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
         }
         public override void SetDefaults()
         {

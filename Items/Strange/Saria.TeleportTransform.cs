@@ -45,7 +45,7 @@ namespace SariaMod.Items.Strange
         private int   _transformPopCountdown       = 0;
         private int   _prevTransformTimer          = -1;  // -1 = uninitialized; prevents false pop on first frame
         private int   _prevTransformTimerRemote     = -1;  // non-owner edge detection for sounds
-        private int   _prevTeleportTimerRemote      = -1;  // non-owner edge detection for teleport sounds/visuals
+        private int   _prevTeleportTimerPresentation = -1; // per-client edge detection for teleport sounds/visuals
         private SlotId _transformLoopSlot;                  // tracks the currently playing TransformLoop instance
         private int   _transformLoopAge             = -1;  // ticks since the loop last started; -1 = not playing
         private struct TransformGlob { public float Angle, Distance, SpawnDistance, Speed, MaxSize; }
@@ -64,7 +64,7 @@ namespace SariaMod.Items.Strange
         private readonly List<TransformPillar> _tpSourcePillars = new List<TransformPillar>();
         private readonly List<TransformGlob>   _tpDestGlobs     = new List<TransformGlob>();
         private readonly List<TransformPillar> _tpDestPillars   = new List<TransformPillar>();
-        // Cached world positions at the moment a teleport wind-up starts on a non-owner client.
+        // Cached world positions at the moment a teleport wind-up starts on each client.
         // Needed because by the time tpJustEnded fires, the position netUpdate has already snapped
         // Projectile.Center to the destination and _inWallEscapeTarget has been zeroed.
         private Vector2 _tpCachedSrc  = Vector2.Zero;
@@ -89,8 +89,9 @@ namespace SariaMod.Items.Strange
 
 
         /// <summary>
-        /// Initiates the teleport wind-up: locks the escape target, starts the countdown timer,
-        /// plays the sting + loop sound, and spawns the initial dust burst.
+        /// Initiates the teleport wind-up and locks its destination and duration.
+        /// Client presentation is started by the shared timer-transition handler so the
+        /// owner and observers follow the same path exactly once.
         /// Callers must set any scenario-specific fields (_pathTeleportTimer, _idleTeleportTimer, etc.)
         /// BEFORE calling this method.
         /// </summary>
@@ -100,22 +101,6 @@ namespace SariaMod.Items.Strange
             _inWallTeleportTimer = duration;
             _tpActiveDuration    = duration;
             Projectile.netUpdate = true;
-
-            if (Main.netMode != NetmodeID.Server)
-            {
-                SoundEngine.PlaySound(SoundID.Item4, Projectile.Center);
-                if (SoundEngine.TryGetActiveSound(_tpLoopSlot, out ActiveSound tpOld))
-                    tpOld.Stop();
-                _tpLoopSlot = SoundEngine.PlaySound(
-                    new SoundStyle("SariaMod/Sounds/TransformLoop") { MaxInstances = 1, Volume = 0.7f },
-                    Projectile.Center);
-                for (int _i = 0; _i < 20; _i++)
-                {
-                    Vector2 _vel = Main.rand.NextVector2CircularEdge(1f, 1f) * Main.rand.NextFloat(1.5f, 4f);
-                    Dust _d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<AbsorbPsychic>(), _vel, Scale: 1.4f);
-                    _d.noGravity = true;
-                }
-            }
         }
 
         /// <summary>
@@ -217,8 +202,8 @@ namespace SariaMod.Items.Strange
             if (Main.netMode == NetmodeID.Server) return;
 
             // Re-fire the source loop every 181 ticks so it covers the full wind-up duration.
-            // On the very first tick (activeDur - timer == 0) the loop was already started
-            // at the call site; subsequent re-fires keep it seamless.
+            // On the first tick the transition handler already started the loop;
+            // subsequent re-fires keep it seamless.
             int elapsed = activeDur - _inWallTeleportTimer;
             bool isLoopRetrigger = elapsed > 0 && (elapsed % 181 == 0);
             if (isLoopRetrigger)

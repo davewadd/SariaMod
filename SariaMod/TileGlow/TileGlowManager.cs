@@ -8,6 +8,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using Terraria.ModLoader.IO;
 using SariaMod.Dusts;
+using SariaMod;
 
 namespace SariaMod.TileGlow
 {
@@ -598,7 +599,9 @@ namespace SariaMod.TileGlow
                     // Check if the glow color is more white than blue
                     bool isWhitePhase = glowColor.R > 150 && glowColor.G > 150 && glowColor.B > 150;
                     
-                    if (isWhitePhase && Main.rand.NextBool(1000))
+                    if (isWhitePhase
+                        && Main.rand.NextBool(1000)
+                        && VisualDustLimiter.TryReserveColdDustSlot())
                     {
                         Vector2 dustPos = new Vector2(x * 16f + Main.rand.Next(16), y * 16f + Main.rand.Next(16));
                         Vector2 dustVel = new Vector2(Main.rand.NextFloat(-0.5f, 0.5f), Main.rand.NextFloat(-1f, -0.3f));
@@ -607,7 +610,8 @@ namespace SariaMod.TileGlow
                     }
                     
                     // Snow twinkle effect - occasional sparkle
-                    if (Main.rand.NextBool(400))
+                    if (Main.rand.NextBool(400)
+                        && VisualDustLimiter.TryReserveColdDustSlot())
                     {
                         Vector2 sparklePos = new Vector2(x * 16f + Main.rand.Next(16), y * 16f + Main.rand.Next(16));
                         Dust snow = Dust.NewDustPerfect(sparklePos, ModContent.DustType<Snow2>(), Vector2.Zero, 0, default, Main.rand.NextFloat(0.8f, 1.5f));

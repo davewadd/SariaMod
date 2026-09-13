@@ -56,7 +56,7 @@ namespace SariaMod.Items.zPearls
             FairyPlayer modPlayer = player.Fairy();
             if (player.ownedProjectileCounts[ModContent.ProjectileType<Transform>()] > 0f)
             {
-                modPlayer.SariaXp += 100;
+                modPlayer.AwardSariaXp(100);
                 Projectile.netUpdate = true;
             }
         }

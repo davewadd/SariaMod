@@ -478,12 +478,23 @@ namespace SariaMod.Items.Strange
             int localFrame = projectile.frame % FramesPerState;
             int legFrame = GetAbsoluteFrame(CurrentLegState, localFrame);
             bool form5Glow = transform == 4;
-            bool form2WaterGlow = transform == 1 && projectile.IsMostlyInNonLavaLiquid();
+            float form2GlowStrength = transform == 1 && projectile.ModProjectile is Saria saria
+                ? saria.Form2PassiveHealingGlowStrength
+                : 0f;
+            bool form2Glow = form2GlowStrength > 0f;
 
             // Feet idle drawn separately in DrawFeetPass (before body), skip here
 
             // Legs overlay
-            DrawOverlay(projectile, legsPath, legFrame, true, lightColor, 1f, form5Glow || form2WaterGlow);
+            DrawOverlay(
+                projectile,
+                legsPath,
+                legFrame,
+                true,
+                lightColor,
+                1f,
+                form5Glow || form2Glow,
+                glowStrength: form5Glow ? 1f : form2GlowStrength);
 
             // Form 4 mask overlays for idle legs (same order as SariaBodyDraw body masks)
             if (transform == 3)
@@ -535,10 +546,21 @@ namespace SariaMod.Items.Strange
             int localFrame = projectile.frame % FramesPerState;
             int armFrame = GetAbsoluteFrame(CurrentArmState, localFrame);
             bool form5Glow = transform == 4;
-            bool form2WaterGlow = transform == 1 && projectile.IsMostlyInNonLavaLiquid();
+            float form2GlowStrength = transform == 1 && projectile.ModProjectile is Saria saria
+                ? saria.Form2PassiveHealingGlowStrength
+                : 0f;
+            bool form2Glow = form2GlowStrength > 0f;
 
             // Arm base texture
-            DrawOverlay(projectile, armsPath, armFrame, true, lightColor, 1f, form5Glow || form2WaterGlow);
+            DrawOverlay(
+                projectile,
+                armsPath,
+                armFrame,
+                true,
+                lightColor,
+                1f,
+                form5Glow || form2Glow,
+                glowStrength: form5Glow ? 1f : form2GlowStrength);
 
             // Form 4 mask overlays for idle arms (Mask1 glow, Mask2 electric, Mask3 rare spark)
             if (transform == 3)
@@ -1398,7 +1420,7 @@ namespace SariaMod.Items.Strange
         /// </summary>
         private static void DrawOverlay(Projectile projectile, string texturePath, int frameIndex,
                                          bool shouldFlip, Color lightColor, float yOffset,
-                                         bool glowInDark = false)
+                                         bool glowInDark = false, float glowStrength = 1f)
         {
             Texture2D texture = ModContent.Request<Texture2D>(texturePath, AssetRequestMode.ImmediateLoad).Value;
             int frameHeight = texture.Height / OverlayTotalFrames;
@@ -1415,9 +1437,16 @@ namespace SariaMod.Items.Strange
                 effects = SpriteEffects.FlipHorizontally;
 
             // Glow-in-dark matches normal SariaFeet: always bright (GhostWhite)
-            Color drawColor = glowInDark
-                ? projectile.GetAlpha(Saria.ResolveChilledAwareGlowColor(projectile, lightColor))
-                : projectile.GetAlpha(lightColor);
+            Color drawColor = lightColor;
+            if (glowInDark)
+            {
+                Color glowColor = Saria.ResolveChilledAwareGlowColor(projectile, lightColor);
+                drawColor = Color.Lerp(
+                    lightColor,
+                    glowColor,
+                    MathHelper.Clamp(glowStrength, 0f, 1f));
+            }
+            drawColor = projectile.GetAlpha(drawColor);
 
             Main.spriteBatch.Draw(texture, drawPos, sourceRect,
                 drawColor, projectile.rotation, origin,

@@ -108,6 +108,12 @@ namespace SariaMod.TileGlow
 
         public static void HandlePacket(BinaryReader reader, int whoAmI)
         {
+            // Every TileHeat packet is authored by the server. Reject client
+            // submissions before parsing even the subtype so malformed or
+            // forged heat cannot enter or be relayed by the server.
+            if (Main.netMode != NetmodeID.MultiplayerClient)
+                return;
+
             byte subType = reader.ReadByte();
 
             switch (subType)
@@ -141,25 +147,7 @@ namespace SariaMod.TileGlow
 
             Vector2 center = new Vector2(centerX, centerY);
 
-            if (Main.netMode == NetmodeID.Server)
-            {
-                ModPacket packet = SariaMod.Instance.GetPacket();
-                packet.Write(PacketId);
-                packet.Write(SubType_RadiusHeat);
-                packet.Write(centerX);
-                packet.Write(centerY);
-                packet.Write(radius);
-                packet.Write(duration);
-                packet.Write(owner);
-                packet.Write(damage);
-                packet.Send(-1, whoAmI);
-
-                if (!Main.dedServ)
-                {
-                    TileHeatManager.ApplyHeatInRadius(center, radius, duration, owner, damage);
-                }
-            }
-            else if (Main.netMode == NetmodeID.MultiplayerClient)
+            if (Main.netMode == NetmodeID.MultiplayerClient)
             {
                 TileHeatManager.ApplyHeatInRadius(center, radius, duration, owner, damage);
             }

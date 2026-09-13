@@ -63,6 +63,21 @@ namespace SariaMod.Items
             FairyPlayer modPlayer = player.Fairy();
             int owner = player.whoAmI;
             Projectile.Center = mother.Center;
+            Vector2 controlAnchor = modPlayer.LinkCable
+                ? Projectile.Center
+                : player.Center;
+            bool isOwnerInputAuthority = Main.netMode == NetmodeID.SinglePlayer
+                || (Main.netMode == NetmodeID.MultiplayerClient
+                    && Main.myPlayer == Projectile.owner);
+            if (!isOwnerInputAuthority)
+            {
+                // The owner alone drives this input UI. Server and observing
+                // clients retain the replicated projectile until the owner's
+                // normal kill packet arrives.
+                Projectile.timeLeft = Math.Max(Projectile.timeLeft, 2);
+                return;
+            }
+
             if (player.ownedProjectileCounts[ModContent.ProjectileType<Saria>()] == 1f)
             {
                 Projectile.timeLeft = 200;
@@ -89,31 +104,34 @@ namespace SariaMod.Items
                     }
                     if (modProjectile.ChangeForm >= 1)
                     {
+                        if (Rightclick)
+                            modProjectile.ConsumeFormOverlayHealBallUse();
+
                         Vector2 mouse = Main.MouseWorld;
                         mouse.X += 10f;
                         mouse.Y -= 5f;
-                        Vector2 startPos = player.Center;
+                        Vector2 startPos = controlAnchor;
                         startPos.Y += -175;
                         startPos.X += 0;
-                        Vector2 startPos2 = player.Center;
+                        Vector2 startPos2 = controlAnchor;
                         startPos2.Y += -125;
                         startPos2.X -= 130;
-                        Vector2 startPos3 = player.Center;
+                        Vector2 startPos3 = controlAnchor;
                         startPos3.Y += 0;
                         startPos3.X -= 175;
-                        Vector2 startPos4 = player.Center;
+                        Vector2 startPos4 = controlAnchor;
                         startPos4.Y += 125;
                         startPos4.X -= 130;
-                        Vector2 startPos5 = player.Center;
+                        Vector2 startPos5 = controlAnchor;
                         startPos5.Y += 175;
                         startPos5.X -= 0;
-                        Vector2 startPos6 = player.Center;
+                        Vector2 startPos6 = controlAnchor;
                         startPos6.Y += 125;
                         startPos6.X += 130;
-                        Vector2 startPos7 = player.Center;
+                        Vector2 startPos7 = controlAnchor;
                         startPos7.Y += 0;
                         startPos7.X += 175;
-                        Vector2 startPos8 = player.Center;
+                        Vector2 startPos8 = controlAnchor;
                         startPos8.Y -= 125;
                         startPos8.X += 130;
                         float between = Vector2.Distance(mouse, startPos);
@@ -204,6 +222,9 @@ namespace SariaMod.Items
                             modProjectile.ChangeForm = 0;
                             Projectile.Kill();
                         }
+
+                        if (Rightclick && modProjectile.ChangeForm <= 0)
+                            modProjectile.Projectile.netUpdate = true;
                     }
                 }
             }
@@ -226,31 +247,34 @@ namespace SariaMod.Items
                 FairyPlayer modPlayer = player.Fairy();
                 if (Main.myPlayer == Projectile.owner)
                 {
+                    Vector2 controlAnchor = modPlayer.LinkCable
+                        ? Projectile.Center
+                        : player.Center;
                     Vector2 mouse = Main.MouseWorld;
                     mouse.X += 10f;
                     mouse.Y -= 5f;
-                    Vector2 startPos1 = player.Center;
+                    Vector2 startPos1 = controlAnchor;
                     startPos1.Y += -175;
                     startPos1.X += 0;
-                    Vector2 startPos2 = player.Center;
+                    Vector2 startPos2 = controlAnchor;
                     startPos2.Y += -125;
                     startPos2.X -= 130;
-                    Vector2 startPos3 = player.Center;
+                    Vector2 startPos3 = controlAnchor;
                     startPos3.Y += 0;
                     startPos3.X -= 175;
-                    Vector2 startPos4 = player.Center;
+                    Vector2 startPos4 = controlAnchor;
                     startPos4.Y += 125;
                     startPos4.X -= 130;
-                    Vector2 startPos5 = player.Center;
+                    Vector2 startPos5 = controlAnchor;
                     startPos5.Y += 175;
                     startPos5.X -= 0;
-                    Vector2 startPos6 = player.Center;
+                    Vector2 startPos6 = controlAnchor;
                     startPos6.Y += 125;
                     startPos6.X += 130;
-                    Vector2 startPos7 = player.Center;
+                    Vector2 startPos7 = controlAnchor;
                     startPos7.Y += 0;
                     startPos7.X += 175;
-                    Vector2 startPos8 = player.Center;
+                    Vector2 startPos8 = controlAnchor;
                     startPos8.Y -= 125;
                     startPos8.X += 130;
                     float between = Vector2.Distance(mouse, startPos1);

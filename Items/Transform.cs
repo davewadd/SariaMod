@@ -12,7 +12,10 @@ namespace SariaMod.Items
             Main.projFrames[base.Projectile.type] = 1;
             Main.projPet[Projectile.type] = true;
             ProjectileID.Sets.MinionSacrificable[base.Projectile.type] = false;
-            ProjectileID.Sets.MinionTargettingFeature[base.Projectile.type] = true;
+            // HealBall handles this target action after it can distinguish a click
+            // from Saria's manual-aim hold. Letting vanilla handle it here fires
+            // once at button-down before HoldItem can classify the gesture.
+            ProjectileID.Sets.MinionTargettingFeature[base.Projectile.type] = false;
         }
         public override bool? CanCutTiles()
         {

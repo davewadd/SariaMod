@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="RovaLifecycleProtocolTests.cs" />
+    <Compile Include="RovaCenterPhaseWatchdogTests.cs" />
+    <Compile Include="RovaIdentityReconciliationTests.cs" />
+    <Compile Include="SariaProgressionProtocolTests.cs" />
+    <Compile Include="FirePlayerDamageProtocolTests.cs" />
+    <Compile Include="..\Netcode\RovaLifecycleProtocol.cs" Link="RovaLifecycleProtocol.cs" />
+    <Compile Include="..\Netcode\RovaRetirementIndex.cs" Link="RovaRetirementIndex.cs" />
+    <Compile Include="..\Netcode\RovaEmberSpawnProtocol.cs" Link="RovaEmberSpawnProtocol.cs" />
+    <Compile Include="..\Netcode\SariaProgressionProtocol.cs" Link="SariaProgressionProtocol.cs" />
+    <Compile Include="..\Netcode\FirePlayerDamageProtocol.cs" Link="FirePlayerDamageProtocol.cs" />
+  </ItemGroup>
+</Project>

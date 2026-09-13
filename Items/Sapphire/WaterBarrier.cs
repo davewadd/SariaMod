@@ -20,6 +20,10 @@ namespace SariaMod.Items.Sapphire
         {
             return false;
         }
+        public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
+        {
+            return SapphireBarrierHealing.IntersectsBarrierCircle(projHitbox, targetHitbox, projHitbox.Width * 0.5f);
+        }
         public override void SetDefaults()
         {
             base.Projectile.width = 500;
@@ -42,11 +46,7 @@ namespace SariaMod.Items.Sapphire
             Lighting.AddLight(base.Projectile.Center, 0f, 0.5f, 0f);
             int Yesh = ((player2.statManaMax2) / 8);
             int Yesh2 = ((player2.statManaMax2) / 5);
-            int HealAmount = (player.statLifeMax2 / (20 - modPlayer.Sarialevel));
-            if (player.HasBuff(ModContent.BuffType<Overcharged>()))
-            {
-                HealAmount = (player.statLifeMax2 / (18 - modPlayer.Sarialevel));
-            }
+            int sariaLevel = modPlayer.Sarialevel;
             if (Projectile.timeLeft == 24)
             {
                 for (int i = 0; i < 50; i++)
@@ -59,9 +59,9 @@ namespace SariaMod.Items.Sapphire
             }
             Projectile.SariaBaseDamage();
             Projectile.damage -= (Projectile.damage) / 4;
-            SapphireBarrierHealing.HealFriendlyNPCs(Projectile.Hitbox, HealAmount);
+            SapphireBarrierHealing.HealWaterFriendlyNPCs(Projectile.Hitbox, sariaLevel);
             {
-                if (player2.Hitbox.Intersects(Projectile.Hitbox) && player2.active && (player2.team == player.team) && !player2.HasBuff(ModContent.BuffType<Healed>()))
+                if (SapphireBarrierHealing.IntersectsBarrierCircle(Projectile.Hitbox, player2.Hitbox, Projectile.width * 0.5f) && player2.active && (player2.team == player.team) && !player2.HasBuff(ModContent.BuffType<Healed>()))
                 {
                     {
                         if (player.frozen == false)
@@ -72,19 +72,21 @@ namespace SariaMod.Items.Sapphire
                         {
                             player2.AddBuff(ModContent.BuffType<Veil>(), 10780);
                         }
+                        LifeDewBuff.ApplyToPlayer(player2, sariaLevel, SapphireBarrierHealing.WaterLifeDewDurationTicks);
+                        player2.AddBuff(ModContent.BuffType<Healed>(), 30);
+                        for (int i = 0; i < 50; i++)
+                        {
+                            Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
+                            Dust d = Dust.NewDustPerfect(player2.Center, ModContent.DustType<Healdust3>(), speed * 2, Scale: 2.1f);
+                            d.noGravity = true;
+                        }
+                        SoundEngine.PlaySound(SoundID.DD2_DarkMageHealImpact, base.Projectile.Center);
                         if ((player2.statLife < player2.statLifeMax2) || (player2.statMana < player2.statManaMax2))
                         {
-                            player2.AddBuff(ModContent.BuffType<Healed>(), 30);
-                            for (int i = 0; i < 50; i++)
-                            {
-                                Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
-                                Dust d = Dust.NewDustPerfect(player2.Center, ModContent.DustType<Healdust3>(), speed * 2, Scale: 2.1f);
-                                d.noGravity = true;
-                            }
-                            SoundEngine.PlaySound(SoundID.DD2_DarkMageHealImpact, base.Projectile.Center);
+                            int healAmount = SapphireBarrierHealing.GetWaterPlayerHealAmount(player2, sariaLevel);
                             player2.statMana += Yesh;
                             player2.ManaEffect(Yesh);
-                            player2.Heal(HealAmount);
+                            player2.Heal(healAmount);
                         }
                     }
                 }
@@ -104,7 +106,7 @@ namespace SariaMod.Items.Sapphire
             target.buffImmune[BuffID.Poisoned] = false;
             target.buffImmune[BuffID.Venom] = false;
             target.buffImmune[BuffID.Electrified] = false;
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             knockback = 1f;
             int myPlayer = Main.myPlayer;
             if (Main.player[myPlayer].position.X + (float)(Main.player[myPlayer].width / 2) < Projectile.position.X + (float)(Projectile.width / 2))

@@ -1,17 +1,27 @@
+using System;
 using Microsoft.Xna.Framework;
 using SariaMod.Netcode;
 using Terraria;
 using Terraria.ID;
 using Terraria.ModLoader;
+using Terraria.ModLoader.IO;
 
 namespace SariaMod.Items.Strange
 {
     public class DerpyRod : ModItem
     {
+        public int SelectedNPCIndex;
+        public DerpyRodAIMode SelectedAIMode = DerpyRodAIMode.Stand;
+        public DerpyRodCondition SelectedCondition = DerpyRodCondition.Chilled;
+        public int SelectedDurationSeconds = 10;
+        public int SelectedHealthPercent = 100;
+
         public override void SetStaticDefaults()
         {
-            DisplayName.SetDefault("DerpyRod");
-            Tooltip.SetDefault(MiscUtilities.ColorMessage("Left-click: spawn a chilled Derpling (broken-out state)\nRight-click: spawn a frozen Hoplite", new Color(0, 200, 250, 200)));
+            DisplayName.SetDefault("Derpy Rod");
+            Tooltip.SetDefault(MiscUtilities.ColorMessage(
+                "Left-click: summon the selected enemy\nRight-click: open or close the enemy menu",
+                new Color(0, 200, 250, 200)));
             ItemID.Sets.GamepadWholeScreenUseRange[Item.type] = true;
             ItemID.Sets.LockOnIgnoresCollision[Item.type] = true;
         }
@@ -30,31 +40,111 @@ namespace SariaMod.Items.Strange
             Item.noMelee = true;
             Item.damage = 80;
             Item.DamageType = DamageClass.Summon;
+            Item.shoot = ProjectileID.None;
+        }
+
+        public override void SaveData(TagCompound tag)
+        {
+            tag["NPC"] = DerpyRodUISystem.GetNPCName(SelectedNPCIndex);
+            tag["AIMode"] = (int)SelectedAIMode;
+            tag["Condition"] = (int)SelectedCondition;
+            tag["DurationSeconds"] = SelectedDurationSeconds;
+            tag["HealthPercent"] = SelectedHealthPercent;
+        }
+
+        public override void LoadData(TagCompound tag)
+        {
+            SelectedNPCIndex = tag.ContainsKey("NPC")
+                ? DerpyRodUISystem.GetNPCIndex(tag.GetString("NPC"))
+                : 0;
+
+            DerpyRodAIMode savedAIMode = tag.ContainsKey("AIMode")
+                ? (DerpyRodAIMode)tag.GetInt("AIMode")
+                : DerpyRodAIMode.Stand;
+            SelectedAIMode = Enum.IsDefined(typeof(DerpyRodAIMode), savedAIMode)
+                ? savedAIMode
+                : DerpyRodAIMode.Stand;
+
+            DerpyRodCondition savedCondition = tag.ContainsKey("Condition")
+                ? (DerpyRodCondition)tag.GetInt("Condition")
+                : DerpyRodCondition.Chilled;
+            SelectedCondition = Enum.IsDefined(typeof(DerpyRodCondition), savedCondition)
+                ? savedCondition
+                : DerpyRodCondition.Chilled;
+
+            int savedDuration = tag.ContainsKey("DurationSeconds")
+                ? tag.GetInt("DurationSeconds")
+                : 10;
+            SelectedDurationSeconds = Math.Clamp(
+                savedDuration,
+                DerpyRodUISystem.MinimumDurationSeconds,
+                DerpyRodUISystem.MaximumDurationSeconds);
+
+            int savedHealthPercent = tag.ContainsKey("HealthPercent")
+                ? tag.GetInt("HealthPercent")
+                : 100;
+            SelectedHealthPercent = DerpyRodUISystem.IsValidHealthPercent(savedHealthPercent)
+                ? savedHealthPercent
+                : 100;
         }
 
         public override bool AltFunctionUse(Player player) => true;
+
+        public override bool CanUseItem(Player player)
+        {
+            bool openingMenu = player.altFunctionUse == 2;
+            Item.autoReuse = !openingMenu;
+            Item.shoot = ProjectileID.None;
+
+            if (!openingMenu
+                && Main.myPlayer == player.whoAmI
+                && DerpyRodUISystem.IsMouseOverPanel())
+            {
+                return false;
+            }
+
+            return base.CanUseItem(player);
+        }
 
         public override bool? UseItem(Player player)
         {
             if (Main.myPlayer != player.whoAmI)
                 return true;
 
-            // Only the server (or singleplayer host) spawns NPCs authoritatively
-            if (Main.netMode == NetmodeID.MultiplayerClient)
-                return true;
-
-            Vector2 spawnPos = Main.MouseWorld;
-            int npcType = player.altFunctionUse == 2 ? 481 : NPCID.Derpling;
-
-            int npcIndex = NPC.NewNPC(player.GetSource_ItemUse(Item), (int)spawnPos.X, (int)spawnPos.Y, npcType);
-            if (npcIndex >= 0 && npcIndex < Main.maxNPCs && Main.npc[npcIndex].active)
+            if (player.altFunctionUse == 2)
             {
-                NPC npc = Main.npc[npcIndex];
-                npc.aiStyle = 0;
-                npc.velocity = Vector2.Zero;
-                npc.netUpdate = true;
-                NetMessage.SendData(MessageID.SyncNPC, -1, -1, null, npcIndex);
-                FrozenGoreMarkingNetworking.SendMarkNPCFrozen(npcIndex);
+                DerpyRodUISystem.ToggleUI();
+                return true;
+            }
+
+            Vector2 spawnPosition = Main.MouseWorld;
+            int npcIndex = DerpyRodUISystem.SelectedNPCIndex;
+            DerpyRodAIMode aiMode = DerpyRodUISystem.SelectedAIMode;
+            DerpyRodCondition condition = DerpyRodUISystem.SelectedCondition;
+            int durationSeconds = DerpyRodUISystem.SelectedDurationSeconds;
+            int healthPercent = DerpyRodUISystem.SelectedHealthPercent;
+
+            if (Main.netMode == NetmodeID.MultiplayerClient)
+            {
+                DerpyRodNetworking.SendSpawnRequest(
+                    player,
+                    spawnPosition,
+                    npcIndex,
+                    aiMode,
+                    condition,
+                    durationSeconds,
+                    healthPercent);
+            }
+            else
+            {
+                DerpyRodNetworking.SpawnOnServer(
+                    player,
+                    spawnPosition,
+                    npcIndex,
+                    aiMode,
+                    condition,
+                    durationSeconds,
+                    healthPercent);
             }
 
             return true;

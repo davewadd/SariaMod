@@ -20,17 +20,24 @@ namespace SariaMod
             // Hookshot
             {
                 Recipe recipe = Recipe.Create(ModContent.ItemType<HookShot>());
-                recipe.AddIngredient(ItemID.DirtBlock, 1);
-                recipe.AddTile(TileID.WorkBenches);
                 recipe.Register();
             }
 
             // Longshot
             {
                 Recipe recipe = Recipe.Create(ModContent.ItemType<Longshot>());
-                recipe.AddIngredient(ModContent.ItemType<HookShot>(), 1);
-                recipe.AddIngredient(ItemID.DirtBlock, 10);
-                recipe.AddTile(TileID.WorkBenches);
+                recipe.Register();
+            }
+
+            // MaxShot, free test recipe
+            {
+                Recipe recipe = Recipe.Create(ModContent.ItemType<MaxShot>());
+                recipe.Register();
+            }
+
+            // Warden's Armor, free test recipe
+            {
+                Recipe recipe = Recipe.Create(ModContent.ItemType<WardensArmor>());
                 recipe.Register();
             }
 
@@ -150,6 +157,34 @@ namespace SariaMod
             }
             {
                 Recipe recipe = Recipe.Create(ItemID.LifeFruit, 1);
+                recipe.Register();
+            }
+            {
+                Recipe recipe = Recipe.Create(ItemID.TargetDummy, 1);
+                recipe.Register();
+            }
+            {
+                Recipe recipe = Recipe.Create(ItemID.TitaniumMask, 1);
+                recipe.Register();
+            }
+            {
+                Recipe recipe = Recipe.Create(ItemID.TitaniumBreastplate, 1);
+                recipe.Register();
+            }
+            {
+                Recipe recipe = Recipe.Create(ItemID.TitaniumLeggings, 1);
+                recipe.Register();
+            }
+            {
+                Recipe recipe = Recipe.Create(ItemID.BetsyWings, 1);
+                recipe.Register();
+            }
+            {
+                Recipe recipe = Recipe.Create(ItemID.WorldGlobe, 1);
+                recipe.Register();
+            }
+            {
+                Recipe recipe = Recipe.Create(ItemID.TreeGlobe, 1);
                 recipe.Register();
             }
             {

@@ -76,7 +76,7 @@ namespace SariaMod.Items.Ruby
         /// the owner of player-owned projectiles, so Projectile.netUpdate is
         /// ignored for them by Terraria's projectile update loop.
         /// </summary>
-        internal static void SyncState(Projectile projectile)
+        internal static void SyncState(Projectile projectile, int toClient = -1)
         {
             if (projectile == null || !projectile.active)
                 return;
@@ -85,15 +85,10 @@ namespace SariaMod.Items.Ruby
             {
                 NetMessage.SendData(
                     MessageID.SyncProjectile,
-                    -1,
+                    toClient,
                     -1,
                     null,
                     projectile.whoAmI);
-            }
-            else if (Main.netMode == NetmodeID.MultiplayerClient
-                && Main.myPlayer == projectile.owner)
-            {
-                projectile.netUpdate = true;
             }
         }
     }

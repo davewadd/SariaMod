@@ -1,0 +1,12 @@
+Terraria: Error (tModLoader v0.11.8.6)
+
+System.TypeInitializationException: The type initializer for 'Microsoft.Xna.Framework.FNAPlatform' threw an exception. ---> System.DllNotFoundException: Unable to load DLL 'SDL2.dll': The specified module could not be found. (Exception from HRESULT: 0x8007007E)
+   at SDL2.SDL.SDL_SetMainReady()
+   at Microsoft.Xna.Framework.SDL2_FNAPlatform.ProgramInit()
+   at Microsoft.Xna.Framework.FNAPlatform..cctor()
+   --- End of inner exception stack trace ---
+   at Microsoft.Xna.Framework.Game..ctor()
+   at Terraria.Main..ctor()
+   at Terraria.Program.LaunchGame_()
+
+Tip: Restart the game. If this issue persists, try uninstalling Terraria completely, then reinstalling through Steam, and then reinstalling tModLoader

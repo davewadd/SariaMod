@@ -52,6 +52,10 @@ namespace SariaMod.Items.Sapphire
         {
             return false;
         }
+        public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
+        {
+            return SapphireBarrierHealing.IntersectsBarrierCircle(projHitbox, targetHitbox, projHitbox.Width * 0.5f);
+        }
         public override bool MinionContactDamage()
         {
                 return false;
@@ -72,11 +76,8 @@ namespace SariaMod.Items.Sapphire
             Lighting.AddLight(base.Projectile.Center, 0f, 0.5f, 0f);
             int Yesh = ((player2.statManaMax2) / 8);
             int Yesh2 = ((player2.statManaMax2) / 5);
-            int HealAmount = (player.statLifeMax2 / (20 - modPlayer.Sarialevel));
-            if (player.HasBuff(ModContent.BuffType<Overcharged>()))
-            {
-                HealAmount = (player.statLifeMax2 / (18 - modPlayer.Sarialevel));
-            }
+            int sariaLevel = modPlayer.Sarialevel;
+            bool healedFriendlyNpc = SapphireBarrierHealing.HealHandFriendlyNPCs(Projectile.Hitbox, sariaLevel);
                 if (player.ownedProjectileCounts[ModContent.ProjectileType<HealCursorVisual>()] <= 0f)
             {
                 if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), player.position.X + 0, player.position.Y + 0, 0, 0, ModContent.ProjectileType<HealCursorVisual>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
@@ -129,47 +130,55 @@ namespace SariaMod.Items.Sapphire
                 for (int i = 0; i < 100; i++)
                 {
                     Player player3 = Main.player[i];
-                    if (((Main.player[i].statLife < Main.player[i].statLifeMax2) && Main.player[i].Hitbox.Intersects(Projectile.Hitbox) && Main.player[i].active && Main.player[i] != player && !Main.player[i].HasBuff(ModContent.BuffType<Healed>()) && (Main.player[i].team == player.team)))
+                    if (SapphireBarrierHealing.IntersectsBarrierCircle(Projectile.Hitbox, Main.player[i].Hitbox, Projectile.width * 0.5f) && Main.player[i].active && Main.player[i] != player && !Main.player[i].HasBuff(ModContent.BuffType<Healed3>()) && (Main.player[i].team == player.team))
                     {
+                        LifeDewBuff.ApplyToPlayer(Main.player[i], sariaLevel, SapphireBarrierHealing.HandTeamLifeDewDurationTicks);
+                        Main.player[i].AddBuff(ModContent.BuffType<Healed3>(), 30);
+                        HasHealed = true;
+                        Projectile.netUpdate = true;
+                        for (int g = 0; g < 50; g++)
+                        {
+                            Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
+                            Dust d = Dust.NewDustPerfect(Main.player[i].Center, ModContent.DustType<Healdust3>(), speed * 2, Scale: 2.1f);
+                            d.noGravity = true;
+                        }
+                        SoundEngine.PlaySound(SoundID.DD2_DarkMageHealImpact, base.Projectile.Center);
                         if ((Main.player[i].statLife < Main.player[i].statLifeMax2) || (Main.player[i].statMana < Main.player[i].statManaMax2))
                         {
-                            Main.player[i].AddBuff(ModContent.BuffType<Healed>(), 30);
-                            for (int g = 0; g < 50; g++)
-                            {
-                                Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
-                                Dust d = Dust.NewDustPerfect(Main.player[i].Center, ModContent.DustType<Healdust3>(), speed * 2, Scale: 2.1f);
-                                d.noGravity = true;
-                            }
-                            SoundEngine.PlaySound(SoundID.DD2_DarkMageHealImpact, base.Projectile.Center);
-                            Projectile.netUpdate = true;
+                            int healAmount = SapphireBarrierHealing.GetHandTeamPlayerHealAmount(Main.player[i], sariaLevel);
                             Main.player[i].statMana += Yesh;
                             Main.player[i].ManaEffect(Yesh);
-                            Main.player[i].Heal(HealAmount);
-                            HasHealed = true;
+                            Main.player[i].Heal(healAmount);
                         }
                     }
                 }
-                if (player.Hitbox.Intersects(Projectile.Hitbox) && player.active && !player.HasBuff(ModContent.BuffType<Healed>()))
+                if (SapphireBarrierHealing.IntersectsBarrierCircle(Projectile.Hitbox, player.Hitbox, Projectile.width * 0.5f) && player.active && !player.HasBuff(ModContent.BuffType<Healed3>()))
                 {
                     {
+                        LifeDewBuff.ApplyToPlayer(player, sariaLevel, SapphireBarrierHealing.HandOwnerLifeDewDurationTicks);
+                        player.AddBuff(ModContent.BuffType<Healed3>(), 30);
+                        HasHealed = true;
+                        Projectile.netUpdate = true;
+                        for (int i = 0; i < 50; i++)
+                        {
+                            Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
+                            Dust d = Dust.NewDustPerfect(player2.Center, ModContent.DustType<Healdust3>(), speed * 2, Scale: 2.1f);
+                            d.noGravity = true;
+                        }
+                        SoundEngine.PlaySound(SoundID.DD2_DarkMageHealImpact, base.Projectile.Center);
                         if ((player.statLife < player.statLifeMax2) || (player.statMana < player.statManaMax2))
                         {
-                            player.AddBuff(ModContent.BuffType<Healed>(), 30);
-                            for (int i = 0; i < 50; i++)
-                            {
-                                Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
-                                Dust d = Dust.NewDustPerfect(player2.Center, ModContent.DustType<Healdust3>(), speed * 2, Scale: 2.1f);
-                                d.noGravity = true;
-                            }
-                            SoundEngine.PlaySound(SoundID.DD2_DarkMageHealImpact, base.Projectile.Center);
-                            Projectile.netUpdate = true;
+                            int healAmount = SapphireBarrierHealing.GetHandOwnerPlayerHealAmount(player, sariaLevel);
                             player.statMana += Yesh;
                             player.ManaEffect(Yesh);
-                            player.Heal(HealAmount);
-                            HasHealed = true;
+                            player.Heal(healAmount);
                         }
                     }
                 }
+            }
+            if (healedFriendlyNpc)
+            {
+                HasHealed = true;
             }
         }
         public override void Kill(int timeLeft)

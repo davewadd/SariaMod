@@ -49,6 +49,8 @@ namespace SariaMod.Items.zPearls
         {
             Player player = Main.player[base.Projectile.owner];
             FairyPlayer modPlayer = player.Fairy();
+            if (!modPlayer.HasLocalSariaProgressionAuthority)
+                return;
             {
                 modPlayer.SariaUnlockPsychic2 = false;
                 modPlayer.SariaUnlockWater = false;
@@ -70,6 +72,7 @@ namespace SariaMod.Items.zPearls
                     if (Main.projectile[U].active && Main.projectile[U].ModProjectile is Saria modProjectile && U != Projectile.whoAmI && ((Main.projectile[U].owner == owner)))
                     {
                         modProjectile.Transform = 0;
+                        Main.projectile[U].netUpdate = true;
                     }
                 }
                         Projectile.Kill();

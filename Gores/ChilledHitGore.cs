@@ -1,4 +1,3 @@
-using Microsoft.Xna.Framework;
 using System;
 using Terraria;
 using Terraria.ModLoader;
@@ -15,6 +14,11 @@ namespace SariaMod.Gores
         private const int FadeOutTicks = 60;
 
         public override string Texture => "SariaMod/Gores/IceGore2";
+
+        internal static float GetVisualStrength(Gore gore)
+        {
+            return 1f - Math.Clamp(gore.alpha / 255f, 0f, 1f);
+        }
 
         public override bool Update(Gore gore)
         {
@@ -36,11 +40,12 @@ namespace SariaMod.Gores
 
             if (gore.timeLeft <= FadeOutTicks)
             {
+                // Preserve Backup 7's stored-alpha fade exactly. The custom hue/glow
+                // renderer temporarily hides the vanilla pass, restores this value,
+                // and reads it without reconstructing the fade from timeLeft.
                 gore.alpha = Math.Min(255, gore.alpha + 5);
             }
 
-            float lightStrength = 0.2f * gore.scale * (1f - gore.alpha / 255f);
-            Lighting.AddLight(gore.position, new Vector3(0.6f, 0.85f, 1f) * lightStrength);
             return true;
         }
     }

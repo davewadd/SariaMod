@@ -1,9 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using ReLogic.Content;
 using System;
 using Terraria;
-using Terraria.ModLoader;
 
 namespace SariaMod.Items.Ruby
 {
@@ -12,11 +10,8 @@ namespace SariaMod.Items.Ruby
         private const int MaximumSoftGlobRadius = 32;
         private const int SoftGlobFrameSize = MaximumSoftGlobRadius * 2 + 1;
         private const int SoftGlobAtlasColumns = 2;
-        private static Texture2D _ember;
         private static Texture2D _softGlobAtlas;
         private static bool _softGlobAtlasCreationFailed;
-
-        public static Texture2D Ember => _ember ??= Load("SariaMod/Items/Ruby/RovaEmber_AI_PLACEHOLDER_v1");
 
         public static bool TryGetSoftGlobFrame(int radius, out Texture2D texture, out Rectangle source)
         {
@@ -52,7 +47,6 @@ namespace SariaMod.Items.Ruby
 
         public static void Unload()
         {
-            _ember = null;
             _softGlobAtlas?.Dispose();
             _softGlobAtlas = null;
             _softGlobAtlasCreationFailed = false;
@@ -101,17 +95,5 @@ namespace SariaMod.Items.Ruby
             }
         }
 
-        private static Texture2D Load(string assetPath)
-        {
-            try
-            {
-                Texture2D texture = ModContent.Request<Texture2D>(assetPath, AssetRequestMode.ImmediateLoad).Value;
-                return texture.Width > 2 && texture.Height > 2 ? texture : null;
-            }
-            catch
-            {
-                return null;
-            }
-        }
     }
 }

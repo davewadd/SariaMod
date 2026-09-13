@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using SariaMod.Items.Ruby;
+using SariaMod.Items.Sapphire;
 using Terraria;
 using Terraria.DataStructures;
 using Terraria.ID;
@@ -119,7 +120,9 @@ namespace SariaMod.Items.Strange
             int projectileIndex = Projectile.NewProjectile(source, spawnPosition, shotVelocity, projectileType,
                 damage, knockback, player.whoAmI, ai0, ai1);
             if (Main.projectile.IndexInRange(projectileIndex))
+            {
                 Main.projectile[projectileIndex].originalDamage = damage;
+            }
 
             return false;
         }

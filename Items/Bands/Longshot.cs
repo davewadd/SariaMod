@@ -39,6 +39,7 @@ namespace SariaMod.Items.Bands
             "\n" +
             "[c/AAAAAA:120 block range | Double damage | Restores flight time]";
         protected override int ProjectileType => ModContent.ProjectileType<LongshotProjectile>();
+        protected override float MaxRange => HookshotConfig.LongshotRange;
         protected override int BaseDamage => 100; // Item damage (HookDamager does 50 = this/2)
         protected override int SellPriceGold => 2;
         protected override int Rarity => ItemRarityID.Orange;
@@ -68,7 +69,7 @@ namespace SariaMod.Items.Bands
     }
 
     /// <summary>
-    /// Draw layer for longshot body on player's front arm
+    /// Draw layer for Longshot and MaxShot bodies on the player's front arm.
     /// </summary>
     public class LongshotArmLayer : PlayerDrawLayer
     {
@@ -85,12 +86,15 @@ namespace SariaMod.Items.Bands
                 return false;
             
             HookshotPlayer hookshotPlayer = player.GetModPlayer<HookshotPlayer>();
-            bool hasActiveHook = player.ownedProjectileCounts[ModContent.ProjectileType<LongshotProjectile>()] > 0;
-            
+            bool hasActiveLongshotHook = player.ownedProjectileCounts[ModContent.ProjectileType<LongshotProjectile>()] > 0;
+            bool hasActiveMaxShotHook = player.ownedProjectileCounts[ModContent.ProjectileType<MaxShotProjectile>()] > 0;
             bool isHoldingLongshotItem = player.HeldItem.type == ModContent.ItemType<Longshot>();
+            bool isHoldingMaxShotItem = player.HeldItem.type == ModContent.ItemType<MaxShot>();
             bool isForceHoldingLongshot = hookshotPlayer.isForceHoldingHookshot && hookshotPlayer.forceHoldItemType == ModContent.ItemType<Longshot>();
-            
-            return isHoldingLongshotItem || isForceHoldingLongshot || hasActiveHook;
+            bool isForceHoldingMaxShot = hookshotPlayer.isForceHoldingHookshot && hookshotPlayer.forceHoldItemType == ModContent.ItemType<MaxShot>();
+
+            return isHoldingLongshotItem || isForceHoldingLongshot || hasActiveLongshotHook ||
+                   isHoldingMaxShotItem || isForceHoldingMaxShot || hasActiveMaxShotHook;
         }
 
         private static Vector2 GetHandPosition(Player player, float armRotation)
@@ -125,50 +129,29 @@ namespace SariaMod.Items.Bands
             
             HookshotPlayer hookshotPlayer = player.GetModPlayer<HookshotPlayer>();
 
-            Texture2D bodyTexture = ModContent.Request<Texture2D>("SariaMod/Items/Bands/LongshotBody").Value;
+            bool hasActiveLongshotHook = player.ownedProjectileCounts[ModContent.ProjectileType<LongshotProjectile>()] > 0;
+            bool hasActiveMaxShotHook = player.ownedProjectileCounts[ModContent.ProjectileType<MaxShotProjectile>()] > 0;
+            bool isHoldingMaxShotItem = player.HeldItem.type == ModContent.ItemType<MaxShot>();
+            bool isForceHoldingMaxShot = hookshotPlayer.isForceHoldingHookshot && hookshotPlayer.forceHoldItemType == ModContent.ItemType<MaxShot>();
+            bool useMaxShot = hasActiveMaxShotHook || isHoldingMaxShotItem || isForceHoldingMaxShot;
+            bool hasActiveHook = hasActiveLongshotHook || hasActiveMaxShotHook;
+            int activeProjectileType = useMaxShot
+                ? ModContent.ProjectileType<MaxShotProjectile>()
+                : ModContent.ProjectileType<LongshotProjectile>();
+            string bodyTexturePath = useMaxShot
+                ? "SariaMod/Items/Bands/MaxShotBody"
+                : "SariaMod/Items/Bands/LongShotBody";
+
+            Texture2D bodyTexture = ModContent.Request<Texture2D>(bodyTexturePath).Value;
             Texture2D hookTexture = ModContent.Request<Texture2D>("SariaMod/Items/Bands/HookshotHook").Value;
             
             if (bodyTexture == null) return;
 
-            bool hasActiveHook = player.ownedProjectileCounts[ModContent.ProjectileType<LongshotProjectile>()] > 0;
-            bool isLocalPlayer = player.whoAmI == Main.myPlayer;
+            float armRotation = HookshotArmLayer.GetVisualArmRotation(drawInfo);
 
-            Vector2 targetPos;
-            float armRotation;
-            
-            if (hasActiveHook)
-            {
-                targetPos = player.Center;
-                for (int i = 0; i < Main.maxProjectiles; i++)
-                {
-                    Projectile proj = Main.projectile[i];
-                    if (proj.active && proj.owner == player.whoAmI && proj.type == ModContent.ProjectileType<LongshotProjectile>())
-                    {
-                        targetPos = proj.Center;
-                        break;
-                    }
-                }
-                Vector2 toTarget = targetPos - player.MountedCenter;
-                armRotation = toTarget.ToRotation();
-            }
-            else if (isLocalPlayer)
-            {
-                targetPos = Main.MouseWorld;
-                Vector2 toTarget = targetPos - player.MountedCenter;
-                armRotation = toTarget.ToRotation();
-            }
-            else
-            {
-                armRotation = hookshotPlayer.syncedArmRotation;
-                targetPos = player.MountedCenter + armRotation.ToRotationVector2() * 100f;
-            }
-
-            Vector2 handPos = GetHandPosition(player, armRotation);
-
-            // Match Terraria's visual player position during one-tile step smoothing.
-            // Without this offset, the physical position jumps before the arm is drawn
-            // there, making the longshot body slide vertically away from the arm.
-            handPos += drawInfo.Position - player.position;
+            // Use the exact shoulder and arm transform from the player draw pass so
+            // the weapon body remains attached while the player moves or steps.
+            Vector2 handPos = HookshotArmLayer.GetVisualHandPosition(drawInfo, armRotation);
             bool pointingLeft = Math.Abs(armRotation) > MathHelper.PiOver2;
             SpriteEffects effects = pointingLeft ? SpriteEffects.FlipVertically : SpriteEffects.None;
 
@@ -177,7 +160,9 @@ namespace SariaMod.Items.Bands
             int currentFrame = Math.Clamp(hookshotPlayer.bodyAnimFrame, 0, frameCount - 1);
             Rectangle bodySourceRect = new Rectangle(0, currentFrame * frameHeight, bodyTexture.Width, frameHeight);
 
-            float scale = 0.5f;
+            float scale = 1f;
+            float bodyHalfLength = (bodyTexture.Width / 2f) * scale;
+            Vector2 muzzlePos = HookshotArmLayer.GetVisualMuzzlePosition(drawInfo, armRotation, bodyHalfLength);
             Vector2 bodyOrigin = new Vector2(bodyTexture.Width / 2f, frameHeight / 2f);
             Color color = Lighting.GetColor((int)(player.Center.X / 16), (int)(player.Center.Y / 16));
 
@@ -196,10 +181,12 @@ namespace SariaMod.Items.Bands
 
             if (!hasActiveHook && hookTexture != null)
             {
-                float bodyHalfLength = (bodyTexture.Width / 2f) * scale;
-                Vector2 hookOffset = armRotation.ToRotationVector2() * bodyHalfLength;
-                Vector2 hookPos = handPos + hookOffset - Main.screenPosition;
-                Vector2 hookOrigin = new Vector2(0, hookTexture.Height / 2f);
+                // Center the resting hook on the body's muzzle so it shares the
+                // same firing point as the chain and the aiming laser.
+                Vector2 hookPos = muzzlePos
+                    - armRotation.ToRotationVector2() * HookshotArmLayer.RestingHookBackset
+                    - Main.screenPosition;
+                Vector2 hookOrigin = new Vector2(0f, hookTexture.Height / 2f);
 
                 DrawData hookData = new DrawData(
                     hookTexture,
@@ -208,11 +195,21 @@ namespace SariaMod.Items.Bands
                     color,
                     armRotation,
                     hookOrigin,
-                    scale * 0.8f,
+                    scale,
                     effects,
                     0
                 );
                 drawInfo.DrawDataCache.Add(hookData);
+            }
+
+            if (hasActiveHook)
+            {
+                HookshotArmLayer.DrawActiveHookChain(
+                    ref drawInfo,
+                    player,
+                    activeProjectileType,
+                    muzzlePos - armRotation.ToRotationVector2() * HookshotArmLayer.ChainStartBackset,
+                    armRotation);
             }
         }
     }
@@ -222,11 +219,11 @@ namespace SariaMod.Items.Bands
     /// </summary>
     public class LongshotProjectile : BaseHookshotProjectile
     {
-        protected override float MaxRange => 1920f; // 120 blocks
+        protected override float MaxRange => HookshotConfig.LongshotRange; // 120 blocks
         protected override int TimeoutFrames => 480; // 8 seconds
         protected override int CombatDamage => 100; // Item damage for dash hitbox (double hookshot)
         protected override int DashHitboxType => ModContent.ProjectileType<LongshotDashHitbox>();
-        protected override String BodyTexturePath => "SariaMod/Items/Bands/LongshotBody";
+        protected override String BodyTexturePath => "SariaMod/Items/Bands/LongShotBody";
         protected override bool LaunchEnemyOnSuccess => true; // Launches enemies upward
 
         public override void SetStaticDefaults()

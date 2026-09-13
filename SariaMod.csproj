@@ -16,4 +16,7 @@
   <ItemGroup>
     <None Include=".github\copilot-instructions.md" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Tests\**\*.cs" />
+  </ItemGroup>
 </Project>

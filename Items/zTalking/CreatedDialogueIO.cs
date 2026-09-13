@@ -12,6 +12,9 @@ namespace SariaMod.Items.zTalking
         private const string DefaultFolderName = "SariaMod";
         private const string DefaultCreatedFileName = "Created Dialogue.cs";
         private const string DefaultCompletedFileName = "Completed Conversation Nodes.cs";
+        private const int MaximumGeneratedSourceBytes = 4 * 1024 * 1024;
+        private const int MaximumGeneratedSourceCharacters = 4 * 1024 * 1024;
+        private const int MaximumDialogueFieldCharacters = 256 * 1024;
 
         public static string GetOutputPath()
             => GetOutputPathForMode(GetConfiguredMode());
@@ -53,7 +56,14 @@ namespace SariaMod.Items.zTalking
         public static void SaveToFile(IEnumerable<DialogueNode> nodes, FairyConfig.CreatedDialogueOutputMode mode)
         {
             string path = GetOutputPathForMode(mode);
-            File.WriteAllText(path, GenerateSource(nodes, mode), Encoding.UTF8);
+            string source = GenerateSource(nodes, mode);
+            if (Encoding.UTF8.GetByteCount(source) > MaximumGeneratedSourceBytes)
+            {
+                throw new InvalidOperationException(
+                    "Generated dialogue source exceeds the 4 MiB diagnostic export limit.");
+            }
+
+            File.WriteAllText(path, source, Encoding.UTF8);
         }
 
         private static FairyConfig.CreatedDialogueOutputMode GetConfiguredMode()
@@ -62,7 +72,17 @@ namespace SariaMod.Items.zTalking
             catch { return FairyConfig.CreatedDialogueOutputMode.CreatedDialogue; }
         }
 
-        private static string Escape(string s) => (s ?? string.Empty).Replace("\\", "\\\\").Replace("\"", "\\\"");
+        private static string Escape(string s)
+        {
+            string value = s ?? string.Empty;
+            if (value.Length > MaximumDialogueFieldCharacters)
+            {
+                throw new InvalidOperationException(
+                    "A dialogue field exceeds the 256 KiB diagnostic export limit.");
+            }
+
+            return value.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
 
         private static string GenerateSource(IEnumerable<DialogueNode> nodes, FairyConfig.CreatedDialogueOutputMode mode)
         {
@@ -74,7 +94,7 @@ namespace SariaMod.Items.zTalking
                 ? "CompletedDialogueDatabase.RegisterOrReplace"
                 : "NewDialogueDatabase.RegisterOrReplace";
 
-            var sb = new StringBuilder();
+            var sb = new StringBuilder(16 * 1024, MaximumGeneratedSourceCharacters);
             sb.AppendLine("using SariaMod.Items.zTalking;\n");
             sb.AppendLine("namespace SariaMod.Items.zTalking\n{");
             sb.AppendLine($"    public static class {className}\n    {{");

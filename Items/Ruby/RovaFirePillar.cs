@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SariaMod.Netcode;
 using System;
 using System.Collections.Generic;
 using Terraria;
@@ -34,6 +35,9 @@ namespace SariaMod.Items.Ruby
         private int ContactTimer;
         private int MissingParentTimer;
         private int BeamProjectileIndex = -1;
+        private int ParentCenterEpoch;
+        private int ParentShotSequence;
+        private int ParentOwner = -1;
         private bool Initialized;
         private bool VisualsInitialized;
         private bool Erupted;
@@ -110,17 +114,19 @@ namespace SariaMod.Items.Ruby
             Projectile.penetrate = -1;
             Projectile.timeLeft = 2;
             Projectile.ignoreWater = true;
-            Projectile.netImportant = true;
+            Projectile.netImportant = false;
         }
 
         public override void AI()
         {
             int beamHandle = (int)Projectile.ai[0];
             Projectile beamProjectile = RovaProjectileLink.Find<RovaBeam>(
-                Projectile.owner,
+                ParentOwner,
                 beamHandle,
                 ref BeamProjectileIndex);
             RovaBeam beam = beamProjectile?.ModProjectile as RovaBeam;
+            if (!MatchesParent(beam))
+                beam = null;
 
             if (beam == null
                 && Main.netMode == NetmodeID.MultiplayerClient
@@ -154,13 +160,13 @@ namespace SariaMod.Items.Ruby
 
                 if (!Erupted)
                 {
-                    Projectile.Kill();
+                    ProjectileOwnershipSafetySystem.KillLocallyWithoutClientPacket(Projectile);
                     return;
                 }
 
                 RovaLavaGlobVisual.Update(EruptionGlobs);
                 if (EruptionGlobs.Count == 0)
-                    Projectile.Kill();
+                    ProjectileOwnershipSafetySystem.KillLocallyWithoutClientPacket(Projectile);
                 return;
             }
 
@@ -188,7 +194,7 @@ namespace SariaMod.Items.Ruby
             if (Erupted)
             {
                 if (EruptionGlobs.Count == 0)
-                    Projectile.Kill();
+                    ProjectileOwnershipSafetySystem.KillLocallyWithoutClientPacket(Projectile);
                 return;
             }
 
@@ -377,10 +383,12 @@ namespace SariaMod.Items.Ruby
         {
             int beamHandle = (int)Projectile.ai[0];
             Projectile beamProjectile = RovaProjectileLink.Find<RovaBeam>(
-                Projectile.owner,
+                ParentOwner,
                 beamHandle,
                 ref BeamProjectileIndex);
             RovaBeam beam = beamProjectile?.ModProjectile as RovaBeam;
+            if (!MatchesParent(beam))
+                beam = null;
 
             float beamAlpha = beam == null ? 1f : beam.GetBeamEndpointAlpha();
             if (EruptionGlobs.Count > 0)
@@ -395,6 +403,35 @@ namespace SariaMod.Items.Ruby
             // The contact projectile remains active only to detect when the
             // beam leaves a tile and release its golden glob spray.
             return false;
+        }
+
+        internal void ConfigureLocalParent(
+            int parentOwner,
+            int parentHandle,
+            int centerEpoch,
+            int shotSequence)
+        {
+            ParentOwner = parentOwner;
+            Projectile.ai[0] = parentHandle;
+            ParentCenterEpoch = centerEpoch;
+            ParentShotSequence = shotSequence;
+            Projectile.ai[1] = shotSequence;
+            ProjectileOwnershipSafetySystem.DetachLocalVisualIdentity(
+                Projectile);
+        }
+
+        internal bool MatchesParent(RovaBeam beam)
+        {
+            return beam != null
+                && beam.Projectile.owner == ParentOwner
+                && RovaProjectileLink.Matches<RovaBeam>(
+                    beam.Projectile,
+                    ParentOwner,
+                    (int)Projectile.ai[0])
+                && (Main.netMode == NetmodeID.SinglePlayer
+                    || (beam.CenterEpochValue == ParentCenterEpoch
+                        && beam.ShotSequence == ParentShotSequence
+                        && (int)Projectile.ai[1] == ParentShotSequence));
         }
 
         public override void Kill(int timeLeft)

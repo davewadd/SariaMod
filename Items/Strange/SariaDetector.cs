@@ -110,6 +110,33 @@ namespace SariaMod.Items.Strange
         public bool GreenPaused;
     }
 
+    // Per-application diagnostics for one detector pass. This records which
+    // probes requested corrections and which corrections actually changed the
+    // position or velocity. It is observational only and does not participate
+    // in the detector rules.
+    public struct SariaDetectorApplyDiagnostics
+    {
+        public bool Enabled;
+        public bool SuppressYellow;
+        public byte PinkMask;
+        public byte GreenMask;
+        public byte YellowMask;
+        public byte ActiveMask;
+        public byte SuppressedMask;
+        public byte YellowSuppressedMask;
+        public byte GreenPausedMask;
+        public byte PositionCorrectionMask;
+        public byte YellowCorrectionMask;
+        public byte VelocityCorrectionMask;
+        public byte SuppressedVelocityCorrectionMask;
+        public Vector2 PositionBefore;
+        public Vector2 PositionAfter;
+        public Vector2 PositionDelta;
+        public Vector2 VelocityBefore;
+        public Vector2 VelocityAfter;
+        public Vector2 VelocityDelta;
+    }
+
     public static class SariaDetector
     {
         // Converts rotation degrees to integer facing direction components.
@@ -419,14 +446,63 @@ namespace SariaMod.Items.Strange
             int                    spriteWidth = 0,
             int                    spriteDirection = 1)
         {
+            Apply(
+                configs,
+                results,
+                spritePos,
+                enabled,
+                suppressYellow,
+                ref position,
+                ref velocity,
+                spriteWidth,
+                spriteDirection,
+                out _);
+        }
+
+        public static void Apply(
+            SariaDetectorConfig[]  configs,
+            SariaDetectorResult[]  results,
+            Vector2                spritePos,
+            bool                   enabled,
+            bool                   suppressYellow,
+            ref Vector2            position,
+            ref Vector2            velocity,
+            int                    spriteWidth,
+            int                    spriteDirection,
+            out SariaDetectorApplyDiagnostics diagnostics)
+        {
+            Vector2 positionBefore = position;
+            Vector2 velocityBefore = velocity;
+            diagnostics = new SariaDetectorApplyDiagnostics
+            {
+                Enabled = enabled,
+                SuppressYellow = suppressYellow,
+                PositionBefore = positionBefore,
+                VelocityBefore = velocityBefore,
+            };
+
             int count = configs.Length;
 
             // Step 1: Evaluate all detectors.
             for (int i = 0; i < count; i++)
                 results[i] = Evaluate(in configs[i], spritePos, enabled, velocity.X, spriteWidth, spriteDirection);
 
+            for (int i = 0; i < count && i < 8; i++)
+            {
+                byte bit = (byte)(1 << i);
+                if (results[i].Pink) diagnostics.PinkMask |= bit;
+                if (results[i].Green) diagnostics.GreenMask |= bit;
+                if (results[i].Yellow) diagnostics.YellowMask |= bit;
+                if (results[i].IsActive) diagnostics.ActiveMask |= bit;
+                if (results[i].GreenPaused) diagnostics.GreenPausedMask |= bit;
+            }
+
             if (!enabled)
+            {
+                diagnostics.PositionAfter = position;
+                diagnostics.VelocityAfter = velocity;
                 return;
+            }
 
             // Step 2 (Rule 2): Cancel groups.
             // For each non-zero group, count Pink hits. If ≥2, suppress ALL in group.
@@ -478,6 +554,13 @@ namespace SariaMod.Items.Strange
             // Step 4: Apply corrections for each non-suppressed detector.
             for (int i = 0; i < count; i++)
             {
+                if (i < 8)
+                {
+                    byte bit = (byte)(1 << i);
+                    if (results[i].Suppressed) diagnostics.SuppressedMask |= bit;
+                    if (results[i].YellowSuppressed) diagnostics.YellowSuppressedMask |= bit;
+                }
+
                 if (results[i].Suppressed)
                     continue;
 
@@ -488,28 +571,41 @@ namespace SariaMod.Items.Strange
 
                 if (res.Pink)
                 {
+                    Vector2 velocityBeforeCorrection = velocity;
                     // Push sprite inward (opposite of facing direction) by 1px.
                     position.X -= ifx;
                     position.Y -= ify;
+                    if (i < 8)
+                        diagnostics.PositionCorrectionMask |= (byte)(1 << i);
                     // Zero velocity in the outward (facing) direction.
                     if (ify > 0 && velocity.Y > 0f) velocity.Y = 0f;
                     if (ify < 0 && velocity.Y < 0f) velocity.Y = 0f;
                     if (ifx > 0 && velocity.X > 0f) velocity.X = 0f;
                     if (ifx < 0 && velocity.X < 0f) velocity.X = 0f;
+                    if (i < 8 && velocity != velocityBeforeCorrection)
+                        diagnostics.VelocityCorrectionMask |= (byte)(1 << i);
                 }
                 else if (res.Green && res.IsActive)
                 {
+                    Vector2 velocityBeforeCorrection = velocity;
                     // Surface contact — zero outward velocity only.
                     if (ify > 0 && velocity.Y > 0f) velocity.Y = 0f;
                     if (ify < 0 && velocity.Y < 0f) velocity.Y = 0f;
                     if (ifx > 0 && velocity.X > 0f) velocity.X = 0f;
                     if (ifx < 0 && velocity.X < 0f) velocity.X = 0f;
+                    if (i < 8 && velocity != velocityBeforeCorrection)
+                        diagnostics.VelocityCorrectionMask |= (byte)(1 << i);
                 }
                 else if (res.Yellow && cfg.HasPullLine && !suppressYellow && !res.YellowSuppressed)
                 {
                     // Tile is close but not yet touching — drift toward it by 0.5px.
                     position.X += ifx * 0.5f;
                     position.Y += ify * 0.5f;
+                    if (i < 8)
+                    {
+                        diagnostics.PositionCorrectionMask |= (byte)(1 << i);
+                        diagnostics.YellowCorrectionMask |= (byte)(1 << i);
+                    }
                 }
             }
 
@@ -521,12 +617,20 @@ namespace SariaMod.Items.Strange
             {
                 if (!results[i].Suppressed || !results[i].Pink)
                     continue;
+                Vector2 velocityBeforeCorrection = velocity;
                 GetFacingDir(configs[i].RotationDegrees, out int ifx2, out int ify2);
                 if (ify2 > 0 && velocity.Y > 0f) velocity.Y = 0f;
                 if (ify2 < 0 && velocity.Y < 0f) velocity.Y = 0f;
                 if (ifx2 > 0 && velocity.X > 0f) velocity.X = 0f;
                 if (ifx2 < 0 && velocity.X < 0f) velocity.X = 0f;
+                if (i < 8 && velocity != velocityBeforeCorrection)
+                    diagnostics.SuppressedVelocityCorrectionMask |= (byte)(1 << i);
             }
+
+            diagnostics.PositionAfter = position;
+            diagnostics.PositionDelta = position - positionBefore;
+            diagnostics.VelocityAfter = velocity;
+            diagnostics.VelocityDelta = velocity - velocityBefore;
         }
     }
 }

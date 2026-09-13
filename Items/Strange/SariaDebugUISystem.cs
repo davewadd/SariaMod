@@ -6,6 +6,8 @@ using Terraria;
 using Terraria.GameContent;
 using Terraria.ModLoader;
 using Terraria.UI;
+using SariaMod.Items.Ruby;
+using SariaMod.Items.Sapphire;
 using SariaMod.Items.zTalking;
 
 namespace SariaMod.Items.Strange
@@ -95,6 +97,16 @@ namespace SariaMod.Items.Strange
             _debugStartNodeOverride = "start";
         }
 
+        public override void OnWorldLoad()
+        {
+            _debugPanel?.ResetSelection();
+        }
+
+        public override void OnWorldUnload()
+        {
+            _debugPanel?.ResetSelection();
+        }
+
         public override void UpdateUI(GameTime gameTime)
         {
             if (!_debugEnabled)
@@ -146,18 +158,69 @@ namespace SariaMod.Items.Strange
                     if (!p.active)
                         continue;
 
+                    if (p.ModProjectile is IceBarrier
+                        or IceBarrierDummy
+                        or HealBarrier
+                        or WaterBarrier
+                        or WaterBarrier2
+                        or WaterBarrier3
+                        or WaterBarrierSmall
+                        or Explosion
+                        or Explosion2
+                        or Explosion3)
+                    {
+                        DrawCircularHitbox(
+                            spriteBatch,
+                            pixel,
+                            p.Center - Main.screenPosition,
+                            p.width * 0.5f * p.scale,
+                            hitboxColor,
+                            borderColor);
+                        continue;
+                    }
+
+                    if (p.ModProjectile is WaterBallFoam or WaterBallFoamUnderlay)
+                        continue;
+
+                    if (p.ModProjectile is IceImbuedWaterBall)
+                    {
+                        DrawCircularHitbox(
+                            spriteBatch,
+                            pixel,
+                            p.Center - Main.screenPosition,
+                            WaterBall.HitboxRadius * p.scale,
+                            hitboxColor,
+                            borderColor);
+                        DrawCircularHitbox(
+                            spriteBatch,
+                            pixel,
+                            p.Center - Main.screenPosition,
+                            IceImbuedWaterBall.InnerCollisionRadius * p.scale,
+                            new Color(0, 220, 255, 0.35f),
+                            new Color(0, 255, 255, 255));
+                        continue;
+                    }
+
+                    if (p.ModProjectile is WaterBall)
+                    {
+                        DrawCircularHitbox(
+                            spriteBatch,
+                            pixel,
+                            p.Center - Main.screenPosition,
+                            WaterBall.HitboxRadius * p.scale,
+                            hitboxColor,
+                            borderColor);
+                        continue;
+                    }
+
                     Rectangle hitbox = p.Hitbox;
-                    // Convert world coords to screen coords
                     Rectangle screenRect = new Rectangle(
                         (int)(hitbox.X - Main.screenPosition.X),
                         (int)(hitbox.Y - Main.screenPosition.Y),
                         hitbox.Width,
-                        hitbox.Height
-                    );
+                        hitbox.Height);
 
-                    // Fill
                     spriteBatch.Draw(pixel, screenRect, hitboxColor);
-                    // Border
                     spriteBatch.Draw(pixel, new Rectangle(screenRect.X, screenRect.Y, screenRect.Width, 1), borderColor);
                     spriteBatch.Draw(pixel, new Rectangle(screenRect.X, screenRect.Bottom - 1, screenRect.Width, 1), borderColor);
                     spriteBatch.Draw(pixel, new Rectangle(screenRect.X, screenRect.Y, 1, screenRect.Height), borderColor);
@@ -176,6 +239,36 @@ namespace SariaMod.Items.Strange
                 }
 
                 spriteBatch.End();
+            }
+
+            private static void DrawCircularHitbox(
+                SpriteBatch spriteBatch,
+                Texture2D pixel,
+                Vector2 center,
+                float radius,
+                Color fillColor,
+                Color borderColor)
+            {
+                int integerRadius = (int)Math.Ceiling(radius);
+                for (int y = -integerRadius; y <= integerRadius; y++)
+                {
+                    float horizontalRadius = (float)Math.Sqrt(Math.Max(0f, radius * radius - y * y));
+                    int width = Math.Max(1, (int)Math.Ceiling(horizontalRadius * 2f));
+                    int left = (int)Math.Round(center.X - horizontalRadius);
+                    int top = (int)Math.Round(center.Y + y);
+                    spriteBatch.Draw(pixel, new Rectangle(left, top, width, 1), fillColor);
+                }
+
+                const int segmentCount = 512;
+                for (int i = 0; i < segmentCount; i++)
+                {
+                    float angle = MathHelper.TwoPi * i / segmentCount;
+                    Vector2 current = center + angle.ToRotationVector2() * radius;
+                    spriteBatch.Draw(
+                        pixel,
+                        new Rectangle((int)Math.Round(current.X) - 1, (int)Math.Round(current.Y) - 1, 2, 2),
+                        borderColor);
+                }
             }
         }
     }

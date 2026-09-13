@@ -70,7 +70,7 @@ namespace SariaMod.Items.Topaz
             target.buffImmune[BuffID.Electrified] = false;
             target.AddBuff(BuffID.Electrified, 300);
             FairyPlayer modPlayer = player.Fairy();
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
         }
         internal static void SegmentAI(Projectile projectile, int offsetFromNextSegment, ref int playerMinionSlots)
         {

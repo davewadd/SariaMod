@@ -10,6 +10,7 @@ using SariaMod;
 using SariaMod.Buffs;
 using Terraria.ModLoader.IO;
 using SariaMod.Gores;
+using SariaMod.Items.Bands;
 using SariaMod.Items.zPearls;
 
 namespace SariaMod
@@ -28,6 +29,8 @@ namespace SariaMod
 
         public override void Unload()
         {
+            HookshotPlayer.StopAllHookshotChainSounds();
+            SariaCombatExtensions.ClearTransientVisualCaches();
             Main.OnPostDraw -= OnPostDraw_CheckFocus;
         }
 
@@ -37,7 +40,10 @@ namespace SariaMod
         /// </summary>
         private void OnPostDraw_CheckFocus(GameTime gameTime)
         {
-            if (Main.dedServ || Main.gameMenu)
+            if (Main.dedServ)
+                return;
+
+            if (Main.gameMenu)
                 return;
 
             // Check for focus changes
@@ -45,6 +51,10 @@ namespace SariaMod
             if (currentFocus != lastKnownFocusState)
             {
                 lastKnownFocusState = currentFocus;
+
+                if (!currentFocus)
+                    HookshotPlayer.StopAllHookshotChainSounds();
+
                 LoopingSoundManager.SetFocus(currentFocus);
                 
                 // Notify the player's ModPlayer about focus change
@@ -87,6 +97,44 @@ namespace SariaMod
             }
 
             _sandstormWasHappening = Terraria.GameContent.Events.Sandstorm.Happening;
+        }
+
+        public override void PostUpdateEverything()
+        {
+            if (Main.dedServ || Main.gameMenu)
+                return;
+
+            Player localPlayer = Main.LocalPlayer;
+            if (localPlayer != null
+                && localPlayer.active
+                && localPlayer.Fairy().LinkCableControlActive)
+            {
+                // Teleports and respawns normally blend the next camera frame
+                // toward the player. That hidden-player interpolation is not
+                // valid while Link Cable makes Saria the camera subject.
+                Main.SetCameraLerp(0f, 0);
+            }
+        }
+
+        public override void ModifyScreenPosition()
+        {
+            if (Main.dedServ || Main.gameMenu)
+                return;
+
+            Player localPlayer = Main.LocalPlayer;
+            if (localPlayer == null || !localPlayer.active || Main.myPlayer != localPlayer.whoAmI)
+                return;
+
+            HookshotPlayer hookshotPlayer = localPlayer.GetModPlayer<HookshotPlayer>();
+            if (!hookshotPlayer.IsHookshotCameraPanActive)
+                return;
+
+            Vector2 panPosition = Main.screenPosition + hookshotPlayer.GetHookshotCameraOffset();
+            float maxScreenX = Math.Max(0f, Main.maxTilesX * 16f - Main.screenWidth);
+            float maxScreenY = Math.Max(0f, Main.maxTilesY * 16f - Main.screenHeight);
+            panPosition.X = MathHelper.Clamp(panPosition.X, 0f, maxScreenX);
+            panPosition.Y = MathHelper.Clamp(panPosition.Y, 0f, maxScreenY);
+            Main.screenPosition = panPosition;
         }
 
         public override void PostDrawTiles()
@@ -164,6 +212,8 @@ namespace SariaMod
 
         public override void OnWorldUnload()
         {
+            HookshotPlayer.StopAllHookshotChainSounds();
+            SariaCombatExtensions.ClearTransientVisualCaches();
             if (Main.LocalPlayer.TryGetModPlayer(out FairyPlayerMiscEffects modPlayer))
             {
                 modPlayer.StopAllLoopedSounds();

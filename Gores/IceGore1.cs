@@ -1,5 +1,6 @@
 using SariaMod.Items.Bands;
 using SariaMod.Items.zPearls;
+using SariaMod.Diagnostics;
 using Terraria;
 using Terraria.Audio;
 using Terraria.ID;
@@ -17,29 +18,78 @@ namespace SariaMod.Gores
 {
     public class IceGore1 : ModGore
     {
+        internal static void CompleteBurst(
+            Gore gore,
+            bool allowChildGores,
+            bool allowInactive = false)
+        {
+            if (gore == null || (!gore.active && !allowInactive))
+                return;
+
+            Vector2 burstPosition = gore.position;
+            bool committed = FrozenGoreSystem.TryCommitIceGore1NaturalCompletion(gore);
+
+            // Main.gore[] slots are mutable and may be reused synchronously by the
+            // first child spawn. Retire the parent before spawning, then use only the
+            // captured position so a reused child can never be deactivated here.
+            gore.active = false;
+            if (committed)
+                CompleteBurstAt(burstPosition, allowChildGores);
+        }
+
+        internal static void CompleteBurstAt(
+            Vector2 position,
+            bool allowChildGores)
+        {
+            const int childGoreCount = 3;
+            if (allowChildGores
+                && FrozenGoreSystem.TryReserveIceGoreChildren(childGoreCount))
+            {
+                int reservedChildrenRemaining = childGoreCount;
+                try
+                {
+                    int childGoreType = ModContent.GoreType<IceGore2>();
+                    var entitySource = new EntitySource_WorldEvent();
+                    for (int childIndex = 0; childIndex < childGoreCount; childIndex++)
+                    {
+                        // Consume immediately before NewGore. Once its creation hook
+                        // can re-enter this system, the new active gore itself replaces
+                        // this one outstanding reservation in the fresh physical scan.
+                        FrozenGoreSystem.ConsumeReservedIceGoreChildSlot();
+                        reservedChildrenRemaining--;
+                        IceGoreTrace.RecordSource(
+                            "IceGore1.CompleteBurstAt.IceGore2",
+                            position,
+                            $"childIndex={childIndex}");
+                        int goreIndex = Gore.NewGore(
+                            entitySource,
+                            position,
+                            new Vector2(Main.rand.Next(-6, 7), Main.rand.Next(-6, 7)),
+                            childGoreType,
+                            2f);
+                        if (goreIndex >= 0 && goreIndex < Main.maxGore)
+                        {
+                            FrozenGoreSystem.RegisterAppearanceOnlyGore(Main.gore[goreIndex]);
+                        }
+                    }
+                }
+                finally
+                {
+                    FrozenGoreSystem.ReleaseReservedIceGoreChildren(
+                        reservedChildrenRemaining);
+                }
+            }
+
+        }
+
         public override bool Update(Gore gore)
         {
-            // The first tick this gore appears, set its timeLeft to 100.
-            // numFrames is a reliable way to check if this is the first tick.
-            if (gore.timeLeft == 1)
+            if (gore.timeLeft <= 1)
             {
-                int backGoreType = ModContent.GoreType<IceGore2>();
-                if (gore.timeLeft == 1)
-                {
-                    // Set the flag to true so this only happens once.
-                    // Get the type of the other gore you want to spawn.
-                    int newGoreType = ModContent.GoreType<IceGore2>();
-                    // Use a valid entity source from the current gore.
-                    var entitySource = new EntitySource_WorldEvent();
-                    for (int G = 0; G < 3; G++)
-                    {
-                        // Use Gore.NewGore with the correct entity source.
-                        Gore.NewGore(entitySource, gore.position, new Vector2(Main.rand.Next(-6, 7), Main.rand.Next(-6, 7)), newGoreType, 2f);
-                    }
-                    // Play the sound after spawning the gore, but only once.
-                    SoundEngine.PlaySound(SoundID.Item27, gore.position);
-                    gore.active = false;
-                }
+                CompleteBurst(gore, allowChildGores: true);
+                // CompleteBurst may let a child reuse this mutable gore slot. Do not
+                // read or update the old reference again during the parent's callback.
+                return false;
             }
             if (Main.rand.NextBool(30) && VisualDustLimiter.TryReserveHalfCapacitySlot())
             {

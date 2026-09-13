@@ -20,6 +20,20 @@ namespace SariaMod.Diagnostics
 
         public static bool DebugEnabled => _enabled;
 
+        public static bool PacketInspectorEnabled
+        {
+            get
+            {
+                if (!_enabled || Main.dedServ || Main.myPlayer < 0 || Main.myPlayer >= Main.maxPlayers)
+                    return false;
+
+                Player localPlayer = Main.player[Main.myPlayer];
+                return localPlayer != null
+                    && localPlayer.active
+                    && localPlayer.GetModPlayer<FairyPlayer>().NetworkProfilerOpen;
+            }
+        }
+
         public override void Load()
         {
             if (Main.dedServ)

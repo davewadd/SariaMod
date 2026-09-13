@@ -1,10 +1,70 @@
-﻿using System;
+﻿// =============================================================================
+// PERMANENT PACKET ID REGISTRY - DO NOT DELETE OR MOVE THIS BLOCK FROM THE TOP.
+// =============================================================================
+// This registry exists because inserting SyncSariaLevelTo into an auto-numbered
+// enum at ID 8 shifted RainOcarinaEffect, SetTime, and SyncTimeTransition onto
+// different IDs. That broke the established packet contract.
+//
+// MANDATORY RULES FOR EVERY PERSON OR AI ADDING A PACKET:
+// 1. Read this entire registry before choosing an ID.
+// 2. Search the entire repository for SoundMessageType, PacketId, PacketID, and
+//    raw packet.Write ID values. The free ranges below are not a substitute for
+//    that search.
+// 3. Choose a currently unused ID. Never reuse, renumber, reorder, or insert an
+//    implicit enum value between existing entries.
+// 4. Give the new packet an explicit numeric value.
+// 5. Add the new ID and packet name to this registry in the same change.
+// 6. Update its writer, reader, relay, NetworkProfiler name, and PacketSchema
+//    together. A packet change is incomplete until all of them agree.
+// 7. This warning and registry are permanent. They must not be deleted.
+//
+// CURRENT OCCUPIED IDS (verified 2026-07-22):
+//   0  PlaySound
+//   1  RemoveBuff
+//   2  PlayFrozenHitEffect
+//   3  SyncRainSoundState
+//   4  StartRain
+//   5  SyncBuff
+//   6  SyncProjectileState
+//   7  SyncSariaLevel
+//   8  RainOcarinaEffect
+//   9  SetTime
+//  10  SyncTimeTransition
+//  11  SyncSariaLevelTo
+//  12  StartSandstorm
+//  13  SandstormOcarinaEffect
+//  14  SyncSandstormRepeat
+//  15  SyncLinkCable
+//  16  SyncSpawnDebug
+//  17  SyncSariaCursor / SariaCursorNetworking (intentional same packet)
+//  18  RequestRovaEmberSpawn / RovaEmberSpawnNetworking
+//  19  RovaLifecycle / RovaLifecycleNetworking
+//  20  SyncSariaProgression
+//  21  FirePlayerDamageAttempt / FirePlayerDamageNetworking
+//  22  DerpyRodSpawnRequest / DerpyRodNetworking
+// 200  SyncFogBreath
+// 247  TileGlowNetworking
+// 248  PlayerDebuffSyncNetworking
+// 249  FireSoundSyncMessage
+// 250  SariaSoundSyncMessage
+// 251  IceDomeNetworking
+// 252  FrozenNPCNetworking / FrozenGoreMarkingNetworking (intentional alias)
+// 253  PsychicFieldNetworking
+// 254  HookshotSyncMessage
+// 255  TileHeatNetworking
+//
+// CURRENTLY UNASSIGNED RANGES: 23-199 and 201-246.
+// Re-scan the whole repository before using any value from those ranges.
+// =============================================================================
+
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Audio;
+using Terraria.Graphics.Shaders;
 using Terraria.ModLoader;
 using Terraria.ID;
 using SariaMod;
@@ -19,6 +79,7 @@ using SariaMod.Netcode;
 using SariaMod.Netcode.HookshotNetworking;
 using SariaMod.Netcode.FireSoundSync;
 using SariaMod.Diagnostics;
+using SariaMod.Items.Bands;
 using MonoMod.RuntimeDetour.HookGen;
 
 namespace SariaMod
@@ -26,8 +87,6 @@ namespace SariaMod
     public class SariaMod : Mod
     {
         public static SariaMod Instance { get; private set; }
-        // Server-side: tracks the last player who sent SyncSariaLevel so we know who to route SyncSariaLevelTo back to.
-        private static int _lastSariaLevelJoiner = -1;
         // Number of header bytes GetPacket() writes before mod code writes anything.
         // Probed lazily on first outgoing packet so it runs when netID is valid.
         internal static int PacketHeaderSize = -1; // -1 = not yet probed
@@ -54,6 +113,11 @@ namespace SariaMod
         }
         public override void Unload()
         {
+            Items.Bands.HookshotPlayer.StopAllHookshotChainSounds();
+            Diagnostics.SariaDebug.Shutdown();
+            WardensArmorShader.Unload();
+            SariaSilhouetteMaskBuilder.ClearCache();
+            SariaPowerDownPatternShader.Unload();
             RovaVisualAssets.Unload();
             FrozenShatterSoundTicks.Clear();
             // Set the static instance back to null when the mod is unloaded.
@@ -64,6 +128,12 @@ namespace SariaMod
         private delegate void SendDelegate(ModPacket self, int toClient, int ignoreClient);
         private static void OnModPacketSend(SendDelegate orig, ModPacket self, int toClient, int ignoreClient)
         {
+            if (!NetworkProfilerUISystem.PacketInspectorEnabled)
+            {
+                orig(self, toClient, ignoreClient);
+                return;
+            }
+
             // Read the packet bytes before Send() seals the stream.
             // Layout: [ushort len][byte msgID=250 (mod packet)][short netID][... payload ...]
             // The payload starts with the first byte the mod code wrote (our packet ID).
@@ -104,69 +174,30 @@ namespace SariaMod
 
             orig(self, toClient, ignoreClient);
         }
-        // ============================================================
-        // PACKET INDEX REFERENCE — keep this up to date!
-        //
-        // RULE: Whenever you add a new packet (enum entry OR fixed PacketId),
-        //       add it here with its index so nobody accidentally reuses a value.
-        //
-        // --- SoundMessageType enum (auto-increments from 0 unless overridden) ---
-        //   0  PlaySound
-        //   1  RemoveBuff
-        //   2  PlayFrozenHitEffect
-        //   3  SyncRainSoundState
-        //   4  StartRain
-        //   5  SyncBuff
-        //   6  SyncProjectileState
-        //   7  SyncSariaLevel
-        //   8  SyncSariaLevelTo
-        //   9  RainOcarinaEffect
-        //  10  SetTime
-        //  11  SyncTimeTransition
-        //  12  StartSandstorm
-        //  13  SandstormOcarinaEffect
-        //  14  SyncSandstormRepeat
-        //  15  SyncLinkCable
-        //  16  SyncSpawnDebug
-        //  17  SyncSariaCursor
-        //  ...
-        // 199  <-- last free enum slot before the explicit block
-        // 200  SyncFogBreath  (explicit value)
-        // 201–246  free
-        //
-        // --- Fixed PacketId constants (hardcoded byte values) ---
-        // 247  TileGlowNetworking            (SariaMod\TileGlow\TileGlowNetworking.cs)
-        // 248  PlayerDebuffSyncNetworking     (Netcode\PlayerDebuffSyncNetworking.cs)
-        // 249  FireSoundSyncMessage           (Netcode\FireSoundSync\FireSoundSyncMessage.cs)
-        // 250  SariaSoundSyncMessage          (Netcode\SariaSoundSync\SariaSoundSyncMessage.cs)
-        // 251  IceDomeNetworking              (SariaMod\Netcode\IceDomeNetworking.cs)
-        // 252  FrozenNPCNetworking /
-        //      FrozenGoreMarkingNetworking    (SariaMod\Netcode\FrozenGoreMarkingNetworking.cs)
-        // 253  PsychicFieldNetworking      (SariaMod\Netcode\PsychicFieldNetworking.cs)
-        // 254  HookshotSyncMessage            (Netcode\HookshotNetworking\HookshotSyncMessage.cs)
-        // 255  TileHeatNetworking             (SariaMod\TileGlow\TileHeatNetworking.cs)
-        // ============================================================
         public enum SoundMessageType : byte
         {
-            PlaySound,             // 0
-            RemoveBuff,            // 1
-            PlayFrozenHitEffect,   // 2
-            SyncRainSoundState,    // 3
-            StartRain,             // 4
-            SyncBuff,              // 5
-            SyncProjectileState,   // 6
-            SyncSariaLevel,        // 7
-            SyncSariaLevelTo,      // 8  — targeted: existing player sends their level to a specific new joiner
-            RainOcarinaEffect,     // 9  — sync Rain Ocarina visual effect to all players
-            SetTime,               // 10 — Ocarina of Time: set world time
-            SyncTimeTransition,    // 11 — sync time transition effect to all players
-            StartSandstorm,        // 12 — toggle sandstorm (request/response)
-            SandstormOcarinaEffect, // 13 — sync Oasis Ocarina visual effect to all players
-            SyncSandstormRepeat,    // 14 — sync sandstorm repeat counter to all clients
-            SyncLinkCable,          // 15 — sync a player's LinkCable state (server needs it for split spawning)
-            SyncSpawnDebug,         // 16 — server → owner client: live split-spawn accounting for the debug panel
-            SyncSariaCursor = 17,   // 17 — shared owner cursor updates for Saria followers
-            SyncFogBreath = 200,   // 200 — sync fog breath visibility per player
+            PlaySound = 0,
+            RemoveBuff = 1,
+            PlayFrozenHitEffect = 2,
+            SyncRainSoundState = 3,
+            StartRain = 4,
+            SyncBuff = 5,
+            SyncProjectileState = 6,
+            SyncSariaLevel = 7,
+            RainOcarinaEffect = 8,
+            SetTime = 9,
+            SyncTimeTransition = 10,
+            SyncSariaLevelTo = 11,
+            StartSandstorm = 12,
+            SandstormOcarinaEffect = 13,
+            SyncSandstormRepeat = 14,
+            SyncLinkCable = 15,
+            SyncSpawnDebug = 16,
+            SyncSariaCursor = 17,
+            RequestRovaEmberSpawn = 18,
+            RovaLifecycle = 19,
+            SyncSariaProgression = 20,
+            SyncFogBreath = 200,
         }
         public override void HandlePacket(BinaryReader reader, int whoAmI)
         {
@@ -177,7 +208,11 @@ namespace SariaMod
             byte firstByte = reader.ReadByte();
             try
             {
-            DispatchPacket(reader, firstByte, whoAmI);
+                DispatchPacket(
+                    reader,
+                    firstByte,
+                    whoAmI,
+                    NetworkProfilerUISystem.PacketInspectorEnabled);
             }
             finally
             {
@@ -186,14 +221,45 @@ namespace SariaMod
             }
         }
 
-        private void DispatchPacket(BinaryReader rawReader, byte firstByte, int whoAmI)
+        private void DispatchPacket(
+            BinaryReader rawReader,
+            byte firstByte,
+            int whoAmI,
+            bool capturePacketFields)
         {
             // Wrap the raw stream in a RecordingBinaryReader so every Read* call
             // automatically populates LastPacketRecord for the inspector UI.
-            RecordingBinaryReader reader = new RecordingBinaryReader(rawReader.BaseStream, GetPacketName(firstByte));
+            RecordingBinaryReader reader = new RecordingBinaryReader(
+                rawReader.BaseStream,
+                GetPacketName(firstByte),
+                capturePacketFields);
             if (firstByte == SariaCursorNetworking.PacketId)
             {
                 SariaCursorNetworking.HandlePacket(reader, whoAmI);
+                return;
+            }
+
+            if (firstByte == RovaEmberSpawnNetworking.PacketId)
+            {
+                RovaEmberSpawnNetworking.HandlePacket(reader, whoAmI);
+                return;
+            }
+
+            if (firstByte == RovaLifecycleNetworking.PacketId)
+            {
+                RovaLifecycleNetworking.HandlePacket(reader, whoAmI);
+                return;
+            }
+
+            if (firstByte == FirePlayerDamageNetworking.PacketId)
+            {
+                FirePlayerDamageNetworking.HandlePacket(reader, whoAmI);
+                return;
+            }
+
+            if (firstByte == DerpyRodNetworking.PacketId)
+            {
+                DerpyRodNetworking.HandlePacket(reader, whoAmI);
                 return;
             }
 
@@ -690,79 +756,94 @@ namespace SariaMod
             }
             else if (type == SoundMessageType.SyncSariaLevel)
             {
-                int playerIndex = reader.ReadInt32("playerIndex");
-                int sariaLevel  = reader.ReadInt32("sariaLevel");
-                int sariaXp     = reader.ReadInt32("sariaXp");
-
-                if (playerIndex >= 0 && playerIndex < Main.player.Length)
-                {
-                    // Always store the received values locally.
-                    FairyPlayer modPlayer = Main.player[playerIndex].GetModPlayer<FairyPlayer>();
-                    if (modPlayer != null)
-                    {
-                        modPlayer.Sarialevel = sariaLevel;
-                        modPlayer.SariaXp = sariaXp;
-                    }
-
-                    if (Main.netMode == NetmodeID.Server)
-                    {
-                        // Remember who just joined so we can route SyncSariaLevelTo replies back to them.
-                        _lastSariaLevelJoiner = whoAmI;
-                        // Server relays to all other clients so they learn about the sender.
-                        ModPacket relay = Instance.GetPacket();
-                        relay.Write((byte)SoundMessageType.SyncSariaLevel);
-                        relay.Write(playerIndex);
-                        relay.Write(sariaLevel);
-                        relay.Write(sariaXp);
-                        NetworkProfiler.RecordSend((byte)SoundMessageType.SyncSariaLevel, relay);
-                        relay.Send(-1, whoAmI);
-                    }
-                    else if (Main.netMode == NetmodeID.MultiplayerClient)
-                    {
-                        // A new player just announced themselves — send our own level back to them only.
-                        FairyPlayer self = Main.LocalPlayer.GetModPlayer<FairyPlayer>();
-                        ModPacket reply = Instance.GetPacket();
-                        reply.Write((byte)SoundMessageType.SyncSariaLevelTo);
-                        reply.Write(Main.myPlayer);
-                        reply.Write(self.Sarialevel);
-                        reply.Write(self.SariaXp);
-                        // no targetIndex written: server already knows the joiner from _lastSariaLevelJoiner
-                        reply.Send();
-                    }
-                }
+                // Legacy packet ID 7. Consume its old fixed layout but never
+                // apply or relay unauthenticated peer state.
+                reader.ReadInt32("legacyPlayerIndex");
+                reader.ReadInt32("legacySariaLevel");
+                reader.ReadInt32("legacySariaXp");
             }
             else if (type == SoundMessageType.SyncSariaLevelTo)
             {
-                // An existing player is sending their level to a specific new joiner.
-                // Packet contains only 3 fields in both directions: no targetIndex ever sent.
-                // Server uses _lastSariaLevelJoiner (set when SyncSariaLevel arrived) to route the forward.
-                int senderIndex  = reader.ReadInt32("senderIndex");
-                int sariaLevel2  = reader.ReadInt32("sariaLevel");
-                int sariaXp2     = reader.ReadInt32("sariaXp");
+                // Legacy packet ID 11. The old global-joiner routing was
+                // race-prone, so this packet is intentionally ignored.
+                reader.ReadInt32("legacySenderIndex");
+                reader.ReadInt32("legacySariaLevel");
+                reader.ReadInt32("legacySariaXp");
+            }
+            else if (type == SoundMessageType.SyncSariaProgression)
+            {
+                int playerIndex = reader.ReadByte("playerIndex");
+                int sariaLevel = reader.ReadByte("sariaLevel");
+                int sariaXp = reader.ReadInt32("sariaXp");
+                int tmPointsUsed = reader.ReadByte("tmPointsUsed");
+                bool upgrade4 = reader.ReadBoolean("sariaUpgrade4");
 
                 if (Main.netMode == NetmodeID.Server)
                 {
-                    // Forward to the joiner we recorded when their SyncSariaLevel arrived.
-                    ModPacket forward = Instance.GetPacket();
-                    forward.Write((byte)SoundMessageType.SyncSariaLevelTo);
-                    forward.Write(senderIndex);
-                    forward.Write(sariaLevel2);
-                    forward.Write(sariaXp2);
-                    NetworkProfiler.RecordSend((byte)SoundMessageType.SyncSariaLevelTo, forward);
-                    forward.Send(_lastSariaLevelJoiner);
-                }
-                else
-                {
-                    // We are the target — store the sender's level.
-                    if (senderIndex >= 0 && senderIndex < Main.player.Length)
+                    // A client may only author the progression belonging to
+                    // its authenticated Terraria connection.
+                    bool senderIsActive = whoAmI >= 0
+                        && whoAmI < Main.maxPlayers
+                        && Main.player[whoAmI].active;
+                    bool claimAuthorized =
+                        SariaProgressionProtocol.IsClientClaimAuthorized(
+                            playerIndex,
+                            whoAmI,
+                            Main.maxPlayers,
+                            senderIsActive);
+#if DEBUG
+                    if (!claimAuthorized)
                     {
-                        FairyPlayer fp = Main.player[senderIndex].GetModPlayer<FairyPlayer>();
-                        if (fp != null)
-                        {
-                            fp.Sarialevel = sariaLevel2;
-                            fp.SariaXp    = sariaXp2;
-                        }
+                        Diagnostics.SariaDebug.LogSilent(
+                            "SariaProgressionNet",
+                            $"Rejected progression: claimedPlayer={playerIndex}, sender={whoAmI}, active={senderIsActive}");
                     }
+#endif
+                    if (!claimAuthorized)
+                        return;
+
+                    SariaProgressionSnapshot snapshot =
+                        SariaProgressionProtocol.Sanitize(
+                            playerIndex,
+                            sariaLevel,
+                            sariaXp,
+                            tmPointsUsed,
+                            upgrade4);
+                    FairyPlayer ownerState = Main.player[whoAmI].Fairy();
+                    ownerState.ApplySariaProgressionSnapshot(
+                        snapshot.Level,
+                        snapshot.Xp,
+                        snapshot.TMPointsUsed,
+                        snapshot.Upgrade4);
+#if DEBUG
+                    Diagnostics.SariaDebug.LogSilent(
+                        "SariaProgressionNet",
+                        $"Accepted progression: player={snapshot.PlayerIndex}, level={snapshot.Level}, sender={whoAmI}");
+#endif
+                    ownerState.SendSariaProgression(-1, whoAmI);
+                }
+                else if (Main.netMode == NetmodeID.MultiplayerClient
+                    && playerIndex >= 0
+                    && playerIndex < Main.maxPlayers
+                    && playerIndex != Main.myPlayer)
+                {
+                    SariaProgressionSnapshot snapshot =
+                        SariaProgressionProtocol.Sanitize(
+                            playerIndex,
+                            sariaLevel,
+                            sariaXp,
+                            tmPointsUsed,
+                            upgrade4);
+                    Main.player[playerIndex].Fairy().ApplySariaProgressionSnapshot(
+                        snapshot.Level,
+                        snapshot.Xp,
+                        snapshot.TMPointsUsed,
+                        snapshot.Upgrade4);
+#if DEBUG
+                    Diagnostics.SariaDebug.LogSilent(
+                        "SariaProgressionNet",
+                        $"Received progression: player={snapshot.PlayerIndex}, level={snapshot.Level}");
+#endif
                 }
             }
             else if (type == SoundMessageType.SetTime)
@@ -800,7 +881,7 @@ namespace SariaMod
                     packet.Send(-1, whoAmI);
                 }
             }
-            // Note: SyncTimeTransition is now handled by PacketId 247 above
+            // SyncTimeTransition is handled earlier in this enum dispatch chain.
         }
         public static SariaMod GetInstance()
         {
@@ -844,6 +925,10 @@ namespace SariaMod
                 return;
 
             int backGoreType = ModContent.GoreType<IceGore2>();
+            Diagnostics.IceGoreTrace.RecordSource(
+                "SariaMod.PlayFrozenHitEffect.IceGore2",
+                npc.Center,
+                $"npc={npcWhoAmI}");
             for (int goreIndex = 0; goreIndex < 3; goreIndex++)
             {
                 Gore gore = Gore.NewGorePerfect(
@@ -859,7 +944,7 @@ namespace SariaMod
                 SoundEngine.PlaySound(SoundID.Item27, npc.Center);
         }
 
-        private static bool TryReserveFrozenShatterSound()
+        internal static bool TryReserveFrozenShatterSound()
         {
             ulong currentTick = Main.GameUpdateCount;
             while (FrozenShatterSoundTicks.Count > 0)
@@ -921,6 +1006,10 @@ namespace SariaMod
                         if (id == HookshotSyncMessage.PacketId)                 return "HookshotSync";
                         if (id == Netcode.PsychicFieldNetworking.PacketId)      return "PsychicField";
                         if (id == SariaCursorNetworking.PacketId)              return "SyncSariaCursor";
+                        if (id == RovaEmberSpawnNetworking.PacketId)           return "RequestRovaEmberSpawn";
+                        if (id == RovaLifecycleNetworking.PacketId)            return "RovaLifecycle";
+                        if (id == FirePlayerDamageNetworking.PacketId)         return "FirePlayerDamageAttempt";
+                        if (id == DerpyRodNetworking.PacketId)                 return "DerpyRodSpawnRequest";
                         if (id == FireSoundSyncMessage.PacketId)                return "FireSoundSync";
 
                         if (Enum.IsDefined(typeof(SoundMessageType), id))
@@ -931,14 +1020,14 @@ namespace SariaMod
 
                     /// <summary>
                     /// Logs a received packet header to chat/console.
-                    /// Note on byte counts: RecordSend subtracts the 2-byte tModLoader framing header
-                    /// so TX and RX measurements both reflect the same payload-only byte count.
+                    /// RecordSend removes the complete tModLoader framing header,
+                    /// so TX and RX both reflect the same mod payload byte count.
                     /// </summary>
                     private static void DebugLogPacketReceived(byte id, int fromWho)
                     {
                         string name = GetPacketName(id);
                         string side = Main.netMode == NetmodeID.Server ? "[Server]" : "[Client]";
-                        string msg  = $"{side} RX packet: {name} (id={id}) from whoAmI={fromWho}  [TX byte count is +2 due to mod framing header]";
+                        string msg  = $"{side} RX packet: {name} (id={id}) from whoAmI={fromWho}";
 
                         if (Main.netMode == NetmodeID.Server)
                             Console.WriteLine("[SariaMod] " + msg);

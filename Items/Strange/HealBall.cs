@@ -1,7 +1,5 @@
 using Microsoft.Xna.Framework;
-using SariaMod.Diagnostics;
 using SariaMod.Items.zPearls;
-using System;
 using Terraria;
 using Terraria.DataStructures;
 using Terraria.ID;
@@ -15,9 +13,18 @@ namespace SariaMod.Items.Strange
         public int RightClickTimer;
         public bool RightClickShort;
         public bool RightCharging;
+        internal const int RightHoldThresholdTicks = 30;
         private bool wasRightClickShortLastFrame;
         private bool hasUntargetedThisHold; // Track if we've cleared targeting when crossing threshold
-        private bool _middleClickConsumed;
+
+        internal void ResetRightClickState()
+        {
+            RightClickTimer = 0;
+            RightClickShort = false;
+            RightCharging = false;
+            wasRightClickShortLastFrame = false;
+            hasUntargetedThisHold = false;
+        }
 
         public override void SetStaticDefaults()
         {
@@ -46,57 +53,31 @@ namespace SariaMod.Items.Strange
         }
         public override void HoldItem(Player player)
         {
-            // Mouse 3 toggle: flip LinkCable and camera focus on Saria
-            if (Main.myPlayer == player.whoAmI)
-            {
-                if (Main.mouseMiddle)
-                {
-                    if (!_middleClickConsumed)
-                    {
-                        var fp = player.GetModPlayer<FairyPlayer>();
-                        fp.LinkCable = !fp.LinkCable;
-                        if (!fp.LinkCable)
-                            fp.LinkCableTarget = Vector2.Zero;
-                        _middleClickConsumed = true;
-
-                        // Mark the exact transition in the spawn log so every SpawnRate/
-                        // SpawnGate window can be attributed to the right mode. Splits the
-                        // "vanilla path misbehaving" evidence from the "split path
-                        // misbehaving" evidence when reading debugsaria.txt.
-                        SariaDebug.Log("SpawnGate",
-                            $"LinkCable toggled {(fp.LinkCable ? "ON — split spawning engages (player region + Saria region)" : "OFF — vanilla spawning resumes (no Saria influence)")} " +
-                            $"by player[{player.whoAmI}] \"{player.name}\"",
-                            fp.LinkCable ? Color.Lime : Color.Orange);
-
-                        // Multiplayer: the SERVER runs NPC.SpawnNPC, so it must learn the
-                        // new LinkCable state or split spawning never engages there. The
-                        // server relays to all other clients (see SyncLinkCable handler).
-                        if (Main.netMode == NetmodeID.MultiplayerClient)
-                        {
-                            var packet = SariaMod.Instance.GetPacket();
-                            packet.Write((byte)SariaMod.SoundMessageType.SyncLinkCable);
-                            packet.Write(player.whoAmI);
-                            packet.Write(fp.LinkCable);
-                            packet.Send();
-                        }
-                    }
-                }
-                else
-                {
-                    _middleClickConsumed = false;
-                }
-            }
-
-            // While LinkCable is active, right-click is reserved for marker placement, so
-            // suppress vanilla minion targeting. Terraria sets MinionAttackTargetNPC
-            // automatically on right-click (it bypasses AltFunctionUse), so clear it every
-            // frame to guarantee Saria never targets enemies while being guided.
-            if (player.GetModPlayer<FairyPlayer>().LinkCable)
+            // LinkCable owns minion targeting on every simulation peer. Keep
+            // the server's replicated target clear without letting it read
+            // any observing client's mouse state below.
+            FairyPlayer fairyPlayer = player.GetModPlayer<FairyPlayer>();
+            if (fairyPlayer.LinkCable)
             {
                 player.MinionAttackTargetNPC = -1;
             }
 
-            // Reset bools each frame
+            if (Main.myPlayer != player.whoAmI)
+            {
+                ResetRightClickState();
+                return;
+            }
+
+            // Link Cable input is captured by FairyPlayer.SetControls, which still runs
+            // while frozen, webbed, stoned, or otherwise blocked from using this item.
+            if (fairyPlayer.LinkCable)
+            {
+                ResetRightClickState();
+                return;
+            }
+
+            // Link Cable returned above and uses FairyPlayer's CC-independent gesture
+            // tracker. This state machine remains for normal minion targeting only.
             RightClickShort = false;
             RightCharging = false;
 
@@ -105,78 +86,29 @@ namespace SariaMod.Items.Strange
             {
                 RightClickTimer++;
 
-                // Z-Target Window: timer > 24
-                if (RightClickTimer > 24)
+                // Leave an existing target untouched while the input is undecided.
+                // This preserves the same-enemy toggle when the button is released.
+
+                // Z-Target Window: timer > 30
+                if (RightClickTimer > RightHoldThresholdTicks)
                 {
                     RightCharging = true;
 
-                    // Clear minion target exactly once when crossing threshold (at frame 25)
+                    // Clear minion target exactly once when crossing the hold threshold.
                     if (!hasUntargetedThisHold)
                     {
                         player.MinionAttackTargetNPC = -1;
                         hasUntargetedThisHold = true;
                     }
                 }
-                // While in Targeting Window (1-24), do NOT set any target yet - wait for release
+                // While in the click window, do not set any target yet. Wait for release.
             }
             else
             {
                 // Right mouse released - check if it was a short click (Targeting Window)
-                if (RightClickTimer >= 1 && RightClickTimer <= 24)
+                if (RightClickTimer >= 1 && RightClickTimer <= RightHoldThresholdTicks)
                 {
                     RightClickShort = true;
-
-                    // LinkCable mode: short right-click places the navigation marker at the cursor.
-                    // Only when the cable is active, we are the local player, and Saria is not cursed.
-                    if (Main.myPlayer == player.whoAmI)
-                    {
-                        var fp = player.GetModPlayer<FairyPlayer>();
-                        if (fp.LinkCable)
-                        {
-                            bool sariaCursed = false;
-                            for (int i = 0; i < Main.maxProjectiles; i++)
-                            {
-                                Projectile proj = Main.projectile[i];
-                                if (proj.active && proj.owner == player.whoAmI && proj.ModProjectile is Saria s)
-                                {
-                                    sariaCursed = s.CursedValue;
-                                    break;
-                                }
-                            }
-                            if (!sariaCursed)
-                            {
-                                // Snap the click position to the nearest walkable tile footprint.
-                                // Uses the same footprint size as Saria's A* pathfinder (2x3 tiles).
-                                const int fw = 2; // FollowPathFootprintWidth
-                                const int fh = 3; // FollowPathFootprintHeight
-                                Vector2 cursor = Main.MouseWorld;
-
-                                // Convert world position to tile origin (top-left of footprint).
-                                int tileOriginX = (int)Math.Round(cursor.X / 16f - fw * 0.5f);
-                                int tileOriginY = (int)Math.Round(cursor.Y / 16f - fh * 0.5f);
-                                var tileOrigin  = new Microsoft.Xna.Framework.Point(tileOriginX, tileOriginY);
-
-                                Microsoft.Xna.Framework.Point validTile;
-                                if (SariaPathfinder.FootprintFits(tileOrigin.X, tileOrigin.Y, fw, fh))
-                                {
-                                    validTile = tileOrigin;
-                                }
-                                else
-                                {
-                                    validTile = SariaPathfinder.NudgeToOpen(tileOrigin, fw, fh);
-                                }
-
-                                // Only place the marker if a valid spot was found.
-                                if (validTile.X != int.MinValue)
-                                {
-                                    fp.LinkCableTarget = new Vector2(
-                                        (validTile.X + fw * 0.5f) * 16f,
-                                        (validTile.Y + fh * 0.5f) * 16f);
-                                }
-                                // else: no valid spot nearby — silently ignore the click
-                            }
-                        }
-                    }
                 }
 
                 // Reset timer and flags on release
@@ -193,14 +125,13 @@ namespace SariaMod.Items.Strange
             Lighting.AddLight(Item.Center, Color.LightPink.ToVector3() * 2f);
 
             // Reset state when item is on the ground (not being held)
-            RightClickTimer = 0;
-            RightClickShort = false;
-            RightCharging = false;
-            hasUntargetedThisHold = false;
-            _middleClickConsumed = false;
+            ResetRightClickState();
         }
         public override bool CanUseItem(Player player)
         {
+            if (player.GetModPlayer<FairyPlayer>().LinkCableControlActive)
+                return false;
+
             if (player.HasBuff(ModContent.BuffType<SariaBuff>()) && !SariaUISystem.IsDialogueActive)
             {
                 return true;
@@ -217,6 +148,9 @@ namespace SariaMod.Items.Strange
         }
         public override bool Shoot(Player player, EntitySource_ItemUse_WithAmmo source, Vector2 position, Vector2 velocity, int type, int damage, float knockback)
         {
+            if (player.GetModPlayer<FairyPlayer>().LinkCableControlActive)
+                return false;
+
             // This is needed so the buff that keeps your minion alive and allows you to despawn it properly applies
             int owner = player.whoAmI;
             if (player.altFunctionUse != 2 && (player.ownedProjectileCounts[ModContent.ProjectileType<Saria>()] <= 0f))

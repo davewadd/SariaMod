@@ -15,10 +15,26 @@ namespace SariaMod.Items.Ruby
     /// </summary>
     public class RovaHeatField : ModProjectile
     {
+        internal const float SourceOwnerMarker = 1f;
         private int cachedCollisionTick = -1;
         private Rectangle cachedTargetHitbox;
         private bool cachedCollisionResult;
         private TileHeatData cachedCollisionHeat;
+
+        internal int SourceOwner
+        {
+            get
+            {
+                if (Projectile.ai[1] == SourceOwnerMarker)
+                {
+                    int sourceOwner = (int)Projectile.ai[0];
+                    if (sourceOwner >= 0 && sourceOwner < Main.maxPlayers)
+                        return sourceOwner;
+                }
+
+                return Projectile.owner;
+            }
+        }
 
         public override string Texture => "Terraria/Images/Projectile_0";
 
@@ -31,7 +47,7 @@ namespace SariaMod.Items.Ruby
         {
             Projectile.width = 2;
             Projectile.height = 2;
-            Projectile.netImportant = true;
+            Projectile.netImportant = false;
             Projectile.hide = true;
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -47,7 +63,7 @@ namespace SariaMod.Items.Ruby
 
         public override void AI()
         {
-            int owner = Projectile.owner;
+            int owner = SourceOwner;
             if (owner < 0 || owner >= Main.maxPlayers)
             {
                 Projectile.Kill();
@@ -99,6 +115,20 @@ namespace SariaMod.Items.Ruby
             knockback = 0f;
             crit = false;
             hitDirection = 0;
+
+            int sourceOwner = SourceOwner;
+            if (Main.netMode != NetmodeID.MultiplayerClient
+                && sourceOwner >= 0
+                && sourceOwner < Main.maxPlayers
+                && Main.player[sourceOwner].active)
+            {
+                // The network-safe field lives in the server's owner-255
+                // identity space. Preserve the real player's NPC interaction
+                // and loot credit explicitly.
+                target.lastInteraction = sourceOwner;
+                target.playerInteraction[sourceOwner] = true;
+            }
+
             target.buffImmune[ModContent.BuffType<Burning2>()] = false;
             target.AddBuff(ModContent.BuffType<Burning2>(), 16);
             target.GetGlobalNPC<FairyGlobalNPC>().RovaBurnedHit = true;
@@ -118,7 +148,7 @@ namespace SariaMod.Items.Ruby
             cachedCollisionResult = TileHeatManager.TryGetHottestOwnedHeatInArea(
                 targetHitbox,
                 TileHeatManager.HeatCollisionOverhangPixels,
-                Projectile.owner,
+                SourceOwner,
                 TileHeatManager.HeatDamageIntensityThreshold,
                 out cachedCollisionHeat,
                 out _);

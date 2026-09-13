@@ -59,7 +59,7 @@ namespace SariaMod.Items.Emerald
             target.buffImmune[BuffID.Electrified] = false;
             target.AddBuff(BuffID.Electrified, 300);
             target.AddBuff(BuffID.Slow, 300);
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             knockback = 10;
             if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), player.Center.X, player.Center.Y + 50, 0, 0, ModContent.ProjectileType<HitCheck3>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
             if (target.position.X + (float)(target.width / 2) > Projectile.position.X + (float)(Projectile.width / 2))
@@ -237,8 +237,7 @@ namespace SariaMod.Items.Emerald
             if (Main.myPlayer == Projectile.owner) Main.blockMouse = true;
             
             // Break if player has active hookshot/longshot (conflicts with crystal freeze)
-            if ((player.ownedProjectileCounts[ModContent.ProjectileType<Items.Bands.HookshotProjectile>()] > 0 ||
-                 player.ownedProjectileCounts[ModContent.ProjectileType<Items.Bands.LongshotProjectile>()] > 0) &&
+            if (global::SariaMod.Items.Bands.HookshotHelper.HasActiveHookshotProjectile(player) &&
                 Projectile.timeLeft > 20 && Projectile.frame >= 1 && (Main.myPlayer == Projectile.owner))
             {
                 Projectile.Kill();

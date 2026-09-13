@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Terraria;
 using Terraria.ModLoader;
 using SariaMod.Buffs;
+using SariaMod.Performance;
 
 namespace SariaMod.Gores
 {
@@ -26,6 +27,9 @@ namespace SariaMod.Gores
         private static List<int> keysToRemove = new List<int>();
 
         public const int CharredDurationTicks = FrozenNPCVisualManager.ChilledDurationTicks;
+        // Attached flame sprites fade quickly; the Charred tint itself still uses
+        // the full duration above.
+        internal const int BodyFlameFadeOutTicks = 30;
 
         // Living Charred enemies are slightly lighter than their fully burned death
         // gores, while remaining in the same dark red-orange palette family.
@@ -51,7 +55,12 @@ namespace SariaMod.Gores
         public override void PostUpdateEverything()
         {
             if (Main.dedServ)
+            {
+                PerformanceProfiler.SetCounter(PerformanceCounter.CharredNpcs, 0);
                 return;
+            }
+
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.CharredUpdate);
 
             keysToRemove.Clear();
 
@@ -82,6 +91,8 @@ namespace SariaMod.Gores
             {
                 charredNPCs.Remove(npcIndex);
             }
+
+            PerformanceProfiler.SetCounter(PerformanceCounter.CharredNpcs, charredNPCs.Count);
         }
 
         public static bool IsNPCCharred(int npcIndex)
@@ -154,6 +165,18 @@ namespace SariaMod.Gores
                 CharredPaletteColor.G,
                 CharredPaletteColor.B,
                 (byte)(fadeStrength * 255f));
+        }
+
+        internal static float GetBodyFlameOpacity(int npcIndex)
+        {
+            if (!IsValidNPCIndex(npcIndex)
+                || !charredNPCs.TryGetValue(npcIndex, out CharredNPCData data)
+                || data.Timer >= BodyFlameFadeOutTicks)
+            {
+                return 0f;
+            }
+
+            return 1f - data.Timer / (float)BodyFlameFadeOutTicks;
         }
 
         public override void OnWorldLoad()

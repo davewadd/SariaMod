@@ -90,7 +90,7 @@ namespace SariaMod.Items.Topaz
             target.AddBuff(BuffID.Electrified, 300);
             Contact++;
             FairyPlayer modPlayer = player.Fairy();
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             target.velocity.X = 0;
             target.velocity.Y = 0;
         }

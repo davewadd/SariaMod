@@ -31,12 +31,15 @@ namespace SariaMod.Items.Bands
             set => Projectile.ai[0] = value ? 1f : 0f;
         }
 
-        // ai[1] = 1 if this is a sweetspot hit (double damage, 2x duration, orange+blue dust)
+        // In combat mode, ai[1] = 1 marks a sweetspot hit.
+        // In grapple mode, ai[1] = 1 suppresses immunity while preserving the projectile and effects.
         private bool IsSweetspotDash
         {
-            get => Projectile.ai[1] == 1f;
+            get => IsCombatModeDash && Projectile.ai[1] == 1f;
             set => Projectile.ai[1] = value ? 1f : 0f;
         }
+
+        private bool SuppressGrappleImmunity => !IsCombatModeDash && Projectile.ai[1] == 1f;
 
         // localAI[0] = 1 when timer should start (player has dashed through)
         private bool TimerStarted
@@ -89,8 +92,7 @@ namespace SariaMod.Items.Bands
             if (IsCombatModeDash && !TimerStarted)
             {
                 // Check if player's hook is still pulling (timer hasn't started yet)
-                bool hasActiveHook = player.ownedProjectileCounts[ModContent.ProjectileType<HookshotProjectile>()] > 0 ||
-                                     player.ownedProjectileCounts[ModContent.ProjectileType<LongshotProjectile>()] > 0;
+                bool hasActiveHook = HookshotHelper.HasActiveHookshotProjectile(player);
 
                 if (!hasActiveHook)
                 {
@@ -112,9 +114,12 @@ namespace SariaMod.Items.Bands
             // Grant invulnerability while dash hitbox is active (after timer starts)
             if (TimerStarted && Projectile.timeLeft > 0)
             {
-                player.immune = true;
-                player.immuneTime = 10;
-                player.immuneNoBlink = true;
+                if (!SuppressGrappleImmunity)
+                {
+                    player.immune = true;
+                    player.immuneTime = 10;
+                    player.immuneNoBlink = true;
+                }
 
                 // Sweetspot mirage/afterimage effect continues after dash
                 if (IsSweetspotDash)

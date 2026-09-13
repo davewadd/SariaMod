@@ -15,6 +15,16 @@ x86/
 debugsaria*.txt
 SariaModLogs/
 
+# Local screen, heap, and profiler captures
+Performance/LiveCapture/*
+!Performance/LiveCapture/Capture-SariaClients.ps1
+Performance/HeapCaptures/
+*.gcdump
+*.diagsession
+*.etl
+*.blg
+*.dmp
+
 # Visual Studio / .NET user state
 .vs/
 *.user

@@ -10,6 +10,8 @@ There is no automated test project. `TestItemRecipes.cs` and `Items/Strange/Test
 
 Work directly on the `main` branch; do not create or switch branches for repository changes. Never push to a remote unless the user explicitly asks for it. Treat the repository as the source of truth: before making an important change, inspect the relevant implementation, callers, configuration, assets, logs, and recent history. Prefer tracing behavior through code over guessing from filenames or asking the user questions that the repository can answer. Ask only when the required intent, authority, or external information cannot be established locally.
 
+When the user asks to watch or observe the running game, read `Performance\AI_LIVE_CAPTURE_INSTRUCTIONS.md` completely before making any capability claim or using a generic screen tool. Follow that runbook's active-session and shutdown rules, including remaining active until the user explicitly stops live observation.
+
 ## GitHub and User-Visible Writing
 
 Use the authenticated `gh` CLI as the default interface for GitHub work in this repository, including issue and pull request lookup, comments, labels, and state changes. Before a GitHub write, run `gh auth status` and confirm the repository with `gh repo view`. After a write, verify the result with the appropriate `gh issue view`, `gh pr view`, or related command. Use connectors or MCP tools only when `gh` cannot perform the required operation, and verify the final state before continuing.

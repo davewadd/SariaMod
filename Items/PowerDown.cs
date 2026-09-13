@@ -1,14 +1,21 @@
 using Microsoft.Xna.Framework;
 using SariaMod.Buffs;
+using SariaMod.Diagnostics;
 using SariaMod.Dusts;
 using System;
 using Terraria;
+using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
 namespace SariaMod.Items
 {
     public class PowerDown : ModProjectile
     {
+        public const int Lifetime = 220;
+        public const int ExtraUpdates = 1;
+        public const int LifetimeInGameTicks = Lifetime / (ExtraUpdates + 1);
+        public const float SuppressDustFlag = -1f;
+
         public override void SetStaticDefaults()
         {
             base.DisplayName.SetDefault("Saria");
@@ -26,11 +33,11 @@ namespace SariaMod.Items
             base.Projectile.usesLocalNPCImmunity = true;
             base.Projectile.localNPCHitCooldown = 7;
             base.Projectile.minionSlots = 0f;
-            base.Projectile.extraUpdates = 1;
+            base.Projectile.extraUpdates = ExtraUpdates;
             Projectile.alpha = 300;
             base.Projectile.penetrate = -1;
             base.Projectile.tileCollide = false;
-            base.Projectile.timeLeft = 100;
+            base.Projectile.timeLeft = Lifetime;
             base.Projectile.minion = true;
         }
         public override bool? CanCutTiles()
@@ -40,6 +47,15 @@ namespace SariaMod.Items
         public override bool MinionContactDamage()
         {
             return false;
+        }
+
+        public override void OnSpawn(IEntitySource source)
+        {
+#if DEBUG
+            SariaDebug.LogSilent(
+                "StatLowerNet",
+                $"PowerDown received: net={Main.netMode}, owner={Projectile.owner}, identity={Projectile.identity}, ai0={(int)Projectile.ai[0]}, ai1={(int)Projectile.ai[1]}");
+#endif
         }
         public override void ModifyHitNPC(NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)
         {
@@ -59,20 +75,26 @@ namespace SariaMod.Items
         {
             Player player = Main.player[Projectile.owner];
             float speed = 2;
-            if (Main.rand.NextBool())
+            if (Projectile.ai[0] != SuppressDustFlag && Main.rand.NextBool())
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius * sphereRadius));
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
                 Dust.NewDust(new Vector2(Projectile.Center.X + radius * (float)Math.Cos(angle), (Projectile.Center.Y + 34) + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Powerdowndust>(), 0f, 0f, 0, default(Color), 1.5f);
             }//end of dust stuff
-            Projectile mother = Main.projectile[(int)base.Projectile.ai[1]];
             Vector2 idlePosition = player.Center;
             idlePosition.Y = 80f;
             Vector2 vectorToIdlePosition = idlePosition - Projectile.Center;
             float distanceToIdlePosition = vectorToIdlePosition.Length();
             {
-                Projectile.position.Y = player.position.Y - 70;
-                Projectile.position.X = player.position.X;
+                Projectile sariaProjectile = SariaEffectProjectileAnchor.FindSaria(Projectile);
+                Vector2 anchorPosition = sariaProjectile?.position ?? player.position;
+                // Matches Saria's head node: anchor X 20, width 14.
+                float nodeCenterX = SariaEffectProjectileAnchor.GetVerticalNodeCenterX(
+                    sariaProjectile,
+                    20f,
+                    14);
+                Projectile.position.Y = anchorPosition.Y - 76;
+                Projectile.position.X = anchorPosition.X + nodeCenterX - Projectile.width * 0.5f;
             }
             // friendly needs to be set to true so the minion can deal contact damage
             // friendly needs to be set to false so it doesn't damage things like target dummies while idling

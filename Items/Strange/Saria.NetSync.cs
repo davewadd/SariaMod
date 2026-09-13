@@ -44,6 +44,7 @@ namespace SariaMod.Items.Strange
             writer.Write(ChannelState);
             writer.Write(IsCharging);
             writer.Write(ChannelAttack);
+            writer.Write(AttackSequenceId);
             writer.Write(Eating);
             writer.Write(ChangeForm);
             writer.Write(Holding);
@@ -114,10 +115,20 @@ namespace SariaMod.Items.Strange
             writer.Write(_inWallEscapeTarget.X);
             writer.Write(_inWallEscapeTarget.Y);
             writer.Write(_linkCableFollow);
+            writer.Write(CurrentDamageScale);
+            writer.Write(StatLowerVisualTimer);
+            writer.Write(StatRaiseVisualTimer);
+            WriteProbeDiagnosticSnapshot(writer);
+            writer.Write((byte)_ownerMovementHealthBand);
+            uint followDiagnosticSequence = PrepareFollowDiagnosticSendSequence();
+            writer.Write(followDiagnosticSequence);
+            LogFollowExtraAISendTrace(followDiagnosticSequence);
+            writer.Write(_form2PassiveHealingGlowTarget);
         }
 
         public override void ReceiveExtraAI(BinaryReader reader)
         {
+            CaptureRemoteFollowReceiveStart();
             Transform = reader.ReadInt32();
             Mood = reader.ReadInt32();
             MoveTimer = reader.ReadInt32();
@@ -129,6 +140,7 @@ namespace SariaMod.Items.Strange
             ChannelState = reader.ReadInt32();
             IsCharging = reader.ReadInt32();
             ChannelAttack = reader.ReadInt32();
+            AttackSequenceId = reader.ReadInt32();
             Eating = reader.ReadInt32();
             ChangeForm = reader.ReadInt32();
             Holding = reader.ReadBoolean();
@@ -144,7 +156,7 @@ namespace SariaMod.Items.Strange
             Sneezing = reader.ReadBoolean();
             BloodSneeze = reader.ReadBoolean();
             frameToSync = reader.ReadInt32();
-            directionToSync = reader.ReadInt32();
+            directionToSync = reader.ReadInt32() < 0 ? -1 : 1;
             syncedFrameCounter = reader.ReadInt32();
             Projectile.frame = frameToSync;
             Projectile.frameCounter = syncedFrameCounter;
@@ -198,6 +210,108 @@ namespace SariaMod.Items.Strange
             _tpActiveDuration    = reader.ReadInt32();
             _inWallEscapeTarget  = new Vector2(reader.ReadSingle(), reader.ReadSingle());
             _linkCableFollow     = reader.ReadBoolean();
+            CurrentDamageScale   = Math.Clamp(
+                reader.ReadInt32(),
+                1,
+                SariaCombatExtensions.MaximumNetworkSariaDamageScale);
+            int previousStatLowerVisualTimer = StatLowerVisualTimer;
+            StatLowerVisualTimer = Math.Max(0, reader.ReadInt32());
+#if DEBUG
+            if (previousStatLowerVisualTimer <= 0 && StatLowerVisualTimer > 0)
+            {
+                SariaDebug.LogSilent(
+                    "StatLowerNet",
+                    $"Saria visual timer received: owner={Projectile.owner}, identity={Projectile.identity}, ticks={StatLowerVisualTimer}");
+            }
+#endif
+            int previousStatRaiseVisualTimer = StatRaiseVisualTimer;
+            StatRaiseVisualTimer = Math.Max(0, reader.ReadInt32());
+#if DEBUG
+            if (previousStatRaiseVisualTimer <= 0 && StatRaiseVisualTimer > 0)
+            {
+                SariaDebug.LogSilent(
+                    "StatRaiseNet",
+                    $"Saria visual timer received: owner={Projectile.owner}, identity={Projectile.identity}, ticks={StatRaiseVisualTimer}");
+            }
+#endif
+            ReadProbeDiagnosticSnapshot(reader);
+            SariaMovementHealthBand receivedMovementHealthBand =
+                SariaMovementHealthPolicy.Normalize(reader.ReadByte());
+            if (Main.netMode != NetmodeID.MultiplayerClient
+                || Main.myPlayer != Projectile.owner)
+            {
+                _ownerMovementHealthBand = receivedMovementHealthBand;
+            }
+
+            SetFollowDiagnosticReceivedSequence(reader.ReadUInt32());
+            _form2PassiveHealingGlowTarget = reader.ReadBoolean();
+            _form2PassiveHealingGlowTargetInitialized = true;
+
+            RecordRemoteFollowSnapshot();
+        }
+
+        private void WriteProbeDiagnosticSnapshot(BinaryWriter writer)
+        {
+            uint flags = 0;
+            if (ProbesActive) flags |= 1u << 0;
+            if (_inWall) flags |= 1u << 1;
+            if (_dbgOutOfBounds) flags |= 1u << 2;
+            if (_cursedSeparated) flags |= 1u << 3;
+            if (_followSight) flags |= 1u << 28;
+
+            for (int i = 0; i < _detectorResults.Length; i++)
+            {
+                int bit = 4 + i * 6;
+                if (_detectorResults[i].Pink)
+                    flags |= 1u << bit;
+                if (_detectorResults[i].Green)
+                    flags |= 1u << (bit + 1);
+                if (_detectorResults[i].Yellow)
+                    flags |= 1u << (bit + 2);
+                if (_detectorResults[i].Suppressed)
+                    flags |= 1u << (bit + 3);
+                if (_detectorResults[i].YellowSuppressed)
+                    flags |= 1u << (bit + 4);
+                if (_detectorResults[i].GreenPaused)
+                    flags |= 1u << (bit + 5);
+            }
+
+            writer.Write(flags);
+            writer.Write((byte)Math.Clamp(
+                (int)MathF.Round(_dbgOverallCoverage * 100f), 0, 100));
+            writer.Write((byte)Math.Clamp(
+                (int)MathF.Round(_dbgOrangeCoverage * 100f), 0, 100));
+            writer.Write((byte)Math.Min(_followTrailDots.Count, byte.MaxValue));
+        }
+
+        private void ReadProbeDiagnosticSnapshot(BinaryReader reader)
+        {
+            uint flags = reader.ReadUInt32();
+            _syncedDiagnosticProbesActive = (flags & (1u << 0)) != 0;
+            _syncedDiagnosticInWall = (flags & (1u << 1)) != 0;
+            _syncedDiagnosticOutOfBounds = (flags & (1u << 2)) != 0;
+            _syncedDiagnosticCursedSeparated = (flags & (1u << 3)) != 0;
+            _syncedDiagnosticFollowSight = (flags & (1u << 28)) != 0;
+
+            for (int i = 0; i < _syncedDiagnosticDetectorResults.Length; i++)
+            {
+                int bit = 4 + i * 6;
+                SariaDetectorResult result = _syncedDiagnosticDetectorResults[i];
+                result.Pink = (flags & (1u << bit)) != 0;
+                result.Green = (flags & (1u << (bit + 1))) != 0;
+                result.Yellow = (flags & (1u << (bit + 2))) != 0;
+                result.Suppressed = (flags & (1u << (bit + 3))) != 0;
+                result.YellowSuppressed = (flags & (1u << (bit + 4))) != 0;
+                result.GreenPaused = (flags & (1u << (bit + 5))) != 0;
+                result.IsActive = _detectorConfigs[i].GreenIsActive
+                    ? result.Pink || result.Green
+                    : result.Pink;
+                _syncedDiagnosticDetectorResults[i] = result;
+            }
+
+            _syncedDiagnosticOverallCoverage = reader.ReadByte() / 100f;
+            _syncedDiagnosticOrangeCoverage = reader.ReadByte() / 100f;
+            _syncedFollowTrailDotCount = reader.ReadByte();
         }
 
         private (ushort biomes, ushort depthEnv) PackSariaZones()

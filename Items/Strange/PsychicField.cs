@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Buffs;
 using SariaMod.Dusts;
+using SariaMod.Items.Ruby;
 using System;
 using System.Collections.Generic;
 using Terraria;
@@ -23,8 +24,6 @@ namespace SariaMod.Items.Strange
         /// </summary>
         public const int MaxOwnedFields = 3;
         public const int DefaultOwnedFields = 1;
-        public const int MaxSariasPerTeam = 2;
-        public const int MaxFieldsPerTeam = 6;
         private const int DefaultChargeTicks = 60 * 3;
         private static int nextFieldSpawnOrder = 1;
 
@@ -132,15 +131,8 @@ namespace SariaMod.Items.Strange
             int ownedFieldCount = CountOwnedFields(owner.whoAmI);
             bool replacesOwnedField = ownedFieldCount >= maxFields;
 
-            if (maxFields <= 0 || !CanOwnerUsePsychicFields(owner))
-            {
-                RejectCharge(chargeProjectile);
-                return false;
-            }
-
-            if (owner.team > 0
-                && CountFieldsForTeam(owner.team) >= MaxFieldsPerTeam
-                && !replacesOwnedField)
+            // Field limits are owner-scoped. Team size and Saria count do not gate field creation.
+            if (maxFields <= 0)
             {
                 RejectCharge(chargeProjectile);
                 return false;
@@ -189,42 +181,6 @@ namespace SariaMod.Items.Strange
             return owner.Fairy().SariaUpgrade4 ? MaxOwnedFields : DefaultOwnedFields;
         }
 
-        internal static bool CanSummonSaria(Player player)
-        {
-            if (player == null || !player.active || player.dead || player.team <= 0)
-            {
-                return player != null && player.active && !player.dead;
-            }
-
-            return CountSariaOwnersOnTeam(player.team, player.whoAmI) < MaxSariasPerTeam;
-        }
-
-        internal static bool IsSariaSpawnWithinTeamCap(int ownerIndex)
-        {
-            if (ownerIndex < 0 || ownerIndex >= Main.maxPlayers)
-            {
-                return false;
-            }
-
-            Player player = Main.player[ownerIndex];
-            if (!player.active || player.dead || player.team <= 0)
-            {
-                return player.active && !player.dead;
-            }
-
-            return CountSariaOwnersOnTeam(player.team, ownerIndex) < MaxSariasPerTeam;
-        }
-
-        private static bool CanOwnerUsePsychicFields(Player owner)
-        {
-            if (owner.team <= 0)
-            {
-                return true;
-            }
-
-            return CountSariaOwnersOnTeam(owner.team, owner.whoAmI) < MaxSariasPerTeam;
-        }
-
         private static int CountOwnedFields(int ownerIndex)
         {
             int fieldType = ModContent.ProjectileType<PsychicFieldProjectile>();
@@ -235,64 +191,6 @@ namespace SariaMod.Items.Strange
                 Projectile field = Main.projectile[i];
                 if (field.active && field.type == fieldType && field.owner == ownerIndex)
                 {
-                    count++;
-                }
-            }
-
-            return count;
-        }
-
-        private static int CountFieldsForTeam(int team)
-        {
-            if (team <= 0)
-            {
-                return 0;
-            }
-
-            int fieldType = ModContent.ProjectileType<PsychicFieldProjectile>();
-            int count = 0;
-            for (int i = 0; i < Main.maxProjectiles; i++)
-            {
-                Projectile field = Main.projectile[i];
-                if (!field.active || field.type != fieldType || field.owner < 0 || field.owner >= Main.maxPlayers)
-                {
-                    continue;
-                }
-
-                Player owner = Main.player[field.owner];
-                if (owner.active && !owner.dead && owner.team == team)
-                {
-                    count++;
-                }
-            }
-
-            return count;
-        }
-
-        private static int CountSariaOwnersOnTeam(int team, int excludedOwner)
-        {
-            if (team <= 0)
-            {
-                return 0;
-            }
-
-            int sariaType = ModContent.ProjectileType<Saria>();
-            bool[] countedOwners = new bool[Main.maxPlayers];
-            int count = 0;
-
-            for (int i = 0; i < Main.maxProjectiles; i++)
-            {
-                Projectile saria = Main.projectile[i];
-                if (!saria.active || saria.type != sariaType || saria.owner < 0 || saria.owner >= Main.maxPlayers
-                    || saria.owner == excludedOwner || countedOwners[saria.owner])
-                {
-                    continue;
-                }
-
-                Player owner = Main.player[saria.owner];
-                if (owner.active && !owner.dead && owner.team == team)
-                {
-                    countedOwners[saria.owner] = true;
                     count++;
                 }
             }
@@ -361,7 +259,10 @@ namespace SariaMod.Items.Strange
         public static void SpawnPelletsForProjectileHit(Projectile sourceProjectile, NPC target)
         {
             int sourceDamage = sourceProjectile.damage;
-            if (!CanSourceSpawnPellets(sourceProjectile, sourceDamage))
+            int sourceOwner = sourceProjectile.ModProjectile is RovaEmber ember
+                ? ember.SourceOwner
+                : sourceProjectile.owner;
+            if (!CanSourceSpawnPellets(sourceProjectile, sourceOwner, sourceDamage))
             {
                 return;
             }
@@ -396,7 +297,7 @@ namespace SariaMod.Items.Strange
                     ModContent.ProjectileType<LocatorPellet>(),
                     pelletDamage,
                     0f,
-                    sourceProjectile.owner);
+                    sourceOwner);
 
                 if (Main.projectile.IndexInRange(pelletIndex))
                 {
@@ -476,14 +377,17 @@ namespace SariaMod.Items.Strange
             return false;
         }
 
-        private static bool CanSourceSpawnPellets(Projectile sourceProjectile, int damage)
+        private static bool CanSourceSpawnPellets(
+            Projectile sourceProjectile,
+            int sourceOwner,
+            int damage)
         {
             if (!sourceProjectile.active || damage <= 0 || !sourceProjectile.friendly || sourceProjectile.hostile)
             {
                 return false;
             }
 
-            if (sourceProjectile.owner < 0 || sourceProjectile.owner >= Main.maxPlayers || Main.myPlayer != sourceProjectile.owner)
+            if (sourceOwner < 0 || sourceOwner >= Main.maxPlayers || Main.myPlayer != sourceOwner)
             {
                 return false;
             }
@@ -674,12 +578,7 @@ namespace SariaMod.Items.Strange
                 return true;
             }
 
-            if (firstOwner.team <= 0 || firstOwner.team != secondOwner.team)
-            {
-                return false;
-            }
-
-            return CountSariaOwnersOnTeam(firstOwner.team, -1) <= MaxSariasPerTeam;
+            return firstOwner.team > 0 && firstOwner.team == secondOwner.team;
         }
 
         private static bool TryGetActiveFieldOwner(Projectile field, out Player owner)

@@ -2,15 +2,25 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Buffs;
 using SariaMod.Dusts;
+using SariaMod.Netcode;
 using System;
 using System.IO;
 using Terraria;
 using Terraria.Audio;
+using Terraria.DataStructures;
+using Terraria.GameContent;
 using Terraria.ID;
 using Terraria.ModLoader;
 
 namespace SariaMod.Items.Ruby
 {
+    internal enum RovaEmberSourceKind : byte
+    {
+        Endpoint = 0,
+        CenterOverheat = 1,
+        FallingTile = 2
+    }
+
     /// <summary>
     /// RovaEmber: small volcanic projectile dropped by heated tiles and
     /// upside-down Rova beam impacts.
@@ -19,6 +29,77 @@ namespace SariaMod.Items.Ruby
     public class RovaEmber : ModProjectile
     {
         private int Timedown;
+        private int sourceOwner = -1;
+        private RovaEmberSourceKind sourceKind;
+
+        public override string Texture => "SariaMod/Items/Ruby/Flame";
+
+        internal int SourceOwner
+        {
+            get
+            {
+                if (sourceOwner >= 0 && sourceOwner < Main.maxPlayers)
+                    return sourceOwner;
+
+                return Projectile.owner;
+            }
+        }
+
+        internal RovaEmberSourceKind SourceKind => sourceKind;
+
+        internal void SetSourceOwner(int owner)
+        {
+            sourceOwner = owner >= 0 && owner < Main.maxPlayers ? owner : -1;
+        }
+
+        internal static int SpawnWithSourceMetadata(
+            IEntitySource source,
+            Vector2 position,
+            Vector2 velocity,
+            int damage,
+            int owner,
+            RovaEmberSourceKind sourceKind)
+        {
+            // NewProjectile can send SyncProjectile before returning on the
+            // owning client. OnSpawn consumes these markers and resets both AI
+            // slots before that first packet is built, while ExtraAI carries
+            // the captured metadata in the same initial sync.
+            return Projectile.NewProjectile(
+                source,
+                position,
+                velocity,
+                ModContent.ProjectileType<RovaEmber>(),
+                damage,
+                0f,
+                owner,
+                owner,
+                (float)sourceKind);
+        }
+
+        internal static bool IsRequestedSourceKind(RovaEmberSourceKind candidate)
+        {
+            return candidate == RovaEmberSourceKind.CenterOverheat
+                || candidate == RovaEmberSourceKind.FallingTile;
+        }
+
+        public override void OnSpawn(IEntitySource source)
+        {
+            int markerOwner = (int)Projectile.ai[0];
+            RovaEmberSourceKind markerKind = (RovaEmberSourceKind)(int)Projectile.ai[1];
+            bool validMarker = Projectile.ai[0] == markerOwner
+                && Projectile.ai[1] == (float)markerKind
+                && markerOwner >= 0
+                && markerOwner < Main.maxPlayers
+                && markerOwner == Projectile.owner
+                && IsRequestedSourceKind(markerKind);
+            if (!validMarker)
+                return;
+
+            sourceOwner = markerOwner;
+            sourceKind = markerKind;
+            Projectile.ai[0] = 0f;
+            Projectile.ai[1] = 0f;
+        }
 
         public override void SetStaticDefaults()
         {
@@ -31,12 +112,26 @@ namespace SariaMod.Items.Ruby
         {
             writer.Write(Timedown);
             writer.Write(Projectile.timeLeft);
+            writer.Write(sourceOwner);
+            writer.Write((byte)sourceKind);
         }
 
         public override void ReceiveExtraAI(BinaryReader reader)
         {
             Timedown = reader.ReadInt32();
             Projectile.timeLeft = reader.ReadInt32();
+            int receivedSourceOwner = reader.ReadInt32();
+            RovaEmberSourceKind receivedSourceKind =
+                (RovaEmberSourceKind)reader.ReadByte();
+
+            bool validReceivedOwner = receivedSourceOwner >= 0
+                && receivedSourceOwner < Main.maxPlayers
+                && receivedSourceOwner == Projectile.owner;
+            sourceOwner = validReceivedOwner ? receivedSourceOwner : -1;
+            sourceKind = validReceivedOwner
+                && IsRequestedSourceKind(receivedSourceKind)
+                    ? receivedSourceKind
+                    : RovaEmberSourceKind.Endpoint;
         }
 
         public override void SetDefaults()
@@ -70,19 +165,20 @@ namespace SariaMod.Items.Ruby
 
         public override bool PreDraw(ref Color lightColor)
         {
-            Texture2D emberTexture = RovaVisualAssets.Ember;
-            if (emberTexture == null)
-                return true;
-
+            Texture2D flameTexture = TextureAssets.Projectile[Projectile.type].Value;
+            int frameIndex = (int)Main.GameUpdateCount / 6 % Main.projFrames[Projectile.type];
+            Rectangle sourceRectangle = flameTexture.Frame(
+                verticalFrames: Main.projFrames[Projectile.type],
+                frameY: frameIndex);
             Vector2 drawPosition = Projectile.Center - Main.screenPosition;
-            float emberScale = 18f / Math.Max(emberTexture.Width, emberTexture.Height);
+            float emberScale = 18f / Math.Max(sourceRectangle.Width, sourceRectangle.Height);
             Main.spriteBatch.Draw(
-                emberTexture,
+                flameTexture,
                 drawPosition,
-                null,
+                sourceRectangle,
                 Color.White,
                 Projectile.rotation,
-                new Vector2(emberTexture.Width / 2f, emberTexture.Height / 2f),
+                sourceRectangle.Size() / 2f,
                 emberScale,
                 SpriteEffects.None,
                 0f);
@@ -91,8 +187,10 @@ namespace SariaMod.Items.Ruby
 
         public override void ModifyHitNPC(NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)
         {
-            Player player = Main.player[Projectile.owner];
-            FairyPlayer modPlayer = player.Fairy();
+            int sourceOwner = SourceOwner;
+            FairyPlayer modPlayer = sourceOwner >= 0 && sourceOwner < Main.maxPlayers
+                ? Main.player[sourceOwner].Fairy()
+                : null;
 
             target.buffImmune[BuffID.CursedInferno] = false;
             target.buffImmune[BuffID.Confused] = false;
@@ -107,13 +205,21 @@ namespace SariaMod.Items.Ruby
 
             target.AddBuff(ModContent.BuffType<Burning2>(), 200);
 
-            if (modPlayer != null) modPlayer.SariaXp++;
+            if (modPlayer != null) modPlayer.AwardSariaXp(1);
 
             knockback /= 2;
         }
 
         public override void AI()
         {
+            if (Main.netMode == NetmodeID.MultiplayerClient
+                && Projectile.owner != Main.myPlayer
+                && Projectile.timeLeft <= 1)
+            {
+                ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(Projectile);
+                return;
+            }
+
             // Fire dust visual
             if (Main.rand.NextBool(5))
             {

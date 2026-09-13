@@ -51,6 +51,9 @@ namespace SariaMod
             for (int i = ManagedSounds.Count - 1; i >= 0; i--)
             {
                 FadingSoundPlayer sound = ManagedSounds[i];
+                if (!sound.IsManagedLifetimeValid)
+                    sound.StopForExpiredManagedLifetime();
+
                 if (Main.hasFocus)
                 {
                     sound.Resume();

@@ -9,6 +9,11 @@ namespace SariaMod.Items
 {
     public class PowerUp : ModProjectile
     {
+        public const int Lifetime = PowerDown.Lifetime;
+        public const int ExtraUpdates = PowerDown.ExtraUpdates;
+        public const int LifetimeInGameTicks = Lifetime / (ExtraUpdates + 1);
+        public const float SuppressDustFlag = -1f;
+
         public override void SetStaticDefaults()
         {
             base.DisplayName.SetDefault("Saria");
@@ -26,11 +31,11 @@ namespace SariaMod.Items
             base.Projectile.usesLocalNPCImmunity = true;
             base.Projectile.localNPCHitCooldown = 7;
             base.Projectile.minionSlots = 0f;
-            base.Projectile.extraUpdates = 1;
+            base.Projectile.extraUpdates = ExtraUpdates;
             Projectile.alpha = 300;
             base.Projectile.penetrate = -1;
             base.Projectile.tileCollide = false;
-            base.Projectile.timeLeft = 100;
+            base.Projectile.timeLeft = Lifetime;
             base.Projectile.minion = true;
         }
         public override bool? CanCutTiles()
@@ -59,7 +64,7 @@ namespace SariaMod.Items
         {
             Player player = Main.player[Projectile.owner];
             float speed = 2;
-            if (Main.rand.NextBool())
+            if (Projectile.ai[0] != SuppressDustFlag && Main.rand.NextBool())
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius * sphereRadius));
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
@@ -72,8 +77,15 @@ namespace SariaMod.Items
             float distanceToIdlePosition = vectorToIdlePosition.Length();
             {
                 // Minion has a target: attack (here, fly towards the enemy)
-                Projectile.position.Y = player.position.Y + 10;
-                Projectile.position.X = player.position.X;
+                Projectile sariaProjectile = SariaEffectProjectileAnchor.FindSaria(Projectile);
+                Vector2 anchorPosition = sariaProjectile?.position ?? player.position;
+                // Matches Saria's feet yellow node: anchor X 20, width 14.
+                float nodeCenterX = SariaEffectProjectileAnchor.GetVerticalNodeCenterX(
+                    sariaProjectile,
+                    20f,
+                    14);
+                Projectile.position.Y = anchorPosition.Y + 68;
+                Projectile.position.X = anchorPosition.X + nodeCenterX - Projectile.width * 0.5f;
             }
             // friendly needs to be set to true so the minion can deal contact damage
             // friendly needs to be set to false so it doesn't damage things like target dummies while idling

@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Buffs;
 using SariaMod.Dusts;
 using SariaMod.TileGlow;
+using SariaMod.Performance;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -53,6 +54,23 @@ namespace SariaMod.Items.Ruby
         private bool awaitingImpactSync;
         private bool impactEffectsPlayed;
         private bool movingVisualBudgetReserved;
+        private PlacementCollisionCacheEntry[] cachedPlacementHitboxes;
+        private int cachedPlacementHitboxCount;
+        private Rectangle cachedPlacementDamageBounds;
+        private bool placementCollisionCacheReady;
+        private ulong placementCollisionCacheUpdate = ulong.MaxValue;
+
+        private readonly struct PlacementCollisionCacheEntry
+        {
+            public PlacementCollisionCacheEntry(Rectangle collisionHitbox, Rectangle damageHitbox)
+            {
+                CollisionHitbox = collisionHitbox;
+                DamageHitbox = damageHitbox;
+            }
+
+            public Rectangle CollisionHitbox { get; }
+            public Rectangle DamageHitbox { get; }
+        }
 
         private readonly struct FlamePlacement
         {
@@ -116,6 +134,7 @@ namespace SariaMod.Items.Ruby
             {
                 flamePlacements.Clear();
                 footprintReady = false;
+                InvalidatePlacementCollisionCache();
             }
         }
 
@@ -293,6 +312,9 @@ namespace SariaMod.Items.Ruby
 
         private void BuildFlameFootprint(Point centerTile)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.FlameTileCollision);
+
+            InvalidatePlacementCollisionCache();
             flamePlacements.Clear();
             footprintCenterTile = centerTile;
             footprintReady = true;
@@ -367,6 +389,8 @@ namespace SariaMod.Items.Ruby
             AddCandidatePlacements(literalAirCandidates, ref placementIndex);
             AddCandidatePlacements(surfaceCandidates, ref placementIndex);
             AddCandidatePlacements(buriedCandidates, ref placementIndex);
+
+            RebuildPlacementCollisionCache();
         }
 
         private static void PrioritizeCenterCandidate(List<FlameTileCandidate> candidates, Point centerTile)
@@ -589,17 +613,12 @@ namespace SariaMod.Items.Ruby
             return true;
         }
 
-        private bool TryGetPlacementDamageHitbox(FlamePlacement placement, out Rectangle hitbox)
+        private static void ExtendPlacementDamageHitbox(FlamePlacement placement, ref Rectangle hitbox)
         {
-            if (!TryGetPlacementHitbox(placement, out hitbox))
-            {
-                return false;
-            }
-
             Point tileCoordinates = placement.TileCoordinates;
             if (HasOpenSpaceAbove(tileCoordinates.X, tileCoordinates.Y))
             {
-                return true;
+                return;
             }
 
             // A flame drawn inside a wall still visibly reaches an enemy standing
@@ -617,8 +636,53 @@ namespace SariaMod.Items.Ruby
             {
                 hitbox.Width += WallSideDamageReachPixels;
             }
+        }
 
-            return true;
+        private void InvalidatePlacementCollisionCache()
+        {
+            cachedPlacementHitboxCount = 0;
+            cachedPlacementDamageBounds = Rectangle.Empty;
+            placementCollisionCacheReady = false;
+            placementCollisionCacheUpdate = ulong.MaxValue;
+        }
+
+        private void EnsurePlacementCollisionCache()
+        {
+            // Terrain can change while the footprint stays anchored. Refresh once per
+            // update so every target checked during that update uses identical geometry.
+            ulong currentUpdate = Main.GameUpdateCount;
+            if (!placementCollisionCacheReady || placementCollisionCacheUpdate != currentUpdate)
+            {
+                RebuildPlacementCollisionCache();
+            }
+        }
+
+        private void RebuildPlacementCollisionCache()
+        {
+            cachedPlacementHitboxes ??= new PlacementCollisionCacheEntry[MaximumFlamePlacements];
+            cachedPlacementHitboxCount = 0;
+            cachedPlacementDamageBounds = Rectangle.Empty;
+
+            for (int i = 0; i < flamePlacements.Count; i++)
+            {
+                FlamePlacement placement = flamePlacements[i];
+                if (!TryGetPlacementHitbox(placement, out Rectangle collisionHitbox))
+                {
+                    continue;
+                }
+
+                Rectangle damageHitbox = collisionHitbox;
+                ExtendPlacementDamageHitbox(placement, ref damageHitbox);
+                cachedPlacementHitboxes[cachedPlacementHitboxCount] =
+                    new PlacementCollisionCacheEntry(collisionHitbox, damageHitbox);
+                cachedPlacementDamageBounds = cachedPlacementHitboxCount == 0
+                    ? damageHitbox
+                    : Rectangle.Union(cachedPlacementDamageBounds, damageHitbox);
+                cachedPlacementHitboxCount++;
+            }
+
+            placementCollisionCacheReady = true;
+            placementCollisionCacheUpdate = Main.GameUpdateCount;
         }
 
         private bool FootprintTouchesWater()
@@ -629,13 +693,11 @@ namespace SariaMod.Items.Ruby
             }
 
             EnsureFlameFootprint();
-            for (int i = 0; i < flamePlacements.Count; i++)
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.FlameTileCollision);
+            EnsurePlacementCollisionCache();
+            for (int i = 0; i < cachedPlacementHitboxCount; i++)
             {
-                if (!TryGetPlacementHitbox(flamePlacements[i], out Rectangle hitbox))
-                {
-                    continue;
-                }
-
+                Rectangle hitbox = cachedPlacementHitboxes[i].CollisionHitbox;
                 if (Collision.WetCollision(new Vector2(hitbox.X, hitbox.Y), hitbox.Width, hitbox.Height))
                 {
                     return true;
@@ -693,10 +755,17 @@ namespace SariaMod.Items.Ruby
             }
 
             EnsureFlameFootprint();
-            for (int i = 0; i < flamePlacements.Count; i++)
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.FlameTileCollision);
+            EnsurePlacementCollisionCache();
+            if (cachedPlacementHitboxCount == 0
+                || !cachedPlacementDamageBounds.Intersects(targetHitbox))
             {
-                if (TryGetPlacementDamageHitbox(flamePlacements[i], out Rectangle flameHitbox)
-                    && flameHitbox.Intersects(targetHitbox))
+                return false;
+            }
+
+            for (int i = 0; i < cachedPlacementHitboxCount; i++)
+            {
+                if (cachedPlacementHitboxes[i].DamageHitbox.Intersects(targetHitbox))
                 {
                     return true;
                 }
@@ -707,6 +776,8 @@ namespace SariaMod.Items.Ruby
 
         public override void ModifyHitNPC(NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.FlameHits);
+
             Player player = Main.player[Projectile.owner];
             FairyPlayer modPlayer = player.Fairy();
             knockback = target.type == NPCID.TargetDummy ? 0f : FlameContactKnockback;
@@ -721,7 +792,7 @@ namespace SariaMod.Items.Ruby
             target.buffImmune[BuffID.Electrified] = false;
             target.buffImmune[ModContent.BuffType<Burning2>()] = false;
             target.AddBuff(ModContent.BuffType<Burning2>(), BurningDurationTicks);
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
         }
         public override bool MinionContactDamage()
         {
@@ -754,6 +825,8 @@ namespace SariaMod.Items.Ruby
 
         public override void AI()
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.FlameAI);
+
             ConfigureLifetime();
             Player player = Main.player[Projectile.owner];
             Player player2 = Main.LocalPlayer;
@@ -912,6 +985,8 @@ namespace SariaMod.Items.Ruby
         }
         public override void PostDraw(Color lightColor)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.FlameDraw);
+
             if (Timedown > 0)
             {
                 EnsureFlameFootprint();

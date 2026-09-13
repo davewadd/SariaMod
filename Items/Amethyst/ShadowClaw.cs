@@ -84,7 +84,7 @@ namespace SariaMod.Items.Amethyst
             target.buffImmune[ModContent.BuffType<SariaCurse>()] = false;
             target.AddBuff(ModContent.BuffType<SariaCurse>(), 2000);
             knockback *= 0;
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             if (noise == 0)
             {
                 SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/ShadowClaw"), base.Projectile.Center);

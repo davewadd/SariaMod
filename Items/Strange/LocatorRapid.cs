@@ -89,7 +89,7 @@ namespace SariaMod.Items.Strange
             }
                 SoundEngine.PlaySound(SoundID.DD2_WitherBeastDeath, base.Projectile.Center);
             FairyPlayer modPlayer = player.Fairy();
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             knockback /= 4;
         }
         public override void AI()

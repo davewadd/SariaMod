@@ -30,6 +30,7 @@ using Terraria.GameContent;
 using SariaMod.Items.Strange;
 using SariaMod.Items.zDinner;
 using SariaMod.Gores;
+using SariaMod.Netcode;
 namespace SariaMod
 {
     public class FairyPlayer : ModPlayer
@@ -52,7 +53,14 @@ namespace SariaMod
         public bool Frostburn3;
         public bool EclipseBuff;
         public int Sarialevel;
-        private bool _pendingSariaLevelSync;
+        private const int SariaProgressionXpSyncInterval = 30;
+        private bool _sariaProgressionSyncInitialized;
+        private int _lastSentSariaLevel;
+        private int _lastSentSariaXp;
+        private int _lastSentTMPointsUsed;
+        private bool _lastSentSariaUpgrade4;
+        private int _sariaProgressionXpSyncCooldown;
+        public bool HasSariaProgressionSnapshot { get; private set; }
         public int StoredHealth;
         public int Serving;
         public bool PlayerGreenGem;
@@ -85,6 +93,8 @@ namespace SariaMod
         public bool SariaUnlockBug2;
         public bool SariaUnlockGhost2;
         public bool SariaUnlockFairy2;
+        // When an upgrade gains a gameplay function, also add its index to
+        // SariaDebugUIPanel.ImplementedUpgradeIndices so its debug slot is enabled.
         public bool SariaUpgrade1;
         public bool SariaUpgrade2;
         public bool SariaUpgrade3;
@@ -132,6 +142,12 @@ namespace SariaMod
 
         public bool HealBallRightClick;
         private bool healBallPrevRightDown;
+        private bool linkCableMiddleMouseConsumed;
+        private bool linkCableLeftControlDown;
+        private bool linkCableRightControlDown;
+        private bool linkCableLeftControlReservedByRova;
+        private bool sariaDirectionSyncActive;
+        private int lastSyncedSariaOwnerDirection = 1;
 
         public int totalTalkingTime;
         public int smallTalkingTime;
@@ -177,6 +193,7 @@ namespace SariaMod
             PlayerisGhost = false;
             PlayerisFairy = false;
         }
+
         public override void UpdateDead()
         {
             Statrisen = false;
@@ -204,6 +221,14 @@ namespace SariaMod
             PlayerisFairy = false;
             HealBallRightHoldActive = false;
             HealBallRightHoldTimer = 0;
+            HealBallRightClick = false;
+            healBallPrevRightDown = false;
+            linkCableMiddleMouseConsumed = false;
+            linkCableLeftControlDown = false;
+            linkCableRightControlDown = false;
+            linkCableLeftControlReservedByRova = false;
+            sariaDirectionSyncActive = false;
+            lastSyncedSariaOwnerDirection = 1;
         }
         public override void UpdateBadLifeRegen()
         {
@@ -323,6 +348,7 @@ namespace SariaMod
         }
         public override void Kill(double damage, int hitDirection, bool pvp, Terraria.DataStructures.PlayerDeathReason damageSource)
         {
+            IceGoreTrace.RecordPlayerDeath(Player);
             
             // Check if the player is holding the KingsDinner item when they die.
             // Player.HeldItem is the item in the currently selected hotbar slot.
@@ -490,6 +516,7 @@ namespace SariaMod
                 testingStaffProjectile,
                 testingStaffShootSpeed,
                 testingStaffDamage);
+
         }
         public override void Load()
         {
@@ -503,6 +530,157 @@ namespace SariaMod
                 { 6, new SariaLevelUpTier { RequiredXP = 240000, Condition = () => NPC.downedFishron } }
             };
         }
+
+        internal bool HasLocalSariaProgressionAuthority =>
+            Main.netMode == NetmodeID.SinglePlayer
+            || (Main.netMode == NetmodeID.MultiplayerClient
+                && Player.whoAmI == Main.myPlayer);
+
+        internal static int CalculateAvailableTMPoints(int level, int pointsUsed)
+        {
+            int total = level switch
+            {
+                0 => 0,
+                1 => 1,
+                2 => 3,
+                3 => 6,
+                4 => 9,
+                5 => 10,
+                6 => 13,
+                _ => 0,
+            };
+            return total - pointsUsed;
+        }
+
+        internal void ApplySariaProgressionSnapshot(
+            int level,
+            int xp,
+            int tmPointsUsed,
+            bool upgrade4)
+        {
+            Sarialevel = Math.Clamp(level, 0, 6);
+            SariaXp = Math.Max(0, xp);
+            TMPointsUsed = Math.Clamp(tmPointsUsed, 0, 13);
+            SariaUpgrade4 = upgrade4;
+            TMPoints = CalculateAvailableTMPoints(Sarialevel, TMPointsUsed);
+            HasSariaProgressionSnapshot = true;
+        }
+
+        internal void SendSariaProgression(int toWho, int fromWho)
+        {
+            if (Main.netMode == NetmodeID.SinglePlayer)
+                return;
+
+            ModPacket progression = Mod.GetPacket();
+            progression.Write((byte)SariaMod.SoundMessageType.SyncSariaProgression);
+            SariaProgressionSnapshot snapshot =
+                SariaProgressionProtocol.Sanitize(
+                    Player.whoAmI,
+                    Sarialevel,
+                    SariaXp,
+                    TMPointsUsed,
+                    SariaUpgrade4);
+            SariaProgressionProtocol.WritePayload(progression, in snapshot);
+            NetworkProfiler.RecordSend(
+                (byte)SariaMod.SoundMessageType.SyncSariaProgression,
+                progression);
+            progression.Send(toWho, fromWho);
+
+            if (Main.netMode == NetmodeID.MultiplayerClient
+                && Player.whoAmI == Main.myPlayer)
+            {
+                ApplySariaProgressionSnapshot(
+                    snapshot.Level,
+                    snapshot.Xp,
+                    snapshot.TMPointsUsed,
+                    snapshot.Upgrade4);
+                RecordSariaProgressionAsSent(in snapshot);
+            }
+        }
+
+        private void RecordSariaProgressionAsSent(
+            in SariaProgressionSnapshot snapshot)
+        {
+            _lastSentSariaLevel = snapshot.Level;
+            _lastSentSariaXp = snapshot.Xp;
+            _lastSentTMPointsUsed = snapshot.TMPointsUsed;
+            _lastSentSariaUpgrade4 = snapshot.Upgrade4;
+            _sariaProgressionXpSyncCooldown = SariaProgressionXpSyncInterval;
+            _sariaProgressionSyncInitialized = true;
+        }
+
+        private void MarkSariaProgressionChanged()
+        {
+            if (Main.netMode == NetmodeID.MultiplayerClient
+                && Player.whoAmI == Main.myPlayer)
+            {
+                _sariaProgressionSyncInitialized = false;
+                _sariaProgressionXpSyncCooldown = 0;
+            }
+        }
+
+        private void SyncLocalSariaProgressionIfChanged()
+        {
+            if (Main.netMode != NetmodeID.MultiplayerClient
+                || Player.whoAmI != Main.myPlayer)
+                return;
+
+            if (!_sariaProgressionSyncInitialized)
+            {
+                SendSariaProgression(-1, Player.whoAmI);
+                return;
+            }
+
+            if (_sariaProgressionXpSyncCooldown > 0)
+                _sariaProgressionXpSyncCooldown--;
+
+            if (SariaProgressionProtocol.ShouldSendChange(
+                _sariaProgressionSyncInitialized,
+                Sarialevel,
+                SariaXp,
+                TMPointsUsed,
+                SariaUpgrade4,
+                _lastSentSariaLevel,
+                _lastSentSariaXp,
+                _lastSentTMPointsUsed,
+                _lastSentSariaUpgrade4,
+                _sariaProgressionXpSyncCooldown))
+            {
+                SendSariaProgression(-1, Player.whoAmI);
+            }
+        }
+
+        private void SyncOwnedSariaDirectionIfChanged()
+        {
+            bool canPublishDirection = Main.netMode == NetmodeID.MultiplayerClient
+                && Player.whoAmI == Main.myPlayer
+                && !Player.dead
+                && Player.ownedProjectileCounts[ModContent.ProjectileType<Saria>()] > 0;
+            if (!canPublishDirection)
+            {
+                sariaDirectionSyncActive = false;
+                lastSyncedSariaOwnerDirection = 1;
+                return;
+            }
+
+            int currentDirection = Player.direction < 0 ? -1 : 1;
+            if (!sariaDirectionSyncActive
+                || lastSyncedSariaOwnerDirection != currentDirection)
+            {
+                // Publish the direction Terraria has already chosen. This does
+                // not read the mouse or force the player's facing direction.
+                NetMessage.SendData(
+                    MessageID.PlayerControls,
+                    -1,
+                    -1,
+                    null,
+                    Player.whoAmI);
+            }
+
+            lastSyncedSariaOwnerDirection = currentDirection;
+            sariaDirectionSyncActive = true;
+        }
+
         public override void SyncPlayer(int toWho, int fromWho, bool newPlayer)
         {
             // Push this player's LinkCable state through the standard tML sync path.
@@ -527,11 +705,39 @@ namespace SariaMod
             packet.Write(Player.whoAmI);
             packet.Write(LinkCable);
             packet.Send(toWho, fromWho);
+
+            SendSariaProgression(toWho, fromWho);
+
+            // OnEnterWorld is client-only. The server reaches this hook while
+            // introducing each active player to a late joiner, so replay that
+            // player's exact Saria -> center -> beam graph here.
+            if (Main.netMode == NetmodeID.Server
+                && toWho >= 0
+                && toWho < Main.maxPlayers
+                && Player.active)
+            {
+                RovaLifecycleNetworking.SendOwnerManifestToClient(
+                    Player.whoAmI,
+                    toWho,
+                    includeSnapshots: true);
+            }
         }
 
         // Method to add SariaXp and check for level ups
+        internal void AwardSariaXp(int amount)
+        {
+            if (HasLocalSariaProgressionAuthority)
+            {
+                long updatedXp = (long)SariaXp + amount;
+                SariaXp = (int)Math.Clamp(updatedXp, 0L, int.MaxValue);
+            }
+        }
+
         public void AddSariaXp(int amount)
         {
+            if (!HasLocalSariaProgressionAuthority)
+                return;
+
             // Only add XP if the player is not at max level
             if (Sarialevel >= 6) // Assumes 6 is the max level
             {
@@ -540,6 +746,7 @@ namespace SariaMod
             // Accumulate XP locally
             SariaXp += amount;
             bool leveledUp = false;
+            int previousSariaLevel = Sarialevel;
             // Check for level ups and process them
             while (levelUpTiers.TryGetValue(Sarialevel + 1, out SariaLevelUpTier nextTier) && SariaXp >= nextTier.RequiredXP && nextTier.Condition())
             {
@@ -550,6 +757,10 @@ namespace SariaMod
                 {
                     SariaXp = 0;
                 }
+            }
+            if (Sarialevel != previousSariaLevel)
+            {
+                MarkSariaProgressionChanged();
             }
             // Only play effects if a level up occurred.
             if (leveledUp)
@@ -573,20 +784,20 @@ namespace SariaMod
         }
         public void SetSariaLevel(int newLevel)
         {
-            if (Sarialevel != newLevel)
+            if (HasLocalSariaProgressionAuthority
+                && Sarialevel != newLevel)
             {
                 Sarialevel = newLevel;
+                MarkSariaProgressionChanged();
             }
         }
         public override void OnEnterWorld(Player player)
         {
-            // When a player joins, send their own Saria level to all other players.
-            // packet.Send(-1, Player.whoAmI) = send to everyone except themselves.
-            if (Main.netMode == NetmodeID.MultiplayerClient)
+            if (Main.netMode == NetmodeID.MultiplayerClient
+                && player.whoAmI == Main.myPlayer)
             {
-                // Defer the send to PostUpdate — the player roster (Main.player[i].active)
-                // is not populated yet when OnEnterWorld fires.
-                _pendingSariaLevelSync = true;
+                _sariaProgressionSyncInitialized = false;
+                _sariaProgressionXpSyncCooldown = 0;
             }
 
             if (Main.netMode == NetmodeID.Server)
@@ -616,18 +827,35 @@ namespace SariaMod
                         packet.Send(player.whoAmI); // Send the packet to the newly joined player
                     }
                 }
+                for (int i = 0; i < Main.maxPlayers; i++)
+                {
+                    Player otherPlayer = Main.player[i];
+                    if (otherPlayer.active && otherPlayer.whoAmI != player.whoAmI)
+                    {
+                        otherPlayer.Fairy().SendSariaProgression(
+                            player.whoAmI,
+                            -1);
+                    }
+                }
                 for (int i = 0; i < Main.maxProjectiles; i++)
                 {
                     Projectile projectile = Main.projectile[i];
                     // Check if the projectile is an active Saria summon.
                     if (projectile.active && projectile.type == ModContent.ProjectileType<Saria>())
                     {
+                        NetMessage.SendData(
+                            MessageID.SyncProjectile,
+                            player.whoAmI,
+                            -1,
+                            null,
+                            projectile.whoAmI);
                         // Send the current frame and direction to the joining player.
                         // The `whoAmI` property of the joining `player` is used as the target client.
                         // The -1 for `ignoreClient` means no one is ignored.
                         SyncSariaProjectile(projectile, toClient: player.whoAmI, ignoreClient: -1);
                     }
                 }
+
             }
         }
         public void ResetKingsDinnerTimer()
@@ -636,26 +864,7 @@ namespace SariaMod
         }
         public override void PostUpdate()
         {
-            // Deferred join sync: send our Saria level once the player roster is populated.
-            if (_pendingSariaLevelSync && Main.netMode == NetmodeID.MultiplayerClient)
-            {
-                for (int i = 0; i < Main.maxPlayers; i++)
-                {
-                    if (i != Player.whoAmI && Main.player[i].active)
-                    {
-                        // At least one other player is present — send our level to everyone except ourselves.
-                        ModPacket packet = Mod.GetPacket();
-                        packet.Write((byte)SariaMod.SoundMessageType.SyncSariaLevel);
-                        packet.Write(Player.whoAmI);
-                        packet.Write(Sarialevel);
-                        packet.Write(SariaXp);
-                        NetworkProfiler.RecordSend((byte)SariaMod.SoundMessageType.SyncSariaLevel, packet);
-                        packet.Send(-1, Player.whoAmI);
-                        break;
-                    }
-                }
-                _pendingSariaLevelSync = false;
-            }
+            SyncLocalSariaProgressionIfChanged();
 
             // Check if the player is holding the KingsDinner item
             FairyPlayer modPlayer = Player.Fairy();
@@ -740,8 +949,11 @@ namespace SariaMod
             // Update the last held item type for the next frame's check
             lastHeldItemType = Player.HeldItem.type;
 
-            // HealBall right mouse: click (<=30 ticks) vs hold (>30 ticks)
+            // HealBall right mouse: click (<=30 ticks) vs hold (>30 ticks).
+            // The click action is applied exactly once on the release edge below.
             HealBallRightClick = false;
+            if (LinkCable)
+                Player.MinionAttackTargetNPC = -1;
 
             if (Main.myPlayer == Player.whoAmI)
             {
@@ -759,14 +971,18 @@ namespace SariaMod
                     if (rightDown)
                     {
                         HealBallRightHoldTimer++;
-                        HealBallRightHoldActive = HealBallRightHoldTimer > 30;
+                        HealBallRightHoldActive =
+                            HealBallRightHoldTimer > HealBall.RightHoldThresholdTicks;
                     }
                     else
                     {
                         if (healBallPrevRightDown)
                         {
-                            if (HealBallRightHoldTimer > 0 && HealBallRightHoldTimer <= 30)
+                            if (HealBallRightHoldTimer > 0
+                                && HealBallRightHoldTimer <= HealBall.RightHoldThresholdTicks)
+                            {
                                 HealBallRightClick = true;
+                            }
                         }
 
                         HealBallRightHoldTimer = 0;
@@ -774,6 +990,14 @@ namespace SariaMod
                     }
 
                     healBallPrevRightDown = rightDown;
+                }
+
+                if (HealBallRightClick)
+                {
+                    if (LinkCableControlActive)
+                        TryPlaceLinkCableTarget();
+                    else
+                        Player.MinionNPCTargetAim(false);
                 }
 
                 // Spawn/cleanup ZtargetReal based on HealBallRightHoldActive (hold only)
@@ -841,6 +1065,7 @@ namespace SariaMod
             // audio decision runs at the START of the frame and reads real position.Y for
             // depth-gated tracks, so PostUpdate flag writes could never affect music, and
             // they stomped the live flags with a stale movement-gated snapshot.
+            SyncOwnedSariaDirectionIfChanged();
         }
         public static void SyncSariaProjectile(Projectile projectile, int toClient = -1, int ignoreClient = -1)
         {
@@ -855,8 +1080,144 @@ namespace SariaMod
                 packet.Send(toClient, ignoreClient);
             }
         }
+
+        internal bool LinkCableControlActive =>
+            LinkCable
+            && Player.HeldItem.type == ModContent.ItemType<HealBall>()
+            && Player.ownedProjectileCounts[
+                ModContent.ProjectileType<Items.Strange.Saria>()] > 0f;
+
+        internal bool SariaLeftControlDown
+        {
+            get
+            {
+                if (Main.myPlayer == Player.whoAmI && LinkCableControlActive)
+                    return linkCableLeftControlDown;
+
+                return Player.channel;
+            }
+        }
+
+        internal bool SariaRightControlDown =>
+            Main.myPlayer == Player.whoAmI && LinkCableControlActive
+                ? linkCableRightControlDown
+                : Main.myPlayer == Player.whoAmI && Main.mouseRight;
+
+        private bool IsMouseOverOwnedRovaCenter()
+        {
+            for (int i = 0; i < Main.maxProjectiles; i++)
+            {
+                Projectile projectile = Main.projectile[i];
+                if (projectile.active
+                    && projectile.owner == Player.whoAmI
+                    && projectile.ModProjectile is RovaCenter
+                    && projectile.Hitbox.Contains(Main.MouseWorld.ToPoint()))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void CaptureLinkCableControls()
+        {
+            if (Main.myPlayer != Player.whoAmI)
+            {
+                linkCableLeftControlDown = false;
+                linkCableRightControlDown = false;
+                linkCableLeftControlReservedByRova = false;
+                return;
+            }
+
+            bool holdingHealBall =
+                Player.HeldItem.type == ModContent.ItemType<HealBall>();
+            if (!holdingHealBall)
+            {
+                linkCableMiddleMouseConsumed = false;
+                linkCableLeftControlDown = false;
+                linkCableRightControlDown = false;
+                linkCableLeftControlReservedByRova = false;
+                return;
+            }
+
+            if (Main.mouseMiddle)
+            {
+                if (!linkCableMiddleMouseConsumed)
+                {
+                    LinkCable = !LinkCable;
+                    if (!LinkCable)
+                        LinkCableTarget = Vector2.Zero;
+
+                    linkCableMiddleMouseConsumed = true;
+                    SariaDebug.Log(
+                        "SpawnGate",
+                        $"LinkCable toggled {(LinkCable ? "ON - split spawning engages (player region + Saria region)" : "OFF - vanilla spawning resumes (no Saria influence)")} "
+                            + $"by player[{Player.whoAmI}] \"{Player.name}\"",
+                        LinkCable ? Color.Lime : Color.Orange);
+
+                    if (Main.netMode == NetmodeID.MultiplayerClient)
+                    {
+                        ModPacket packet = Mod.GetPacket();
+                        packet.Write((byte)SariaMod.SoundMessageType.SyncLinkCable);
+                        packet.Write(Player.whoAmI);
+                        packet.Write(LinkCable);
+                        packet.Send();
+                    }
+                }
+            }
+            else
+            {
+                linkCableMiddleMouseConsumed = false;
+            }
+
+            if (LinkCable && Player.HeldItem.ModItem is HealBall heldHealBall)
+                heldHealBall.ResetRightClickState();
+
+            bool controlsActive = LinkCableControlActive;
+            bool dialogueActive = SariaUISystem.IsDialogueActive;
+            if (!controlsActive || !Main.mouseLeft)
+            {
+                linkCableLeftControlReservedByRova = false;
+            }
+            else if (!linkCableLeftControlReservedByRova
+                && Main.mouseLeftRelease
+                && IsMouseOverOwnedRovaCenter())
+            {
+                // Clicking Rova's center is its own HealBall action. Reserve
+                // the entire press so Saria does not begin charging before the
+                // center's projectile AI handles the click.
+                linkCableLeftControlReservedByRova = true;
+            }
+
+            linkCableLeftControlDown =
+                controlsActive
+                && Main.mouseLeft
+                && !dialogueActive
+                && !linkCableLeftControlReservedByRova;
+            linkCableRightControlDown =
+                controlsActive && Main.mouseRight && !dialogueActive;
+        }
+
         public override void SetControls()
         {
+            // Capture raw mouse input here because SetControls still runs while
+            // vanilla crowd control skips ItemCheck and HoldItem.
+            CaptureLinkCableControls();
+            if (LinkCable)
+                Player.MinionAttackTargetNPC = -1;
+
+            // Clear only after the input has crossed the hold threshold, and do it
+            // before ItemCheck runs. The undecided click window must preserve an
+            // existing target so a second click can toggle that same enemy off.
+            if (Main.myPlayer == Player.whoAmI
+                && Player.HeldItem.type == ModContent.ItemType<HealBall>()
+                && Main.mouseRight
+                && HealBallRightHoldTimer >= HealBall.RightHoldThresholdTicks)
+            {
+                Player.MinionAttackTargetNPC = -1;
+            }
+
             int owner = Player.whoAmI;
             if ((Player.ownedProjectileCounts[ModContent.ProjectileType<Emeraldspike>()] <= 0f) && (Player.ownedProjectileCounts[ModContent.ProjectileType<Emeraldspike2>()] <= 0f) && (Player.ownedProjectileCounts[ModContent.ProjectileType<Emeraldspike3>()] <= 0f))
             {
@@ -982,6 +1343,7 @@ namespace SariaMod
                 }
             }
         }
+
         public override void PostUpdateMiscEffects()
         {
             FairyPlayerMiscEffects.FairyPostUpdateMiscEffects(Player, Mod);
@@ -991,13 +1353,16 @@ namespace SariaMod
         {
             if (!TryGetCameraSaria(out _, out Projectile saria)) return;
 
-            // tModLoader pixel-snaps the vanilla camera before this hook runs. Adding the raw
-            // projectile/player offset here would reintroduce fractional screen coordinates,
-            // which produces seams between liquid tiles and makes world tiles jitter as either
-            // entity moves. Shift between whole-pixel anchors so the final camera stays snapped
-            // while preserving vanilla camera effects such as shake.
+            // tModLoader pixel-snaps the vanilla camera before this hook runs. Shift between
+            // whole-pixel anchors so the final camera stays snapped while preserving camera
+            // modifiers such as intentional shake. Vanilla does not anchor Y directly to
+            // Player.Center: half blocks, slopes, steps, and minecart tracks feed gfxOffY into
+            // the camera, and pulleys feed cameraX into X. Subtract the exact vanilla player
+            // anchor so none of that hidden-player motion leaks into Saria's view.
             Vector2 sariaCameraAnchor = new Vector2((int)saria.Center.X, (int)saria.Center.Y);
-            Vector2 playerCameraAnchor = new Vector2((int)Player.Center.X, (int)Player.Center.Y);
+            Vector2 playerCameraAnchor = new Vector2(
+                (int)(Player.Center.X + Main.cameraX),
+                (int)(Player.position.Y + Player.height - 21f + Player.gfxOffY));
             Main.screenPosition += sariaCameraAnchor - playerCameraAnchor;
 
             // NOTE: the biome/music perception override used to be applied here too, but this
@@ -1023,6 +1388,16 @@ namespace SariaMod
             if (Main.myPlayer != Player.whoAmI) return false;
             if (Player.HeldItem.type != ModContent.ItemType<HealBall>() || !LinkCable) return false;
 
+            return TryGetOwnedSaria(out sariaMP, out sariaProj);
+        }
+
+        private bool TryGetOwnedSaria(
+            out Items.Strange.Saria sariaMP,
+            out Projectile sariaProj)
+        {
+            sariaMP = null;
+            sariaProj = null;
+
             int sariaType = ModContent.ProjectileType<Items.Strange.Saria>();
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
@@ -1035,6 +1410,41 @@ namespace SariaMod
                 }
             }
             return false;
+        }
+
+        private void TryPlaceLinkCableTarget()
+        {
+            if (!TryGetOwnedSaria(out Items.Strange.Saria saria, out _)
+                || saria.CursedValue)
+            {
+                return;
+            }
+
+            // Use the same 2x3 tile footprint as Saria's Link Cable pathfinder.
+            const int footprintWidth = 2;
+            const int footprintHeight = 3;
+            Vector2 cursor = Main.MouseWorld;
+            Point tileOrigin = new Point(
+                (int)Math.Round(cursor.X / 16f - footprintWidth * 0.5f),
+                (int)Math.Round(cursor.Y / 16f - footprintHeight * 0.5f));
+
+            Point validTile = SariaPathfinder.FootprintFits(
+                tileOrigin.X,
+                tileOrigin.Y,
+                footprintWidth,
+                footprintHeight)
+                    ? tileOrigin
+                    : SariaPathfinder.NudgeToOpen(
+                        tileOrigin,
+                        footprintWidth,
+                        footprintHeight);
+
+            if (validTile.X == int.MinValue)
+                return;
+
+            LinkCableTarget = new Vector2(
+                (validTile.X + footprintWidth * 0.5f) * 16f,
+                (validTile.Y + footprintHeight * 0.5f) * 16f);
         }
 
             }

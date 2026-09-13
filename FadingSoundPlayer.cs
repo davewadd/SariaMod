@@ -34,8 +34,10 @@ namespace SariaMod
         private bool _hasSecondarySpatialSource;
         private Vector2 _primarySpatialSource;
         private Vector2 _secondarySpatialSource;
+        private Func<bool> _managedLifetimePredicate;
 
         public bool IsPlaying => _instance != null && _instance.State != SoundState.Stopped;
+        internal bool IsManagedLifetimeValid => _managedLifetimePredicate == null || _managedLifetimePredicate();
 
         /// <summary>
         /// Scales the maximum volume the sound fades up to. Default 1.0. Change any time — takes effect next Update().
@@ -117,12 +119,29 @@ namespace SariaMod
         }
 
         /// <summary>
+        /// Starts a managed loop whose lifetime is tied to its gameplay source.
+        /// This guarantees cleanup even if Terraria replaces a projectile slot
+        /// without calling that projectile's Kill hook.
+        /// </summary>
+        public void PlayManaged(string soundPath, Func<bool> lifetimePredicate, bool fadeIn = true)
+        {
+            _managedLifetimePredicate = lifetimePredicate;
+            PlayManaged(soundPath, fadeIn);
+        }
+
+        /// <summary>
         /// Begins fading out the sound. It will stop automatically once silent.
         /// </summary>
         public void Stop()
         {
             if (_instance == null) return;
             _fadingOut = true;
+        }
+
+        internal void StopForExpiredManagedLifetime()
+        {
+            _managedLifetimePredicate = null;
+            Stop();
         }
 
         /// <summary>
@@ -148,11 +167,13 @@ namespace SariaMod
         /// </summary>
         public void StopImmediate()
         {
-            if (_instance == null) return;
-            _instance.Stop(immediate: true);
+            if (_instance != null)
+                _instance.Stop(immediate: true);
+
             _instance = null;
             _currentVolume = 0f;
             _fadingOut = false;
+            _managedLifetimePredicate = null;
         }
 
         /// <summary>
@@ -165,6 +186,7 @@ namespace SariaMod
             if (_instance.State == SoundState.Stopped)
             {
                 _instance = null;
+                _managedLifetimePredicate = null;
                 return;
             }
 
@@ -175,6 +197,7 @@ namespace SariaMod
                 {
                     _instance.Stop(immediate: true);
                     _instance = null;
+                    _managedLifetimePredicate = null;
                     return;
                 }
             }

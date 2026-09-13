@@ -1871,33 +1871,9 @@ namespace SariaMod
                 player.moveSpeed = 0;
                 player.wingAccRunSpeed = 0;
             }
-            switch (modPlayer.Sarialevel)
-            {
-                case 0:
-                    modPlayer.TMPoints = 0;
-                    break;
-                case 1:
-                    modPlayer.TMPoints = 1 - modPlayer.TMPointsUsed;
-                    break;
-                case 2:
-                    modPlayer.TMPoints = 3 - modPlayer.TMPointsUsed;
-                    break;
-                case 3:
-                    modPlayer.TMPoints = 6 - modPlayer.TMPointsUsed;
-                    break;
-                case 4:
-                    modPlayer.TMPoints = 9 - modPlayer.TMPointsUsed;
-                    break;
-                case 5:
-                    modPlayer.TMPoints = 10 - modPlayer.TMPointsUsed;
-                    break;
-                case 6:
-                    modPlayer.TMPoints = 13 - modPlayer.TMPointsUsed;
-                    break;
-                default:
-                    modPlayer.TMPoints = -modPlayer.TMPointsUsed;
-                    break;
-            }
+            modPlayer.TMPoints = FairyPlayer.CalculateAvailableTMPoints(
+                modPlayer.Sarialevel,
+                modPlayer.TMPointsUsed);
             switch (modPlayer.Sarialevel)
             {
                 case 0:
@@ -1918,7 +1894,8 @@ namespace SariaMod
                     if (modPlayer.SariaXp > xpThresholds[xpThresholds.Length - 1])
                     {
                         modPlayer.XPBarLevel = 8;
-                        modPlayer.SariaXp = xpThresholds[xpThresholds.Length - 1] + 1;
+                        if (modPlayer.HasLocalSariaProgressionAuthority)
+                            modPlayer.SariaXp = xpThresholds[xpThresholds.Length - 1] + 1;
                     }
                     break;
                 case 6:
@@ -1926,7 +1903,8 @@ namespace SariaMod
                     break;
                 default:
                     modPlayer.XPBarLevel = 0;
-                    modPlayer.SariaXp = 0;
+                    if (modPlayer.HasLocalSariaProgressionAuthority)
+                        modPlayer.SariaXp = 0;
                     break;
             }
             if (Soundtimer > 0)
@@ -2067,7 +2045,7 @@ namespace SariaMod
 
                 if (modPlayer.ShowFogBreath)
                 {
-                    if (player.velocity.X <= 1)
+                    if (Math.Abs(player.velocity.X) <= 1)
                     {
                         if (Main.rand.NextBool(50))
                         {
@@ -2075,11 +2053,11 @@ namespace SariaMod
                             double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
                             if (player.direction > 0) sneezespot = 10;
                             if (player.direction < 0) sneezespot = -8;
-                            for (int j = 0; j < 2; j++)
+                            for (int j = 0; j < 2 && VisualDustLimiter.TryReserveColdDustSlot(); j++)
                                 Dust.NewDust(new Vector2((player.Center.X + sneezespot) + radius * (float)Math.Cos(angle), (player.Center.Y - 10) + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Fog>(), 0f, 0f, 0, default(Color), 1.5f);
                         }
                     }
-                    else if (player.velocity.X > 1)
+                    else if (Math.Abs(player.velocity.X) > 1)
                     {
                         if (Main.rand.NextBool(10))
                         {
@@ -2087,7 +2065,7 @@ namespace SariaMod
                             double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
                             if (player.direction > 0) sneezespot = 10;
                             if (player.direction < 0) sneezespot = -8;
-                            for (int j = 0; j < 2; j++)
+                            for (int j = 0; j < 2 && VisualDustLimiter.TryReserveColdDustSlot(); j++)
                                 Dust.NewDust(new Vector2((player.Center.X + sneezespot) + radius * (float)Math.Cos(angle), (player.Center.Y - 10) + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Fog>(), 0f, 0f, 0, default(Color), 1.5f);
                         }
                     }
@@ -2096,25 +2074,25 @@ namespace SariaMod
             else if (modPlayer.ShowFogBreath)
             {
                 // Remote player - spawn fog based on synced bool
-                if (player.velocity.X <= 1)
+                if (Math.Abs(player.velocity.X) <= 1)
                 {
                     if (Main.rand.NextBool(50))
                     {
                         float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius3 * sphereRadius3));
                         double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
                         float remoteSneezespot = player.direction > 0 ? 10f : -8f;
-                        for (int j = 0; j < 2; j++)
+                        for (int j = 0; j < 2 && VisualDustLimiter.TryReserveColdDustSlot(); j++)
                             Dust.NewDust(new Vector2((player.Center.X + remoteSneezespot) + radius * (float)Math.Cos(angle), (player.Center.Y - 10) + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Fog>(), 0f, 0f, 0, default(Color), 1.5f);
                     }
                 }
-                else if (player.velocity.X > 1)
+                else if (Math.Abs(player.velocity.X) > 1)
                 {
                     if (Main.rand.NextBool(10))
                     {
                         float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius3 * sphereRadius3));
                         double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
                         float remoteSneezespot = player.direction > 0 ? 10f : -8f;
-                        for (int j = 0; j < 2; j++)
+                        for (int j = 0; j < 2 && VisualDustLimiter.TryReserveColdDustSlot(); j++)
                             Dust.NewDust(new Vector2((player.Center.X + remoteSneezespot) + radius * (float)Math.Cos(angle), (player.Center.Y - 10) + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Fog>(), 0f, 0f, 0, default(Color), 1.5f);
                     }
                 }

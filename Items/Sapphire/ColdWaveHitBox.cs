@@ -8,6 +8,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using SariaMod.Items.Strange;
 using SariaMod.Gores;
+using SariaMod.Diagnostics;
 using SariaMod.TileGlow;
 using SariaMod.Netcode;
 
@@ -86,13 +87,21 @@ namespace SariaMod.Items.Sapphire
                 int backGoreType = ModContent.GoreType<IceGore3>();
                 for (int G = 0; G < 3; G++)
                 {
+                    IceGoreTrace.RecordSource(
+                        "ColdWaveHitBox.ModifyHitNPC.IceGore3",
+                        target.Center,
+                        $"npc={target.whoAmI} projectile={Projectile.whoAmI} owner={Projectile.owner}");
                     Gore B = Gore.NewGorePerfect(Projectile.GetSource_FromThis(), target.position, new Vector2(Main.rand.Next(-10, 10), Main.rand.Next(-16, -5)), backGoreType, 2f);
-                    B.light = .5f;
+                    if (B != null)
+                    {
+                        B.light = .5f;
+                        FrozenGoreSystem.RegisterAppearanceOnlyGore(B);
+                    }
                 }
             }
             FairyPlayer modPlayer = player.Fairy();
-            modPlayer.SariaXp++;
-            if (Main.rand.NextBool())
+            modPlayer.AwardSariaXp(1);
+            if (Main.rand.NextBool() && VisualDustLimiter.TryReserveColdDustSlot())
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(34 * 34));
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
@@ -110,6 +119,7 @@ namespace SariaMod.Items.Sapphire
             }
             knockback /= 100;
         }
+
         public override void AI()
         {
             Player player = Main.player[Projectile.owner];
@@ -132,26 +142,26 @@ namespace SariaMod.Items.Sapphire
             // Apply tile glow effect
             ApplyTileGlow();
             
-            if (Main.rand.NextBool(12))
+            if (Main.rand.NextBool(12) && VisualDustLimiter.TryReserveColdDustSlot())
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius2 * sphereRadius2));
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
                 Dust.NewDust(new Vector2((Projectile.Center.X) + radius * (float)Math.Cos(angle), (Projectile.Center.Y) + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Cold>(), 0f, 0f, 0, default(Color), 1f);
             }
-            if (Main.rand.NextBool(15))
+            if (Main.rand.NextBool(15) && VisualDustLimiter.TryReserveColdDustSlot())
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius2 * sphereRadius2));
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
                 Dust.NewDust(new Vector2((Projectile.Center.X) + radius * (float)Math.Cos(angle), (Projectile.Center.Y) + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<SnowRingFog>(), 0f, 0f, 0, default(Color), 2.5f);
             }
             sphereRadius += .003f;
-                for (int i = 0; i < 1; i++)
+            for (int i = 0; i < 1 && VisualDustLimiter.TryReserveColdDustSlot(); i++)
             {
                 Vector2 speed = Main.rand.NextVector2CircularEdge(sphereRadius, sphereRadius);
                 Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<SnowRingFog>(), speed * 15, Scale: 4f);
                 d.noGravity = true;
             }
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 3 && VisualDustLimiter.TryReserveColdDustSlot(); i++)
             {
                 Vector2 speed = Main.rand.NextVector2CircularEdge(sphereRadius, sphereRadius);
                 Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<SnowRing>(), speed * -18, Scale: 5.2f);

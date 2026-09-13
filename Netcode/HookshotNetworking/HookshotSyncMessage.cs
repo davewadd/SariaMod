@@ -466,7 +466,10 @@ namespace SariaMod.Netcode.HookshotNetworking
                 HookshotSoundType.Stun => 0.8f,
                 _ => 0.7f
             };
-            SoundEngine.PlaySound(new SoundStyle(soundPath) { Volume = volume }, position);
+            if (soundType != HookshotSoundType.Loop)
+            {
+                SoundEngine.PlaySound(new SoundStyle(soundPath) { Volume = volume }, position);
+            }
             
             // Spawn hit sparks for Stun sound (when hook latches to enemy)
             if (soundType == HookshotSoundType.Stun && !Main.dedServ)
@@ -680,9 +683,8 @@ namespace SariaMod.Netcode.HookshotNetworking
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
                 Projectile proj = Main.projectile[i];
-                if (proj.active && proj.owner == ownerId && 
-                    (proj.type == ModContent.ProjectileType<HookshotProjectile>() ||
-                     proj.type == ModContent.ProjectileType<LongshotProjectile>()))
+                if (proj.active && proj.owner == ownerId &&
+                    proj.ModProjectile is BaseHookshotProjectile)
                 {
                     // Snap projectile to the correct position and stop it
                     proj.Center = hookPosition;
@@ -734,11 +736,8 @@ namespace SariaMod.Netcode.HookshotNetworking
             float posY = reader.ReadSingle();
             Vector2 position = new Vector2(posX, posY);
 
-            // Only play/stop sound for other players (not the local player who originated it)
-            if (playerId != Main.myPlayer && isPlaying)
-            {
-                SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/HookshotLoop") { Volume = 0.5f }, position);
-            }
+            // Loop audio is controlled by each client's HookshotPlayer so the full
+            // player-to-hook segment can be spatialized as one sound source.
 
             // If server, relay to other clients
             if (Main.netMode == NetmodeID.Server)

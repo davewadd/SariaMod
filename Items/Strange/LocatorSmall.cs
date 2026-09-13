@@ -80,7 +80,7 @@ namespace SariaMod.Items.Strange
 
             SoundEngine.PlaySound(SoundID.DD2_WitherBeastDeath, base.Projectile.Center);
             FairyPlayer modPlayer = player.Fairy();
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             for (int j = 0; j < 1; j++)
             {
                 if (Main.myPlayer == Projectile.owner)

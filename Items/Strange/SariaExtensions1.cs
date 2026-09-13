@@ -281,26 +281,27 @@ namespace SariaMod.Items.Strange
                     }
                     break;
                 case 1:
+                    float form2GlowStrength = projectile.ModProjectile is Saria saria
+                        ? saria.Form2PassiveHealingGlowStrength
+                        : 0f;
+                    bool form2Glow = form2GlowStrength > 0f;
                     if (!armsOnly)
                     {
                         if (IsEating)
                         {
-                            bool submerged = projectile.IsMostlyInNonLavaLiquid();
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaEat").Value, submerged, false, false, 1, 1, lightColor);
+                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaEat").Value, form2Glow, false, false, 1, 1, lightColor, glowStrength: form2GlowStrength);
                         }
                         if (ThistoRight || ThistoLeft)
                         {
-                            bool glowBody = projectile.IsMostlyInNonLavaLiquid();
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaBody").Value, glowBody, true, false, 1, 1, lightColor);
+                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaBody").Value, form2Glow, true, false, 1, 1, lightColor, glowStrength: form2GlowStrength);
                         }
                     }
                     if (armsOnly)
                     {
-                        bool liquid = projectile.IsMostlyInNonLavaLiquid();
                         if (ThistoRight && !idleArms)
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaRight").Value, liquid, false, false, 1, 1, lightColor);
+                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaRight").Value, form2Glow, false, false, 1, 1, lightColor, glowStrength: form2GlowStrength);
                         if (ThistoLeft && !idleArms && !isChargingActive)
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaLeft").Value, liquid, false, false, 1, 1, lightColor, startPosX: -2);
+                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaLeft").Value, form2Glow, false, false, 1, 1, lightColor, startPosX: -2, glowStrength: form2GlowStrength);
                     }
                     break;
                 default:
@@ -791,6 +792,13 @@ namespace SariaMod.Items.Strange
             if (Main.netMode == NetmodeID.Server)
                 return false;
 
+            if (WaterBall.IsInsideAnyWaterBall(projectile.Hitbox))
+            {
+                int waterBallTick = (int)(Main.GameUpdateCount & int.MaxValue);
+                _liquidCheckCache[projectile.whoAmI] = (waterBallTick, true);
+                return true;
+            }
+
             // Quick rejects to avoid sampling when obviously not submerged.
             if (!projectile.wet || projectile.lavaWet)
             {
@@ -836,6 +844,15 @@ namespace SariaMod.Items.Strange
         }
         public static bool IsTopHalfMostlyInNonLavaLiquid(this Projectile projectile)
         {
+            Rectangle topHalf = projectile.Hitbox;
+            topHalf.Height = Math.Max(1, topHalf.Height / 2);
+            if (WaterBall.IsInsideAnyWaterBall(topHalf))
+            {
+                int waterBallTick = (int)(Main.GameUpdateCount & int.MaxValue);
+                _liquidTopHalfCache[projectile.whoAmI] = (waterBallTick, true);
+                return true;
+            }
+
             // Quick reject if completely lava
             if (projectile.lavaWet)
             {

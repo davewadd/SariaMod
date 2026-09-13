@@ -11,6 +11,7 @@ using SariaMod.Dusts;
 using SariaMod.Items.Ruby;
 using SariaMod.TileGlow;
 using System;
+using SariaMod.Performance;
 
 namespace SariaMod.Gores
 {
@@ -34,23 +35,50 @@ namespace SariaMod.Gores
             }
         }
 
+        private readonly struct BurnedGoreCompletion
+        {
+            public readonly Vector2 Center;
+            public readonly float Radius;
+            public readonly bool IsEmergencyCleanup;
+
+            public BurnedGoreCompletion(
+                Vector2 center,
+                float radius,
+                bool isEmergencyCleanup)
+            {
+                Center = center;
+                Radius = radius;
+                IsEmergencyCleanup = isEmergencyCleanup;
+            }
+        }
+
         private static List<BurnedGoreData> trackedGores = new List<BurnedGoreData>();
         private static HashSet<Gore> trackedGoreSet = new HashSet<Gore>();
         private static Dictionary<Gore, int> _goreCreationTick = new Dictionary<Gore, int>();
         private static List<Gore> _goresCreatedThisTick = new List<Gore>();
         private static List<Gore> _modifiedGoreReferences = new List<Gore>();
         private static List<int> _modifiedGoreAlphas = new List<int>();
+        private static Queue<BurnedGoreCompletion> pendingCompletions =
+            new Queue<BurnedGoreCompletion>(Main.maxGore);
 
         // Charred death visuals are cosmetic. Keep their expensive custom redraws
-        // bounded when a beam kills a large crowd at once. Overflow pieces fall
-        // back to Terraria's normal gore update and disappear quickly.
-        internal const int MaxTrackedGores = 128;
-        private const int OverflowDissipationTicks = 30;
+        // bounded when a beam kills a large crowd at once. The lower active cap
+        // leaves room for the budgeted smoke-and-sound completion used when an
+        // older piece is retired early.
+        internal const int MaxTrackedGores = 96;
         private const int MaxAdditiveGlowsPerFrame = 96;
         private const int MaxBurnedGoreDustsPerFrame = 24;
+        private const int MaxCompletionRingsPerFrame = 6;
         private const float ScreenCullPadding = 96f;
 
         private const int MaxSoundsPerFrame = 3;
+        private static readonly SoundStyle EmergencyCleanupSound =
+            SoundID.Item20 with
+            {
+                Identifier = "SariaMod:BurnedGoreEmergencyCleanup",
+                MaxInstances = 3,
+                SoundLimitBehavior = SoundLimitBehavior.IgnoreNew
+            };
         private static int soundsPlayedThisFrame = 0;
         private static int burnedGoreDustsSpawnedThisFrame = 0;
         private static ulong lastVisualBudgetResetTick = ulong.MaxValue;
@@ -65,6 +93,7 @@ namespace SariaMod.Gores
             _goresCreatedThisTick ??= new List<Gore>();
             _modifiedGoreReferences ??= new List<Gore>();
             _modifiedGoreAlphas ??= new List<int>();
+            pendingCompletions ??= new Queue<BurnedGoreCompletion>(Main.maxGore);
 
             On.Terraria.Main.DrawGore += Hook_Main_DrawGore;
             On.Terraria.Gore.NewGore_IEntitySource_Vector2_Vector2_int_float += StampGoreCreationTick;
@@ -88,6 +117,8 @@ namespace SariaMod.Gores
             _modifiedGoreReferences = null;
             _modifiedGoreAlphas?.Clear();
             _modifiedGoreAlphas = null;
+            pendingCompletions?.Clear();
+            pendingCompletions = null;
         }
 
         public override void OnWorldLoad()
@@ -113,6 +144,7 @@ namespace SariaMod.Gores
             _goresCreatedThisTick?.Clear();
             _modifiedGoreReferences?.Clear();
             _modifiedGoreAlphas?.Clear();
+            pendingCompletions?.Clear();
             _creationRegistryTick = -1;
             lastVisualBudgetResetTick = ulong.MaxValue;
             lastTrackingCleanupTick = ulong.MaxValue;
@@ -130,10 +162,11 @@ namespace SariaMod.Gores
 
             if (trackedGores.Count >= MaxTrackedGores)
             {
-                // Keep the newest death readable. The oldest custom piece returns
-                // to a short, translucent vanilla dissipation without producing a
-                // completion ring or sound. Removing its birth stamp prevents a
-                // later same-tick radius query from cycling it back into the cap.
+                // Keep the newest death readable. The oldest custom piece performs
+                // the same burnt completion as a naturally finished piece, then its
+                // underlying vanilla gore is retired so it cannot reappear in its
+                // original colors. Removing its birth stamp prevents a later
+                // same-tick radius query from cycling it back into the cap.
                 BurnedGoreData oldest = trackedGores[0];
                 Gore oldestGore = oldest.GoreReference;
                 trackedGores.RemoveAt(0);
@@ -141,7 +174,10 @@ namespace SariaMod.Gores
                 {
                     trackedGoreSet.Remove(oldestGore);
                     _goreCreationTick.Remove(oldestGore);
-                    BeginOverflowDissipation(oldestGore);
+                    CompleteBurnedGore(
+                        oldestGore,
+                        emitCompletionEffects: true,
+                        isEmergencyCleanup: true);
                 }
             }
 
@@ -149,14 +185,54 @@ namespace SariaMod.Gores
             trackedGoreSet.Add(gore);
         }
 
-        private static void BeginOverflowDissipation(Gore gore)
+        private static void CompleteBurnedGore(
+            Gore gore,
+            bool emitCompletionEffects,
+            bool isEmergencyCleanup)
         {
-            if (gore == null || !gore.active)
+            if (gore == null)
                 return;
 
-            if (gore.timeLeft <= 0 || gore.timeLeft > OverflowDissipationTicks)
-                gore.timeLeft = OverflowDissipationTicks;
-            gore.alpha = Math.Max(gore.alpha, 160);
+            if (emitCompletionEffects)
+                QueueBurnedGoreCompletion(gore, isEmergencyCleanup);
+
+            // A completed charred gore must not fall back into Terraria's normal
+            // draw path. Deactivating the cosmetic gore leaves the burnt smoke
+            // completion visible without flashing the original gore back on screen.
+            gore.active = false;
+        }
+
+        private static void QueueBurnedGoreCompletion(
+            Gore gore,
+            bool isEmergencyCleanup)
+        {
+            if (Main.dedServ || gore == null || pendingCompletions == null)
+                return;
+
+            float scale = Math.Max(0.1f, gore.scale);
+            float frameWidth = 16f;
+            float frameHeight = 16f;
+            if (gore.type >= 0 && gore.type < TextureAssets.Gore.Length)
+            {
+                var textureAsset = TextureAssets.Gore[gore.type];
+                if (textureAsset?.IsLoaded == true && textureAsset.Value != null)
+                {
+                    Rectangle frame = gore.Frame.GetSourceRectangle(textureAsset.Value);
+                    frameWidth = Math.Max(1f, frame.Width);
+                    frameHeight = Math.Max(1f, frame.Height);
+                }
+            }
+
+            Vector2 center = gore.position + new Vector2(frameWidth * 0.5f, frameHeight * 0.5f);
+            float radius = Math.Max(frameWidth, frameHeight) * 0.5f * scale;
+            if (!IsCompletionRoughlyOnScreen(center, radius))
+                return;
+
+            pendingCompletions.Enqueue(
+                new BurnedGoreCompletion(
+                    center,
+                    radius,
+                    isEmergencyCleanup));
         }
 
         /// <summary>
@@ -165,6 +241,8 @@ namespace SariaMod.Gores
         /// </summary>
         public static void TrackGoresNearPosition(Vector2 center, float radius)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.BurnedGoreTracking);
+
             float radiusSq = radius * radius;
             int currentTick = (int)Main.GameUpdateCount;
             if (_creationRegistryTick != currentTick)
@@ -182,41 +260,25 @@ namespace SariaMod.Gores
             }
         }
 
-        private static void SpawnSmokeRingForGore(Gore gore)
+        private static bool SpawnSmokeRingForCompletion(BurnedGoreCompletion completion)
         {
             if (Main.dedServ)
-                return;
+                return false;
 
-            Texture2D texture = null;
-            if (gore.type >= 0 && gore.type < TextureAssets.Gore.Length)
-            {
-                texture = TextureAssets.Gore[gore.type].Value;
-            }
-
-            if (texture == null)
-                return;
-
-            Rectangle frame = gore.Frame.GetSourceRectangle(texture);
-            int frameWidth = frame.Width;
-            int frameHeight = frame.Height;
-
-            float radius = Math.Max(frameWidth, frameHeight) * 0.5f * gore.scale;
-
-            int particleCount = (int)(radius * 0.08f);
+            int particleCount = (int)(completion.Radius * 0.08f);
             particleCount = System.Math.Clamp(particleCount, 1, 4);
-
-            Vector2 goreCenter = gore.position + new Vector2(frameWidth / 2f, frameHeight / 2f);
+            bool spawnedAnyDust = false;
 
             for (int i = 0; i < particleCount; i++)
             {
-                if (!TryReserveBurnedGoreDustSlot())
+                if (!TryReserveBurnedGoreCompletionDustSlot())
                     break;
 
                 double angle = (i / (double)particleCount) * 2.0 * Math.PI;
                 double randomAngle = angle + Main.rand.NextFloat(-0.2f, 0.2f);
-                float randomRadius = radius * Main.rand.NextFloat(0.85f, 1.15f);
+                float randomRadius = completion.Radius * Main.rand.NextFloat(0.85f, 1.15f);
 
-                Vector2 dustPos = goreCenter + new Vector2(
+                Vector2 dustPos = completion.Center + new Vector2(
                     (float)(Math.Cos(randomAngle) * randomRadius),
                     (float)(Math.Sin(randomAngle) * randomRadius)
                 );
@@ -226,8 +288,18 @@ namespace SariaMod.Gores
                     (float)(Math.Sin(randomAngle) * Main.rand.NextFloat(1f, 2.5f))
                 );
 
-                Dust.NewDustPerfect(dustPos, ModContent.DustType<SmokeDust>(), velocity, 0, default, Main.rand.NextFloat(1f, 1.5f));
+                Dust dust = Dust.NewDustPerfect(
+                    dustPos,
+                    ModContent.DustType<SmokeDust>(),
+                    velocity,
+                    0,
+                    default,
+                    Main.rand.NextFloat(1f, 1.5f));
+                if (dust != null && dust.active)
+                    spawnedAnyDust = true;
             }
+
+            return spawnedAnyDust;
         }
 
         public override void PostUpdateEverything()
@@ -235,8 +307,11 @@ namespace SariaMod.Gores
             if (Main.dedServ)
                 return;
 
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.BurnedGoreUpdate);
+
             ResetVisualBudgetsIfNeeded();
             RemoveFinishedTrackedGores((int)Main.GameUpdateCount, true);
+            DrainPendingCompletions();
 
             // Birth stamps older than this update can never match a future death.
             // Clearing both reusable containers avoids an ever-growing registry and
@@ -281,6 +356,52 @@ namespace SariaMod.Gores
             return true;
         }
 
+        private static bool TryReserveBurnedGoreCompletionDustSlot()
+        {
+            ResetVisualBudgetsIfNeeded();
+            if (burnedGoreDustsSpawnedThisFrame >= MaxBurnedGoreDustsPerFrame)
+                return false;
+
+            burnedGoreDustsSpawnedThisFrame++;
+            return true;
+        }
+
+        private static void DrainPendingCompletions()
+        {
+            if (pendingCompletions == null || pendingCompletions.Count == 0)
+                return;
+
+            int ringsSpawned = 0;
+            int entriesToInspect = Math.Min(pendingCompletions.Count, MaxCompletionRingsPerFrame * 2);
+            for (int inspected = 0;
+                inspected < entriesToInspect
+                    && ringsSpawned < MaxCompletionRingsPerFrame
+                    && pendingCompletions.Count > 0;
+                inspected++)
+            {
+                BurnedGoreCompletion completion = pendingCompletions.Dequeue();
+                if (!IsCompletionRoughlyOnScreen(completion.Center, completion.Radius))
+                    continue;
+
+                if (!SpawnSmokeRingForCompletion(completion))
+                {
+                    pendingCompletions.Enqueue(completion);
+                    break;
+                }
+
+                if (soundsPlayedThisFrame < MaxSoundsPerFrame)
+                {
+                    SoundStyle completionSound = completion.IsEmergencyCleanup
+                        ? EmergencyCleanupSound
+                        : SoundID.Item20;
+                    SoundEngine.PlaySound(completionSound, completion.Center);
+                    soundsPlayedThisFrame++;
+                }
+
+                ringsSpawned++;
+            }
+        }
+
         private static void RemoveFinishedTrackedGores(int currentTick, bool emitCompletionEffects)
         {
             for (int i = trackedGores.Count - 1; i >= 0; i--)
@@ -293,15 +414,11 @@ namespace SariaMod.Gores
                 if (!expired)
                     continue;
 
-                if (emitCompletionEffects && gore != null)
-                {
-                    SpawnSmokeRingForGore(gore);
-                    if (soundsPlayedThisFrame < MaxSoundsPerFrame)
-                    {
-                        SoundEngine.PlaySound(SoundID.Item20, gore.position);
-                        soundsPlayedThisFrame++;
-                    }
-                }
+                if (gore != null)
+                    CompleteBurnedGore(
+                        gore,
+                        emitCompletionEffects,
+                        isEmergencyCleanup: false);
 
                 if (gore != null)
                     trackedGoreSet.Remove(gore);
@@ -421,10 +538,21 @@ namespace SariaMod.Gores
                 && gore.position.Y <= bottom;
         }
 
+        private static bool IsCompletionRoughlyOnScreen(Vector2 center, float radius)
+        {
+            float padding = ScreenCullPadding + Math.Max(1f, radius);
+            return center.X >= Main.screenPosition.X - padding
+                && center.X <= Main.screenPosition.X + Main.screenWidth + padding
+                && center.Y >= Main.screenPosition.Y - padding
+                && center.Y <= Main.screenPosition.Y + Main.screenHeight + padding;
+        }
+
         private void DrawBurnedGores()
         {
             if (Main.dedServ || trackedGores == null || trackedGores.Count == 0)
                 return;
+
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.BurnedGoreDraw);
 
             SpriteBatch spriteBatch = Main.spriteBatch;
             int currentTick = (int)Main.GameUpdateCount;

@@ -91,8 +91,7 @@ namespace SariaMod.Items.Strange
             SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Pokeball"), Projectile.Center);
             if ((player.ownedProjectileCounts[ModContent.ProjectileType<Saria>()] <= 0f)
                 && (player.maxMinions >= 3)
-                && (HoldingHealBallInInventory || HoldingHealBall)
-                && PsychicFieldSystem.CanSummonSaria(player))
+                && (HoldingHealBallInInventory || HoldingHealBall))
             {
                 player.AddBuff(ModContent.BuffType<SariaBuff>(), 30000);
                 player.AddBuff(ModContent.BuffType<XPBuff>(), 500);

@@ -112,7 +112,7 @@ namespace SariaMod
             }
         }
 
-        public static void SariaMaindraw(Projectile projectile, Texture2D texture, bool Glowinthedark, bool ShoulditFlip, bool DoesitTrail, int startPosY, int HowlongisTrail, Color lightColor, int startPosX = 0, bool pointSample = false, float alphaScale = 1f)
+        public static void SariaMaindraw(Projectile projectile, Texture2D texture, bool Glowinthedark, bool ShoulditFlip, bool DoesitTrail, int startPosY, int HowlongisTrail, Color lightColor, int startPosX = 0, bool pointSample = false, float alphaScale = 1f, float glowStrength = 1f)
         {
             Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
             int frameHeight = texture.Height / Main.projFrames[projectile.type];
@@ -125,7 +125,11 @@ namespace SariaMod
             Color drawColor = lightColor;
             if (Glowinthedark)
             {
-                drawColor = Saria.ResolveChilledAwareGlowColor(projectile, lightColor);
+                Color glowColor = Saria.ResolveChilledAwareGlowColor(projectile, lightColor);
+                drawColor = Color.Lerp(
+                    lightColor,
+                    glowColor,
+                    MathHelper.Clamp(glowStrength, 0f, 1f));
             }
             if (alphaScale < 1f)
             {

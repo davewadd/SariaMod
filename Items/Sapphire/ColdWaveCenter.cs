@@ -8,6 +8,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using SariaMod.Items.Strange;
 using SariaMod.Gores;
+using SariaMod.Diagnostics;
 using Terraria.DataStructures;
 using SariaMod.Netcode;
 
@@ -68,7 +69,7 @@ namespace SariaMod.Items.Sapphire
             target.AddBuff(ModContent.BuffType<Frostburn2>(), 300);
             
             FairyPlayer modPlayer = player.Fairy();
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             knockback /= 100;
         }
         public override void OnSpawn(IEntitySource source)
@@ -100,22 +101,30 @@ namespace SariaMod.Items.Sapphire
                 }
                 Projectile.localAI[0] = 1f;
             }
-            if (Main.rand.NextBool(7))
+            if (Main.netMode != NetmodeID.Server && Main.rand.NextBool(7))
             {
                 int backGoreType = ModContent.GoreType<IceGore3>();
                 for (int G = 0; G < 1; G++)
                 {
+                    IceGoreTrace.RecordSource(
+                        "ColdWaveCenter.AI.IceGore3",
+                        Projectile.Center,
+                        $"projectile={Projectile.whoAmI} owner={Projectile.owner}");
                     Gore B = Gore.NewGorePerfect(Projectile.GetSource_FromThis(), Projectile.Center, new Vector2(Main.rand.Next(-10, 10), Main.rand.Next(-16, -5)), backGoreType, 2f);
-                    B.light = .5f;
+                    if (B != null)
+                    {
+                        B.light = .5f;
+                        FrozenGoreSystem.RegisterAppearanceOnlyGore(B);
+                    }
                 }
             }
-            if (Main.rand.NextBool(20))
+            if (Main.rand.NextBool(20) && VisualDustLimiter.TryReserveColdDustSlot())
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius2 * sphereRadius2));
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
                 Dust.NewDust(new Vector2((Projectile.Center.X) + radius * (float)Math.Cos(angle), (Projectile.Center.Y) + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Cold>(), 0f, 0f, 0, default(Color), 1.5f);
             }
-            if (Main.rand.NextBool(10))
+            if (Main.rand.NextBool(10) && VisualDustLimiter.TryReserveColdDustSlot())
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius2 * sphereRadius2));
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;

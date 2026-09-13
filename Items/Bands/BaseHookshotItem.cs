@@ -11,6 +11,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using SariaMod.Netcode.HookshotNetworking;
 using SariaMod.Buffs;
+using SariaMod.Diagnostics;
 
 namespace SariaMod.Items.Bands
 {
@@ -27,6 +28,9 @@ namespace SariaMod.Items.Bands
         protected abstract int BaseDamage { get; }
         protected abstract int SellPriceGold { get; }
         protected abstract int Rarity { get; }
+        protected abstract float MaxRange { get; }
+
+        public float CameraRange => MaxRange;
 
         public override void SetStaticDefaults()
         {
@@ -129,13 +133,68 @@ namespace SariaMod.Items.Bands
         {
             bool isCombatMode = player.altFunctionUse == 2;
 
-            int proj = Projectile.NewProjectile(source, position, velocity, type, damage, knockback, player.whoAmI);
+            HookshotPlayer hookshotPlayer = player.GetModPlayer<HookshotPlayer>();
+            float armRotation = hookshotPlayer.syncedArmRotation;
+            Vector2 firingPosition = HookshotArmLayer.GetVisualMuzzlePosition(
+                player,
+                armRotation,
+                HookshotArmLayer.DefaultBodyHalfLength);
+
+            if (hookshotPlayer.IsHookshotCameraPanActive)
+            {
+                Vector2 aimWorld = hookshotPlayer.GetClampedHookshotAimWorld();
+                velocity = (aimWorld - firingPosition).SafeNormalize(Vector2.UnitX) * velocity.Length();
+            }
+            else if (Main.myPlayer == player.whoAmI)
+            {
+                velocity = (Main.MouseWorld - firingPosition).SafeNormalize(Vector2.UnitX) * velocity.Length();
+            }
+
+            // Resolve the same current laser endpoint for both click modes.
+            // The resolver refreshes the raw hitscan result before the projectile
+            // is created, so a smoothed preview value is never captured.
+            Vector2 firedLaserEndpoint = HookshotLaser.ResolveCurrentBeamEndpoint(
+                player,
+                firingPosition,
+                velocity.SafeNormalize(Vector2.UnitX),
+                MaxRange,
+                out float firedLaserLength,
+                out bool usedLaserFallback,
+                useRightClickLength: isCombatMode);
+            int proj = Projectile.NewProjectile(source, player.Center, velocity, type, damage, knockback, player.whoAmI);
             if (proj >= 0 && proj < Main.maxProjectiles)
             {
                 Main.projectile[proj].localAI[1] = isCombatMode ? 1f : 0f;
+
+                if (Main.projectile[proj].ModProjectile is BaseHookshotProjectile hookProjectile)
+                {
+                    hookProjectile.SetVisualLaunchOffset(firingPosition - player.Center);
+                    hookProjectile.SetFiredLaserEndpoint(firedLaserEndpoint, firedLaserLength);
+                }
+            }
+
+            if (HookshotConfig.EnableTileSnapDiagnostics)
+            {
+                Vector2 firingDirection = velocity.SafeNormalize(Vector2.UnitX);
+                Vector2 physicalMaxEndpoint = player.Center + firingDirection * MaxRange;
+                float endpointDelta = Vector2.Dot(
+                    firedLaserEndpoint - physicalMaxEndpoint,
+                    firingDirection);
+                SariaDebug.LogSilent(
+                    "HookshotEndpoint",
+                    $"path=Item mode={(isCombatMode ? "Combat" : "Grapple")} " +
+                    $"origin=({firingPosition.X:F1},{firingPosition.Y:F1}) " +
+                    $"direction=({firingDirection.X:F3},{firingDirection.Y:F3}) " +
+                    $"configuredRange={MaxRange:F1} resolvedRange={firedLaserLength:F1} " +
+                    $"hookSpawn=({player.Center.X:F1},{player.Center.Y:F1}) " +
+                    $"physicalMax=({physicalMaxEndpoint.X:F1},{physicalMaxEndpoint.Y:F1}) " +
+                    $"endpointDelta={endpointDelta:F1} " +
+                    $"endpoint=({firedLaserEndpoint.X:F1},{firedLaserEndpoint.Y:F1}) " +
+                    $"fallback={usedLaserFallback}");
             }
 
             return false;
         }
+
     }
 }

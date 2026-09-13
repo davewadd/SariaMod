@@ -140,7 +140,7 @@ namespace SariaMod.Items.Strange
                 if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), base.Projectile.Center + Utils.RandomVector2(Main.rand, 0f, 0f), Vector2.One.RotatedByRandom(6.2831854820251465) * 4f, ModContent.ProjectileType<LocatorSmall>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
             }
             FairyPlayer modPlayer = player.Fairy();
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             HitCount++;
             knockback /= 4;
         }
@@ -312,9 +312,6 @@ namespace SariaMod.Items.Strange
             Vector2 orbitOffset = new Vector2((float)Math.Cos(phase) * 70f, (float)Math.Sin(phase * 1.6f) * 26f);
             Vector2 desiredOrbitPos = orbitAnchor + orbitOffset;
 
-            // "mouse" target used for straight shot
-            Vector2 cursor = Main.MouseWorld;
-
             // Phase 1 (timeLeft > 400): circle above Saria instead of going to mouse
             if (Projectile.timeLeft > 400)
             {
@@ -335,7 +332,7 @@ namespace SariaMod.Items.Strange
                 // Only the owner caches the aim target
                 if (Main.myPlayer == Projectile.owner)
                 {
-                    Vector2 aimTarget = cursor;
+                    Vector2 aimTarget = Main.MouseWorld;
 
                     // In LinkCable mode with no ZtargetReal, aim at the closest enemy to Saria
                     if (mother.ModProjectile is Saria sariaMP && sariaMP.LinkCableFollowActive)

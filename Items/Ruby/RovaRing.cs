@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Buffs;
 using SariaMod.Dusts;
 using SariaMod.Items.Strange;
+using SariaMod.Netcode;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -38,6 +39,12 @@ namespace SariaMod.Items.Ruby
         private int ChargeFire2RingTimer = -1;
         private bool FireUpgrade2Active;
         private int CenterProjectileIndex = -1;
+        private int CenterEpoch;
+        private int RingGeneration;
+        private int MissingParentTimer;
+        private int ParentOwner = -1;
+
+        internal int CenterEpochValue => CenterEpoch;
 
         private readonly List<RovaLavaGlob> SpiralGlobs = new List<RovaLavaGlob>();
         private readonly List<RovaLavaGlob> LavaGlobs = new List<RovaLavaGlob>();
@@ -64,7 +71,7 @@ namespace SariaMod.Items.Ruby
         {
             Projectile.width = 86;
             Projectile.height = 86;
-            Projectile.netImportant = true;
+            Projectile.netImportant = false;
             Projectile.alpha = 0;
             Projectile.friendly = false;
             Projectile.tileCollide = false;
@@ -101,15 +108,25 @@ namespace SariaMod.Items.Ruby
         {
             int centerHandle = (int)Projectile.ai[0];
             Projectile center = RovaProjectileLink.Find<RovaCenter>(
-                Projectile.owner,
+                ParentOwner,
                 centerHandle,
                 ref CenterProjectileIndex);
-            if (center == null || center.ModProjectile is not RovaCenter rovaCenter)
+            if (center == null
+                || center.ModProjectile is not RovaCenter rovaCenter
+                || (Main.netMode != NetmodeID.SinglePlayer
+                    && rovaCenter.CenterEpochValue != CenterEpoch))
             {
-                Projectile.Kill();
+                if (MissingParentTimer++ < 15)
+                {
+                    Projectile.timeLeft = 2;
+                    return;
+                }
+
+                ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(Projectile);
                 return;
             }
 
+            MissingParentTimer = 0;
             FireUpgrade2Active = rovaCenter.HasRovaSentryPersistenceUpgrade;
             Projectile.Center = center.Center;
             Projectile.timeLeft = 2;
@@ -137,8 +154,6 @@ namespace SariaMod.Items.Ruby
                 PostChargeTimer = 0;
                 ChargeFire2RingTimer = 0;
                 RovaLavaGlobVisual.ClearAndRecycle(SpiralGlobs);
-                if (Main.netMode == NetmodeID.Server || Main.myPlayer == Projectile.owner)
-                    Projectile.netUpdate = true;
             }
 
             if (Main.netMode != NetmodeID.Server)
@@ -319,7 +334,7 @@ namespace SariaMod.Items.Ruby
         private float GetPostChargeGlobAlpha()
         {
             Projectile center = RovaProjectileLink.Find<RovaCenter>(
-                Projectile.owner,
+                ParentOwner,
                 (int)Projectile.ai[0],
                 ref CenterProjectileIndex);
             if (center?.ModProjectile is RovaCenter rovaCenter
@@ -397,6 +412,40 @@ namespace SariaMod.Items.Ruby
         {
             RovaLavaGlobVisual.ClearAndRecycle(SpiralGlobs);
             RovaLavaGlobVisual.ClearAndRecycle(LavaGlobs);
+        }
+
+        internal void ConfigureLocalVisual(
+            int parentOwner,
+            int parentHandle,
+            int centerEpoch,
+            int ringGeneration,
+            int centerStateTimer,
+            bool chargeFire2AlreadyStarted)
+        {
+            ParentOwner = parentOwner;
+            Projectile.ai[0] = parentHandle;
+            CenterEpoch = centerEpoch;
+            RingGeneration = ringGeneration;
+            ProjectileOwnershipSafetySystem.DetachLocalVisualIdentity(
+                Projectile);
+            AnimationTimer = Math.Max(0, centerStateTimer);
+            if (chargeFire2AlreadyStarted)
+            {
+                GlobBurstPlayed = true;
+                ChargeFire2RingTimer = ChargeFire2RingDurationTicks;
+            }
+        }
+
+        internal bool MatchesParent(RovaCenter center)
+        {
+            return center != null
+                && center.Projectile.owner == ParentOwner
+                && RovaProjectileLink.Matches<RovaCenter>(
+                    center.Projectile,
+                    ParentOwner,
+                    (int)Projectile.ai[0])
+                && (Main.netMode == NetmodeID.SinglePlayer
+                    || center.CenterEpochValue == CenterEpoch);
         }
 
         private void DrawLavaGlobs(Vector2 drawPos)

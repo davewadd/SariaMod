@@ -2,9 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Microsoft.Xna.Framework.Graphics;
+using SariaMod.Netcode;
+using SariaMod.Netcode.FireSoundSync;
+using SariaMod.Netcode.HookshotNetworking;
+using SariaMod.Netcode.SariaSoundSync;
+using SariaMod.TileGlow;
 using Terraria;
 using Terraria.GameContent;
 using Terraria.ModLoader;
+using PacketType = SariaMod.SariaMod.SoundMessageType;
 
 namespace SariaMod.Diagnostics
 {
@@ -24,6 +30,18 @@ namespace SariaMod.Diagnostics
     public static class NetworkProfiler
     {
         public const int WindowSize = 60; // 60 slots ≈ 1 second at 60 FPS
+        internal const int MaximumPacketFields = 256;
+        internal const int MaximumPacketFieldTextCharacters = 512;
+
+        internal static string LimitPacketFieldText(string value)
+        {
+            string safeValue = value ?? string.Empty;
+            if (safeValue.Length <= MaximumPacketFieldTextCharacters)
+                return safeValue;
+
+            const string suffix = " [truncated]";
+            return safeValue.Substring(0, MaximumPacketFieldTextCharacters - suffix.Length) + suffix;
+        }
 
         public class Stats
         {
@@ -86,25 +104,39 @@ namespace SariaMod.Diagnostics
         // as "Unknown(<id>)" so unexpected traffic is still visible.
         private static readonly Dictionary<byte, string> _knownNames = new()
         {
-            { 0,   "Sound: PlaySound" },
-            { 1,   "Sound: RemoveBuff" },
-            { 2,   "Sound: PlayFrozenHitEffect" },
-            { 3,   "Sound: SyncRainSoundState" },
-            { 4,   "Sound: StartRain" },
-            { 5,   "Sound: SyncBuff" },
-            { 6,   "Sound: SyncProjectileState" },
-            { 7,   "Sound: SyncSariaLevel" },
-            { 8,   "Sound: RainOcarinaEffect" },
-            { 9,   "Sound: SetTime" },
-            { 10,  "Sound: SyncTimeTransition" },
-            { 248, "PlayerDebuffSync" },
-            { 249, "FireSoundSync" },
-            { 250, "SariaSoundSync" },
-            { 251, "IceDome" },
-            { 252, "FrozenGore / TileGlow" },
-            { 253, "FrozenNPCTimer" },
-            { 254, "HookshotSync" },
-            { 255, "TileHeat" },
+            { (byte)PacketType.PlaySound, "Sound: PlaySound" },
+            { (byte)PacketType.RemoveBuff, "Sound: RemoveBuff" },
+            { (byte)PacketType.PlayFrozenHitEffect, "Sound: PlayFrozenHitEffect" },
+            { (byte)PacketType.SyncRainSoundState, "Sound: SyncRainSoundState" },
+            { (byte)PacketType.StartRain, "Sound: StartRain" },
+            { (byte)PacketType.SyncBuff, "Sound: SyncBuff" },
+            { (byte)PacketType.SyncProjectileState, "Sound: SyncProjectileState" },
+            { (byte)PacketType.SyncSariaLevel, "Sound: SyncSariaLevel" },
+            { (byte)PacketType.RainOcarinaEffect, "Sound: RainOcarinaEffect" },
+            { (byte)PacketType.SetTime, "Sound: SetTime" },
+            { (byte)PacketType.SyncTimeTransition, "Sound: SyncTimeTransition" },
+            { (byte)PacketType.SyncSariaLevelTo, "Sound: SyncSariaLevelTo" },
+            { (byte)PacketType.SyncSariaProgression, "Sound: SyncSariaProgression" },
+            { (byte)PacketType.StartSandstorm, "Sound: StartSandstorm" },
+            { (byte)PacketType.SandstormOcarinaEffect, "Sound: SandstormOcarinaEffect" },
+            { (byte)PacketType.SyncSandstormRepeat, "Sound: SyncSandstormRepeat" },
+            { (byte)PacketType.SyncLinkCable, "Sound: SyncLinkCable" },
+            { (byte)PacketType.SyncSpawnDebug, "Sound: SyncSpawnDebug" },
+            { (byte)PacketType.SyncSariaCursor, "SyncSariaCursor" },
+            { RovaEmberSpawnNetworking.PacketId, "RequestRovaEmberSpawn" },
+            { RovaLifecycleNetworking.PacketId, "RovaLifecycle" },
+            { FirePlayerDamageNetworking.PacketId, "FirePlayerDamageAttempt" },
+            { DerpyRodNetworking.PacketId, "DerpyRodSpawnRequest" },
+            { (byte)PacketType.SyncFogBreath, "Sound: SyncFogBreath" },
+            { TileGlowNetworking.PacketId, "TileGlow" },
+            { PlayerDebuffSyncNetworking.PacketId, "PlayerDebuffSync" },
+            { FireSoundSyncMessage.PacketId, "FireSoundSync" },
+            { SariaSoundSyncMessage.PacketId, "SariaSoundSync" },
+            { IceDomeNetworking.PacketId, "IceDome" },
+            { FrozenNPCNetworking.PacketId, "FrozenNPC / FrozenGore" },
+            { PsychicFieldNetworking.PacketId, "PsychicField" },
+            { HookshotSyncMessage.PacketId, "HookshotSync" },
+            { TileHeatNetworking.PacketId, "TileHeat" },
         };
 
         private static Stats GetOrCreate(byte packetId)
@@ -142,10 +174,25 @@ namespace SariaMod.Diagnostics
         public static void RecordSend(byte packetId, ModPacket packet)
         {
             if (packet?.BaseStream is not MemoryStream ms) return;
-            // Subtract the 2-byte mod-index header tModLoader prepends to every ModPacket.
-            // This aligns TX measurements with RX measurements (which are taken after the
-            // engine has already stripped that header), so both sides show the same count.
-            int bytes = Math.Max(0, (int)ms.Length - 2);
+            // RX starts at the first mod-written packet byte. Subtract the
+            // complete tML framing prefix here too: length, message ID, and
+            // the variable-width mod ID.
+            int headerSize = SariaMod.PacketHeaderSize;
+            if (headerSize < 0)
+            {
+                try
+                {
+                    headerSize = (int)SariaMod.Instance
+                        .GetPacket(0)
+                        .BaseStream.Position;
+                    SariaMod.PacketHeaderSize = headerSize;
+                }
+                catch
+                {
+                    headerSize = 4;
+                }
+            }
+            int bytes = Math.Max(0, (int)ms.Length - headerSize);
             if (bytes <= 0) return;
             Stats s = GetOrCreate(packetId);
             s.TxBytesRing[_ringHead] += bytes;
@@ -193,8 +240,9 @@ namespace SariaMod.Diagnostics
         public static (int BytesPerSec, int PacketsPerSec) GetSariaAggregate()
         {
             int bytes = 0, pkts = 0;
-            // 250 = SariaSoundSync, 6 = SyncProjectileState, 7 = SyncSariaLevel
-            foreach (byte id in new byte[] { 250, 6, 7 })
+            // 250 = SariaSoundSync, 6 = SyncProjectileState,
+            // 20 = authenticated SyncSariaProgression.
+            foreach (byte id in new byte[] { 250, 6, 20 })
             {
                 if (_byId.TryGetValue(id, out Stats s))
                 {
@@ -218,15 +266,13 @@ namespace SariaMod.Diagnostics
         // =====================================================================
 
         /// <summary>
-        /// Total bytes written by <c>SendExtraAI</c> per sync:
-        ///   Main fields: 19 ints (76 B) + 9 bools (9 B) = 85 B
-        ///   IdleAnimator: 15 ints (60 B) + 1 float (4 B) + 8 bools (8 B) = 72 B
-        ///   Grand total: 157 bytes, 52 synced variables.
+        /// Fixed bytes written by <c>SendExtraAI</c> per sync. A followed
+        /// path adds four bytes per serialized node after this base payload.
         /// </summary>
-        public const int SariaExtraAIPayloadBytes = 157;
+        public const int SariaExtraAIPayloadBytes = 266;
 
         /// <summary>Number of distinct variables written in <c>SendExtraAI</c>.</summary>
-        public const int SariaExtraAISyncedVarCount = 52;
+        public const int SariaExtraAISyncedVarCount = 100;
 
         /// <summary>
         /// Per-frame snapshot of one active Saria projectile instance with all cost metrics.
@@ -392,16 +438,24 @@ namespace SariaMod.Diagnostics
         /// <summary>Call at the start of a packet handler, before reading any fields.</summary>
         public static void Begin(string packetName)
         {
-            PacketName = packetName;
+            PacketName = NetworkProfiler.LimitPacketFieldText(packetName);
             TotalBytes = 0;
-            Fields     = new List<PacketField>();
+            Fields     = new List<PacketField>(NetworkProfiler.MaximumPacketFields);
         }
 
         /// <summary>Add one field after reading it from the BinaryReader.</summary>
         public static void AddField(string name, string value, int bytes)
         {
-            Fields.Add(new PacketField { Name = name, Value = value, Bytes = bytes });
-            TotalBytes += bytes;
+            TotalBytes += Math.Max(0, bytes);
+            if (Fields.Count >= NetworkProfiler.MaximumPacketFields)
+                return;
+
+            Fields.Add(new PacketField
+            {
+                Name = NetworkProfiler.LimitPacketFieldText(name),
+                Value = NetworkProfiler.LimitPacketFieldText(value),
+                Bytes = Math.Max(0, bytes)
+            });
         }
     }
 
@@ -415,16 +469,24 @@ namespace SariaMod.Diagnostics
         /// <summary>Call before writing the first field of a packet.</summary>
         public static void Begin(string packetName)
         {
-            PacketName = packetName;
+            PacketName = NetworkProfiler.LimitPacketFieldText(packetName);
             TotalBytes = 0;
-            Fields     = new List<PacketField>();
+            Fields     = new List<PacketField>(NetworkProfiler.MaximumPacketFields);
         }
 
         /// <summary>Add one field after writing it to the ModPacket.</summary>
         public static void AddField(string name, string value, int bytes)
         {
-            Fields.Add(new PacketField { Name = name, Value = value, Bytes = bytes });
-            TotalBytes += bytes;
+            TotalBytes += Math.Max(0, bytes);
+            if (Fields.Count >= NetworkProfiler.MaximumPacketFields)
+                return;
+
+            Fields.Add(new PacketField
+            {
+                Name = NetworkProfiler.LimitPacketFieldText(name),
+                Value = NetworkProfiler.LimitPacketFieldText(value),
+                Bytes = Math.Max(0, bytes)
+            });
         }
     }
 
@@ -442,15 +504,23 @@ namespace SariaMod.Diagnostics
     /// </summary>
     public sealed class RecordingBinaryReader : BinaryReader
     {
-        public RecordingBinaryReader(System.IO.Stream stream, string packetName)
+        private readonly bool recordFields;
+
+        public RecordingBinaryReader(
+            System.IO.Stream stream,
+            string packetName,
+            bool recordFields = true)
             : base(stream, System.Text.Encoding.UTF8, leaveOpen: true)
         {
-            LastPacketRecord.Begin(packetName);
+            this.recordFields = recordFields;
+            if (recordFields)
+                LastPacketRecord.Begin(packetName);
         }
 
         private T Rec<T>(string typeName, T value, int bytes)
         {
-            LastPacketRecord.AddField(typeName, value?.ToString() ?? "null", bytes);
+            if (recordFields)
+                LastPacketRecord.AddField(typeName, value?.ToString() ?? "null", bytes);
             return value;
         }
 
@@ -467,18 +537,72 @@ namespace SariaMod.Diagnostics
         public override string ReadString()
         {
             var v = base.ReadString();
-            LastPacketRecord.AddField("string", v, System.Text.Encoding.UTF8.GetByteCount(v) + 1);
+            if (recordFields)
+                LastPacketRecord.AddField("string", v, System.Text.Encoding.UTF8.GetByteCount(v) + 1);
             return v;
         }
 
         // Named overloads — optional, but let callers label a field meaningfully
-        public byte   ReadByte(string name)    { var v = base.ReadByte();    LastPacketRecord.AddField(name, v.ToString(), 1);    return v; }
-        public bool   ReadBoolean(string name) { var v = base.ReadBoolean(); LastPacketRecord.AddField(name, v.ToString(), 1);    return v; }
-        public short  ReadInt16(string name)   { var v = base.ReadInt16();   LastPacketRecord.AddField(name, v.ToString(), 2);    return v; }
-        public ushort ReadUInt16(string name)  { var v = base.ReadUInt16();  LastPacketRecord.AddField(name, v.ToString(), 2);    return v; }
-        public int    ReadInt32(string name)   { var v = base.ReadInt32();   LastPacketRecord.AddField(name, v.ToString(), 4);    return v; }
-        public float  ReadSingle(string name)  { var v = base.ReadSingle();  LastPacketRecord.AddField(name, v.ToString("F3"), 4); return v; }
-        public string ReadString(string name)  { var v = base.ReadString();  LastPacketRecord.AddField(name, v, System.Text.Encoding.UTF8.GetByteCount(v) + 1); return v; }
+        public byte ReadByte(string name)
+        {
+            byte value = base.ReadByte();
+            if (recordFields)
+                LastPacketRecord.AddField(name, value.ToString(), 1);
+            return value;
+        }
+
+        public bool ReadBoolean(string name)
+        {
+            bool value = base.ReadBoolean();
+            if (recordFields)
+                LastPacketRecord.AddField(name, value.ToString(), 1);
+            return value;
+        }
+
+        public short ReadInt16(string name)
+        {
+            short value = base.ReadInt16();
+            if (recordFields)
+                LastPacketRecord.AddField(name, value.ToString(), 2);
+            return value;
+        }
+
+        public ushort ReadUInt16(string name)
+        {
+            ushort value = base.ReadUInt16();
+            if (recordFields)
+                LastPacketRecord.AddField(name, value.ToString(), 2);
+            return value;
+        }
+
+        public int ReadInt32(string name)
+        {
+            int value = base.ReadInt32();
+            if (recordFields)
+                LastPacketRecord.AddField(name, value.ToString(), 4);
+            return value;
+        }
+
+        public float ReadSingle(string name)
+        {
+            float value = base.ReadSingle();
+            if (recordFields)
+                LastPacketRecord.AddField(name, value.ToString("F3"), 4);
+            return value;
+        }
+
+        public string ReadString(string name)
+        {
+            string value = base.ReadString();
+            if (recordFields)
+            {
+                LastPacketRecord.AddField(
+                    name,
+                    value,
+                    System.Text.Encoding.UTF8.GetByteCount(value) + 1);
+            }
+            return value;
+        }
     }
 
     /// <summary>

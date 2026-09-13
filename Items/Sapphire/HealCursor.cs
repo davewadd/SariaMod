@@ -122,12 +122,12 @@ namespace SariaMod.Items.Sapphire
             {
                 Player player3 = Main.player[i];
                 float between35 = Vector2.Distance(Main.player[i].Center, Projectile.Center);
-                if (((Main.player[i].statLife < (Main.player[i].statLifeMax2 - (Main.player[i].statLifeMax2 / 16))) && Main.player[i].active && Main.player[i] != player && player.ownedProjectileCounts[ModContent.ProjectileType<HealBarrier>()] <= 0f && (Main.player[i].team == player.team) && modPlayer.StoredHealth >= 25 && !Main.player[i].HasBuff(ModContent.BuffType<Healed>()) && (between35 <= 50)))
+                    if (((Main.player[i].statLife < (Main.player[i].statLifeMax2 - (Main.player[i].statLifeMax2 / 16))) && Main.player[i].active && Main.player[i] != player && player.ownedProjectileCounts[ModContent.ProjectileType<HealBarrier>()] <= 0f && (Main.player[i].team == player.team) && modPlayer.StoredHealth >= 25 && !Main.player[i].HasBuff(ModContent.BuffType<Healed3>()) && (between35 <= 50)))
                 {
                     if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Main.player[i].position.X + 0, Main.player[i].position.Y + 0, 0, 0, ModContent.ProjectileType<HealBarrier>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
                 }
             }
-            if ((player.statLife < (player.statLifeMax2 - (player.statLifeMax2 / 16))) && player.active && (between33 <= 50) && !player.HasBuff(ModContent.BuffType<Healed>()) && player.ownedProjectileCounts[ModContent.ProjectileType<HealBarrier>()] <= 0f && modPlayer.StoredHealth >= 25)
+            if ((player.statLife < (player.statLifeMax2 - (player.statLifeMax2 / 16))) && player.active && (between33 <= 50) && !player.HasBuff(ModContent.BuffType<Healed3>()) && player.ownedProjectileCounts[ModContent.ProjectileType<HealBarrier>()] <= 0f && modPlayer.StoredHealth >= 25)
             {
                 if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), player.position.X + 0, player.position.Y + 0, 0, 0, ModContent.ProjectileType<HealBarrier>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
             }

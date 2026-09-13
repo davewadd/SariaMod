@@ -19,9 +19,9 @@ using Terraria.Map;
 using System.IO;
 using Terraria;
 using Terraria.Audio;
-using Terraria.DataStructures;
 using Terraria.GameContent;
 using Terraria.GameContent.Events;
+using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
 using System.Linq;
@@ -50,6 +50,7 @@ namespace SariaMod.Items.Strange
         public int ChannelState; //used for when she is actually using charge animation
         public int IsCharging; //tells when saria is actually in the charging animation state
         public int ChannelAttack;
+        public int AttackSequenceId;
         public int Eating; // is Saria Eating?
         public int ChangeForm; // is the Projectile UI that is used for changing forms
         private bool Holding; // checks whether the player is holding sarias confect or frozen yogurt
@@ -61,6 +62,13 @@ namespace SariaMod.Items.Strange
         public bool SelectSound; // sound that plays when cursor is over saria when selecting move
         private bool IsPlayerAsleep; // checks if the player is asleep to let saria know if she should sleep too
         public int CantAttackTimer;//used to time how long she cant attack for
+        // Universal cooldown between Saria direction flips. Adjust this value for testing.
+        private const int UniversalDirectionFlipCooldownTicks = 10;
+        private int UniversalDirectionFlipCooldownTimer;
+        private const int AttackFacingLockTicks = 90;
+        private int AttackFacingLockTimer;
+        private int AttackFacingLockedDirection;
+        private int AttackFacingLastSequenceId = -1;
         public int FlashCooldownTimer; // replaces FlashCooldown projectile (1800 ticks = 30s)
         public bool SariaTalking;//used to tell if Saria is Talking
         private bool CantAttack;// used for when she should not be able to attack between 0 and 1
@@ -70,6 +78,15 @@ namespace SariaMod.Items.Strange
         public bool CursedValue      => Cursed;
         private const int ShortChannelThreshold = 20;
         private const int BubbleFaceMaxDuration = 350;
+        private const int NaturalUnsummonGraceTicks = 15;
+        private int NaturalUnsummonMissingTimer;
+        private bool FormOverlayHealBallUseConsumed;
+        private int CurrentDamageScale = 1;
+        private SariaMovementHealthBand _ownerMovementHealthBand = SariaMovementHealthBand.Full;
+        internal int CurrentDamageScaleValue => Math.Clamp(
+            CurrentDamageScale,
+            1,
+            SariaCombatExtensions.MaximumNetworkSariaDamageScale);
 
         // Distance at which Saria enters/exits the cursed "separated" state.
         // Change this one value and both the AI threshold AND the debug ring update automatically.
@@ -77,8 +94,9 @@ namespace SariaMod.Items.Strange
         // Within this radius of the player, ground-probe corrections are active.
         // Outside it (non-cursed only) she floats freely through tiles.
         private const float TileCollisionRadius = 70f;
+        private const float PlayerThreatRadius = 100f;
         public int frameToSync;
-        public int directionToSync;
+        public int directionToSync = 1;
         public int syncedFrameCounter;
         public bool LegsIsCasual;
         public bool LegsGoingToCasual;
@@ -109,8 +127,40 @@ namespace SariaMod.Items.Strange
         private int _statLowerSoundCooldown = 0; // ticks until StatLower sound can play again
         public int StatRaiseSoundCooldown { get => _statRaiseSoundCooldown; set => _statRaiseSoundCooldown = value; }
         public int StatLowerSoundCooldown { get => _statLowerSoundCooldown; set => _statLowerSoundCooldown = value; }
+        public int StatRaiseVisualTimer;
+        public int StatLowerVisualTimer;
         private int _sicknessDecayTimer;    // natural SicknessBar decay accumulator
         public SariaIdleAnimator IdleAnimator = new SariaIdleAnimator();
+
+        internal void BeginAttackSequence()
+        {
+            AttackSequenceId++;
+            if (AttackSequenceId <= 0)
+                AttackSequenceId = 1;
+        }
+
+        private void TickUniversalDirectionFlipCooldown()
+        {
+            if (UniversalDirectionFlipCooldownTimer > 0)
+                UniversalDirectionFlipCooldownTimer--;
+        }
+
+        private bool TrySetSariaDirection(int direction)
+        {
+            direction = direction < 0 ? -1 : 1;
+            if (Projectile.spriteDirection == direction)
+                return true;
+
+            if (AttackFacingLockTimer > 0)
+                return false;
+
+            if (UniversalDirectionFlipCooldownTimer > 0)
+                return false;
+
+            Projectile.spriteDirection = direction;
+            UniversalDirectionFlipCooldownTimer = UniversalDirectionFlipCooldownTicks;
+            return true;
+        }
 
         // Cursed separation state.
         // _cursedSeparated    — true while Saria is outside CursedSeparationRadius or cannot see idle position.
@@ -210,27 +260,65 @@ namespace SariaMod.Items.Strange
         private readonly System.Collections.Generic.HashSet<Point> _sariaOpenedDoors = new(); // tiles Saria opened; auto-closed when she leaves
         private bool _dbgOutOfBounds;
         private bool _followSight;
+        // Owner-authored monitoring data is kept separate from the live probe
+        // state. Remote clients may inspect it without feeding it back into
+        // their local folder-3 movement simulation.
+        private readonly SariaDetectorResult[] _syncedDiagnosticDetectorResults = new SariaDetectorResult[4];
+        private bool _syncedDiagnosticProbesActive;
+        private bool _syncedDiagnosticInWall;
+        private bool _syncedDiagnosticOutOfBounds;
+        private bool _syncedDiagnosticCursedSeparated;
+        private bool _syncedDiagnosticFollowSight;
+        private float _syncedDiagnosticOverallCoverage;
+        private float _syncedDiagnosticOrangeCoverage;
+        private byte _syncedFollowTrailDotCount;
+
+        private bool UseSyncedProbeDiagnostics =>
+            Main.netMode == NetmodeID.MultiplayerClient
+            && Main.myPlayer != Projectile.owner;
+
+        private SariaDetectorResult GetDebugDetectorResult(int index) =>
+            UseSyncedProbeDiagnostics
+                ? _syncedDiagnosticDetectorResults[index]
+                : _detectorResults[index];
 
         // Public accessors for the debug UI panel.
         // Each DbgDet* property reflects whether that detector's Pink zone is firing (detector is active).
-        public bool DbgDetDown          => _detectorResults[0].Pink;   // [0] Feet / down
-        public bool DbgDetDownGreen     => _detectorResults[0].Green;
-        public bool DbgDetDownYellow    => _detectorResults[0].Yellow && !_detectorResults[0].YellowSuppressed;
-        public bool DbgDetUp            => _detectorResults[1].Pink;   // [1] Head / up
-        public bool DbgDetUpGreen       => _detectorResults[1].Green;
-        public bool DbgDetLeft          => _detectorResults[2].Pink;   // [2] Wall left
-        public bool DbgDetLeftGreen     => _detectorResults[2].Green;
-        public bool DbgDetRight         => _detectorResults[3].Pink;   // [3] Wall right
-        public bool DbgDetRightGreen    => _detectorResults[3].Green;
-        public bool DbgProbesActive => ProbesActive;
-        public bool  InWall               => _inWall;
-        public float DbgOverallCoverage   => _dbgOverallCoverage;
-        public float DbgOrangeCoverage    => _dbgOrangeCoverage;
-        public bool DbgOutOfBounds       => _dbgOutOfBounds;
-        public bool FollowSight          => _followSight;
-        public bool CursedSeparated       => _cursedSeparated;
+        public bool DbgDetDown          => GetDebugDetectorResult(0).Pink;   // [0] Feet / down
+        public bool DbgDetDownGreen     => GetDebugDetectorResult(0).Green;
+        public bool DbgDetDownYellow    => GetDebugDetectorResult(0).Yellow && !GetDebugDetectorResult(0).YellowSuppressed;
+        public bool DbgDetUp            => GetDebugDetectorResult(1).Pink;   // [1] Head / up
+        public bool DbgDetUpGreen       => GetDebugDetectorResult(1).Green;
+        public bool DbgDetLeft          => GetDebugDetectorResult(2).Pink;   // [2] Wall left
+        public bool DbgDetLeftGreen     => GetDebugDetectorResult(2).Green;
+        public bool DbgDetRight         => GetDebugDetectorResult(3).Pink;   // [3] Wall right
+        public bool DbgDetRightGreen    => GetDebugDetectorResult(3).Green;
+        public bool DbgProbesActive => UseSyncedProbeDiagnostics
+            ? _syncedDiagnosticProbesActive
+            : ProbesActive;
+        public bool InWall => UseSyncedProbeDiagnostics
+            ? _syncedDiagnosticInWall
+            : _inWall;
+        public float DbgOverallCoverage => UseSyncedProbeDiagnostics
+            ? _syncedDiagnosticOverallCoverage
+            : _dbgOverallCoverage;
+        public float DbgOrangeCoverage => UseSyncedProbeDiagnostics
+            ? _syncedDiagnosticOrangeCoverage
+            : _dbgOrangeCoverage;
+        public bool DbgOutOfBounds => UseSyncedProbeDiagnostics
+            ? _syncedDiagnosticOutOfBounds
+            : _dbgOutOfBounds;
+        public bool FollowSight => UseSyncedProbeDiagnostics
+            ? _syncedDiagnosticFollowSight
+            : _followSight;
+        public bool CursedSeparated => UseSyncedProbeDiagnostics
+            ? _syncedDiagnosticCursedSeparated
+            : _cursedSeparated;
         public bool LinkCableFollowActive  => _linkCableFollow;
-        public int  FollowTrailDotCount  => _followTrailDots.Count;
+        public int FollowTrailDotCount =>
+            UseSyncedProbeDiagnostics
+                ? _syncedFollowTrailDotCount
+                : _followTrailDots.Count;
 
         // Reusable ground/wall detector system.
         // [0] Feet  — down,  priority 2, no group,      green+pink active, acceptTopSurfaces
@@ -305,15 +393,6 @@ namespace SariaMod.Items.Strange
             ProjectileID.Sets.TrailCacheLength[Projectile.type] = 30;
         }
 
-        public override void OnSpawn(IEntitySource source)
-        {
-            if (Main.netMode == NetmodeID.Server
-                && !PsychicFieldSystem.IsSariaSpawnWithinTeamCap(Projectile.owner))
-            {
-                Projectile.Kill();
-            }
-        }
-
         public override bool? CanCutTiles()
         {
             return false;
@@ -354,7 +433,7 @@ namespace SariaMod.Items.Strange
             target.buffImmune[BuffID.Poisoned] = false;
             target.buffImmune[BuffID.Venom] = false;
             target.buffImmune[BuffID.Electrified] = false;
-            modPlayer.SariaXp += 2;
+            modPlayer.AwardSariaXp(2);
             // Use a switch statement on the 'Transform' variable for clarity.
             switch (Transform)
             {
@@ -410,6 +489,25 @@ namespace SariaMod.Items.Strange
             Projectile.tileCollide = false;
             Projectile.minion = true;
         }
+
+        public override void OnSpawn(IEntitySource source)
+        {
+            bool isOwnerAuthority = Main.netMode == NetmodeID.SinglePlayer
+                || (Main.netMode == NetmodeID.MultiplayerClient
+                    && Main.myPlayer == Projectile.owner);
+            if (!isOwnerAuthority
+                || Projectile.owner < 0
+                || Projectile.owner >= Main.maxPlayers)
+            {
+                return;
+            }
+
+            Player player = Main.player[Projectile.owner];
+            _ownerMovementHealthBand = SariaMovementHealthPolicy.DetermineBand(
+                player.statLife,
+                player.statLifeMax2);
+        }
+
         private const int sphereRadius3 = 1;
         private const int sphereRadius2 = 6;
         private const int sphereRadius4 = 32;
@@ -418,6 +516,13 @@ namespace SariaMod.Items.Strange
 
         private void UpdateChannelTime(Player player, FairyPlayer modPlayer)
         {
+            if (Main.netMode == NetmodeID.Server
+                || (Main.netMode == NetmodeID.MultiplayerClient
+                    && Main.myPlayer != Projectile.owner))
+            {
+                return;
+            }
+
             // Note: The logic `ChannelTime < 18` is less than the `ShortChannelThreshold` of 20,
             // so this condition will only be true for a small initial window. This behavior
             // is preserved from your original code.
@@ -428,9 +533,48 @@ namespace SariaMod.Items.Strange
             else if (modPlayer.PlayercanCharge)
             {
                 ChannelTime++;
-                Projectile.netUpdate = true;
             }
         }
+
+        private void UpdateOwnerMovementHealthBand(Player player, bool isOwnerAuthority)
+        {
+            if (!isOwnerAuthority)
+                return;
+
+            // Share only the owner's health-derived movement choice. Every peer still
+            // runs Saria's restored movement, collision probes, and timers locally.
+            SariaMovementHealthBand nextBand = SariaMovementHealthPolicy.DetermineBand(
+                player.statLife,
+                player.statLifeMax2);
+            if (_ownerMovementHealthBand == nextBand)
+                return;
+
+            _ownerMovementHealthBand = nextBand;
+            if (Main.netMode == NetmodeID.MultiplayerClient)
+                Projectile.netUpdate = true;
+        }
+
+        internal void ConsumeFormOverlayHealBallUse()
+        {
+            if (Main.netMode == NetmodeID.Server
+                || (Main.netMode == NetmodeID.MultiplayerClient
+                    && Main.myPlayer != Projectile.owner))
+            {
+                return;
+            }
+
+            bool chargeStateChanged = ChannelTime != 0
+                || ChannelState != 0
+                || IsCharging != 0;
+            FormOverlayHealBallUseConsumed = true;
+            ChannelTime = 0;
+            ChannelState = 0;
+            IsCharging = 0;
+
+            if (chargeStateChanged)
+                Projectile.netUpdate = true;
+        }
+
         private void SpawnTransformUI(Player player)
         {
             // Ensure only the owner of the projectile can spawn the UI
@@ -452,48 +596,57 @@ namespace SariaMod.Items.Strange
         }
         private void HandleChannelRelease(Player player, bool NotActive)
         {
-            int veilBubbleType = ModContent.ProjectileType<Transform>();
-            // This loop iterates through all projectiles to find the Transform UI.
-            // This is kept identical to your original code to preserve functionality.
-            for (int i = 0; i < Main.projectile.Length; i++)
+            if (Main.netMode == NetmodeID.Server
+                || (Main.netMode == NetmodeID.MultiplayerClient
+                    && Main.myPlayer != Projectile.owner))
             {
-                if (Main.projectile[i].active && i != Projectile.whoAmI && ChannelTime > 0 && (Main.projectile[i].type == veilBubbleType && Main.projectile[i].owner == Projectile.owner))
+                return;
+            }
+
+            int releasedChannelTime = ChannelTime;
+            if (releasedChannelTime <= ShortChannelThreshold)
+            {
+                // Handle early channel release (form change).
+                if (CantAttackTimer > 0 && Projectile.frame >= 44 && Projectile.frame < 56)
                 {
-                    if (ChannelTime <= ShortChannelThreshold)
-                    {
-                        // Handle early channel release (form change)
-                        if (CantAttackTimer > 0 && Projectile.frame >= 44 && Projectile.frame < 56)
-                        {
-                            Projectile.frame = 56;
-                        }
-                        else if (ChangeForm <= 0)
-                        {
-                            SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/OptionsUp"), player.Center);
-                            ChangeForm = 1;
-                        }
-                    }
-                    else if (ChannelTime > ShortChannelThreshold && NotActive)
-                    {
-                        // Handle charged attack and cooldown
-                        ChannelState = 0;
-                        // Condition derived from original `if (CanChanneltoBeginWith)` check
-                        if (ChannelTime > ShortChannelThreshold && NotActive && !SariaTalking && !IsTransforming)
-                        {
-                            ChannelAttack = 1;
-                            Projectile.ai[0] = 1;
-                        }
-                    }
-                    else
-                    {
-                        // Handle other release scenarios (e.g., in a non-active state)
-                        ChannelState = 0;
-                    }
-                    // Actions common to all release scenarios
-                    Main.projectile[i].Kill();
-                    Projectile.netUpdate = true;
-                    ChannelTime = 0;
+                    Projectile.frame = 56;
+                }
+                else if (ChangeForm <= 0)
+                {
+                    SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/OptionsUp"), player.Center);
+                    ChangeForm = 1;
                 }
             }
+            else if (NotActive)
+            {
+                // The gameplay transition is independent of the Transform UI
+                // replica. If that visual projectile is missing, a valid
+                // release still starts exactly one charged attack.
+                if (!SariaTalking && !IsTransforming)
+                {
+                    ChannelAttack = 1;
+                    Projectile.ai[0] = 1;
+                }
+            }
+
+            ChannelState = 0;
+            IsCharging = 0;
+            ChannelTime = 0;
+
+            int veilBubbleType = ModContent.ProjectileType<Transform>();
+            for (int i = 0; i < Main.projectile.Length; i++)
+            {
+                Projectile candidate = Main.projectile[i];
+                if (candidate.active
+                    && i != Projectile.whoAmI
+                    && candidate.type == veilBubbleType
+                    && candidate.owner == Projectile.owner)
+                {
+                    candidate.Kill();
+                }
+            }
+
+            Projectile.netUpdate = true;
         }
 
         public override void Kill(int timeLeft)

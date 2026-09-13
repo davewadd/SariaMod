@@ -162,7 +162,7 @@ namespace SariaMod.Items.Ruby
             target.buffImmune[BuffID.Electrified] = false;
             target.buffImmune[ModContent.BuffType<Burning2>()] = false;
             target.AddBuff(ModContent.BuffType<Burning2>(), 200);
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             SpawnExplosionOnce(player, modPlayer);
             SoundEngine.PlaySound(SoundID.Item116, base.Projectile.Center);
         }

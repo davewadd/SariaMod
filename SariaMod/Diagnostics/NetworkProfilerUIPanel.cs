@@ -9,12 +9,8 @@ using Terraria.UI;
 namespace SariaMod.Diagnostics
 {
     /// <summary>
-    /// Right-side toggle button + last-packet inspector panel.
-    /// Press the "Net" button to open/close. When open it shows every field
-    /// of the most recently received packet, how many bytes each field used,
-    /// and the packet total received byte count.
+    /// Right-side StatLower GPU status control plus packet inspector.
     /// Only visible in dev builds (gated by NetworkProfilerUISystem.DebugEnabled).
-    /// Open state persisted via FairyPlayer.NetworkProfilerOpen.
     /// </summary>
     public class NetworkProfilerUIPanel : UIState
     {
@@ -28,9 +24,14 @@ namespace SariaMod.Diagnostics
 
         private static readonly Color PanelBg      = new Color(20,  25,  35,  230);
         private static readonly Color PanelBorder   = new Color(70,  90,  110, 255);
-        private static readonly Color ButtonBg      = new Color(40,  50,  65,  230);
-        private static readonly Color ButtonBgHover = new Color(60,  75,  95,  240);
-        private static readonly Color ButtonText    = new Color(200, 220, 240);
+        private static readonly Color ExperimentOffBg       = new Color(54,  59,  67,  240);
+        private static readonly Color ExperimentOffHover    = new Color(73,  80,  90,  250);
+        private static readonly Color ExperimentOffBorder   = new Color(128, 136, 146, 255);
+        private static readonly Color ExperimentOffText     = new Color(225, 230, 236);
+        private static readonly Color ExperimentOnBg        = new Color(35,  84,  53,  240);
+        private static readonly Color ExperimentOnHover     = new Color(48, 112,  72,  250);
+        private static readonly Color ExperimentOnBorder    = new Color(103, 220, 137, 255);
+        private static readonly Color ExperimentOnText      = new Color(188, 255, 207);
         private static readonly Color HeaderColor   = new Color(150, 200, 255);
         private static readonly Color RowName       = new Color(220, 230, 240);
         private static readonly Color ValueColor    = new Color(140, 220, 140);
@@ -48,34 +49,46 @@ namespace SariaMod.Diagnostics
             if (!NetworkProfilerUISystem.DebugEnabled)
                 return;
 
-            DrawToggleButton(spriteBatch);
+            DrawDebugToggleButton(spriteBatch);
 
             if (PanelOpen)
                 DrawPanel(spriteBatch);
         }
 
-        private void DrawToggleButton(SpriteBatch spriteBatch)
+        private void DrawDebugToggleButton(SpriteBatch spriteBatch)
         {
             int x = Main.screenWidth - ButtonWidth - ButtonMarginRight;
             int y = (Main.screenHeight - ButtonHeight) / 2;
             Rectangle btnRect = new Rectangle(x, y, ButtonWidth, ButtonHeight);
 
             bool hover = btnRect.Contains(Main.mouseX, Main.mouseY);
-            if (hover && Main.mouseLeft && Main.mouseLeftRelease)
+            bool useNewRenderer = true;
+            if (hover && Main.mouseRight && Main.mouseRightRelease)
             {
                 PanelOpen = !PanelOpen;
-                Main.mouseLeftRelease = false;
+                Main.mouseRightRelease = false;
             }
+            Color background = useNewRenderer
+                ? hover ? ExperimentOnHover : ExperimentOnBg
+                : hover ? ExperimentOffHover : ExperimentOffBg;
+            Color border = useNewRenderer ? ExperimentOnBorder : ExperimentOffBorder;
+            Color textColor = useNewRenderer ? ExperimentOnText : ExperimentOffText;
+            DrawRect(spriteBatch, btnRect, background, border);
 
-            DrawRect(spriteBatch, btnRect, hover ? ButtonBgHover : ButtonBg, PanelBorder);
-
-            string label    = PanelOpen ? "Net [x]" : "Net";
+            string label    = useNewRenderer ? "DEBUG ON" : "DEBUG OFF";
             Vector2 tsz     = FontAssets.MouseText.Value.MeasureString(label) * 0.75f;
             Vector2 textPos = new Vector2(x + (ButtonWidth - tsz.X) / 2f, y + (ButtonHeight - tsz.Y) / 2f);
-            Utils.DrawBorderString(spriteBatch, label, textPos, ButtonText, 0.75f);
+            Utils.DrawBorderString(spriteBatch, label, textPos, textColor, 0.75f);
 
             if (hover)
+            {
                 Main.LocalPlayer.mouseInterface = true;
+                Main.hoverItemName =
+                    "StatLower NEW FX debug control.\n"
+                    + "Left-click: no action; NEW FX is permanent.\n"
+                    + "Right-click: packet inspector.\n"
+                    + "Uses the cached Saria silhouette.";
+            }
         }
 
         private void DrawPanel(SpriteBatch spriteBatch)

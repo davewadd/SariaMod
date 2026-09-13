@@ -3,6 +3,7 @@ using SariaMod.Buffs;
 using SariaMod.Dusts;
 using SariaMod.Items.Ruby;
 using SariaMod.Netcode;
+using System;
 using System.IO;
 using Terraria;
 using Terraria.Audio;
@@ -185,23 +186,53 @@ namespace SariaMod.Items.Strange
                 }
             }
 
-            FairyPlayer ownerState = player.Fairy();
-            float persistenceUpgrade = ownerState != null && ownerState.HasRovaSentryPersistenceUpgrade ? 1f : 0f;
+            int sariaHandle = -1;
+            Projectile owningSaria = null;
+            Saria owningSariaState = null;
+            for (int i = 0; i < Main.maxProjectiles; i++)
+            {
+                Projectile candidate = Main.projectile[i];
+                if (candidate.active
+                    && candidate.owner == Projectile.owner
+                    && candidate.ModProjectile is Saria saria)
+                {
+                    sariaHandle = RovaProjectileLink.GetHandle(candidate);
+                    owningSaria = candidate;
+                    owningSariaState = saria;
+                    break;
+                }
+            }
 
+            if (sariaHandle < 0 || owningSaria == null)
+                return;
+
+            if (Main.netMode == NetmodeID.MultiplayerClient)
+            {
+                RovaLifecycleNetworking.SpawnProvisionalCenter(
+                    Projectile.GetSource_FromThis(),
+                    Projectile.Center,
+                    owningSariaState.CurrentDamageScaleValue,
+                    Projectile.owner,
+                    sariaHandle,
+                    RovaPersistenceUpgrade);
+                return;
+            }
+
+            FairyPlayer ownerState = player.Fairy();
+            float persistenceUpgrade = ownerState != null
+                && ownerState.HasRovaSentryPersistenceUpgrade
+                    ? 1f
+                    : 0f;
             Projectile.NewProjectile(
                 Projectile.GetSource_FromThis(),
-                Projectile.Center.X,
-                Projectile.Center.Y,
-                0f,
-                0f,
+                Projectile.Center,
+                Vector2.Zero,
                 ModContent.ProjectileType<RovaCenter>(),
-                Projectile.damage,
+                owningSariaState.CurrentDamageScaleValue,
                 0f,
                 Projectile.owner,
                 persistenceUpgrade,
-                RovaProjectileLink.GetHandle(Projectile));
-
-            // NewProjectile performs the normal owner-client synchronization.
+                sariaHandle);
         }
 
         public override void ModifyHitNPC(NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)

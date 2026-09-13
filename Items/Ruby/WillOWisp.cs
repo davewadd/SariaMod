@@ -88,7 +88,7 @@ namespace SariaMod.Items.Ruby
             target.buffImmune[BuffID.Electrified] = false;
             target.AddBuff(ModContent.BuffType<GhostBurning>(), 6400);
             target.AddBuff(BuffID.Confused, 300);
-            modPlayer.SariaXp++;
+            modPlayer.AwardSariaXp(1);
             damage = 1;
             knockback = 30;
             if (target.position.X + (float)(target.width / 2) > Projectile.position.X + (float)(Projectile.width / 2))

@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SariaMod.Netcode;
 using System;
 using System.Collections.Generic;
 using Terraria;
@@ -27,6 +28,9 @@ namespace SariaMod.Items.Ruby
         private int CeilingEmberSpawnDelay = 18;
         private int MissingParentTimer;
         private int BeamProjectileIndex = -1;
+        private int ParentCenterEpoch;
+        private int ParentShotSequence;
+        private int ParentOwner = -1;
         private bool CapGlobsInitialized;
         private bool PersistentCapColorsInitialized;
         private bool HasPreviousEndpointPosition;
@@ -74,25 +78,28 @@ namespace SariaMod.Items.Ruby
             Projectile.penetrate = -1;
             Projectile.timeLeft = 2;
             Projectile.ignoreWater = true;
-            Projectile.netImportant = true;
+            Projectile.netImportant = false;
         }
 
         public override void AI()
         {
             int beamHandle = (int)Projectile.ai[0];
             Projectile beamProjectile = RovaProjectileLink.Find<RovaBeam>(
-                Projectile.owner,
+                ParentOwner,
                 beamHandle,
                 ref BeamProjectileIndex);
-            if (beamProjectile == null || beamProjectile.ModProjectile is not RovaBeam beam)
+            if (beamProjectile == null
+                || beamProjectile.ModProjectile is not RovaBeam beam
+                || !MatchesParent(beam))
             {
-                if (Main.netMode == NetmodeID.MultiplayerClient && MissingParentTimer++ < ParentResolveGraceTicks)
+                if (Main.netMode == NetmodeID.MultiplayerClient
+                    && MissingParentTimer++ < ParentResolveGraceTicks)
                 {
                     Projectile.timeLeft = 2;
                     return;
                 }
 
-                Projectile.Kill();
+                ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(Projectile);
                 return;
             }
 
@@ -112,7 +119,8 @@ namespace SariaMod.Items.Ruby
                 UpdateCapGlobs(beam, endpointMovement);
 
             if (Main.netMode == NetmodeID.SinglePlayer
-                || (Main.netMode == NetmodeID.MultiplayerClient && Main.myPlayer == Projectile.owner))
+                || (Main.netMode == NetmodeID.MultiplayerClient
+                    && Main.myPlayer == ParentOwner))
                 UpdateCeilingEmberDrops(beam);
 
             Lighting.AddLight(
@@ -153,24 +161,32 @@ namespace SariaMod.Items.Ruby
                 + surfaceTangent * Main.rand.NextFloat(-0.75f, 0.75f);
             int damage = Math.Max(1, beam.Projectile.damage / 4);
 
-            Projectile.NewProjectile(
+            int emberIndex = Projectile.NewProjectile(
                 Projectile.GetSource_FromThis(),
                 spawnPosition,
                 velocity,
                 ModContent.ProjectileType<RovaEmber>(),
                 damage,
                 0f,
-                Projectile.owner);
+                ParentOwner);
+            if (Main.projectile.IndexInRange(emberIndex)
+                && Main.projectile[emberIndex].ModProjectile is RovaEmber ember)
+            {
+                ember.SetSourceOwner(ParentOwner);
+                Main.projectile[emberIndex].netUpdate = true;
+            }
         }
 
         public override bool PreDraw(ref Color lightColor)
         {
             int beamHandle = (int)Projectile.ai[0];
             Projectile beamProjectile = RovaProjectileLink.Find<RovaBeam>(
-                Projectile.owner,
+                ParentOwner,
                 beamHandle,
                 ref BeamProjectileIndex);
-            if (beamProjectile == null || beamProjectile.ModProjectile is not RovaBeam beam)
+            if (beamProjectile == null
+                || beamProjectile.ModProjectile is not RovaBeam beam
+                || !MatchesParent(beam))
             {
                 return false;
             }
@@ -227,6 +243,35 @@ namespace SariaMod.Items.Ruby
                 alpha);
             DrawFlyingGlobs(pixel, widthScale, alpha);
             return false;
+        }
+
+        internal void ConfigureLocalParent(
+            int parentOwner,
+            int parentHandle,
+            int centerEpoch,
+            int shotSequence)
+        {
+            ParentOwner = parentOwner;
+            Projectile.ai[0] = parentHandle;
+            ParentCenterEpoch = centerEpoch;
+            ParentShotSequence = shotSequence;
+            Projectile.ai[1] = shotSequence;
+            ProjectileOwnershipSafetySystem.DetachLocalVisualIdentity(
+                Projectile);
+        }
+
+        internal bool MatchesParent(RovaBeam beam)
+        {
+            return beam != null
+                && beam.Projectile.owner == ParentOwner
+                && RovaProjectileLink.Matches<RovaBeam>(
+                    beam.Projectile,
+                    ParentOwner,
+                    (int)Projectile.ai[0])
+                && (Main.netMode == NetmodeID.SinglePlayer
+                    || (beam.CenterEpochValue == ParentCenterEpoch
+                        && beam.ShotSequence == ParentShotSequence
+                        && (int)Projectile.ai[1] == ParentShotSequence));
         }
 
         private static void DrawBeamEndcap(

@@ -10,6 +10,8 @@ using Terraria.DataStructures;
 using Terraria.GameContent;
 using Terraria.ID;
 using Terraria.ModLoader;
+using SariaMod.Diagnostics;
+using SariaMod.Performance;
 
 namespace SariaMod
 {
@@ -27,6 +29,24 @@ namespace SariaMod
         private const int MaximumCachedMaskBytes = 32 * 1024 * 1024;
         private const float MinimumPlayerFlameSpacingSquared = 64f;
         private const float MinimumPlayerIceSpacingSquared = 49f;
+        private const float MinimumBodyFlameScale = 0.24f;
+        private const float MaximumBodyFlameScale = 0.78f;
+        private const float MinimumBodyFlameGeometryScale = 0.55f;
+        private const float MaximumBodyFlameGeometryScale = 1.35f;
+        private const float FlameReferenceBodyWidth = 24f;
+        private const float FlameScaleVariationMinimum = 0.88f;
+        private const float FlameScaleVariationMaximum = 1.12f;
+        private const float SmallIceGoreBodyWidth = 12f;
+        private const int MaximumNpcLargeIceGoreCount = 2;
+        private const float PlayerIceGoreScaleMinimum = 0.30f;
+        private const float PlayerIceGoreScaleMaximum = 0.42f;
+        private const int PlayerIceFadeTransitionTicks = 120;
+
+        private enum IceGoreVariant
+        {
+            Small,
+            Large
+        }
 
         // Flame's later frames begin before the full 64-pixel cell ends. These
         // baselines keep the following frame from bleeding into the current one.
@@ -50,11 +70,31 @@ namespace SariaMod
             new Vector2(-0.10f, 0.08f)
         };
 
+        // Keep the player face clear. The large shard is reserved for the lower
+        // body, while the two small shards sit out on the sides of the torso.
+        private static readonly Vector2[] PlayerIceAnchors =
+        {
+            new Vector2(0.00f, 0.34f),
+            new Vector2(-0.38f, 0.10f),
+            new Vector2(0.38f, 0.16f)
+        };
+
         private static readonly Dictionary<SpriteMaskKey, SpriteAlphaMask> AlphaMaskCache =
             new Dictionary<SpriteMaskKey, SpriteAlphaMask>();
         private static readonly Queue<SpriteMaskKey> AlphaMaskCacheOrder = new Queue<SpriteMaskKey>();
         private static readonly int[] PlayerBodyDrawStarts = new int[Main.maxPlayers];
         private static readonly List<DrawData>[] PlayerBodyDrawCaches = new List<DrawData>[Main.maxPlayers];
+        // Freeze the texture choice for each NPC and anchor until that NPC slot is
+        // reset for a new spawn. This keeps an attached shard from changing images
+        // as animation frames alter the sampled local body width.
+        private static readonly IceGoreVariant[,] NpcIceGoreVariants =
+            new IceGoreVariant[Main.maxNPCs, BodyAnchors.Length];
+        private static readonly bool[] NpcIceGoreVariantsInitialized = new bool[Main.maxNPCs];
+        // Cosmetic client state only. Normal player buff synchronization determines
+        // when each observer starts these short fades.
+        private static readonly int[] PlayerFlameFadeTicks = new int[Main.maxPlayers];
+        private static readonly int[] PlayerIceFadeTicks = new int[Main.maxPlayers];
+        private static bool playerFadeDiagnosticsLogged;
         private static Texture2D cachedFlameTexture;
         private static Texture2D cachedIceGore1Texture;
         private static Texture2D cachedIceGore2Texture;
@@ -68,21 +108,175 @@ namespace SariaMod
             cachedIceGore1Texture = null;
             cachedIceGore2Texture = null;
             cachedMaskBytes = 0;
+            PerformanceProfiler.SetCounter(PerformanceCounter.MaskCacheEntries, 0);
+            PerformanceProfiler.SetCounter(PerformanceCounter.MaskCacheBytes, 0);
             Array.Clear(PlayerBodyDrawStarts, 0, PlayerBodyDrawStarts.Length);
             Array.Clear(PlayerBodyDrawCaches, 0, PlayerBodyDrawCaches.Length);
+            Array.Clear(NpcIceGoreVariants, 0, NpcIceGoreVariants.Length);
+            Array.Clear(NpcIceGoreVariantsInitialized, 0, NpcIceGoreVariantsInitialized.Length);
+            ClearPlayerFlameFades();
+            ClearPlayerIceFades();
+            playerFadeDiagnosticsLogged = false;
+        }
+
+        internal static void ResetNPCIceGoreVariants(int npcIndex)
+        {
+            if (npcIndex < 0 || npcIndex >= NpcIceGoreVariantsInitialized.Length)
+            {
+                return;
+            }
+
+            NpcIceGoreVariantsInitialized[npcIndex] = false;
+        }
+
+        internal static void ClearPlayerFlameFades()
+        {
+            Array.Clear(PlayerFlameFadeTicks, 0, PlayerFlameFadeTicks.Length);
+        }
+
+        internal static void ClearPlayerIceFades()
+        {
+            Array.Clear(PlayerIceFadeTicks, 0, PlayerIceFadeTicks.Length);
+        }
+
+        internal static void UpdatePlayerFlameFades()
+        {
+            if (Main.dedServ)
+            {
+                return;
+            }
+
+            Player[] players = Main.player;
+            int playerCount = players?.Length ?? 0;
+            int boundedPlayerCount = Math.Min(PlayerFlameFadeTicks.Length, playerCount);
+            if (!playerFadeDiagnosticsLogged)
+            {
+                int activePlayerCount = 0;
+                for (int i = 0; i < boundedPlayerCount; i++)
+                {
+                    if (players[i]?.active == true)
+                    {
+                        activePlayerCount++;
+                    }
+                }
+
+                SariaDebug.LogSilent(
+                    "PlayerVisuals",
+                    $"PLAYER_FADE_INIT tick={Main.GameUpdateCount} " +
+                    $"mainMaxPlayers={Main.maxPlayers} playerArrayLength={playerCount} " +
+                    $"fadeArrayLength={PlayerFlameFadeTicks.Length} activePlayers={activePlayerCount}");
+                playerFadeDiagnosticsLogged = true;
+            }
+
+            for (int i = 0; i < boundedPlayerCount; i++)
+            {
+                Player player = players[i];
+                if (player == null || !player.active || player.dead)
+                {
+                    PlayerFlameFadeTicks[i] = 0;
+                    PlayerIceFadeTicks[i] = 0;
+                    continue;
+                }
+                else if (IsPlayerBurning2Active(player))
+                {
+                    PlayerFlameFadeTicks[i] = CharredNPCVisualManager.BodyFlameFadeOutTicks;
+                }
+                else if (PlayerFlameFadeTicks[i] > 0)
+                {
+                    PlayerFlameFadeTicks[i]--;
+                }
+
+                if (IsPlayerIceActive(player))
+                {
+                    if (PlayerIceFadeTicks[i] < PlayerIceFadeTransitionTicks)
+                    {
+                        PlayerIceFadeTicks[i]++;
+                    }
+                }
+                else if (PlayerIceFadeTicks[i] > 0)
+                {
+                    PlayerIceFadeTicks[i]--;
+                }
+            }
+
+            for (int i = boundedPlayerCount; i < PlayerFlameFadeTicks.Length; i++)
+            {
+                PlayerFlameFadeTicks[i] = 0;
+                PlayerIceFadeTicks[i] = 0;
+            }
+        }
+
+        internal static bool IsPlayerBurning2Active(Player player)
+        {
+            return player != null
+                && player.active
+                && (player.HasBuff(ModContent.BuffType<Burning2>())
+                    || player.HasBuff(ModContent.BuffType<Extinguished>())
+                    || (player.TryGetModPlayer(out FairyPlayer fairyPlayer)
+                        && fairyPlayer.Burning2));
+        }
+
+        internal static float GetPlayerFlameOpacity(Player player)
+        {
+            if (player == null || player.whoAmI < 0 || player.whoAmI >= PlayerFlameFadeTicks.Length)
+            {
+                return 0f;
+            }
+
+            if (IsPlayerBurning2Active(player))
+            {
+                return 1f;
+            }
+
+            return PlayerFlameFadeTicks[player.whoAmI]
+                / (float)CharredNPCVisualManager.BodyFlameFadeOutTicks;
+        }
+
+        internal static bool IsPlayerIceActive(Player player)
+        {
+            return player != null
+                && player.active
+                && (player.HasBuff(ModContent.BuffType<Frostburn2>())
+                    || player.HasBuff(ModContent.BuffType<Frostburn3>())
+                    || player.HasBuff(ModContent.BuffType<Frozen2>())
+                    || player.HasBuff(BuffID.Chilled)
+                    || player.frozen
+                    || (player.TryGetModPlayer(out FairyPlayer fairyPlayer)
+                        && fairyPlayer.Frostburn2));
+        }
+
+        internal static float GetPlayerIceOpacity(Player player)
+        {
+            if (player == null || player.whoAmI < 0 || player.whoAmI >= PlayerIceFadeTicks.Length)
+            {
+                return 0f;
+            }
+
+            return MathHelper.Clamp(
+                PlayerIceFadeTicks[player.whoAmI]
+                    / (float)PlayerIceFadeTransitionTicks,
+                0f,
+                1f);
         }
 
         internal static void DrawNPCFlames(NPC npc, SpriteBatch spriteBatch, Vector2 screenPosition)
         {
+            bool burning2Active = npc != null
+                && (npc.GetGlobalNPC<FairyGlobalNPC>().Burning2
+                    || npc.HasBuff(ModContent.BuffType<Burning2>()));
+            float effectStrength = burning2Active
+                ? 1f
+                : CharredNPCVisualManager.GetBodyFlameOpacity(npc?.whoAmI ?? -1);
             if (Main.netMode == Terraria.ID.NetmodeID.Server
                 || npc == null
                 || !npc.active
                 || npc.IsABestiaryIconDummy
-                || (!npc.GetGlobalNPC<FairyGlobalNPC>().Burning2
-                    && !npc.HasBuff(ModContent.BuffType<Burning2>())))
+                || effectStrength <= 0f)
             {
                 return;
             }
+
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.BurningFlameDraw);
 
             if (!TryGetNPCBodyMask(npc, out Rectangle sourceRectangle, out SpriteAlphaMask mask))
             {
@@ -91,25 +285,26 @@ namespace SariaMod
 
             float visualSize = Math.Max(mask.OpaqueBounds.Width, mask.OpaqueBounds.Height) * npc.scale;
             int flameCount = GetBodyVisualCount(visualSize);
-            float flameScale = MathHelper.Clamp(0.38f + visualSize / 500f, 0.40f, 0.68f);
-            List<int> usedPoints = new List<int>(flameCount);
+            float fallbackFlameScale = MathHelper.Clamp(0.38f + visualSize / 500f, 0.40f, 0.68f);
+            int[] bodyAnchorSampleIndices = mask.GetBodyAnchorSampleIndices();
+            float[] bodyAnchorOpaqueWidths = mask.GetBodyAnchorOpaqueWidths();
 
             for (int i = 0; i < flameCount; i++)
             {
-                Vector2 target = GetMaskTarget(mask, BodyAnchors[i]);
-                int pointIndex = FindNearestUnusedPoint(mask.OpaqueSamples, target, usedPoints);
+                int pointIndex = bodyAnchorSampleIndices[i];
                 if (pointIndex < 0)
                 {
                     continue;
                 }
 
-                usedPoints.Add(pointIndex);
                 Vector2 sourcePoint = mask.OpaqueSamples[pointIndex];
                 Vector2 worldPosition = GetNPCBodyWorldPosition(npc, sourceRectangle, sourcePoint);
+                float localBodyThickness = bodyAnchorOpaqueWidths[i] * Math.Abs(npc.scale);
                 DrawFlameSprite(
                     spriteBatch,
                     worldPosition - screenPosition,
-                    flameScale,
+                    GetFlameScale(localBodyThickness, npc.whoAmI * 17 + i * 31, fallbackFlameScale),
+                    effectStrength,
                     npc.whoAmI * 17 + i * 31,
                     (npc.whoAmI + i) % 2 == 0);
             }
@@ -140,18 +335,18 @@ namespace SariaMod
             float visualSize = Math.Max(mask.OpaqueBounds.Width, mask.OpaqueBounds.Height) * npc.scale;
             int iceGoreCount = GetBodyVisualCount(visualSize);
             float iceGoreScale = MathHelper.Clamp(0.42f + visualSize / 220f, 0.48f, 0.95f);
-            List<int> usedPoints = new List<int>(iceGoreCount);
+            int[] bodyAnchorSampleIndices = mask.GetBodyAnchorSampleIndices();
+            float[] bodyAnchorOpaqueWidths = mask.GetBodyAnchorOpaqueWidths();
+            PrepareNPCIceGoreVariants(npc, bodyAnchorOpaqueWidths);
 
             for (int i = 0; i < iceGoreCount; i++)
             {
-                Vector2 target = GetMaskTarget(mask, BodyAnchors[i]);
-                int pointIndex = FindNearestUnusedPoint(mask.OpaqueSamples, target, usedPoints);
+                int pointIndex = bodyAnchorSampleIndices[i];
                 if (pointIndex < 0)
                 {
                     continue;
                 }
 
-                usedPoints.Add(pointIndex);
                 Vector2 worldPosition = GetNPCBodyWorldPosition(
                     npc,
                     sourceRectangle,
@@ -164,15 +359,20 @@ namespace SariaMod
                     effectStrength,
                     npc.whoAmI * 23 + i * 37,
                     (npc.whoAmI + i) % 2 == 0,
-                    i % 3 != 2);
+                    NpcIceGoreVariants[npc.whoAmI, i] == IceGoreVariant.Large);
             }
         }
 
         internal static void AddPlayerFlames(ref PlayerDrawSet drawInfo)
         {
+            using var performanceScope =
+                PerformanceProfiler.Measure(PerformanceCategory.PlayerBurningFlameDraw);
+
             Player player = drawInfo.drawPlayer;
+            float effectStrength = GetPlayerFlameOpacity(player);
             if (player.whoAmI < 0
                 || player.whoAmI >= PlayerBodyDrawStarts.Length
+                || effectStrength <= 0f
                 || !ReferenceEquals(PlayerBodyDrawCaches[player.whoAmI], drawInfo.DrawDataCache))
             {
                 return;
@@ -215,10 +415,17 @@ namespace SariaMod
                 }
 
                 usedPoints.Add(bodyPoint);
+                float localBodyThickness = GetLocalPlayerOpaqueWidth(
+                    bodyPoint,
+                    searchArea,
+                    drawInfo.DrawDataCache,
+                    bodyDrawDataStart,
+                    originalDrawDataCount);
                 AddFlameDrawData(
                     drawInfo.DrawDataCache,
                     bodyPoint,
-                    0.40f,
+                    GetFlameScale(localBodyThickness, player.whoAmI * 19 + i * 29, 0.40f),
+                    effectStrength,
                     player.whoAmI * 19 + i * 29,
                     (player.whoAmI + i) % 2 == 0);
             }
@@ -227,8 +434,10 @@ namespace SariaMod
         internal static void AddPlayerIceGores(ref PlayerDrawSet drawInfo)
         {
             Player player = drawInfo.drawPlayer;
+            float effectStrength = GetPlayerIceOpacity(player);
             if (player.whoAmI < 0
                 || player.whoAmI >= PlayerBodyDrawStarts.Length
+                || effectStrength <= 0f
                 || !ReferenceEquals(PlayerBodyDrawCaches[player.whoAmI], drawInfo.DrawDataCache))
             {
                 return;
@@ -248,14 +457,17 @@ namespace SariaMod
                 player.width + 12,
                 player.height + 8);
             float visualSize = Math.Max(searchArea.Width, searchArea.Height);
-            int iceGoreCount = GetBodyVisualCount(visualSize);
-            float iceGoreScale = MathHelper.Clamp(0.42f + visualSize / 220f, 0.48f, 0.95f);
+            int iceGoreCount = Math.Min(GetBodyVisualCount(visualSize), PlayerIceAnchors.Length);
+            float iceGoreScale = MathHelper.Clamp(
+                0.28f + visualSize / 500f,
+                PlayerIceGoreScaleMinimum,
+                PlayerIceGoreScaleMaximum);
             List<Vector2> usedPoints = new List<Vector2>(iceGoreCount);
-            Lighting.AddLight(player.Center, new Vector3(0.6f, 0.85f, 1f) * 0.45f);
+            Lighting.AddLight(player.Center, new Vector3(0.6f, 0.85f, 1f) * (0.45f * effectStrength));
 
             for (int i = 0; i < iceGoreCount; i++)
             {
-                Vector2 anchor = BodyAnchors[i];
+                Vector2 anchor = PlayerIceAnchors[i];
                 Vector2 target = new Vector2(
                     searchArea.Center.X + anchor.X * searchArea.Width,
                     searchArea.Center.Y + anchor.Y * searchArea.Height);
@@ -279,10 +491,10 @@ namespace SariaMod
                     worldPosition,
                     bodyPoint,
                     iceGoreScale,
-                    1f,
+                    effectStrength,
                     player.whoAmI * 31 + i * 41,
                     (player.whoAmI + i) % 2 == 0,
-                    i % 3 != 2);
+                    i == 0);
             }
         }
 
@@ -366,12 +578,15 @@ namespace SariaMod
         private static int FindNearestUnusedPoint(
             List<Vector2> points,
             Vector2 target,
-            List<int> usedPoints)
+            List<int> usedPoints,
+            out int candidatesScanned)
         {
             int bestIndex = -1;
             float bestDistanceSquared = float.MaxValue;
+            candidatesScanned = 0;
             for (int i = 0; i < points.Count; i++)
             {
+                candidatesScanned++;
                 if (usedPoints.Contains(i))
                 {
                     continue;
@@ -453,6 +668,104 @@ namespace SariaMod
             return false;
         }
 
+        private static float GetLocalPlayerOpaqueWidth(
+            Vector2 bodyPoint,
+            Rectangle searchArea,
+            List<DrawData> drawDataCache,
+            int bodyDrawDataStart,
+            int bodyDrawDataEnd)
+        {
+            int centerX = Math.Clamp((int)Math.Floor(bodyPoint.X), searchArea.Left, searchArea.Right - 1);
+            int centerY = Math.Clamp((int)Math.Floor(bodyPoint.Y), searchArea.Top, searchArea.Bottom - 1);
+            float widthSum = 0f;
+            float weightSum = 0f;
+
+            // A short vertical average avoids making the flame size depend on a
+            // single aliased row while keeping the measurement local to this limb
+            // or body section.
+            for (int yOffset = -2; yOffset <= 2; yOffset++)
+            {
+                int y = centerY + yOffset;
+                if (y < searchArea.Top || y >= searchArea.Bottom
+                    || !IsOpaqueInPlayerDrawData(
+                        new Vector2(centerX, y),
+                        drawDataCache,
+                        bodyDrawDataStart,
+                        bodyDrawDataEnd))
+                {
+                    continue;
+                }
+
+                int left = centerX;
+                while (left > searchArea.Left
+                    && IsOpaqueInPlayerDrawData(
+                        new Vector2(left - 1, y),
+                        drawDataCache,
+                        bodyDrawDataStart,
+                        bodyDrawDataEnd))
+                {
+                    left--;
+                }
+
+                int right = centerX;
+                while (right < searchArea.Right - 1
+                    && IsOpaqueInPlayerDrawData(
+                        new Vector2(right + 1, y),
+                        drawDataCache,
+                        bodyDrawDataStart,
+                        bodyDrawDataEnd))
+                {
+                    right++;
+                }
+
+                float weight = 3f - Math.Abs(yOffset);
+                widthSum += (right - left + 1) * weight;
+                weightSum += weight;
+            }
+
+            return weightSum > 0f ? widthSum / weightSum : 0f;
+        }
+
+        private static float GetFlameScale(
+            float localBodyThickness,
+            int variationSeed,
+            float fallbackScale)
+        {
+            float geometryScale = MinimumBodyFlameGeometryScale;
+            if (localBodyThickness > 0f)
+            {
+                // Thin sections such as legs stay compact, while broad torso
+                // sections can carry a noticeably larger flame.
+                float thicknessProgress = MathHelper.Clamp(
+                    localBodyThickness / FlameReferenceBodyWidth,
+                    0f,
+                    1f);
+                geometryScale = MathHelper.Lerp(
+                    MinimumBodyFlameGeometryScale,
+                    MaximumBodyFlameGeometryScale,
+                    thicknessProgress);
+            }
+            else
+            {
+                geometryScale = fallbackScale > 0f
+                    ? 1f
+                    : MinimumBodyFlameGeometryScale;
+            }
+
+            float scale = fallbackScale * geometryScale;
+
+            int hash = unchecked(variationSeed * 1103515245 + 12345);
+            float random = (hash & 0x7fffffff) / (float)int.MaxValue;
+            float variation = MathHelper.Lerp(
+                FlameScaleVariationMinimum,
+                FlameScaleVariationMaximum,
+                random);
+            return MathHelper.Clamp(
+                scale * variation,
+                MinimumBodyFlameScale,
+                MaximumBodyFlameScale);
+        }
+
         private static bool IsOpaqueInPlayerDrawData(
             Vector2 screenPoint,
             List<DrawData> drawDataCache,
@@ -526,6 +839,7 @@ namespace SariaMod
             SpriteBatch spriteBatch,
             Vector2 screenPosition,
             float scale,
+            float effectStrength,
             int animationOffset,
             bool flipHorizontally)
         {
@@ -544,7 +858,7 @@ namespace SariaMod
                 flameTexture,
                 screenPosition,
                 sourceRectangle,
-                new Color(255, 255, 255, 230),
+                GetFlameDrawColor(effectStrength),
                 0f,
                 origin,
                 scale,
@@ -556,6 +870,7 @@ namespace SariaMod
             List<DrawData> drawDataCache,
             Vector2 screenPosition,
             float scale,
+            float effectStrength,
             int animationOffset,
             bool flipHorizontally)
         {
@@ -574,12 +889,18 @@ namespace SariaMod
                 flameTexture,
                 screenPosition,
                 sourceRectangle,
-                new Color(255, 255, 255, 230),
+                GetFlameDrawColor(effectStrength),
                 0f,
                 origin,
                 scale,
                 effects,
                 0));
+        }
+
+        private static Color GetFlameDrawColor(float effectStrength)
+        {
+            return new Color(255, 255, 255, 230)
+                * MathHelper.Clamp(effectStrength, 0f, 1f);
         }
 
         private static void DrawIceGoreSprite(
@@ -614,9 +935,8 @@ namespace SariaMod
                 effects,
                 0f);
 
-            // NPC post-draw uses AlphaBlend. A zero-alpha color preserves the RGB
-            // contribution as an additive overlay, matching the dropped-gore glow
-            // without interrupting Terraria's shared NPC SpriteBatch.
+            // NPC post-draw uses AlphaBlend, so keep this as a low-alpha brightening
+            // pass. Dropped shards use the same color under a true additive pass.
             spriteBatch.Draw(
                 texture,
                 screenPosition,
@@ -717,6 +1037,62 @@ namespace SariaMod
             return useIceGore1 ? intensity * scale : intensity;
         }
 
+        private static void PrepareNPCIceGoreVariants(
+            NPC npc,
+            float[] bodyAnchorOpaqueWidths)
+        {
+            int npcIndex = npc.whoAmI;
+            if (npcIndex < 0
+                || npcIndex >= NpcIceGoreVariantsInitialized.Length
+                || NpcIceGoreVariantsInitialized[npcIndex]
+                || bodyAnchorOpaqueWidths == null)
+            {
+                return;
+            }
+
+            float npcScale = Math.Abs(npc.scale);
+            int firstLargeAnchor = -1;
+            int secondLargeAnchor = -1;
+            float firstLargeWidth = float.MinValue;
+            float secondLargeWidth = float.MinValue;
+            for (int i = 0; i < BodyAnchors.Length; i++)
+            {
+                float bodyWidth = i < bodyAnchorOpaqueWidths.Length
+                    ? bodyAnchorOpaqueWidths[i] * npcScale
+                    : 0f;
+                NpcIceGoreVariants[npcIndex, i] = IceGoreVariant.Small;
+                if (bodyWidth < SmallIceGoreBodyWidth)
+                {
+                    continue;
+                }
+
+                if (bodyWidth > firstLargeWidth)
+                {
+                    secondLargeAnchor = firstLargeAnchor;
+                    secondLargeWidth = firstLargeWidth;
+                    firstLargeAnchor = i;
+                    firstLargeWidth = bodyWidth;
+                }
+                else if (bodyWidth > secondLargeWidth)
+                {
+                    secondLargeAnchor = i;
+                    secondLargeWidth = bodyWidth;
+                }
+            }
+
+            if (MaximumNpcLargeIceGoreCount > 0 && firstLargeAnchor >= 0)
+            {
+                NpcIceGoreVariants[npcIndex, firstLargeAnchor] = IceGoreVariant.Large;
+            }
+
+            if (MaximumNpcLargeIceGoreCount > 1 && secondLargeAnchor >= 0)
+            {
+                NpcIceGoreVariants[npcIndex, secondLargeAnchor] = IceGoreVariant.Large;
+            }
+
+            NpcIceGoreVariantsInitialized[npcIndex] = true;
+        }
+
         private static int GetBodyVisualCount(float visualSize)
         {
             int sizeScaledCount = 2 + (int)(Math.Max(0f, visualSize) / BodyVisualSizeStep);
@@ -765,14 +1141,19 @@ namespace SariaMod
             Rectangle sourceRectangle,
             out SpriteAlphaMask mask)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.FireMaskLookup);
+
             SpriteMaskKey key = new SpriteMaskKey(texture, sourceRectangle);
             if (AlphaMaskCache.TryGetValue(key, out mask))
             {
+                PerformanceProfiler.IncrementCounter(PerformanceCounter.MaskHits);
                 return mask.Readable;
             }
 
+            PerformanceProfiler.IncrementCounter(PerformanceCounter.MaskMisses);
             mask = SpriteAlphaMask.Create(texture, sourceRectangle);
             int newMaskBytes = mask.Alpha.Length;
+            int evictions = 0;
             while ((AlphaMaskCache.Count >= MaximumCachedMasks
                     || cachedMaskBytes + newMaskBytes > MaximumCachedMaskBytes)
                 && AlphaMaskCacheOrder.Count > 0)
@@ -781,12 +1162,18 @@ namespace SariaMod
                 if (AlphaMaskCache.Remove(oldestKey, out SpriteAlphaMask oldestMask))
                 {
                     cachedMaskBytes -= oldestMask.Alpha.Length;
+                    evictions++;
                 }
             }
+
+            if (evictions > 0)
+                PerformanceProfiler.IncrementCounter(PerformanceCounter.MaskEvictions, evictions);
 
             AlphaMaskCache[key] = mask;
             AlphaMaskCacheOrder.Enqueue(key);
             cachedMaskBytes += newMaskBytes;
+            PerformanceProfiler.SetCounter(PerformanceCounter.MaskCacheEntries, AlphaMaskCache.Count);
+            PerformanceProfiler.SetCounter(PerformanceCounter.MaskCacheBytes, cachedMaskBytes);
             return mask.Readable;
         }
 
@@ -837,6 +1224,8 @@ namespace SariaMod
             internal int Width { get; }
             internal Rectangle OpaqueBounds { get; }
             internal List<Vector2> OpaqueSamples { get; }
+            private int[] bodyAnchorSampleIndices;
+            private float[] bodyAnchorOpaqueWidths;
 
             private SpriteAlphaMask(
                 bool readable,
@@ -852,13 +1241,122 @@ namespace SariaMod
                 OpaqueSamples = opaqueSamples;
             }
 
+            internal int[] GetBodyAnchorSampleIndices()
+            {
+                if (bodyAnchorSampleIndices != null)
+                {
+                    return bodyAnchorSampleIndices;
+                }
+
+                int[] resolvedIndices = new int[BodyAnchors.Length];
+                Array.Fill(resolvedIndices, -1);
+                List<int> usedPoints = new List<int>(BodyAnchors.Length);
+                long candidatesScanned = 0L;
+
+                for (int i = 0; i < BodyAnchors.Length; i++)
+                {
+                    Vector2 target = GetMaskTarget(this, BodyAnchors[i]);
+                    int pointIndex = FindNearestUnusedPoint(
+                        OpaqueSamples,
+                        target,
+                        usedPoints,
+                        out int anchorCandidatesScanned);
+                    candidatesScanned += anchorCandidatesScanned;
+                    resolvedIndices[i] = pointIndex;
+                    if (pointIndex >= 0)
+                    {
+                        usedPoints.Add(pointIndex);
+                    }
+                }
+
+                bodyAnchorSampleIndices = resolvedIndices;
+                PerformanceProfiler.IncrementCounter(
+                    PerformanceCounter.NpcBodyAnchorResolutions);
+                PerformanceProfiler.IncrementCounter(
+                    PerformanceCounter.NpcBodyAnchorCandidatesScanned,
+                    candidatesScanned);
+                return bodyAnchorSampleIndices;
+            }
+
+            internal float GetLocalOpaqueWidth(Vector2 point)
+            {
+                if (!Readable || Width <= 0 || Alpha.Length == 0)
+                {
+                    return 0f;
+                }
+
+                int height = Alpha.Length / Width;
+                int centerX = Math.Clamp((int)Math.Floor(point.X), 0, Width - 1);
+                int centerY = Math.Clamp((int)Math.Floor(point.Y), 0, height - 1);
+                float widthSum = 0f;
+                float weightSum = 0f;
+
+                // Average a few nearby rows to smooth texture antialiasing without
+                // accidentally measuring the full width of a disconnected part.
+                for (int yOffset = -2; yOffset <= 2; yOffset++)
+                {
+                    int y = centerY + yOffset;
+                    if (y < 0 || y >= height || !IsOpaque(centerX, y))
+                    {
+                        continue;
+                    }
+
+                    int left = centerX;
+                    while (left > 0 && IsOpaque(left - 1, y))
+                    {
+                        left--;
+                    }
+
+                    int right = centerX;
+                    while (right < Width - 1 && IsOpaque(right + 1, y))
+                    {
+                        right++;
+                    }
+
+                    float weight = 3f - Math.Abs(yOffset);
+                    widthSum += (right - left + 1) * weight;
+                    weightSum += weight;
+                }
+
+                return weightSum > 0f ? widthSum / weightSum : 0f;
+            }
+
+            internal float[] GetBodyAnchorOpaqueWidths()
+            {
+                if (bodyAnchorOpaqueWidths != null)
+                {
+                    return bodyAnchorOpaqueWidths;
+                }
+
+                int[] sampleIndices = GetBodyAnchorSampleIndices();
+                float[] resolvedWidths = new float[BodyAnchors.Length];
+                for (int i = 0; i < resolvedWidths.Length; i++)
+                {
+                    int sampleIndex = sampleIndices[i];
+                    if (sampleIndex >= 0)
+                    {
+                        resolvedWidths[i] = GetLocalOpaqueWidth(OpaqueSamples[sampleIndex]);
+                    }
+                }
+
+                bodyAnchorOpaqueWidths = resolvedWidths;
+                return bodyAnchorOpaqueWidths;
+            }
+
             internal static SpriteAlphaMask Create(Texture2D texture, Rectangle sourceRectangle)
             {
+                using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.FireMaskBuild);
+
                 int pixelCount = sourceRectangle.Width * sourceRectangle.Height;
+                PerformanceProfiler.IncrementCounter(PerformanceCounter.MaskBuilds);
                 try
                 {
                     Color[] pixels = new Color[pixelCount];
-                    texture.GetData(0, sourceRectangle, pixels, 0, pixelCount);
+                    using (PerformanceProfiler.Measure(PerformanceCategory.TextureReadback))
+                    {
+                        texture.GetData(0, sourceRectangle, pixels, 0, pixelCount);
+                    }
+                    PerformanceProfiler.IncrementCounter(PerformanceCounter.MaskPixelsRead, pixelCount);
                     byte[] alpha = new byte[pixelCount];
                     int minimumX = sourceRectangle.Width;
                     int minimumY = sourceRectangle.Height;
@@ -955,6 +1453,23 @@ namespace SariaMod
 
     public sealed class BurningBodyFlameVisualSystem : ModSystem
     {
+        public override void PostUpdatePlayers()
+        {
+            BurningBodyFlameVisuals.UpdatePlayerFlameFades();
+        }
+
+        public override void OnWorldLoad()
+        {
+            BurningBodyFlameVisuals.ClearPlayerFlameFades();
+            BurningBodyFlameVisuals.ClearPlayerIceFades();
+        }
+
+        public override void OnWorldUnload()
+        {
+            BurningBodyFlameVisuals.ClearPlayerFlameFades();
+            BurningBodyFlameVisuals.ClearPlayerIceFades();
+        }
+
         public override void Unload()
         {
             BurningBodyFlameVisuals.ClearCache();
@@ -997,19 +1512,15 @@ namespace SariaMod
         {
             Player player = drawInfo.drawPlayer;
             return IsDrawablePlayer(drawInfo)
-                && IsBurning2Active(player);
+                && BurningBodyFlameVisuals.GetPlayerFlameOpacity(player) > 0f;
         }
 
         internal static bool ShouldDrawIceGores(PlayerDrawSet drawInfo)
         {
             Player player = drawInfo.drawPlayer;
-            FairyPlayer fairyPlayer = player.GetModPlayer<FairyPlayer>();
             return IsDrawablePlayer(drawInfo)
-                && !IsBurning2Active(player)
-                && (fairyPlayer.Frostburn2
-                    || player.HasBuff(ModContent.BuffType<Frozen2>())
-                    || player.HasBuff(BuffID.Chilled)
-                    || player.frozen);
+                && !BurningBodyFlameVisuals.IsPlayerBurning2Active(player)
+                && BurningBodyFlameVisuals.GetPlayerIceOpacity(player) > 0f;
         }
 
         internal static bool ShouldDrawBodyVisuals(PlayerDrawSet drawInfo)
@@ -1022,12 +1533,6 @@ namespace SariaMod
             return drawInfo.shadow <= 0f
                 && drawInfo.drawPlayer.active
                 && !drawInfo.drawPlayer.dead;
-        }
-
-        private static bool IsBurning2Active(Player player)
-        {
-            return player.GetModPlayer<FairyPlayer>().Burning2
-                || player.HasBuff(ModContent.BuffType<Burning2>());
         }
 
         protected override void Draw(ref PlayerDrawSet drawInfo)

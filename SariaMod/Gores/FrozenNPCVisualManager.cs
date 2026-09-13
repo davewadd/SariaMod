@@ -286,6 +286,36 @@ namespace SariaMod.Gores
         }
 
         /// <summary>
+        /// Gets the current chilled timer for NPC synchronization. The timer is
+        /// intentionally returned only while the custom chilled/gore state is active.
+        /// </summary>
+        public static bool TryGetChilledTimer(int npcIndex, out int timerValue)
+        {
+            timerValue = 0;
+            if (!IsValidNPCIndex(npcIndex))
+                return false;
+
+            if (markedNPCs.TryGetValue(npcIndex, out FrozenNPCData data)
+                && data.CustomTimer < data.Duration
+                && data.ProducesIceGores)
+            {
+                timerValue = System.Math.Clamp(data.CustomTimer, 0, ChilledDurationTicks);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Restores chilled state received as part of an NPC sync packet without
+        /// sending another packet back to the server.
+        /// </summary>
+        public static void MarkNPCAsChilledForLateJoiner(int npcIndex, int timerValue)
+        {
+            SyncFrozenTimer(npcIndex, timerValue);
+        }
+
+        /// <summary>
         /// Check whether the active visual record still represents the actual
         /// immobilizing EnemyFrozen buff rather than only Chilled.
         /// </summary>

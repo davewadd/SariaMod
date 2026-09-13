@@ -21,6 +21,10 @@ namespace SariaMod.Items.Strange
             nameof(Explosion),
             nameof(Explosion2),
             nameof(Explosion3),
+            nameof(IceBarrier),
+            nameof(IceBarrierDummy),
+            nameof(WaterBall),
+            nameof(IceImbuedWaterBall),
         };
 
         private const int MinimumShootSpeed = 0;
@@ -235,6 +239,10 @@ namespace SariaMod.Items.Strange
                 4 => ModContent.ProjectileType<Explosion>(),
                 5 => ModContent.ProjectileType<Explosion2>(),
                 6 => ModContent.ProjectileType<Explosion3>(),
+                7 => ModContent.ProjectileType<IceBarrier>(),
+                8 => ModContent.ProjectileType<IceBarrierDummy>(),
+                9 => ModContent.ProjectileType<WaterBall>(),
+                10 => ModContent.ProjectileType<IceImbuedWaterBall>(),
                 _ => ModContent.ProjectileType<ColdWaveCenter>(),
             };
         }
@@ -255,11 +263,19 @@ namespace SariaMod.Items.Strange
         {
             // Flame normally receives its owner in ai[0]. Explosion receives the
             // Fire Upgrade 1 snapshot in ai[1], matching its normal attack spawn.
-            ai0 = projectileType == ModContent.ProjectileType<Flame>() ? player.whoAmI : 0f;
-            ai1 = projectileType == ModContent.ProjectileType<Explosion>()
-                && player.Fairy().HasEruptionClusterUpgrade
-                    ? 1f
+            ai0 = (projectileType == ModContent.ProjectileType<WaterBall>()
+                || projectileType == ModContent.ProjectileType<IceImbuedWaterBall>())
+                ? -1f
+                : projectileType == ModContent.ProjectileType<Flame>()
+                    ? player.whoAmI
                     : 0f;
+            ai1 = (projectileType == ModContent.ProjectileType<WaterBall>()
+                || projectileType == ModContent.ProjectileType<IceImbuedWaterBall>())
+                ? 1f
+                : projectileType == ModContent.ProjectileType<Explosion>()
+                    && player.Fairy().HasEruptionClusterUpgrade
+                        ? 1f
+                        : 0f;
         }
 
         private static int WrapProjectileIndex(int index)

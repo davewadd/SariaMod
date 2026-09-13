@@ -4,7 +4,9 @@ using SariaMod.Buffs;
 using SariaMod.Gores;
 using SariaMod;
 using SariaMod.Items.Strange;
+using SariaMod.Netcode;
 using SariaMod.TileGlow;
+using SariaMod.Performance;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -38,6 +40,7 @@ namespace SariaMod.Items.Ruby
         private const int AutoAccelerationTicks = 180;
         private const int AutoSweepDurationTicks = 584;
         private const int BeamFadeOutTicks = 24;
+        private const int ServerTopologyMismatchGraceTicks = 2;
         private const int BeamDrawScreenFluff = 4800;
         internal const int MaximumActiveBeamTicks = 600; // 10 seconds at 60 FPS; shared by every aim mode.
         private const float ImpactGlobMergeRange = 56f;
@@ -84,6 +87,26 @@ namespace SariaMod.Items.Ruby
             TargetVolume = 0.72f
         };
         private bool RovaFirePlayed;
+        internal int ShotSequence;
+        private int CenterEpoch;
+        private ulong AdmissionNonce;
+        private bool IsServerAccepted;
+        private int MissingParentTimer;
+        private bool RetirementAnnounced;
+        private RovaRetireReason PendingRetireReason = RovaRetireReason.Natural;
+        private bool SuppressLifecycleCallbacks;
+
+        internal int CenterEpochValue => CenterEpoch;
+        internal ulong AdmissionNonceValue => AdmissionNonce;
+        internal bool ServerAccepted =>
+            Main.netMode == NetmodeID.SinglePlayer || IsServerAccepted;
+        internal RovaBeamKey BeamKey => new RovaBeamKey(
+            new RovaCenterKey(
+                Projectile.owner,
+                (int)Projectile.ai[0],
+                CenterEpoch),
+            ShotSequence,
+            Projectile.identity);
 
         private struct RovaCoreSplashGlob
         {
@@ -172,16 +195,13 @@ namespace SariaMod.Items.Ruby
                 BeamDrawScreenFluff);
         }
 
-        public override void OnSpawn(IEntitySource source)
-        {
-            if (Main.dedServ)
-                return;
-
-            TryStartBeamAudio();
-        }
-
         public override void SendExtraAI(BinaryWriter writer)
         {
+            writer.Write(CenterEpoch);
+            writer.Write(ShotSequence);
+            writer.Write(AdmissionNonce);
+            writer.Write(IsServerAccepted);
+            writer.Write(Projectile.timeLeft);
             writer.Write(BeamLength);
             writer.Write(BeamTravelLength);
             writer.Write(BeamActiveTimer);
@@ -204,22 +224,61 @@ namespace SariaMod.Items.Ruby
 
         public override void ReceiveExtraAI(BinaryReader reader)
         {
-            BeamLength = reader.ReadSingle();
-            BeamTravelLength = reader.ReadSingle();
-            BeamActiveTimer = reader.ReadInt32();
-            BeamStartupTimer = reader.ReadInt32();
-            AutoSweepTimer = reader.ReadInt32();
-            CurrentAngle = reader.ReadSingle();
-            Projectile.ai[1] = reader.ReadSingle();
-            BeamEnding = reader.ReadBoolean();
-            AutoSweepMode = reader.ReadBoolean();
-            BeamFadeTimer = reader.ReadInt32();
-            SurfaceContactReached = reader.ReadBoolean();
-            SurfaceContactDistance = reader.ReadSingle();
-            SurfaceContactPosition = new Vector2(reader.ReadSingle(), reader.ReadSingle());
-            SurfaceNormal = new Vector2(reader.ReadSingle(), reader.ReadSingle());
-            SurfaceContactTileX = reader.ReadInt32();
-            SurfaceContactTileY = reader.ReadInt32();
+            int receivedCenterEpoch = reader.ReadInt32();
+            bool wasBeamEnding = BeamEnding;
+            int receivedShotSequence = reader.ReadInt32();
+            ulong receivedAdmissionNonce = reader.ReadUInt64();
+            bool receivedServerAccepted = reader.ReadBoolean();
+            int receivedTimeLeft = reader.ReadInt32();
+            float receivedBeamLength = reader.ReadSingle();
+            float receivedBeamTravelLength = reader.ReadSingle();
+            int receivedBeamActiveTimer = reader.ReadInt32();
+            int receivedBeamStartupTimer = reader.ReadInt32();
+            int receivedAutoSweepTimer = reader.ReadInt32();
+            float receivedCurrentAngle = reader.ReadSingle();
+            float receivedRemainingSweep = reader.ReadSingle();
+            bool receivedBeamEnding = reader.ReadBoolean();
+            bool receivedAutoSweepMode = reader.ReadBoolean();
+            int receivedBeamFadeTimer = reader.ReadInt32();
+            bool receivedSurfaceContactReached = reader.ReadBoolean();
+            float receivedSurfaceContactDistance = reader.ReadSingle();
+            Vector2 receivedSurfaceContactPosition =
+                new Vector2(reader.ReadSingle(), reader.ReadSingle());
+            Vector2 receivedSurfaceNormal =
+                new Vector2(reader.ReadSingle(), reader.ReadSingle());
+            int receivedSurfaceContactTileX = reader.ReadInt32();
+            int receivedSurfaceContactTileY = reader.ReadInt32();
+
+            // The server creates accepted beams itself. A client projectile
+            // snapshot is never allowed to rewind the canonical sweep, fade,
+            // damage, or shot state.
+            if (Main.netMode == NetmodeID.Server)
+                return;
+
+            CenterEpoch = receivedCenterEpoch;
+            ShotSequence = receivedShotSequence;
+            AdmissionNonce = receivedAdmissionNonce;
+            IsServerAccepted = receivedServerAccepted;
+            Projectile.timeLeft = Math.Max(1, receivedTimeLeft);
+            BeamLength = receivedBeamLength;
+            BeamTravelLength = receivedBeamTravelLength;
+            BeamActiveTimer = receivedBeamActiveTimer;
+            BeamStartupTimer = receivedBeamStartupTimer;
+            AutoSweepTimer = receivedAutoSweepTimer;
+            CurrentAngle = receivedCurrentAngle;
+            Projectile.ai[1] = receivedRemainingSweep;
+            BeamEnding = receivedBeamEnding;
+            AutoSweepMode = receivedAutoSweepMode;
+            BeamFadeTimer = receivedBeamFadeTimer;
+            SurfaceContactReached = receivedSurfaceContactReached;
+            SurfaceContactDistance = receivedSurfaceContactDistance;
+            SurfaceContactPosition = receivedSurfaceContactPosition;
+            SurfaceNormal = receivedSurfaceNormal;
+            SurfaceContactTileX = receivedSurfaceContactTileX;
+            SurfaceContactTileY = receivedSurfaceContactTileY;
+
+            if (!wasBeamEnding && BeamEnding && !Main.dedServ && BeamLoopSound.IsPlaying)
+                BeamLoopSound.Stop();
         }
 
         public override void SetDefaults()
@@ -252,8 +311,31 @@ namespace SariaMod.Items.Ruby
             return false;
         }
 
+        public override bool CanHitPvp(Player target)
+        {
+            // Player contact uses the manual max-life hazard below for every
+            // player, regardless of PvP/team settings. Prevent Terraria's
+            // friendly-projectile PvP pass from adding a second beam hit.
+            return false;
+        }
+
         public override bool? CanDamage()
         {
+            if (Main.netMode != NetmodeID.SinglePlayer)
+            {
+                if (!IsServerAccepted)
+                    return false;
+
+                Projectile centerProjectile = FindRovaCenter();
+                if (centerProjectile?.ModProjectile is not RovaCenter center
+                    || !center.CenterKey.Equals(BeamKey.Center)
+                    || center.BeamShotSequenceValue != ShotSequence
+                    || center.ActiveBeamIdentityValue != Projectile.identity)
+                {
+                    return false;
+                }
+            }
+
             // The beam remains damaging during its visual/audio taper and only
             // becomes harmless when the projectile is removed.
             return null;
@@ -261,6 +343,8 @@ namespace SariaMod.Items.Ruby
 
         public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.RovaBeamHits);
+
             Vector2 beamEnd = Projectile.Center + CurrentAngle.ToRotationVector2() * BeamTravelLength;
             float collisionPoint = 0f;
             return Collision.CheckAABBvLineCollision(
@@ -291,6 +375,8 @@ namespace SariaMod.Items.Ruby
 
         public override void ModifyHitNPC(NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.RovaBeamHits);
+
             Player player = Main.player[Projectile.owner];
 
             // Heavy knockback in beam direction (8 is vanilla max; 25 was excessive)
@@ -315,11 +401,23 @@ namespace SariaMod.Items.Ruby
 
             // XP gain
             FairyPlayer modPlayer = player.Fairy();
-            if (modPlayer != null) modPlayer.SariaXp++;
+            if (modPlayer != null) modPlayer.AwardSariaXp(1);
+        }
+
+        internal void ApplyFireWarmth()
+        {
+            Vector2 beamEnd = Projectile.Center
+                + CurrentAngle.ToRotationVector2() * BeamTravelLength;
+            SariaFireWarmth.ApplyAlongLine(
+                Projectile.Center,
+                beamEnd,
+                BeamCollisionWidth);
         }
 
         public override void OnHitNPC(NPC target, int damage, float knockback, bool crit)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.RovaBeamHits);
+
             Vector2 beamDir = CurrentAngle.ToRotationVector2();
             if (Main.netMode != NetmodeID.Server)
                 TrySpawnBeamImpactGlobs(target, beamDir);
@@ -331,21 +429,88 @@ namespace SariaMod.Items.Ruby
 
         public override void AI()
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.RovaBeamAI);
+
             Player player = Main.player[Projectile.owner];
+
+            if (Main.netMode == NetmodeID.MultiplayerClient)
+            {
+                if (!IsServerAccepted)
+                {
+                    Projectile.friendly = false;
+                    Projectile.timeLeft = 2;
+                    return;
+                }
+
+                if (RovaLifecycleNetworking.IsRetired(BeamKey))
+                {
+                    ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(Projectile);
+                    return;
+                }
+            }
 
             Projectile rovaCenter = FindRovaCenter();
 
             // If RovaCenter is gone, kill beam
             if (rovaCenter == null)
             {
-                Projectile.Kill();
+                if (!Main.dedServ && BeamLoopSound.IsPlaying)
+                    BeamLoopSound.StopImmediate();
+
+                // An accepted beam can update before its center's watchdog in
+                // the same tick. Keep that exact beam harmless for two server
+                // ticks so the center can restore a lost pointer. Old shots,
+                // old epochs, dead owners, and missing Sarias do not qualify.
+                if (Main.netMode == NetmodeID.Server
+                    && IsServerAccepted
+                    && HasExactCurrentCenterForServerRepair())
+                {
+                    Projectile.friendly = false;
+                    Projectile.timeLeft = Math.Max(Projectile.timeLeft, 2);
+                    MissingParentTimer++;
+                    if (MissingParentTimer
+                        <= ServerTopologyMismatchGraceTicks)
+                    {
+                        return;
+                    }
+                }
+
+                if (Main.netMode == NetmodeID.MultiplayerClient)
+                {
+                    Projectile.friendly = false;
+                    Projectile.timeLeft = Math.Max(Projectile.timeLeft, 2);
+                    MissingParentTimer++;
+                    if (MissingParentTimer >= 15)
+                        RovaLifecycleNetworking.RequestOwnerManifest(Projectile.owner);
+                    return;
+                }
+
+                PendingRetireReason = RovaRetireReason.ParentMissing;
+                ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(Projectile);
                 return;
             }
+
+            MissingParentTimer = 0;
+            Projectile.friendly = true;
 
             // Beam origin is at RovaCenter center
             Projectile.Center = rovaCenter.Center;
             FireUpgrade2Active = rovaCenter.ModProjectile is RovaCenter center
                 && center.HasRovaSentryPersistenceUpgrade;
+
+            int currentCenterDamage =
+                rovaCenter.ModProjectile is RovaCenter centerDamageSource
+                    ? centerDamageSource.SariaDamageScaleValue
+                    : Math.Max(1, rovaCenter.damage);
+            if (Projectile.damage != currentCenterDamage)
+            {
+                Projectile.damage = currentCenterDamage;
+                if (Main.netMode != NetmodeID.MultiplayerClient)
+                    RovaProjectileLink.SyncState(Projectile);
+            }
+
+            if (!NormalizeServerPhaseTimers())
+                return;
 
             if (BeamEnding)
             {
@@ -360,32 +525,52 @@ namespace SariaMod.Items.Ruby
 
             if (Projectile.localAI[0] == 0f)
             {
-                Vector2 initialDirection = Projectile.velocity.SafeNormalize(Vector2.UnitX);
-                CurrentAngle = initialDirection.ToRotation();
-                BeamLength = MaxBeamLength;
-                BeamTravelLength = 0f;
-                BeamActiveTimer = 0;
-                BeamStartupTimer = 0;
-                AutoSweepTimer = 0;
+                if (Main.netMode != NetmodeID.MultiplayerClient)
+                {
+                    Vector2 authoritativeInitialDirection =
+                        Projectile.velocity.SafeNormalize(Vector2.UnitX);
+                    CurrentAngle = authoritativeInitialDirection.ToRotation();
+                    BeamLength = MaxBeamLength;
+                    BeamTravelLength = 0f;
+                    BeamActiveTimer = 0;
+                    BeamStartupTimer = 0;
+                    AutoSweepTimer = 0;
+                    AutoSweepMode = Projectile.ai[1] > 0f;
+                    SurfaceContactReached = false;
+                    SurfaceContactDistance = MaxBeamLength;
+                    SurfaceContactPosition = Projectile.Center;
+                    SurfaceNormal = -authoritativeInitialDirection;
+                    SurfaceContactTileX = -1;
+                    SurfaceContactTileY = -1;
+                }
+
+                Vector2 visualInitialDirection =
+                    CurrentAngle.ToRotationVector2();
                 FirePillarProjectileIndices.Clear();
                 PillarSurfaceContactActive = false;
                 LastPillarTileX = int.MinValue;
                 LastPillarTileY = int.MinValue;
-                LastPillarSurfaceNormal = -initialDirection;
-                SurfaceContactReached = false;
-                SurfaceContactDistance = MaxBeamLength;
-                SurfaceContactPosition = Projectile.Center;
-                SurfaceNormal = -initialDirection;
-                SurfaceContactTileX = -1;
-                SurfaceContactTileY = -1;
+                LastPillarSurfaceNormal = -visualInitialDirection;
                 Projectile.localAI[0] = 1f;
-                AutoSweepMode = Projectile.ai[1] > 0f;
+                if (Main.netMode == NetmodeID.SinglePlayer
+                    && rovaCenter?.ModProjectile is RovaCenter owningCenter)
+                    ShotSequence = owningCenter.BeamShotSequenceValue;
                 
                 // Damage is gameplay state. The server owns it in multiplayer;
-                // clients receive the synchronized value with the beam.
+                // clients receive the synchronized value with the beam. The
+                // center is the canonical source so every beam shot uses the
+                // same level/XP damage value as its owner.
                 if (Main.netMode != NetmodeID.MultiplayerClient)
                 {
-                    Projectile.SariaBaseDamage();
+                    if (rovaCenter != null)
+                    {
+                        Projectile.damage =
+                            rovaCenter.ModProjectile is RovaCenter damageCenter
+                                ? damageCenter.SariaDamageScaleValue
+                                : Math.Max(1, rovaCenter.damage);
+                    }
+                    else
+                        Projectile.SariaBaseDamage();
                     if (Projectile.damage <= 0)
                         Projectile.damage = 1;
 
@@ -526,32 +711,116 @@ namespace SariaMod.Items.Ruby
             Projectile.position = Projectile.Center - new Vector2(Projectile.width / 2f, Projectile.height / 2f);
         }
 
+        private bool NormalizeServerPhaseTimers()
+        {
+            if (Main.netMode != NetmodeID.Server)
+                return true;
+
+            bool changed = false;
+            int normalizedActiveTimer = Math.Max(0, BeamActiveTimer);
+            int normalizedStartupTimer = Math.Clamp(
+                BeamStartupTimer,
+                0,
+                BeamStartupDurationTicks);
+            int normalizedAutoSweepTimer = Math.Max(0, AutoSweepTimer);
+            int normalizedFadeTimer = Math.Max(0, BeamFadeTimer);
+            if (BeamActiveTimer != normalizedActiveTimer)
+            {
+                BeamActiveTimer = normalizedActiveTimer;
+                changed = true;
+            }
+            if (BeamStartupTimer != normalizedStartupTimer)
+            {
+                BeamStartupTimer = normalizedStartupTimer;
+                changed = true;
+            }
+            if (AutoSweepTimer != normalizedAutoSweepTimer)
+            {
+                AutoSweepTimer = normalizedAutoSweepTimer;
+                changed = true;
+            }
+            if (BeamFadeTimer != normalizedFadeTimer)
+            {
+                BeamFadeTimer = normalizedFadeTimer;
+                changed = true;
+            }
+
+            if (BeamEnding && BeamFadeTimer >= BeamFadeOutTicks)
+            {
+                PendingRetireReason = RovaRetireReason.Natural;
+                ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(
+                    Projectile);
+                return false;
+            }
+
+            if (!BeamEnding && BeamActiveTimer >= MaximumActiveBeamTicks)
+            {
+                BeginBeamFadeOut();
+                return Projectile.active;
+            }
+
+            if (changed)
+                RovaProjectileLink.SyncState(Projectile);
+            return true;
+        }
+
         private Projectile FindRovaCenter()
         {
-            return RovaProjectileLink.Find<RovaCenter>(
+            Projectile centerProjectile = RovaProjectileLink.Find<RovaCenter>(
                 Projectile.owner,
                 (int)Projectile.ai[0],
                 ref CenterProjectileIndex);
+            if (centerProjectile == null
+                || centerProjectile.ModProjectile is not RovaCenter center)
+            {
+                return null;
+            }
+
+            if (Main.netMode == NetmodeID.SinglePlayer)
+                return centerProjectile;
+
+            return center.CenterEpochValue == CenterEpoch
+                && center.BeamShotSequenceValue == ShotSequence
+                && center.ActiveBeamIdentityValue == Projectile.identity
+                    ? centerProjectile
+                    : null;
+        }
+
+        private bool HasExactCurrentCenterForServerRepair()
+        {
+            Projectile centerProjectile = RovaProjectileLink.Find<RovaCenter>(
+                Projectile.owner,
+                (int)Projectile.ai[0],
+                ref CenterProjectileIndex);
+            if (centerProjectile?.ModProjectile is not RovaCenter center)
+                return false;
+
+            Player owner = Main.player[Projectile.owner];
+            return owner.active
+                && !owner.dead
+                && center.CenterKey.Equals(BeamKey.Center)
+                && center.BeamShotSequenceValue == ShotSequence
+                && center.HasActiveOwningSaria();
         }
 
         private void EnsureBeamEndpoint()
         {
-            if (Main.netMode == NetmodeID.Server
-                || (Main.netMode == NetmodeID.MultiplayerClient && Main.myPlayer != Projectile.owner))
+            if (Main.netMode == NetmodeID.Server)
                 return;
 
             if (EndpointProjectileIndex >= 0
                 && EndpointProjectileIndex < Main.maxProjectiles
                 && Main.projectile[EndpointProjectileIndex].active
                 && Main.projectile[EndpointProjectileIndex].ModProjectile is RovaBeamEndpoint
-                && RovaProjectileLink.Matches<RovaBeam>(
-                    Projectile,
-                    Main.projectile[EndpointProjectileIndex].owner,
-                    (int)Main.projectile[EndpointProjectileIndex].ai[0]))
+                && (Main.netMode == NetmodeID.SinglePlayer
+                    || ((RovaBeamEndpoint)Main.projectile[
+                        EndpointProjectileIndex].ModProjectile)
+                        .MatchesParent(this)))
             {
                 return;
             }
 
+            int parentHandle = RovaProjectileLink.GetHandle(Projectile);
             EndpointProjectileIndex = Projectile.NewProjectile(
                 Projectile.GetSource_FromThis(),
                 GetBeamEndpointPosition(),
@@ -560,21 +829,26 @@ namespace SariaMod.Items.Ruby
                 0,
                 0f,
                 Projectile.owner,
-                RovaProjectileLink.GetHandle(Projectile));
+                parentHandle,
+                ShotSequence);
 
             if (EndpointProjectileIndex >= 0 && EndpointProjectileIndex < Main.maxProjectiles)
             {
-                if (Main.netMode == NetmodeID.Server)
-                    Main.projectile[EndpointProjectileIndex].ai[0] = RovaProjectileLink.GetHandle(Projectile);
-
-                Main.projectile[EndpointProjectileIndex].netUpdate = true;
+                if (Main.projectile[EndpointProjectileIndex].ModProjectile
+                    is RovaBeamEndpoint endpoint)
+                {
+                    endpoint.ConfigureLocalParent(
+                        Projectile.owner,
+                        parentHandle,
+                        CenterEpoch,
+                        ShotSequence);
+                }
             }
         }
 
         private void EnsureFirePillar()
         {
-            if (Main.netMode == NetmodeID.Server
-                || (Main.netMode == NetmodeID.MultiplayerClient && Main.myPlayer != Projectile.owner))
+            if (Main.netMode == NetmodeID.Server)
                 return;
 
             for (int i = FirePillarProjectileIndices.Count - 1; i >= 0; i--)
@@ -584,10 +858,8 @@ namespace SariaMod.Items.Ruby
                     || index >= Main.maxProjectiles
                     || !Main.projectile[index].active
                     || Main.projectile[index].ModProjectile is not RovaFirePillar
-                    || !RovaProjectileLink.Matches<RovaBeam>(
-                        Projectile,
-                        Main.projectile[index].owner,
-                        (int)Main.projectile[index].ai[0]))
+                    || !((RovaFirePillar)Main.projectile[index].ModProjectile)
+                        .MatchesParent(this))
                 {
                     FirePillarProjectileIndices.RemoveAt(i);
                 }
@@ -616,10 +888,8 @@ namespace SariaMod.Items.Ruby
                     && index < Main.maxProjectiles
                     && Main.projectile[index].active
                     && Main.projectile[index].ModProjectile is RovaFirePillar
-                    && RovaProjectileLink.Matches<RovaBeam>(
-                        Projectile,
-                        Main.projectile[index].owner,
-                        (int)Main.projectile[index].ai[0]))
+                    && ((RovaFirePillar)Main.projectile[index].ModProjectile)
+                        .MatchesParent(this))
                 {
                     activePillarCount++;
                 }
@@ -631,6 +901,7 @@ namespace SariaMod.Items.Ruby
             if (!newSurfaceContact || activePillarCount >= MaxFirePillars)
                 return;
 
+            int parentHandle = RovaProjectileLink.GetHandle(Projectile);
             int pillarIndex = Projectile.NewProjectile(
                 Projectile.GetSource_FromThis(),
                 SurfaceContactPosition,
@@ -639,15 +910,19 @@ namespace SariaMod.Items.Ruby
                 0,
                 0f,
                 Projectile.owner,
-                RovaProjectileLink.GetHandle(Projectile));
+                parentHandle,
+                ShotSequence);
 
             if (pillarIndex >= 0 && pillarIndex < Main.maxProjectiles)
             {
-                if (Main.netMode == NetmodeID.Server)
-                    Main.projectile[pillarIndex].ai[0] = RovaProjectileLink.GetHandle(Projectile);
+                if (Main.projectile[pillarIndex].ModProjectile is RovaFirePillar pillar)
+                    pillar.ConfigureLocalParent(
+                        Projectile.owner,
+                        parentHandle,
+                        CenterEpoch,
+                        ShotSequence);
 
                 FirePillarProjectileIndices.Add(pillarIndex);
-                Main.projectile[pillarIndex].netUpdate = true;
 
                 // Only mark a contact as handled after its pillar exists. If the
                 // visual budget is full, the current contact remains pending and
@@ -668,11 +943,22 @@ namespace SariaMod.Items.Ruby
 
             if (!RovaFirePlayed)
             {
-                SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/RovaFire"), Projectile.Center);
+                if (BeamActiveTimer <= 2)
+                {
+                    SoundEngine.PlaySound(
+                        new SoundStyle("SariaMod/Sounds/RovaFire"),
+                        Projectile.Center);
+                }
                 RovaFirePlayed = true;
             }
 
-            BeamLoopSound.PlayManaged("SariaMod/Sounds/RovaBeamLoop");
+            if (!BeamLoopSound.IsPlaying)
+            {
+                BeamLoopSound.PlayManaged(
+                    "SariaMod/Sounds/RovaBeamLoop",
+                    () => Projectile.active
+                        && ReferenceEquals(Projectile.ModProjectile, this));
+            }
         }
 
         private void UpdateBeamAudioSources()
@@ -685,7 +971,10 @@ namespace SariaMod.Items.Ruby
         internal void BeginBeamFadeOut()
         {
             if (Main.netMode == NetmodeID.MultiplayerClient)
+            {
+                Projectile.timeLeft = Math.Max(Projectile.timeLeft, 2);
                 return;
+            }
 
             if (BeamEnding)
                 return;
@@ -774,7 +1063,18 @@ namespace SariaMod.Items.Ruby
             }
 
             if (BeamFadeTimer >= BeamFadeOutTicks)
-                Projectile.Kill();
+            {
+                if (Main.netMode == NetmodeID.MultiplayerClient)
+                {
+                    Projectile.friendly = false;
+                    Projectile.timeLeft = 2;
+                    RovaLifecycleNetworking.RequestOwnerManifest(Projectile.owner);
+                    return;
+                }
+
+                PendingRetireReason = RovaRetireReason.Natural;
+                ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(Projectile);
+            }
         }
 
         private bool TryGetManualTargetAngle(Player player, out float targetAngle)
@@ -877,6 +1177,8 @@ namespace SariaMod.Items.Ruby
             out int contactTileX,
             out int contactTileY)
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.RovaBeamTileScan);
+
             direction = direction.SafeNormalize(Vector2.UnitX);
             contactDistance = maxDistance;
             contactPosition = origin + direction * maxDistance;
@@ -1117,11 +1419,28 @@ namespace SariaMod.Items.Ruby
                 int hitDirection = beamDir.X >= 0f ? 1 : -1;
                 int damage = Math.Max(1, target.statLifeMax2 / 5);
 
-                target.Hurt(PlayerDeathReason.ByProjectile(Projectile.owner, Projectile.whoAmI), damage, hitDirection, false, false, false, -1);
-                target.velocity += beamDir * 12f;
-                target.immune = true;
-                target.immuneNoBlink = true;
-                target.immuneTime = Math.Max(target.immuneTime, 30);
+                Vector2 beamImpulse = beamDir * 12f;
+                if (Main.netMode == NetmodeID.Server)
+                {
+                    if (!FirePlayerDamageNetworking.SendRovaBeamDamageAttempt(
+                        target,
+                        Projectile,
+                        damage,
+                        hitDirection,
+                        beamImpulse))
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    // Preserve the original single-player path exactly.
+                    target.Hurt(PlayerDeathReason.ByProjectile(Projectile.owner, Projectile.whoAmI), damage, hitDirection, false, false, false, -1);
+                    target.velocity += beamImpulse;
+                    target.immune = true;
+                    target.immuneNoBlink = true;
+                    target.immuneTime = Math.Max(target.immuneTime, 30);
+                }
                 PlayerHitCooldowns[i] = 45;
             }
         }
@@ -1191,6 +1510,7 @@ namespace SariaMod.Items.Ruby
 
         internal void DrawBodyBehindCore()
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.RovaBeamDraw);
             DrawMoltenBeamBody(GetBeamVisualAlpha(), GetBeamWidthScale());
         }
 
@@ -1214,6 +1534,8 @@ namespace SariaMod.Items.Ruby
 
         internal void DrawEffectsOverCore()
         {
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.RovaBeamDraw);
+
             float visualAlpha = GetBeamVisualAlpha();
             if (visualAlpha <= 0.005f)
                 return;
@@ -1489,41 +1811,158 @@ namespace SariaMod.Items.Ruby
                 0f);
         }
 
+        internal void ConfigureLifecycle(
+            int centerIdentity,
+            int centerEpoch,
+            int shotSequence,
+            float remainingSweepRadians,
+            bool serverAccepted,
+            ulong admissionNonce)
+        {
+            ResetPhaseForFreshAdmission(remainingSweepRadians);
+
+            // Projectile.NewProjectile only copies ai values when the spawning
+            // machine is the projectile owner. A dedicated server is never a
+            // player owner, so restore both parent fields explicitly before
+            // this beam can participate in lifecycle matching.
+            Projectile.ai[0] = centerIdentity;
+            Projectile.ai[1] = remainingSweepRadians;
+            CenterEpoch = centerEpoch;
+            ShotSequence = shotSequence;
+            AdmissionNonce = admissionNonce;
+            IsServerAccepted = serverAccepted;
+            RetirementAnnounced = false;
+            PendingRetireReason = RovaRetireReason.Natural;
+            SuppressLifecycleCallbacks = false;
+            Projectile.friendly = serverAccepted
+                || Main.netMode == NetmodeID.SinglePlayer;
+        }
+
+        private void ResetPhaseForFreshAdmission(
+            float remainingSweepRadians)
+        {
+            BeamEnding = false;
+            FireUpgrade2Active = false;
+            AutoSweepMode = remainingSweepRadians > 0f;
+            BeamFadeTimer = 0;
+            BeamActiveTimer = 0;
+            BeamStartupTimer = 0;
+            AutoSweepTimer = 0;
+            StateSyncTimer = 0;
+            EndpointProjectileIndex = -1;
+            CenterProjectileIndex = -1;
+            ZtargetProjectileIndex = -1;
+            MissingParentTimer = 0;
+            InitialCoreSplashPlayed = false;
+            RovaFirePlayed = false;
+            PillarSurfaceContactActive = false;
+            LastPillarTileX = int.MinValue;
+            LastPillarTileY = int.MinValue;
+            LastPillarSurfaceNormal = -Vector2.UnitY;
+            SurfaceContactReached = false;
+            SurfaceContactDistance = MaxBeamLength;
+            SurfaceContactPosition = Projectile.Center;
+            SurfaceNormal = -Vector2.UnitY;
+            SurfaceContactTileX = -1;
+            SurfaceContactTileY = -1;
+            BeamLength = 0f;
+            BeamTravelLength = 0f;
+            Projectile.localAI[0] = 0f;
+            Projectile.timeLeft = MaximumActiveBeamTicks
+                + BeamFadeOutTicks
+                + 2;
+            RetirementAnnounced = false;
+            PendingRetireReason = RovaRetireReason.Natural;
+            SuppressLifecycleCallbacks = false;
+        }
+
+        internal bool TryMarkRetirementAnnounced()
+        {
+            if (RetirementAnnounced)
+                return false;
+
+            RetirementAnnounced = true;
+            return true;
+        }
+
+        internal void PrepareForReplicaDiscard()
+        {
+            SuppressLifecycleCallbacks = true;
+        }
+
+        internal void PrepareForParentCenterRetirement()
+        {
+            SuppressLifecycleCallbacks = true;
+        }
+
+        internal void RebuildLocalChildrenAfterReplicaCleanup()
+        {
+            if (Main.netMode == NetmodeID.Server)
+                return;
+
+            for (int i = 0; i < Main.maxProjectiles; i++)
+            {
+                Projectile child = Main.projectile[i];
+                if (!child.active)
+                    continue;
+
+                bool matchesEndpoint =
+                    child.ModProjectile is RovaBeamEndpoint endpoint
+                    && endpoint.MatchesParent(this);
+                bool matchesPillar =
+                    child.ModProjectile is RovaFirePillar pillar
+                    && pillar.MatchesParent(this);
+                if (matchesEndpoint || matchesPillar)
+                {
+                    ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(
+                        child);
+                }
+            }
+
+            EndpointProjectileIndex = -1;
+            FirePillarProjectileIndices.Clear();
+            PillarSurfaceContactActive = false;
+            LastPillarTileX = int.MinValue;
+            LastPillarTileY = int.MinValue;
+            LastPillarSurfaceNormal =
+                -CurrentAngle.ToRotationVector2();
+            EnsureBeamEndpoint();
+            EnsureFirePillar();
+        }
+
+        public override bool PreKill(int timeLeft)
+        {
+            if (!SuppressLifecycleCallbacks)
+            {
+                bool removedActiveBeam = false;
+                Projectile centerProjectile = RovaProjectileLink.Find<RovaCenter>(
+                    Projectile.owner,
+                    (int)Projectile.ai[0]);
+                if (centerProjectile?.ModProjectile is RovaCenter center
+                    && (Main.netMode == NetmodeID.SinglePlayer
+                        || center.CenterEpochValue == CenterEpoch))
+                {
+                    removedActiveBeam = center.OnBeamRetired(this);
+                }
+
+                if (Main.netMode == NetmodeID.Server)
+                {
+                    RovaLifecycleNetworking.NotifyBeamPreKill(
+                        this,
+                        PendingRetireReason,
+                        removedActiveBeam);
+                }
+            }
+
+            return true;
+        }
+
         public override void Kill(int timeLeft)
         {
             RovaLavaGlobVisual.ClearAndRecycle(LavaGlobs);
 
-            if (EndpointProjectileIndex >= 0
-                && EndpointProjectileIndex < Main.maxProjectiles
-                && Main.projectile[EndpointProjectileIndex].active
-                && Main.projectile[EndpointProjectileIndex].ModProjectile is RovaBeamEndpoint
-                && RovaProjectileLink.Matches<RovaBeam>(
-                    Projectile,
-                    Main.projectile[EndpointProjectileIndex].owner,
-                    (int)Main.projectile[EndpointProjectileIndex].ai[0]))
-            {
-                Main.projectile[EndpointProjectileIndex].Kill();
-            }
-
-            foreach (int pillarIndex in FirePillarProjectileIndices)
-            {
-                if (pillarIndex >= 0
-                    && pillarIndex < Main.maxProjectiles
-                    && Main.projectile[pillarIndex].active
-                    && Main.projectile[pillarIndex].ModProjectile is RovaFirePillar
-                    && RovaProjectileLink.Matches<RovaBeam>(
-                        Projectile,
-                        Main.projectile[pillarIndex].owner,
-                        (int)Main.projectile[pillarIndex].ai[0]))
-                {
-                    Main.projectile[pillarIndex].netUpdate = true;
-                }
-            }
-
             if (!Main.dedServ && BeamLoopSound.IsPlaying)
-            {
                 BeamLoopSound.Stop();
-            }
 
         }
     }

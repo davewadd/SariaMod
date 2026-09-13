@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System;
+using System.Collections.Generic;
 using Terraria;
 using Terraria.GameInput;
 using Terraria.GameContent;
@@ -31,6 +32,14 @@ namespace SariaMod.Items.Strange
             (19, "Bug Upg 1"),     (20, "Bug Upg 2"),     (21, "Bug Upg 3"),
             (22, "Ghost Upg 1"),   (23, "Ghost Upg 2"),   (24, "Ghost Upg 3"),
         };
+
+        // Add an index here when its upgrade gains a real gameplay function.
+        private static readonly HashSet<int> ImplementedUpgradeIndices = new HashSet<int>
+        {
+            4,  // Psychic upgrade 1: additional Psychic Field.
+            10, // Fire upgrade 1: clustered eruption.
+            11, // Fire upgrade 2: persistent Rova sentry.
+        };
         // ── Toggle / eye button constants ─────────────────────────────────────────
         private const int ButtonWidth        = 80;
         private const int ButtonHeight       = 26;
@@ -44,13 +53,18 @@ namespace SariaMod.Items.Strange
         private const int PanelHeight       = 696;  // capped visible height
         private const int PanelMarginLeft   = 16;
         private const int PanelMarginBottom = 84;
-        private const int ContentStartY     = 30;   // pixels below panel top where content begins
+        private const int SelectorTopOffset = 28;
+        private const int SelectorHeight    = 26;
+        private const int SelectorArrowWidth = 30;
+        private const int SelectorSidePad   = 8;
+        private const int SelectorGap       = 4;
+        private const int ContentStartY     = 64;   // below title and Saria selector
 
         // Measured content height (FirstRowY=4 + all rows/seps/padding):
         //   16 stat rows×26 + dist row(30) + sep(9) + 6 probe rows×26 + det-right(30)
         //   + sep(9) + label(26)
         //   + 13 biome rows×26 + meteor(28) + sep(9) + 7 depth rows×26 + rain(28)
-        //   + sep(9) + 7 candle rows×26 + bottom pad(12) = ~1385
+        //   + sep(9) + 8 environment rows×26 + bottom pad(12) = ~1385
         //   Round up so MaxScroll = ContentTotalH - VisibleH is always enough.
         //   +52 for the two region trackers (Near Player / Near Saria).
         //   +52 for the two deep spawn-cap diagnostic rows (Global NPCs / Fed(P/S)).
@@ -78,6 +92,11 @@ namespace SariaMod.Items.Strange
         private bool  _sariaXpSelectAll    = false;
         private bool  _sariaXpMouseDown   = false;
         private Rectangle _sariaXpInputBox = Rectangle.Empty;
+        private Rectangle _contentViewport = Rectangle.Empty;
+        private int _selectedSariaOwner = -1;
+        private int _selectedSariaIdentity = -1;
+        private Saria _selectedSariaInstance;
+        private bool _selectionWasManuallyChanged;
 
         private sealed class TmUnlockEntry
         {
@@ -156,6 +175,10 @@ namespace SariaMod.Items.Strange
         private static readonly Color ButtonBg            = new Color(50, 50, 58, 230);
         private static readonly Color ButtonBgHover       = new Color(70, 70, 82, 240);
         private static readonly Color ButtonText          = new Color(200, 200, 200);
+        private static readonly Color SelectorGreen       = new Color(80, 220, 100);
+        private static readonly Color SelectorGreenHover  = new Color(130, 255, 150);
+        private static readonly Color SelectorGreenMuted  = new Color(45, 100, 55);
+        private static readonly Color SelectorSlotBg      = new Color(24, 46, 30, 235);
         private static readonly Color FrameColor          = new Color(120, 200, 255);
         private static readonly Color EatingColor         = new Color(255, 200, 100);
         private static readonly Color SleepColor          = new Color(160, 130, 255);
@@ -216,6 +239,157 @@ namespace SariaMod.Items.Strange
             set => Main.LocalPlayer.GetModPlayer<FairyPlayer>().DebugPanelOpen = value;
         }
 
+        public void ResetSelection()
+        {
+            SelectNone();
+            _selectionWasManuallyChanged = false;
+            _scrollY = 0f;
+            _scrollDragging = false;
+            _editingSariaXp = false;
+            _sariaXpInputBox = Rectangle.Empty;
+        }
+
+        private void SelectNone()
+        {
+            _selectedSariaOwner = -1;
+            _selectedSariaIdentity = -1;
+            _selectedSariaInstance = null;
+            _editingSariaXp = false;
+            _sariaXpSelectAll = false;
+            _sariaXpInputBox = Rectangle.Empty;
+            _contentViewport = Rectangle.Empty;
+            _scrollDragging = false;
+        }
+
+        private static List<Projectile> GetActiveSarias()
+        {
+            int sariaType = ModContent.ProjectileType<Saria>();
+            List<Projectile> activeSarias = new List<Projectile>();
+            for (int i = 0; i < Main.maxProjectiles; i++)
+            {
+                Projectile projectile = Main.projectile[i];
+                if (projectile.active
+                    && projectile.type == sariaType
+                    && projectile.owner >= 0
+                    && projectile.owner < Main.maxPlayers
+                    && Main.player[projectile.owner].active
+                    && projectile.ModProjectile is Saria)
+                {
+                    activeSarias.Add(projectile);
+                }
+            }
+
+            // The first click to the right of None reaches the local player's
+            // Saria first, followed by the remaining active Sarias in a stable
+            // owner/identity order.
+            activeSarias.Sort((left, right) =>
+            {
+                bool leftIsLocal = left.owner == Main.myPlayer;
+                bool rightIsLocal = right.owner == Main.myPlayer;
+                if (leftIsLocal != rightIsLocal)
+                    return leftIsLocal ? -1 : 1;
+
+                int ownerComparison = left.owner.CompareTo(right.owner);
+                if (ownerComparison != 0)
+                    return ownerComparison;
+
+                int identityComparison = left.identity.CompareTo(right.identity);
+                return identityComparison != 0
+                    ? identityComparison
+                    : left.whoAmI.CompareTo(right.whoAmI);
+            });
+
+            return activeSarias;
+        }
+
+        private void SelectSaria(Projectile projectile)
+        {
+            _selectedSariaOwner = projectile.owner;
+            _selectedSariaIdentity = projectile.identity;
+            _selectedSariaInstance = projectile.ModProjectile as Saria;
+        }
+
+        private Saria ResolveSelectedSaria(List<Projectile> activeSarias)
+        {
+            if (_selectedSariaOwner < 0 || _selectedSariaIdentity < 0)
+                return null;
+
+            for (int i = 0; i < activeSarias.Count; i++)
+            {
+                Projectile projectile = activeSarias[i];
+                if (projectile.owner == _selectedSariaOwner
+                    && projectile.identity == _selectedSariaIdentity
+                    && projectile.ModProjectile is Saria saria
+                    && ReferenceEquals(saria, _selectedSariaInstance))
+                {
+                    return saria;
+                }
+            }
+
+            // A despawned or replaced projectile must never silently retarget
+            // the panel to a different Saria.
+            SelectNone();
+            return null;
+        }
+
+        private Saria ResolveSelectedOrLocalDefault(List<Projectile> activeSarias)
+        {
+            Saria selectedSaria = ResolveSelectedSaria(activeSarias);
+            if (selectedSaria != null || _selectionWasManuallyChanged)
+                return selectedSaria;
+
+            // Each client initially watches its own Saria. Keep None when this
+            // player has no Saria yet, and continue waiting for owner sync or a
+            // later summon unless the player deliberately cycles the selector.
+            for (int i = 0; i < activeSarias.Count; i++)
+            {
+                Projectile projectile = activeSarias[i];
+                if (projectile.owner != Main.myPlayer)
+                    continue;
+
+                SelectSaria(projectile);
+                return projectile.ModProjectile as Saria;
+            }
+
+            return null;
+        }
+
+        private void CycleSelectedSaria(int direction, List<Projectile> activeSarias)
+        {
+            int currentSlot = 0; // slot zero is always None
+            for (int i = 0; i < activeSarias.Count; i++)
+            {
+                Projectile projectile = activeSarias[i];
+                if (projectile.owner == _selectedSariaOwner
+                    && projectile.identity == _selectedSariaIdentity
+                    && ReferenceEquals(projectile.ModProjectile, _selectedSariaInstance))
+                {
+                    currentSlot = i + 1;
+                    break;
+                }
+            }
+
+            int slotCount = activeSarias.Count + 1;
+            int nextSlot = (currentSlot + direction) % slotCount;
+            if (nextSlot < 0)
+                nextSlot += slotCount;
+
+            if (nextSlot == 0)
+            {
+                SelectNone();
+            }
+            else
+            {
+                SelectSaria(activeSarias[nextSlot - 1]);
+            }
+
+            _selectionWasManuallyChanged = true;
+            _editingSariaXp = false;
+            _sariaXpSelectAll = false;
+            _sariaXpInputBox = Rectangle.Empty;
+            _scrollDragging = false;
+        }
+
         // ═════════════════════════════════════════════════════════════════════════
         public override void Draw(SpriteBatch spriteBatch)
         {
@@ -223,28 +397,16 @@ namespace SariaMod.Items.Strange
                 return;
 
             if (Main.keyState.IsKeyDown(Keys.X) && !Main.oldKeyState.IsKeyDown(Keys.X))
-                PanelOpen = !PanelOpen;
-
-            DrawEyeButton(spriteBatch);
-
-            Player player = Main.LocalPlayer;
-            if (player.ownedProjectileCounts[ModContent.ProjectileType<Saria>()] <= 0)
-                return;
-
-            Saria sariaProj = null;
-            for (int i = 0; i < Main.maxProjectiles; i++)
             {
-                Projectile p = Main.projectile[i];
-                if (p.active && p.type == ModContent.ProjectileType<Saria>() && p.owner == player.whoAmI)
-                {
-                    sariaProj = p.ModProjectile as Saria;
-                    break;
-                }
+                PanelOpen = !PanelOpen;
+                if (!PanelOpen)
+                    CancelSariaXpEditing();
             }
 
+            DrawEyeButton(spriteBatch);
             DrawToggleButton(spriteBatch);
 
-            if (!PanelOpen || sariaProj == null)
+            if (!PanelOpen)
                 return;
 
             int panelX = PanelMarginLeft;
@@ -261,7 +423,7 @@ namespace SariaMod.Items.Strange
                 Main.LocalPlayer.mouseInterface = true;
             }
 
-            DrawPanel(spriteBatch, sariaProj);
+            DrawPanel(spriteBatch, GetActiveSarias());
         }
 
         public override void Update(GameTime gameTime)
@@ -271,19 +433,54 @@ namespace SariaMod.Items.Strange
             bool xpMousePressed = Main.mouseLeft && !_sariaXpMouseDown;
             _sariaXpMouseDown = Main.mouseLeft;
 
+            if (!PanelOpen)
+            {
+                CancelSariaXpEditing();
+                return;
+            }
+
+            // Validate the selected projectile before the previous frame's XP
+            // input bounds can commit or consume anything. A despawn or player
+            // departure therefore cancels editing and resolves to None first.
+            if (ResolveSelectedOrLocalDefault(GetActiveSarias()) == null)
+            {
+                CancelSariaXpEditing();
+                return;
+            }
+
+            GetSelectorRectangles(
+                PanelMarginLeft,
+                PanelTop,
+                out Rectangle leftSelectorArrow,
+                out Rectangle rightSelectorArrow,
+                out _);
+            bool selectorArrowPressed = xpMousePressed
+                && (leftSelectorArrow.Contains(Main.mouseX, Main.mouseY)
+                    || rightSelectorArrow.Contains(Main.mouseX, Main.mouseY));
+
             // The XP box is drawn in the scrolled content area, so use the
             // last frame's bounds here instead of relying on draw-time clicks.
             // This keeps focus reliable even when another UI layer consumes the
             // normal mouse-release flag before the panel is drawn.
-            if (PanelOpen && xpMousePressed)
+            if (selectorArrowPressed)
             {
-                if (_editingSariaXp && !_sariaXpInputBox.Contains(Main.mouseX, Main.mouseY))
+                // Selector changes are observational. Never let an arrow click
+                // commit a partially edited local XP value.
+                CancelSariaXpEditing();
+                Main.LocalPlayer.mouseInterface = true;
+            }
+            else if (xpMousePressed)
+            {
+                bool xpBoxContainsMouse =
+                    _contentViewport.Contains(Main.mouseX, Main.mouseY)
+                    && _sariaXpInputBox.Contains(Main.mouseX, Main.mouseY);
+                if (_editingSariaXp && !xpBoxContainsMouse)
                 {
                     // Clicking another debug control or outside the field
                     // commits the value just like pressing Enter.
                     CommitSariaXp();
                 }
-                else if (_sariaXpInputBox.Contains(Main.mouseX, Main.mouseY))
+                else if (xpBoxContainsMouse)
                 {
                     FairyPlayer fp = Main.LocalPlayer.GetModPlayer<FairyPlayer>();
                     _editingSariaXp = true;
@@ -293,7 +490,7 @@ namespace SariaMod.Items.Strange
                 }
             }
 
-            if (!PanelOpen || !_editingSariaXp)
+            if (!_editingSariaXp)
                 return;
 
             Main.LocalPlayer.mouseInterface = true;
@@ -370,7 +567,7 @@ namespace SariaMod.Items.Strange
         }
 
         // ═════════════════════════════════════════════════════════════════════════
-        private void DrawPanel(SpriteBatch spriteBatch, Saria saria)
+        private void DrawPanel(SpriteBatch spriteBatch, List<Projectile> activeSarias)
         {
             int panelX = PanelMarginLeft;
             int panelY = PanelTop;
@@ -387,10 +584,38 @@ namespace SariaMod.Items.Strange
             DrawRect(spriteBatch, new Rectangle(panelX + 4, panelY + 22, PanelWidth - 8, 1),
                      PanelBorder, Color.Transparent);
 
+            // ── Saria selector ────────────────────────────────────────────────────
+            ResolveSelectedOrLocalDefault(activeSarias);
+            DrawSariaSelector(spriteBatch, panelX, panelY, activeSarias);
+            Saria saria = ResolveSelectedSaria(activeSarias);
+            DrawRect(spriteBatch,
+                new Rectangle(panelX + 4, panelY + ContentStartY - 5, PanelWidth - 8, 1),
+                PanelBorder,
+                Color.Transparent);
+
+            if (saria == null)
+            {
+                _scrollDragging = false;
+                _sariaXpInputBox = Rectangle.Empty;
+                _contentViewport = Rectangle.Empty;
+                Utils.DrawBorderString(spriteBatch, "No Saria selected",
+                    new Vector2(panelX + 16, panelY + ContentStartY + 10),
+                    new Color(150, 190, 155), 0.8f);
+                Utils.DrawBorderString(spriteBatch, "Use the green arrows above.",
+                    new Vector2(panelX + 16, panelY + ContentStartY + 38),
+                    new Color(120, 140, 125), 0.65f);
+                return;
+            }
+
             // ── Scrollbar geometry ────────────────────────────────────────────────
             int trackX = panelX + PanelWidth - ScrollBarWidth - ScrollBarPad;
             int trackY = panelY + ContentStartY;
             int trackH = VisibleH;
+            _contentViewport = new Rectangle(
+                panelX,
+                panelY + ContentStartY,
+                PanelWidth,
+                PanelHeight - ContentStartY);
             int thumbH = Math.Max(20, (int)((float)trackH / ContentTotalH * trackH));
             float thumbFrac = MaxScroll > 0 ? _scrollY / MaxScroll : 0f;
             int thumbY = trackY + (int)(thumbFrac * (trackH - thumbH));
@@ -441,7 +666,14 @@ namespace SariaMod.Items.Strange
             int x      = panelX;
             int rowY   = panelY + ContentStartY + FirstRowY - scroll;
             Projectile proj = saria.Projectile;
+            bool selectedSariaIsLocal = proj.owner == Main.myPlayer;
+            // Testing controls remain deliberately bound to the local player.
+            // Selecting another player's Saria is observational only.
             FairyPlayer fp = Main.LocalPlayer.GetModPlayer<FairyPlayer>();
+            FairyPlayer selectedOwnerState = Main.player[proj.owner].GetModPlayer<FairyPlayer>();
+            bool ownerProgressionKnown = selectedSariaIsLocal
+                || Main.netMode != Terraria.ID.NetmodeID.MultiplayerClient
+                || selectedOwnerState.HasSariaProgressionSnapshot;
 
             // Stats
             DrawStatRow(spriteBatch, x, rowY, "Frame",           proj.frame.ToString(),                   FrameColor);          rowY += RowHeight;
@@ -465,9 +697,21 @@ namespace SariaMod.Items.Strange
             DrawStatRow(spriteBatch, x, rowY, "IsCharging",      saria.IsCharging.ToString(),             IsChargingColor);     rowY += RowHeight;
             DrawStatRow(spriteBatch, x, rowY, "CantAttackTimer", saria.CantAttackTimer.ToString(),        CantAttackColor);     rowY += RowHeight;
             DrawStatRow(spriteBatch, x, rowY, "SicknessBar",     $"{saria.SicknessBar} / 12000",          SicknessBarColor);    rowY += RowHeight;
-            DrawStatRow(spriteBatch, x, rowY, "PeriodTimer",     saria.PeriodTimerValue.ToString(),       PeriodTimerColor);    rowY += RowHeight;
-            string decaySign = saria.SicknessDecayChange >= 0 ? "+" : "";
-            DrawStatRow(spriteBatch, x, rowY, "DecayRate",       $"{decaySign}{saria.SicknessDecayChange}/6s", DecayChangeColor); rowY += RowHeight;
+            string periodTimerValue = selectedSariaIsLocal
+                ? saria.PeriodTimerValue.ToString()
+                : "?";
+            DrawStatRow(spriteBatch, x, rowY, "PeriodTimer",     periodTimerValue,                       PeriodTimerColor);    rowY += RowHeight;
+            string decayRateValue;
+            if (selectedSariaIsLocal)
+            {
+                string decaySign = saria.SicknessDecayChange >= 0 ? "+" : "";
+                decayRateValue = $"{decaySign}{saria.SicknessDecayChange}/6s";
+            }
+            else
+            {
+                decayRateValue = "?";
+            }
+            DrawStatRow(spriteBatch, x, rowY, "DecayRate",       decayRateValue,                          DecayChangeColor); rowY += RowHeight;
             float dist = Vector2.Distance(proj.Center, Main.player[proj.owner].Center);
             DrawStatRow(spriteBatch, x, rowY, "Dist to Player",  $"{dist:F1}",                            new Color(180, 220, 255)); rowY += RowHeight;
 
@@ -484,7 +728,7 @@ namespace SariaMod.Items.Strange
             // LinkCable off long enough for the feed to lapse).
             int sariaCap   = SariaSpawnSystem.LastSariaCap;
             int playerCap  = SariaSpawnSystem.LastPlayerCap;
-            bool serverFed = SariaSpawnSystem.ServerDebugFresh;
+            bool serverFed = selectedSariaIsLocal && SariaSpawnSystem.ServerDebugFresh;
             // Caps/fed/merged live where the gate actually runs. In single player that is
             // THIS process, so the statics are always current. On a multiplayer CLIENT
             // they are only ever written by SyncSpawnDebug packets — once that feed
@@ -503,22 +747,22 @@ namespace SariaMod.Items.Strange
                 nearPlayer = SariaSpawnSystem.LastPlayerRegionSlots;
                 nearSaria  = SariaSpawnSystem.LastSariaRegionSlots;
             }
-            // Merged mode: owner and Saria are close enough that the gate runs ONE
-            // shared budget (population = both attributions summed, target = larger
-            // cap). Present the same math the gate uses so the rows agree with it.
+            // Merged mode: owner and Saria are close enough that both gates use the same
+            // shared population (both attributions summed), but each pass keeps its own
+            // target. Show one row per pass so a zero player cap and nonzero Saria cap
+            // remain visible instead of being hidden behind one larger target.
             // Only honored while the merged flag itself is trustworthy (capsKnown) —
             // a stale merged=true from a lapsed feed must not restyle the rows.
             if (SariaSpawnSystem.LastRegionsMerged && capsKnown)
             {
                 float mergedPop = nearPlayer + nearSaria;
                 int mergedBodies = nearPlayerBodies + nearSariaBodies;
-                int mergedCap = Math.Max(playerCap, sariaCap);
-                DrawStatRow(spriteBatch, x, rowY, "Near Both",
-                    $"{mergedPop:F1} ({mergedBodies}) / {mergedCap}",
-                    mergedPop >= mergedCap ? new Color(255, 140, 120) : new Color(200, 190, 255));         rowY += RowHeight;
-                DrawStatRow(spriteBatch, x, rowY, "  (merged)",
-                    $"P {nearPlayer:F1} + S {nearSaria:F1}",
-                    new Color(160, 150, 210));                                                             rowY += RowHeight;
+                DrawStatRow(spriteBatch, x, rowY, "Near Both (P)",
+                    $"{mergedPop:F1} ({mergedBodies}) / {playerCap}",
+                    mergedPop >= playerCap ? new Color(255, 140, 120) : new Color(180, 220, 255));         rowY += RowHeight;
+                DrawStatRow(spriteBatch, x, rowY, "Near Both (S)",
+                    $"{mergedPop:F1} ({mergedBodies}) / {sariaCap}",
+                    mergedPop >= sariaCap ? new Color(255, 140, 120) : new Color(140, 255, 180));          rowY += RowHeight;
             }
             else
             {
@@ -538,12 +782,26 @@ namespace SariaMod.Items.Strange
                     ? $"{SariaSpawnSystem.LastPlayerFedMaxSpawns} / {SariaSpawnSystem.LastSariaFedMaxSpawns}{(serverFed ? " *srv" : "")}"
                     : "? / ?",
                 new Color(210, 210, 140));                                                                 rowY += RowHeight;
-            DrawStatRow(spriteBatch, x, rowY, "Real TM Points",
-                fp.TMPoints.ToString(),
-                fp.TMPoints > 0 ? new Color(120, 255, 160) : new Color(180, 180, 180));                    rowY += RowHeight;
-            DrawStatRow(spriteBatch, x, rowY, "Real TM Used",
-                fp.TMPointsUsed.ToString(),
+            int ownerTMPoints = FairyPlayer.CalculateAvailableTMPoints(
+                selectedOwnerState.Sarialevel,
+                selectedOwnerState.TMPointsUsed);
+            DrawStatRow(spriteBatch, x, rowY, "Owner Saria Level",
+                ownerProgressionKnown ? selectedOwnerState.Sarialevel.ToString() : "?",
+                ST_ForesightMint);                                                                         rowY += RowHeight;
+            DrawStatRow(spriteBatch, x, rowY, "Owner Saria XP",
+                ownerProgressionKnown ? selectedOwnerState.SariaXp.ToString() : "?",
+                ST_ForesightMint);                                                                         rowY += RowHeight;
+            DrawStatRow(spriteBatch, x, rowY, "Owner TM Points",
+                ownerProgressionKnown ? ownerTMPoints.ToString() : "?",
+                ownerProgressionKnown && ownerTMPoints > 0
+                    ? new Color(120, 255, 160)
+                    : new Color(180, 180, 180));                                                             rowY += RowHeight;
+            DrawStatRow(spriteBatch, x, rowY, "Owner TM Used",
+                ownerProgressionKnown ? selectedOwnerState.TMPointsUsed.ToString() : "?",
                 new Color(255, 210, 120));                                                                  rowY += RowHeight;
+            DrawStatRow(spriteBatch, x, rowY, "Owner Damage Scale",
+                saria.CurrentDamageScaleValue.ToString(),
+                new Color(255, 170, 100));                                                                  rowY += RowHeight;
             DrawStatRow(spriteBatch, x, rowY, "FollowSight",
                 saria.FollowSight ? "true" : "false",
                 saria.FollowSight ? new Color(120, 255, 200) : ProbeInactiveColor);                                               rowY += RowHeight;
@@ -628,10 +886,13 @@ namespace SariaMod.Items.Strange
             DrawBiomeRow(spriteBatch, x, rowY, "PeaceCandle",  saria.SariaHasPeaceCandle);  rowY += RowHeight;
             DrawBiomeRow(spriteBatch, x, rowY, "ReajCandle",   saria.SariaHasReajCandle);    rowY += RowHeight;
             DrawBiomeRow(spriteBatch, x, rowY, "CalmingCandle",saria.SariaHasCalmMindCandle);rowY += RowHeight;
+            DrawStatRow(spriteBatch, x, rowY, "RareCloudRate",
+                $"{SariaCloudSystem.CurrentRareCloudRatePercent}%",
+                new Color(180, 220, 255));                                                        rowY += RowHeight;
 
             // Dialogue state
             DrawSep(spriteBatch, x, rowY); rowY += 9;
-            Utils.DrawBorderString(spriteBatch, "Dialogue",
+            Utils.DrawBorderString(spriteBatch, "Local Dialogue",
                 new Vector2(x + LabelX, rowY), new Color(200, 180, 255), 0.75f);             rowY += RowHeight;
 
             bool dlgActive   = SariaUISystem.IsDialogueActive;
@@ -668,7 +929,7 @@ namespace SariaMod.Items.Strange
 
             // Pending cutscene timers
             DrawSep(spriteBatch, x, rowY); rowY += 9;
-            Utils.DrawBorderString(spriteBatch, "PendingCutscenes",
+            Utils.DrawBorderString(spriteBatch, "Local Pending Cutscenes",
                 new Vector2(x + LabelX, rowY), new Color(255, 210, 120), 0.75f);            rowY += RowHeight;
             var tracker = Main.LocalPlayer.GetModPlayer<SariaInteractionTrackerPlayer>();
             if (tracker.PendingCutscenes.Count == 0)
@@ -692,7 +953,7 @@ namespace SariaMod.Items.Strange
 
             // Upgrades testing toggle
             DrawSep(spriteBatch, x, rowY); rowY += 9;
-            Utils.DrawBorderString(spriteBatch, "Upgrades (Testing Toggle)",
+            Utils.DrawBorderString(spriteBatch, "Local Upgrades (Testing)",
                 new Vector2(x + LabelX, rowY), new Color(255, 200, 80), 0.75f);             rowY += RowHeight;
 
             Utils.DrawBorderString(spriteBatch, "── Base (All Forms) ──",
@@ -718,11 +979,11 @@ namespace SariaMod.Items.Strange
             // TM unlock override grid. These toggles directly force the unlock flags
             // and intentionally do not spend or refund real TM points.
             DrawSep(spriteBatch, x, rowY); rowY += 9;
-            Utils.DrawBorderString(spriteBatch, "TM Unlocks (Fake TM Override)",
+            Utils.DrawBorderString(spriteBatch, "Local TM Unlocks (Fake)",
                 new Vector2(x + LabelX, rowY), new Color(255, 200, 80), 0.75f);             rowY += RowHeight;
             rowY = DrawTmUnlockGrid(spriteBatch, x, rowY, fp);
 
-            DrawStatRow(spriteBatch, x, rowY, "TM Points",
+            DrawStatRow(spriteBatch, x, rowY, "Local TM Points",
                 fp.TMPoints.ToString(),
                 fp.TMPoints > 0 ? new Color(120, 255, 160) : new Color(180, 180, 180));                    rowY += RowHeight;
             rowY = DrawSariaLevelAdjust(spriteBatch, x, rowY, fp);
@@ -741,19 +1002,161 @@ namespace SariaMod.Items.Strange
         }
 
         // ── Sub-draw helpers ──────────────────────────────────────────────────────
+        private void DrawSariaSelector(
+            SpriteBatch spriteBatch,
+            int panelX,
+            int panelY,
+            List<Projectile> activeSarias)
+        {
+            GetSelectorRectangles(
+                panelX,
+                panelY,
+                out Rectangle leftArrow,
+                out Rectangle rightArrow,
+                out Rectangle slot);
+
+            bool enabled = activeSarias.Count > 0;
+            bool leftHover = leftArrow.Contains(Main.mouseX, Main.mouseY);
+            bool rightHover = rightArrow.Contains(Main.mouseX, Main.mouseY);
+
+            if (enabled && leftHover && Main.mouseLeft && Main.mouseLeftRelease)
+            {
+                CycleSelectedSaria(-1, activeSarias);
+                Main.mouseLeftRelease = false;
+            }
+            else if (enabled && rightHover && Main.mouseLeft && Main.mouseLeftRelease)
+            {
+                CycleSelectedSaria(1, activeSarias);
+                Main.mouseLeftRelease = false;
+            }
+
+            Color leftColor = !enabled
+                ? SelectorGreenMuted
+                : leftHover ? SelectorGreenHover : SelectorGreen;
+            Color rightColor = !enabled
+                ? SelectorGreenMuted
+                : rightHover ? SelectorGreenHover : SelectorGreen;
+            DrawRect(spriteBatch, leftArrow,
+                leftHover && enabled ? ButtonBgHover : ButtonBg,
+                leftColor);
+            DrawRect(spriteBatch, rightArrow,
+                rightHover && enabled ? ButtonBgHover : ButtonBg,
+                rightColor);
+            DrawCenteredFittedText(spriteBatch, "<", leftArrow, leftColor, 0.9f);
+            DrawCenteredFittedText(spriteBatch, ">", rightArrow, rightColor, 0.9f);
+
+            DrawRect(spriteBatch, slot, SelectorSlotBg, SelectorGreen);
+            DrawCenteredFittedText(
+                spriteBatch,
+                GetSelectedSariaLabel(activeSarias),
+                slot,
+                SelectorGreenHover,
+                0.72f);
+
+            if (leftHover || rightHover || slot.Contains(Main.mouseX, Main.mouseY))
+                Main.LocalPlayer.mouseInterface = true;
+        }
+
+        private static void GetSelectorRectangles(
+            int panelX,
+            int panelY,
+            out Rectangle leftArrow,
+            out Rectangle rightArrow,
+            out Rectangle slot)
+        {
+            int selectorY = panelY + SelectorTopOffset;
+            leftArrow = new Rectangle(
+                panelX + SelectorSidePad,
+                selectorY,
+                SelectorArrowWidth,
+                SelectorHeight);
+            rightArrow = new Rectangle(
+                panelX + PanelWidth - SelectorSidePad - SelectorArrowWidth,
+                selectorY,
+                SelectorArrowWidth,
+                SelectorHeight);
+            slot = new Rectangle(
+                leftArrow.Right + SelectorGap,
+                selectorY,
+                rightArrow.Left - leftArrow.Right - SelectorGap * 2,
+                SelectorHeight);
+        }
+
+        private string GetSelectedSariaLabel(List<Projectile> activeSarias)
+        {
+            for (int i = 0; i < activeSarias.Count; i++)
+            {
+                Projectile projectile = activeSarias[i];
+                if (projectile.owner != _selectedSariaOwner
+                    || projectile.identity != _selectedSariaIdentity
+                    || !ReferenceEquals(projectile.ModProjectile, _selectedSariaInstance))
+                {
+                    continue;
+                }
+
+                Player owner = Main.player[projectile.owner];
+                string ownerName = string.IsNullOrWhiteSpace(owner.name)
+                    ? $"Player {projectile.owner + 1}"
+                    : owner.name.Trim();
+                if (ownerName.Length > 16)
+                    ownerName = ownerName[..13] + "...";
+                string localMarker = projectile.owner == Main.myPlayer ? " (You)" : string.Empty;
+                return $"P{projectile.owner + 1}: {ownerName}{localMarker} #{projectile.identity}";
+            }
+
+            return "None";
+        }
+
+        private static void DrawCenteredFittedText(
+            SpriteBatch spriteBatch,
+            string text,
+            Rectangle bounds,
+            Color color,
+            float maximumScale)
+        {
+            Vector2 naturalSize = FontAssets.MouseText.Value.MeasureString(text);
+            float availableWidth = Math.Max(1f, bounds.Width - 8f);
+            float scale = naturalSize.X > 0f
+                ? Math.Min(maximumScale, availableWidth / naturalSize.X)
+                : maximumScale;
+            Vector2 size = naturalSize * scale;
+            Utils.DrawBorderString(
+                spriteBatch,
+                text,
+                new Vector2(
+                    bounds.X + (bounds.Width - size.X) * 0.5f,
+                    bounds.Y + (bounds.Height - size.Y) * 0.5f),
+                color,
+                scale);
+        }
+
         private void DrawToggleButton(SpriteBatch spriteBatch)
         {
             int x = ButtonMarginLeft;
             int y = Main.screenHeight - ButtonMarginBottom - ButtonHeight;
             Rectangle btn = new Rectangle(x, y, ButtonWidth, ButtonHeight);
             bool hover = btn.Contains(Main.mouseX, Main.mouseY);
-            if (hover && Main.mouseLeft && Main.mouseLeftRelease) { PanelOpen = !PanelOpen; Main.mouseLeftRelease = false; }
+            if (hover && Main.mouseLeft && Main.mouseLeftRelease)
+            {
+                PanelOpen = !PanelOpen;
+                if (!PanelOpen)
+                    CancelSariaXpEditing();
+                Main.mouseLeftRelease = false;
+            }
             DrawRect(spriteBatch, btn, hover ? ButtonBgHover : ButtonBg, PanelBorder);
             string label = PanelOpen ? "Debug [x]" : "Debug";
             Vector2 sz = FontAssets.MouseText.Value.MeasureString(label) * 0.75f;
             Utils.DrawBorderString(spriteBatch, label,
                 new Vector2(x + (ButtonWidth - sz.X) / 2f, y + (ButtonHeight - sz.Y) / 2f), ButtonText, 0.75f);
             if (hover) Main.LocalPlayer.mouseInterface = true;
+        }
+
+        private void CancelSariaXpEditing()
+        {
+            _editingSariaXp = false;
+            _sariaXpSelectAll = false;
+            _sariaXpInputBox = Rectangle.Empty;
+            _contentViewport = Rectangle.Empty;
         }
 
         private void DrawEyeButton(SpriteBatch spriteBatch)
@@ -810,20 +1213,31 @@ namespace SariaMod.Items.Strange
 
         private int DrawUpgradeToggle(SpriteBatch spriteBatch, int panelX, int rowY, int upgradeIndex, string label, FairyPlayer fp)
         {
+            bool implemented = IsUpgradeImplemented(upgradeIndex);
             bool val = GetUpgradeBool(fp, upgradeIndex);
             Rectangle btn = new Rectangle(panelX + ValueX - 10, rowY, 50, RowHeight);
-            bool hover = btn.Contains(Main.mouseX, Main.mouseY);
-            if (hover && Main.mouseLeft && Main.mouseLeftRelease)
+            bool hover = _contentViewport.Contains(Main.mouseX, Main.mouseY)
+                && btn.Contains(Main.mouseX, Main.mouseY);
+            if (implemented && hover && Main.mouseLeft && Main.mouseLeftRelease)
             {
                 SetUpgradeBool(fp, upgradeIndex, !val);
                 Main.mouseLeftRelease = false;
             }
+
+            Color labelColor = implemented
+                ? (val ? new Color(100, 255, 120) : new Color(140, 140, 140))
+                : new Color(80, 80, 85);
             Utils.DrawBorderString(spriteBatch, label,
                 new Vector2(panelX + LabelX, rowY),
-                val ? new Color(100, 255, 120) : new Color(140, 140, 140), 0.8f);
-            string status = val ? "ON" : "OFF";
-            Color statusColor = val ? new Color(80, 220, 80) : new Color(120, 120, 120);
-            DrawRect(spriteBatch, btn, hover ? ButtonBgHover : ButtonBg, statusColor);
+                labelColor, 0.8f);
+            string status = implemented ? (val ? "ON" : "OFF") : "N/A";
+            Color statusColor = implemented
+                ? (val ? new Color(80, 220, 80) : new Color(120, 120, 120))
+                : new Color(70, 70, 75);
+            Color buttonColor = implemented
+                ? (hover ? ButtonBgHover : ButtonBg)
+                : new Color(35, 35, 40, 220);
+            DrawRect(spriteBatch, btn, buttonColor, statusColor);
             Vector2 sz = FontAssets.MouseText.Value.MeasureString(status) * 0.75f;
             Utils.DrawBorderString(spriteBatch, status,
                 new Vector2(btn.X + (btn.Width - sz.X) / 2f, btn.Y + (btn.Height - sz.Y) / 2f),
@@ -831,6 +1245,9 @@ namespace SariaMod.Items.Strange
             if (hover) Main.LocalPlayer.mouseInterface = true;
             return rowY + RowHeight;
         }
+
+        private static bool IsUpgradeImplemented(int index)
+            => ImplementedUpgradeIndices.Contains(index);
 
         private int DrawTmUnlockGrid(SpriteBatch spriteBatch, int panelX, int rowY, FairyPlayer fp)
         {
@@ -864,7 +1281,8 @@ namespace SariaMod.Items.Strange
         private void DrawTmUnlockCell(SpriteBatch spriteBatch, Rectangle button, bool value,
                                       bool locked, Action<FairyPlayer, bool> setter, FairyPlayer fp)
         {
-            bool hover = button.Contains(Main.mouseX, Main.mouseY);
+            bool hover = _contentViewport.Contains(Main.mouseX, Main.mouseY)
+                && button.Contains(Main.mouseX, Main.mouseY);
             if (!locked && hover && Main.mouseLeft && Main.mouseLeftRelease)
             {
                 setter(fp, !value);
@@ -888,13 +1306,14 @@ namespace SariaMod.Items.Strange
 
         private int DrawSariaLevelAdjust(SpriteBatch spriteBatch, int panelX, int rowY, FairyPlayer fp)
         {
-            Utils.DrawBorderString(spriteBatch, "Saria Level",
+            Utils.DrawBorderString(spriteBatch, "Local Saria Level",
                 new Vector2(panelX + LabelX, rowY + 4), ST_ForesightMint, 0.8f);
 
             Rectangle minus = new Rectangle(panelX + ValueX - 10, rowY, 30, RowHeight);
             Rectangle plus = new Rectangle(minus.Right + 4, rowY, 30, RowHeight);
-            bool minusHover = minus.Contains(Main.mouseX, Main.mouseY);
-            bool plusHover = plus.Contains(Main.mouseX, Main.mouseY);
+            bool mouseInsideContent = _contentViewport.Contains(Main.mouseX, Main.mouseY);
+            bool minusHover = mouseInsideContent && minus.Contains(Main.mouseX, Main.mouseY);
+            bool plusHover = mouseInsideContent && plus.Contains(Main.mouseX, Main.mouseY);
             if (minusHover && Main.mouseLeft && Main.mouseLeftRelease)
             {
                 fp.Sarialevel = Math.Max(0, fp.Sarialevel - 1);
@@ -917,7 +1336,7 @@ namespace SariaMod.Items.Strange
 
         private int DrawSariaXpInput(SpriteBatch spriteBatch, int panelX, int rowY, FairyPlayer fp)
         {
-            Utils.DrawBorderString(spriteBatch, "Saria XP",
+            Utils.DrawBorderString(spriteBatch, "Local Saria XP",
                 new Vector2(panelX + LabelX, rowY + 2), ST_ForesightMint, 0.8f);
 
             // Give the label its own row so the input can use the full content
@@ -925,8 +1344,8 @@ namespace SariaMod.Items.Strange
             rowY += RowHeight;
             Rectangle box = new Rectangle(panelX + LabelX, rowY,
                 PanelWidth - LabelX - 28, RowHeight);
-            _sariaXpInputBox = box;
-            bool hover = box.Contains(Main.mouseX, Main.mouseY);
+            _sariaXpInputBox = Rectangle.Intersect(box, _contentViewport);
+            bool hover = _sariaXpInputBox.Contains(Main.mouseX, Main.mouseY);
             DrawRect(spriteBatch, box, hover || _editingSariaXp ? ButtonBgHover : ButtonBg,
                 _editingSariaXp ? ST_ForesightMint : PanelBorder);
             string text = _editingSariaXp ? _sariaXpText : fp.SariaXp.ToString();
