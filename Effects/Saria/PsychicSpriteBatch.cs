@@ -33,6 +33,14 @@ namespace SariaMod.Items.Strange
         private static Matrix transform;
         private static Vector2 origin;
         private static float worldScale, overallOpacity;
+        // How many identical layers one draw stands for (PsychicVisuals stacks).
+        // N identical layers of alpha a blend to 1 - (1 - a)^N, so one layer at
+        // that alpha gives the same picture; ribbons and rings add a shader
+        // strength on top, so for them it is very close rather than exact.
+        internal static float StackWeight = 1f;
+
+        private static float Layered(float alpha)
+            => StackWeight <= 1f || alpha <= 0f ? alpha : 1f - MathF.Pow(1f - Math.Min(alpha, 1f), StackWeight);
         internal static int SubmittedSprites { get; private set; }
         internal static int SubmittedBatches { get; private set; }
 
@@ -218,7 +226,7 @@ namespace SariaMod.Items.Strange
                 Color core = footColors ? Color.Lerp(Color.HotPink, Color.White, 0.35f) : Color.LightPink;
                 Color color = edge < 1f ? Color.Lerp(core, Color.HotPink, edge)
                     : Color.Lerp(Color.HotPink, Color.DeepPink, edge - 1f);
-                color.A = (byte)Math.Clamp((int)MathF.Round(opacity * overallOpacity * 255f), 0, 255);
+                color.A = (byte)Math.Clamp((int)MathF.Round(Layered(opacity * overallOpacity) * 255f), 0, 255);
                 colors[band] = color;
             }
             for (int i = 0; i <= segments; i++)
@@ -261,7 +269,7 @@ namespace SariaMod.Items.Strange
         private static void RibbonPath(ReadOnlySpan<Vector2> points, float width, float opacity, bool closed, ReadOnlySpan<float> exposure,
             bool fieldPalette = false, float fieldAngle = 0f, float fieldSweep = .82f)
         {
-            opacity *= overallOpacity;
+            opacity = Layered(opacity * overallOpacity);
             if (points.Length < 2 || opacity <= 0.0001f) return;
             if (indexed && MathF.Round(opacity * 255f) <= 0f) return;
             if (screen) Flush();
@@ -331,7 +339,7 @@ namespace SariaMod.Items.Strange
             float alpha = 1f, float rotation = 0f, float aspect = 1f, float light = 0f,
             float halo = 0f, int mask = 0, float parameter = 0f, bool originalColor = false, bool crop = false)
         {
-            alpha *= overallOpacity;
+            alpha = Layered(alpha * overallOpacity);
             if (alpha <= 0.0001f || scale <= 0.001f) return;
             if (halo > 0f)
                 Quad(texture, position, scale, tint, alpha, rotation, aspect, halo, mask, parameter, originalColor, true, true);

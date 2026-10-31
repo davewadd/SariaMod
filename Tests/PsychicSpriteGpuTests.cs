@@ -142,6 +142,15 @@ internal static partial class PsychicSpriteGpuTests
             Console.WriteLine($"PASS: {checks} Psychic dust ring GPU checks.");
             return;
         }
+        if (Environment.GetEnvironmentVariable("SARIA_GPU_FILTER") == "psychic-stack")
+        {
+            CheckPsychicStack(device, batch, target, animation, renderer);
+            renderer.GetMethod("Dispose", All).Invoke(null, null);
+            renderer.GetMethod("DisposeRingDust", All).Invoke(null, null);
+            foreach (Texture2D texture in textures) texture?.Dispose();
+            Console.WriteLine($"PASS: {checks} Psychic stack GPU checks.");
+            return;
+        }
         if (Environment.GetEnvironmentVariable("SARIA_GPU_FILTER") == "foreground")
         {
             CheckPsychicForeground(device, batch, target, animation);

@@ -246,8 +246,10 @@ namespace SariaMod.Items.Strange
         private Projectile FindClosestField()
         {
             using var timing = LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorPelletFieldSearch);
-            LocatorVisualDiagnostics.Count(PerformanceCounter.LocatorPelletFieldSearches);
-            return LocatorPelletFastPath.FindClosestField(Projectile.Center, ModContent.ProjectileType<PsychicFieldProjectile>());
+            Projectile field = LocatorPelletFastPath.KeepOrFindField(Projectile.Center, (int)Projectile.ai[1],
+                ModContent.ProjectileType<PsychicFieldProjectile>(), out bool searched);
+            if (searched) LocatorVisualDiagnostics.Count(PerformanceCounter.LocatorPelletFieldSearches);
+            return field;
         }
 
         private void OrbitFieldClockwise(Projectile field)

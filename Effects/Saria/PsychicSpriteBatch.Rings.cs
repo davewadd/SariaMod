@@ -147,7 +147,7 @@ namespace SariaMod.Items.Strange
         {
             Vector2 position = origin + center * worldScale;
             x *= worldScale; y *= worldScale;
-            Color tint = new(255,255,255,(byte)Math.Clamp((int)MathF.Round(opacity * overallOpacity * 255f),0,255));
+            Color tint = new(255,255,255,(byte)Math.Clamp((int)MathF.Round(Layered(opacity * overallOpacity) * 255f),0,255));
             PsychicVertex Make(Vector2 p, Vector2 uv) => new()
             {
                 Position = p, Local = uv, Color = tint, Bounds = bounds[RingDust], Parameters = new Vector4(0f,0f,1f,1f)

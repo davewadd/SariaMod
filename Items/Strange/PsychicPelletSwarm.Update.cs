@@ -216,8 +216,9 @@ namespace SariaMod.Items.Strange
                 Projectile closestField;
                 using (LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorPelletFieldSearch))
                 {
-                    LocatorVisualDiagnostics.Count(PerformanceCounter.LocatorPelletFieldSearches);
-                    closestField = LocatorPelletFastPath.FindClosestField(center, ModContent.ProjectileType<PsychicFieldProjectile>());
+                    closestField = LocatorPelletFastPath.KeepOrFindField(center, orbitFields[slot],
+                        ModContent.ProjectileType<PsychicFieldProjectile>(), out bool searched);
+                    if (searched) LocatorVisualDiagnostics.Count(PerformanceCounter.LocatorPelletFieldSearches);
                 }
                 if (closestField != null) OrbitFieldClockwise(slot, closestField);
                 else velocities[slot] = velocity * 0.985f;

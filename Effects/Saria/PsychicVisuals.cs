@@ -90,6 +90,7 @@ namespace SariaMod.Items.Strange
             projectile.scale = Math.Clamp(Math.Min(size.X, size.Y) / 48f, 0.65f, 2f)
                 * (projectile.ModProjectile is Psychic { IsEmptyCast: true } ? Ramp(age, 0, Psychic.FormationTicks) : Envelope(age));
             PsychicVisualSystem.Register(this, projectile, (int)projectile.ai[0] - 1);
+            RegisterForStacks();
             PsychicDustVisuals.Emit(projectile, previousDustTime, Time, GetScale(visualSize), Opacity,
                 projectile.ModProjectile is not Psychic { IsEmptyCast: true });
             previousDustTime = Time;
@@ -102,11 +103,85 @@ namespace SariaMod.Items.Strange
             return Color.Lerp(C(255, 40, 50), C(255, 75, 220), Ramp(t, 2.3f, 4.3f));
         }
 
+        // Stacks (2026-10-31): 100 Psychics cast on one spot from the Testing Staff
+        // drew 100 full sets of ring artwork, twice (back and front): 181 ms a frame
+        // on the graphics card. Psychics of the same kind at nearly the same spot,
+        // size, fade and moment in their animation look identical, so only the
+        // first StackKeep of such a stack draw, each standing for its share of the
+        // rest (PsychicSpriteBatch.StackWeight), and the stack looks the same.
+        private const int StackKeep = 3;
+        private const float StackDistance = 16f, StackTime = .05f, StackScale = .05f, StackOpacity = .05f;
+        private static readonly PsychicVisuals[] tickVisuals = new PsychicVisuals[Main.maxProjectiles];
+        private static readonly int[] leaders = new int[Main.maxProjectiles];
+        private static readonly int[] leaderKept = new int[Main.maxProjectiles];
+        private static readonly int[] leaderHidden = new int[Main.maxProjectiles];
+        private static int tickCount;
+        private static uint registryTick = uint.MaxValue, groupedTick = uint.MaxValue;
+        private float stackWeight = 1f;
+        private int stackLeader;
+        private uint stackTick = uint.MaxValue;
+
+        private void RegisterForStacks()
+        {
+            if (registryTick != Main.GameUpdateCount) { registryTick = Main.GameUpdateCount; tickCount = 0; }
+            if (tickCount < tickVisuals.Length) tickVisuals[tickCount++] = this;
+        }
+
+        private static bool SameLook(PsychicVisuals a, PsychicVisuals b)
+            => a.owner.ModProjectile.GetType() == b.owner.ModProjectile.GetType()
+                && Vector2.DistanceSquared(a.owner.Center, b.owner.Center) < StackDistance * StackDistance
+                && Math.Abs(a.Time - b.Time) < StackTime
+                && Math.Abs(GetScale(a.visualSize) - GetScale(b.visualSize)) < StackScale
+                && Math.Abs(a.Opacity - b.Opacity) < StackOpacity
+                && (a.owner.ModProjectile is Psychic { IsEmptyCast: true }) == (b.owner.ModProjectile is Psychic { IsEmptyCast: true });
+
+        private static void GroupStacks()
+        {
+            if (groupedTick == registryTick) return;
+            groupedTick = registryTick;
+            int leaderCount = 0;
+            for (int i = 0; i < tickCount; i++)
+            {
+                PsychicVisuals visual = tickVisuals[i];
+                visual.stackTick = groupedTick;
+                visual.stackWeight = 1f;
+                visual.stackLeader = -1;
+                if (!visual.IsActive) continue;
+                for (int l = 0; l < leaderCount; l++)
+                {
+                    if (!SameLook(visual, tickVisuals[leaders[l]])) continue;
+                    visual.stackLeader = l;
+                    if (leaderKept[l] < StackKeep) leaderKept[l]++;
+                    else { leaderHidden[l]++; visual.stackWeight = 0f; }
+                    break;
+                }
+                if (visual.stackLeader >= 0) continue;
+                visual.stackLeader = leaderCount;
+                leaders[leaderCount] = i; leaderKept[leaderCount] = 1; leaderHidden[leaderCount] = 0;
+                leaderCount++;
+            }
+            for (int i = 0; i < tickCount; i++)
+            {
+                PsychicVisuals visual = tickVisuals[i];
+                if (visual.stackLeader >= 0 && visual.stackWeight > 0f)
+                    visual.stackWeight = 1f + leaderHidden[visual.stackLeader] / (float)leaderKept[visual.stackLeader];
+            }
+        }
+
+        private void DrawStacked(Vector2 center, bool back, bool front)
+        {
+            GroupStacks();
+            float weight = stackTick == groupedTick ? stackWeight : 1f;
+            if (weight <= 0f) return;
+            PsychicSpriteBatch.StackWeight = weight;
+            try { DrawAt(center, Time, GetScale(visualSize), Opacity, back, front, owner.ModProjectile is not Psychic { IsEmptyCast: true }); }
+            finally { PsychicSpriteBatch.StackWeight = 1f; }
+        }
+
         internal void DrawBack(Vector2 screenPosition)
         {
             if (!IsActive) return;
-            DrawAt(owner.Center - screenPosition, Time, GetScale(visualSize), Opacity, true, false,
-                owner.ModProjectile is not Psychic { IsEmptyCast: true });
+            DrawStacked(owner.Center - screenPosition, true, false);
             backDrawn = true;
         }
 
@@ -117,16 +192,14 @@ namespace SariaMod.Items.Strange
             if (projectile.ModProjectile is not Psychic { IsEmptyCast: true, FadeStart: >= 0 }) visualSize = size;
             bool deferredFront = PsychicVisualSystem.QueueFront(this, projectile);
             if (!backDrawn || !deferredFront)
-                DrawAt(projectile.Center - Main.screenPosition, Time, GetScale(visualSize), Opacity, !backDrawn, !deferredFront,
-                    projectile.ModProjectile is not Psychic { IsEmptyCast: true });
+                DrawStacked(projectile.Center - Main.screenPosition, !backDrawn, !deferredFront);
             backDrawn = false;
         }
 
         internal void DrawFront(Vector2 screenPosition)
         {
             if (!IsActive) return;
-            DrawAt(owner.Center - screenPosition, Time, GetScale(visualSize), Opacity, false, true,
-                owner.ModProjectile is not Psychic { IsEmptyCast: true });
+            DrawStacked(owner.Center - screenPosition, false, true);
         }
 
         internal static void DrawAt(Vector2 center, float time, float scale, float opacity = 1f,

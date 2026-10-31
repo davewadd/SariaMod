@@ -195,6 +195,29 @@ namespace SariaMod.Items.Strange
         private static readonly List<int> fieldSlots = new(32);
         private static ulong fieldTick = ulong.MaxValue;
 
+        // An idle pellet keeps circling the barrier it already orbits (marker =
+        // slot + 1) while that barrier is active and the pellet is within 1.5
+        // field radii of it; only then does it look for the closest barrier.
+        // Before 2026-10-31 it took the closest barrier every update, so among
+        // many barriers it kept jumping to new orbits (the user: the free pellets
+        // "went crazy"), and every update scanned every barrier.
+        private const float OrbitKeepDistance = PsychicFieldSystem.FieldRadius * 1.5f;
+
+        internal static Projectile KeepOrFindField(Vector2 center, int orbitMarker, int fieldType, out bool searched)
+        {
+            searched = false;
+            int slot = orbitMarker - 1;
+            if ((uint)slot < Main.maxProjectiles)
+            {
+                Projectile current = Main.projectile[slot];
+                if (current.active && current.type == fieldType
+                    && Vector2.DistanceSquared(center, current.Center) < OrbitKeepDistance * OrbitKeepDistance)
+                    return current;
+            }
+            searched = true;
+            return FindClosestField(center, fieldType);
+        }
+
         internal static Projectile FindClosestField(Vector2 center, int fieldType)
         {
             if (fieldTick != Main.GameUpdateCount)
