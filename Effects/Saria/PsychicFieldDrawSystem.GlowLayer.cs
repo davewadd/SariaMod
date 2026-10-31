@@ -56,6 +56,7 @@ namespace SariaMod.Items.Strange
             PsychicFieldSystem.CopyActiveFields(fields);
             if (fields.Count == 0) return;
             preview = false;
+            PrepareThinning();
             SetView(Main.GameViewMatrix.TransformationMatrix);
             using var timing = PsychicReserveDiagnostics.MeasureFieldDraw();
             PsychicSpriteBatch.Prepare();
@@ -72,12 +73,11 @@ namespace SariaMod.Items.Strange
                 {
                     if (cells == GlowCells) break;
                     if (!p.active || p.ModProjectile is not PsychicFieldProjectile field
-                        || !Visible(field.DrawingCenter, DrawPadding + GlowViewMargin)) continue;
-                    // Same opacity, thinning and opening pose as DrawField.
+                        || !Visible(field.DrawingCenter, DrawPadding + GlowViewMargin) || !DrawsBody(field)) continue;
+                    // Same opacity, body thinning and opening pose as DrawField.
                     PrepareNeighbors(field, false);
                     Vector2 center = field.DrawingCenter + new Vector2(0f, p.gfxOffY);
                     float opacity = 1f - p.alpha / 255f;
-                    if (!ThinDenseField(field, center, ref opacity)) continue;
                     PsychicFieldLayout layout = PsychicFieldLayout.For(field.VisualLayout);
                     byte age = field.VisualAge;
                     opacity *= OpeningOpacity(age);

@@ -196,6 +196,11 @@ internal static partial class PsychicFieldRuntimeTests
                 device.SetRenderTarget(null);
             }
             void Save(string name) { using var file = File.Create(Path.Combine(output, name + ".png")); target.SaveAsPng(file, target.Width, target.Height); }
+            if (Environment.GetEnvironmentVariable("SARIA_FIELD_CROWD_ONLY") == "1")
+            {
+                FieldCrowdVisualRules(target, Render, system);
+                return;
+            }
             if (Environment.GetEnvironmentVariable("SARIA_FIELD_STRESS_ONLY") == "1")
             {
                 FieldStressVisualRules(target, Render, Complete, system);

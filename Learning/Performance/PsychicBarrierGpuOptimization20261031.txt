@@ -113,3 +113,26 @@ About 3x less graphics card work for the same barriers.
 Made permanent 2026-10-31 (user: the buzz went away with DEBUG ON and came
 back with it OFF). The three barrier changes no longer depend on DEBUG.
 The DEBUG switch still covers the pellet paths and the dark tinted tiles.
+
+Crowd follow-up (2026-10-31 evening)
+------------------------------------
+Report: in a spam of about 98 barriers (recording 20261031-161859, screenshots
+at 16:32) the rims "fade out" where barriers overlap.
+Test: Tests/PsychicFieldCrowdRuntimeTests.cs renders 99 barriers from 11
+overlapping 3x3 staff clicks (72 within 224 px of another) next to one lone
+barrier (run PsychicFieldRuntimeHarness with SARIA_FIELD_VISUAL_TEST=1,
+SARIA_FIELD_ART_ONLY=1, SARIA_FIELD_CROWD_ONLY=1). Images in
+Performance/Temporary/LiveCapture/BarrierCrowd/.
+Finding: the fade is the overlap design that was already in the 10-27 approved
+source (Learning/Performance/PsychicFieldApproved20261027): every rim and body
+is divided by the number of barriers overlapping that point, so a crowd merges
+into one shape with faint inner rims and a bright outer edge. The stack
+thinning added only a little: crowd bodies 78% -> 79% of a lone barrier at
+zoom 0.3 and 88% -> 94% at zoom 0.65 after the change below; rims unchanged.
+The user chose to keep the merge look.
+Change: the thinning now applies to bodies only (the four rear glows and the
+interior). It is one pass in field id order: a barrier keeps its body unless 2
+kept barriers are within 224 px, and body coverage counts only kept barriers.
+Every barrier draws its rim with the original all-barrier coverage. A stack of
+6 still draws 2 bodies (same GPU saving); overlapping grids can no longer leave
+a spot with no body at all.

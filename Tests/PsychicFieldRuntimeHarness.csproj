@@ -21,6 +21,7 @@
     <Compile Include="TileMaterialGpuRuntimeTests.cs" />
     <Compile Include="PsychicFieldLifecycleRuntimeTests.cs" />
     <Compile Include="PsychicFieldStressRuntimeTests.cs" />
+    <Compile Include="PsychicFieldCrowdRuntimeTests.cs" />
     <Compile Include="PsychicFieldMotionRuntimeTests.cs" />
     <Compile Include="PsychicFieldStaffRuntimeTests.cs" />
     <Compile Include="TestingStaffSceneRuntimeTests.cs" />

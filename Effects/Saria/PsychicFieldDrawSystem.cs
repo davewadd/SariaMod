@@ -25,9 +25,7 @@ namespace SariaMod.Items.Strange
         private struct Neighbor
         {
             internal Vector2 Center;
-            internal ulong Id;
-            internal int Slot;
-            internal bool Linked;
+            internal bool Linked, Kept;
         }
         private static readonly FieldSprite[] sprites = new FieldSprite[256];
         private static readonly Neighbor[] neighbors = new Neighbor[Main.maxProjectiles];
@@ -101,6 +99,7 @@ namespace SariaMod.Items.Strange
         {
             if (Main.dedServ || Main.gameMenu) return;
             PsychicFieldSystem.CopyActiveFields(fields);
+            PrepareThinning();
             if (rear && !foreground) PsychicReserveDiagnostics.RecordFieldScene(fields, retirementCount);
             if (fields.Count == 0 && retirementCount == 0) return;
             preview = false;
@@ -182,34 +181,53 @@ namespace SariaMod.Items.Strange
             }
         }
 
-        // Permanent since 2026-10-31 (tested behind DEBUG first): barriers stacked on, or close to,
-        // the same spot. Each one is already drawn at 1/overlap strength so a
-        // stack looks like one barrier. Only the first 2 of a stack are drawn,
-        // at stack/2 times that strength: same total brightness to first order,
-        // far fewer huge soft sprites to fill. "First" is the lowest field id
-        // (then slot), so the same 2 are kept every frame and in every pass,
-        // and a stack always keeps exactly 2. Barriers that only partly overlap
-        // are all drawn, since each one covers ground the others do not.
-        // (Before 2026-10-31: 8+ overlapping, about 4 picked at random by id hash.)
+        // Barriers stacked on, or close to, the same spot (centres within 224 px).
+        // Each barrier's body (the four large rear glows and the interior) is
+        // drawn at 1/overlap strength so overlapping barriers look like one. In a
+        // stack only a few bodies are drawn: once per pass, barriers are taken in
+        // field id order and a barrier keeps its body unless 2 barriers already
+        // kept are within 224 px. Body coverage counts only kept barriers, so the
+        // kept bodies add up to one barrier's brightness, and every barrier has a
+        // kept body nearby, so a crowd has no empty spots. Rims are thin strips
+        // and cheap to fill: every barrier draws its rim, with the original
+        // coverage that counts all barriers.
+        // (2026-10-31, first version: per-barrier rank in its own stack, rims
+        // included. Overlapping staff grids could leave spots where no barrier
+        // was drawn and dimmed the rims of the rest; see
+        // Learning/Performance/PsychicBarrierGpuOptimization20261031.txt.)
         private const float StackDistance = PsychicFieldSystem.FieldRadius * .35f;
         private const int StackKeep = 2;
+        private static readonly bool[] bodyThinned = new bool[Main.maxProjectiles];
+        private static readonly ulong[] thinIds = new ulong[Main.maxProjectiles];
+        private static readonly int[] thinSlots = new int[Main.maxProjectiles];
+        private static readonly Vector2[] keptCenters = new Vector2[Main.maxProjectiles];
 
-        private static bool ThinDenseField(PsychicFieldProjectile field, Vector2 center, ref float opacity)
+        private static void PrepareThinning()
         {
-            if (preview) return true;
-            int stack = 1, rank = 0, slot = field.Projectile.whoAmI;
-            for (int i = 0; i < neighborCount; i++)
+            int count = 0;
+            foreach (Projectile p in fields)
             {
-                ref Neighbor other = ref neighbors[i];
-                if (Vector2.DistanceSquared(center, other.Center) >= StackDistance * StackDistance) continue;
-                stack++;
-                if (other.Id < field.FieldId || other.Id == field.FieldId && other.Slot < slot) rank++;
+                if (!p.active || p.ModProjectile is not PsychicFieldProjectile field) continue;
+                bodyThinned[p.whoAmI] = false;
+                thinIds[count] = field.FieldId;
+                thinSlots[count++] = p.whoAmI;
             }
-            if (stack <= StackKeep) return true;
-            if (rank >= StackKeep) return false;
-            opacity *= stack / (float)StackKeep;
-            return true;
+            // Ids are unique, so the order is the same every frame and in every pass.
+            Array.Sort(thinIds, thinSlots, 0, count);
+            int kept = 0;
+            for (int i = 0; i < count; i++)
+            {
+                Projectile p = Main.projectile[thinSlots[i]];
+                Vector2 center = ((PsychicFieldProjectile)p.ModProjectile).DrawingCenter + new Vector2(0f, p.gfxOffY);
+                int close = 0;
+                for (int k = 0; k < kept && close < StackKeep; k++)
+                    if (Vector2.DistanceSquared(center, keptCenters[k]) < StackDistance * StackDistance) close++;
+                if (close >= StackKeep) bodyThinned[p.whoAmI] = true;
+                else keptCenters[kept++] = center;
+            }
         }
+
+        private static bool DrawsBody(PsychicFieldProjectile field) => preview || !bodyThinned[field.Projectile.whoAmI];
 
         private static Color LiquidColor(float phase, bool rear)
         {
@@ -241,7 +259,7 @@ namespace SariaMod.Items.Strange
                 if (other == field.Projectile || !other.active || other.ModProjectile is not PsychicFieldProjectile otherField) continue;
                 Vector2 otherCenter = otherField.DrawingCenter;
                 if (Vector2.DistanceSquared(center, otherCenter) > reach * reach) continue;
-                neighbors[neighborCount++] = new Neighbor { Center = otherCenter, Id = otherField.FieldId, Slot = other.whoAmI,
+                neighbors[neighborCount++] = new Neighbor { Center = otherCenter, Kept = !bodyThinned[other.whoAmI],
                     Linked = needsRim && rimMemberMarks[other.whoAmI] == rimMemberStamp };
             }
         }
@@ -257,7 +275,8 @@ namespace SariaMod.Items.Strange
             {
                 ref Neighbor other = ref neighbors[i];
                 float distanceSquared = Vector2.DistanceSquared(point, other.Center);
-                if (distanceSquared < reach * reach) overlap++;
+                // Bodies split their strength among the kept bodies only; rims among all rims.
+                if (distanceSquared < reach * reach && (rim || other.Kept)) overlap++;
                 if (rim && other.Linked && distanceSquared < radius * radius)
                 {
                     exposure = Math.Min(exposure, MathHelper.Clamp((MathF.Sqrt(distanceSquared) - radius + 40f) / 40f, 0f, 1f));
@@ -296,39 +315,43 @@ namespace SariaMod.Items.Strange
             PrepareNeighbors(field, rear || foreground);
             Vector2 center = field.DrawingCenter + new Vector2(0f, field.Projectile.gfxOffY);
             float opacity = 1f - field.Projectile.alpha / 255f;
-            if (!ThinDenseField(field, center, ref opacity)) return;
+            bool body = DrawsBody(field);
             PsychicFieldLayout layout = PsychicFieldLayout.For(field.VisualLayout);
             byte age = preview ? (byte)72 : field.VisualAge;
-            activeGlowCell = rear && !foreground ? GlowCellFor(field) : -1;
-            try { DrawFieldPose(center, layout, opacity * OpeningOpacity(age), OpeningScale(age), rear, foreground); }
+            activeGlowCell = body && rear && !foreground ? GlowCellFor(field) : -1;
+            try { DrawFieldPose(center, layout, opacity * OpeningOpacity(age), OpeningScale(age), rear, foreground, body); }
             finally { activeGlowCell = -1; }
         }
 
-        private static void DrawFieldPose(Vector2 center, PsychicFieldLayout layout, float opacity, float scale, bool rear, bool foreground)
+        private static void DrawFieldPose(Vector2 center, PsychicFieldLayout layout, float opacity, float scale, bool rear, bool foreground,
+            bool body = true)
         {
             Vector2 previousPivot = fieldPivot;
             float previousScale = fieldScale;
             fieldPivot = center; fieldScale = scale;
             using var space = new PsychicSpriteBatch.LocalSpace((center - Main.screenPosition) * (1f - scale), scale, 1f);
-            try { DrawFieldArtwork(center, layout, opacity, rear, foreground); }
+            try { DrawFieldArtwork(center, layout, opacity, rear, foreground, body); }
             finally { fieldPivot = previousPivot; fieldScale = previousScale; }
         }
 
-        private static void DrawFieldArtwork(Vector2 center, PsychicFieldLayout layout, float opacity, bool rear, bool foreground)
+        private static void DrawFieldArtwork(Vector2 center, PsychicFieldLayout layout, float opacity, bool rear, bool foreground, bool body)
         {
             if (foreground) { DrawRim(center, opacity, edgeWidth * .38f, false); return; }
-            // The four rear glows, pre-drawn into the glow layer (PsychicFieldDrawSystem.GlowLayer.cs).
-            if (rear && activeGlowCell >= 0) DrawGlowCell(activeGlowCell, center, layerRasterizer);
-            else for (int i = 0; i < spriteCount; i++)
+            if (body)
             {
-                ref FieldSprite sprite = ref sprites[i];
-                Vector2 position = center + layout.Transform(sprite.Position);
-                float padding = sprite.Scale * 44f * MathF.Sqrt(1f + sprite.Aspect * sprite.Aspect);
-                if (!Visible(position, padding)) continue;
-                PsychicSpriteBatch.Sprite(sprite.Texture, position - Main.screenPosition, sprite.Scale, sprite.Color,
-                    sprite.Opacity * opacity * Coverage(position, false), sprite.Rotation + layout.Rotation, sprite.Aspect, crop: true);
+                // The four rear glows, pre-drawn into the glow layer (PsychicFieldDrawSystem.GlowLayer.cs).
+                if (rear && activeGlowCell >= 0) DrawGlowCell(activeGlowCell, center, layerRasterizer);
+                else for (int i = 0; i < spriteCount; i++)
+                {
+                    ref FieldSprite sprite = ref sprites[i];
+                    Vector2 position = center + layout.Transform(sprite.Position);
+                    float padding = sprite.Scale * 44f * MathF.Sqrt(1f + sprite.Aspect * sprite.Aspect);
+                    if (!Visible(position, padding)) continue;
+                    PsychicSpriteBatch.Sprite(sprite.Texture, position - Main.screenPosition, sprite.Scale, sprite.Color,
+                        sprite.Opacity * opacity * Coverage(position, false), sprite.Rotation + layout.Rotation, sprite.Aspect, crop: true);
+                }
+                DrawInterior(center, rear, opacity, layout);
             }
-            DrawInterior(center, rear, opacity, layout);
             if (rear)
             {
                 DrawRim(center, opacity, edgeWidth, true);
