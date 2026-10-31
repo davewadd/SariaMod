@@ -124,6 +124,7 @@ namespace SariaMod.Items.Strange
                     LocatorVisualDiagnostics.RecordTrail(count, 1);
                     // Coarser tails keep the same light spacing along the path.
                     int lightStride = Math.Max(1, 12 / LocatorPelletFastPath.TailDetailDivisor(pellet.Projectile));
+                    if (!pellet.SkipDrawLights)
                     using (LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorTrailLighting))
                     for (int i = 0; i < count; i += lightStride)
                         Lighting.AddLight(samples[i], Color.DeepPink.ToVector3() * (.22f * (1f - i / (float)count)));

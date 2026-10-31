@@ -33,6 +33,11 @@ namespace SariaMod.Items.Strange
         private int effectUpdates;
         internal bool HasVisibleTail => age >= 3 && DrawTail;
 
+        // Draw-only use (reserve pellets, LocatorPellet.Reserve.cs): never updated,
+        // so it emits nothing, and its tail shows from the first draw.
+        internal static LocatorShimmerVisuals CreateDrawOnly()
+            => new() { DrawRings = false, DrawCore = false, EmitOriginalEffects = false, age = 3 };
+
         internal void Update(Projectile projectile)
         {
             if (Main.dedServ || Main.netMode == NetmodeID.Server || Main.gameMenu) return;

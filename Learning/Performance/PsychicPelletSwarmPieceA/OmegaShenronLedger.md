@@ -457,3 +457,16 @@ Recording 20261031-161859 (`Tools/AnalyzePerformanceRecording.ps1` summarises it
 | 10-31 | Load the GPU tail effect and size its buffers at world load (main thread). | Built. |
 | 10-31 | GPU tails through a streaming vertex buffer (PsychicSpriteBatch.Stream pattern). | Deferred again: the 16 ms tail spike was CPU build, the submit only 4.5 ms of it. Revisit if the next recording still shows submit stalls. |
 | 10-31 | Barrier stack thinning on bodies only, one pass in field id order; every rim drawn. | Built (see Learning/Performance/PsychicBarrierGpuOptimization20261031.txt). The fade in crowds was the existing merge look; the user kept it. |
+
+Recording 20261031-170349 (second test, after the strike budget):
+- Strike budget works: about 700 strikes/s with 140-185 enemies, up to 270/s held a tick.
+- 1000 swarm pellets with no enemies 58 fps; with enemies and 6 barriers 53-54 fps.
+- Reserve pellets (circling barriers) cost PsychicReserveDraw 2.24 ms for about 200 visible: their own CPU 9-band tail and line heads, about 3x the per-pellet cost of free swarm pellets.
+- With 289 barriers, every idle pellet scanned every barrier twice a tick and jumped to whichever was closest (user: the free pellets "went crazy").
+- 100 Psychics cast on one spot: one 197 ms frame, LocatorRingDraw 184 ms, GPU 70%.
+
+| Date | Idea | Status |
+|---|---|---|
+| 10-31 | Idle pellets keep their barrier while it exists and they are within 1.5 field radii (LocatorPelletFastPath.KeepOrFindField), both paths. | Built; user chose this ("stick to its barrier"). |
+| 10-31 | Psychic stacks: same kind, spot (16 px), animation time, size and fade draw only 3, each standing for its share (PsychicSpriteBatch.StackWeight, alpha 1-(1-a)^w). | Built. Harness: 100 stacked 265-350 ms -> 3 weighted 8-10 ms. Not identical (100 real copies saturate more: shader strength and screen-blended lights compound); user accepted the look. An exact composite (render once to black and white targets, compose per channel) is possible if ever needed. |
+| 10-31 | Reserve pellets draw through the free pellet renderer via a draw-only LocatorPellet stand-in (LocatorPellet.Reserve.cs); their lights stay in UpdateLighting, so the stand-in skips draw-time lights. Head-cover hiding dropped (free pellets have none). | Built; user chose "match free pellets fully". Falls back to the reserve renderer when the stand-in cannot be made. Not yet seen in game. |

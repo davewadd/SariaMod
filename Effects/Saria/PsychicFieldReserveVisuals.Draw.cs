@@ -47,6 +47,15 @@ namespace SariaMod.Items.Strange
                 visible[i] = spirits[i].Active && IsVisible(i, spirits[i]);
                 if (visible[i]) VisibleCount++;
             }
+            // Reserves draw as free pellets; only ones the free pellet renderer
+            // cannot take (its batch hook missing) use the reserve renderer below.
+            if (DrawAsPellets() == 0)
+            {
+                DrawAccents();
+                PsychicReserveDiagnostics.RecordDraw(ActiveCount, VisibleCount, DrawnHeads, TrailSamples, DrawBatches, HiddenSegments);
+                return;
+            }
+            for (int i = 0; i < spirits.Length; i++) visible[i] = fallback[i];
             PrepareHeadExposure();
             int subdivisions = VisibleCount <= 268 ? 2 : 1;
             BlendState blend = device.BlendState;
@@ -91,6 +100,57 @@ namespace SariaMod.Items.Strange
             PsychicReserveDiagnostics.RecordDraw(ActiveCount, VisibleCount, DrawnHeads, TrailSamples, DrawBatches, HiddenSegments);
         }
 
+        private static LocatorPellet standIn;
+        private static bool standInUnavailable;
+        private static LocatorShimmerVisuals standInTail;
+        private static readonly bool[] fallback = new bool[MaximumSpirits];
+
+        // Every visible reserve through the free pellet renderer (2026-10-31, the
+        // user: pellets going around barriers should look like the free ones).
+        // Returns how many it could not draw; those are marked in fallback.
+        private static int DrawAsPellets()
+        {
+            if (standIn == null && !standInUnavailable)
+            {
+                standIn = LocatorPellet.CreateReserveStandIn();
+                standInUnavailable = standIn == null;
+            }
+            if (standIn == null)
+            {
+                Array.Copy(visible, fallback, visible.Length);
+                return VisibleCount;
+            }
+            standInTail ??= LocatorShimmerVisuals.CreateDrawOnly();
+            Projectile projectile = standIn.Projectile;
+            Vector2 halfSize = projectile.Size * .5f;
+            Vector2[] oldPos = projectile.oldPos;
+            int missed = 0;
+            Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
+                DepthStencilState.None, RasterizerState.CullNone, null, Main.GameViewMatrix.TransformationMatrix);
+            try
+            {
+                for (int i = 0; i < spirits.Length; i++)
+                {
+                    fallback[i] = false;
+                    if (!visible[i]) continue;
+                    ref Spirit spirit = ref spirits[i];
+                    standIn.LoadReserveStandIn(spirit.Position, spirit.Velocity, spirit.Age, Math.Min(1f, spirit.Age / 15f));
+                    // oldPos holds top-left corners, newest first, Zero past the end.
+                    for (int k = 0; k < oldPos.Length; k++)
+                        oldPos[k] = k < spirit.HistoryCount ? History(i, spirit, k + 1) - halfSize : Vector2.Zero;
+                    if (LocatorTrailRenderer.TryDrawFlightPellet(standIn, standInTail)) { DrawnHeads++; continue; }
+                    fallback[i] = true;
+                    missed++;
+                }
+            }
+            finally
+            {
+                projectile.active = false;
+                Main.spriteBatch.End();
+            }
+            return missed;
+        }
+
         private static void PrepareRenderer(GraphicsDevice graphicsDevice)
         {
             device = graphicsDevice;
@@ -102,6 +162,7 @@ namespace SariaMod.Items.Strange
         private static void DisposeRenderer()
         {
             effect?.Dispose(); effect = null; device = null;
+            standIn = null; standInUnavailable = false; standInTail = null;
             vertices = null; indices = null;
             Array.Clear(tapers, 0, tapers.Length); Array.Clear(colors, 0, colors.Length);
             vertexCount = indexCount = 0;

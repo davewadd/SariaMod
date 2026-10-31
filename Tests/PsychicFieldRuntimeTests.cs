@@ -130,10 +130,12 @@ internal static partial class PsychicFieldRuntimeTests
         for (int i = 0; i < buffs.Length; i++) { Set(buffs[i], "Type", 100 + i); Register(buffs[i]); GameMain.debuff[100 + i] = true; }
         var hook = typeof(BuffLoader).GetField("HookReApplyNPC", All);
         hook.SetValue(null, Array.CreateInstance(hook.FieldType.GetElementType(), 0));
-        if (Environment.GetEnvironmentVariable("SARIA_FIELD_CROWD_ONLY") == "1")
+        // Visual-only runs: skip the logic checks and go straight to the renders.
+        if (Environment.GetEnvironmentVariable("SARIA_FIELD_CROWD_ONLY") == "1"
+            || Environment.GetEnvironmentVariable("SARIA_FIELD_VISUAL_ONLY") == "1")
         {
             Reset(); ReserveVisualRules();
-            Console.WriteLine("Psychic field crowd render finished.");
+            Console.WriteLine("Psychic field visual render finished.");
             return;
         }
         NativeContract(); FingerprintRules(); LinkingAndDrift(); ClusterRules(); EnemyMarks(); FieldAuthority(); PelletRules(); ReserveHeadRules();
