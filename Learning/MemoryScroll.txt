@@ -347,3 +347,12 @@ assumes a pellet is a Projectile), VegetaBuildReport.md, WhisReview.md.
 - Learning/Performance/Research/SariaMusicBox*.txt and SariaSentry*IL.txt are
   decompiled Terraria/tModLoader code. They are committed locally; do not push
   them anywhere public.
+- Round 2 plan (approved; David chose: fix the barrier fade, smooth the dips,
+  lower the steady cost, swarm in multiplayer; do NOT touch Saria's attack
+  pellets): C:\Users\david\.claude\plans\concurrent-soaring-deer.md
+  Done: step 0 (test fixes, Tools/AnalyzePerformanceRecording.ps1), step 1
+  (barrier bodies thinned, rims kept; crowd fade = existing merge look, David
+  kept it), step 2 (swarm strike budget 64/tick, tail effect + buffers at world
+  load). Waiting: David's recording with the same test run, then his OK on the
+  strike budget. Next: step 3 (steady cost), step 4 (Piece B brief).
+  Ledger section 4 has the numbers.

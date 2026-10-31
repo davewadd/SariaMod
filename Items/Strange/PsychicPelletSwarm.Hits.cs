@@ -23,8 +23,17 @@ namespace SariaMod.Items.Strange
     // the hitbox swept from its start to its end position), so a fast pellet no
     // longer skips a small enemy between two updates. Only updates in which the
     // pellet is harmful today (after startup, with a target, not recalling) test.
+    //
+    // Strike budget (DEBUG, waiting for the user's approval; 2026-10-31): a volley
+    // reaching a crowd ran up to about 200 strikes in one tick (Damage 16 ms plus
+    // the hit effects). At most StrikeBudget strikes run per tick. A pellet that
+    // touches an enemy after that goes back to where its update started and tries
+    // again next tick; it is homing on that enemy, so the hit lands a tick or two
+    // later instead of being lost.
     public sealed partial class PsychicPelletSwarm
     {
+        private const int StrikeBudget = 64;
+        private static int strikesThisTick;
         private static LocatorPellet hitPellet;
         private static readonly int[] npcCandidates = new int[Main.maxNPCs];
         private static readonly int[] hitOrder = new int[Main.maxNPCs];
@@ -71,7 +80,17 @@ namespace SariaMod.Items.Strange
             // in it (LocatorPelletCombatDiagnostics), so it is not timed twice.
             using var timing = LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorPelletDamage);
             for (int i = 0; i < contacts; i++)
+            {
+                if (strikesThisTick >= StrikeBudget)
+                {
+                    positions[slot] = from;
+                    PsychicPelletSwarmDiagnostics.RecordHeld();
+                    return false;
+                }
+                strikesThisTick++;
+                PsychicPelletSwarmDiagnostics.RecordStrike();
                 if (StrikeFrom(slot, numUpdates, Vector2.Lerp(from, to, hitTimes[i]))) return true;
+            }
             return false;
         }
 

@@ -436,3 +436,24 @@ Findings:
         - global AI/Draw hooks no longer running
         - same-tick update of mid-phase spawns
         - any target-search change
+
+---
+
+## 4. Round 2 (2026-10-31 evening, after the first in-game test of Piece A)
+
+Recording 20261031-161859 (`Tools/AnalyzePerformanceRecording.ps1` summarises it):
+- 1000 swarm pellets: 56 fps average, update 4.8 ms, full draw 10.5 ms. The same volley on the projectile
+  path (DEBUG off): about 33 fps, ProjectilesPhase 6-11 ms, separation 8.6-9 ms in its spikes.
+- Added steady cost with 600+ swarm pellets: draw +3.9 ms (tail build 1.16, heads 0.45, shapes 0.34,
+  particles +0.95), update +2.4 ms (pellet update 1.95: separation 0.39, targeting 0.26, damage 0.24).
+- Dips: a volley reaching about 200 enemies in one tick (ProjectilesPhase 25 ms, LocatorPelletDamage 16 ms,
+  SariaNpcHitEffect 9.7 ms, DrawNpcs 29 ms with 2 body-mask builds); tail build stalls of 16 ms (submit only
+  4.5 ms of it); the tail effect loading on the first volley (about 30 ms); a 48.6 ms barrier draw when the
+  first barriers opened (glow layer target creation, one time).
+
+| Date | Idea | Status |
+|---|---|---|
+| 10-31 | Strike budget: at most 64 swarm strikes per tick; a pellet touching an enemy after that goes back to its update's start and retries next tick (homing, so the hit lands a tick or two later, not lost). Counters "Swarm strikes" / "...held to a later tick". | Built, swarm only (DEBUG on). Waiting for the user's approval and a recording. |
+| 10-31 | Load the GPU tail effect and size its buffers at world load (main thread). | Built. |
+| 10-31 | GPU tails through a streaming vertex buffer (PsychicSpriteBatch.Stream pattern). | Deferred again: the 16 ms tail spike was CPU build, the submit only 4.5 ms of it. Revisit if the next recording still shows submit stalls. |
+| 10-31 | Barrier stack thinning on bodies only, one pass in field id order; every rim drawn. | Built (see Learning/Performance/PsychicBarrierGpuOptimization20261031.txt). The fade in crowds was the existing merge look; the user kept it. |

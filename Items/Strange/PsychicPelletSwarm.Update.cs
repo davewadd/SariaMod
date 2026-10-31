@@ -36,6 +36,7 @@ namespace SariaMod.Items.Strange
             EnsureCarrier();
             PrepareView();
             BuildSeparationGrid();
+            strikesThisTick = 0;
             updating = true;
             try
             {

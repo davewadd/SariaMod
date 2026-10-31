@@ -411,6 +411,8 @@ namespace SariaMod.Performance
             "GPU 3D use, all apps on this graphics card (%)",
             "GPU dedicated memory, this game (MB)",
             "Swarm pellets",
+            "Swarm strikes",
+            "Swarm strikes held to a later tick",
         };
 
         private static bool _initialized;
@@ -1341,6 +1343,8 @@ namespace SariaMod.Performance
                 || counter == PerformanceCounter.FieldPelletSentinelSpawns
                 || counter == PerformanceCounter.HookshotDashHits
                 || counter == PerformanceCounter.HookshotDashKills
+                || counter == PerformanceCounter.SwarmStrikes
+                || counter == PerformanceCounter.SwarmStrikesHeld
                 || (counter >= PerformanceCounter.LocatorShapePointsUpdated
                     && counter <= PerformanceCounter.LocatorPelletTrianglesSuppressed);
         }

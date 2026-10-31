@@ -41,7 +41,22 @@ namespace SariaMod.Items.Strange
             return result;
         }
 
-        // Loaded once, on the main thread (first flight draw). The band colours are
+        // Recording 20261031-161859: loading the effect on the first volley's first
+        // draw cost about 30 ms, and the buffers grew while volleys were on screen.
+        // Both now happen when a world loads (on the main thread, as the load needs).
+        public override void OnWorldLoad()
+        {
+            if (Main.dedServ) return;
+            Main.QueueMainThreadAction(() =>
+            {
+                if (TailEffect == null) return;
+                if (gpuVertices.Length < FlightVertexLimit) gpuVertices = new VertexPositionColorTexture[FlightVertexLimit];
+                int indexLimit = (FlightVertexLimit / 2 - 1) * 6;
+                if (gpuIndices.Length < indexLimit) gpuIndices = new short[indexLimit];
+            });
+        }
+
+        // Loaded once, on the main thread (first flight draw or world load). The band colours are
         // the CPU tail's own band colours x band strengths, so both stay in step.
         private static Effect TailEffect
         {

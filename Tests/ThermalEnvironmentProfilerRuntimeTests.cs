@@ -97,7 +97,11 @@ internal static class ThermalEnvironmentProfilerRuntimeTests
             PerformanceCounter.PsychicRegroups,
             PerformanceCounter.PsychicPelletsRecovered,
             PerformanceCounter.FieldPelletSpawnAttempts,
-            PerformanceCounter.FieldPelletSentinelSpawns
+            PerformanceCounter.FieldPelletSentinelSpawns,
+            PerformanceCounter.HookshotDashHits,
+            PerformanceCounter.HookshotDashKills,
+            PerformanceCounter.SwarmStrikes,
+            PerformanceCounter.SwarmStrikesHeld
         };
         for (int i = (int)PerformanceCounter.LocatorShapePointsUpdated; i <= (int)PerformanceCounter.LocatorPelletTrianglesSuppressed; i++)
             rates.Add((PerformanceCounter)i);

@@ -365,6 +365,10 @@ namespace SariaMod.Performance
         // Psychic pellets kept in the swarm instead of the projectile pool
         // (Items/Strange/PsychicPelletSwarm.cs; single player, DEBUG on). A gauge.
         SwarmPellets,
+        // Swarm hit attempts (each one runs Projectile.Damage) and contacts held to a later
+        // tick by the strike budget, per second (Performance/Calls/PsychicPelletSwarmDiagnostics.cs).
+        SwarmStrikes,
+        SwarmStrikesHeld,
         Count
     }
 
