@@ -3,6 +3,7 @@ using SariaMod.Buffs;
 using SariaMod.Dusts;
 using Terraria;
 using Terraria.Audio;
+using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
 using SariaMod;
@@ -10,6 +11,45 @@ namespace SariaMod.Items.Sapphire
 {
     public class WaterBarrier : CircularHitboxProjectile
     {
+        internal const int Diameter = 500;
+        private Projectile sourceCore;
+        private bool sourceLookupPerformed;
+        private uint sourceLookupTick;
+
+        internal bool FreezesEnemies
+        {
+            get
+            {
+                if (Projectile.ai[1] <= 0f) return false;
+                int identity = (int)Projectile.ai[1] - 1;
+                bool Matches(Projectile candidate) => candidate?.active == true
+                    && candidate.owner == Projectile.owner && candidate.identity == identity
+                    && candidate.ModProjectile is WaterSummon
+                    && (uint)candidate.whoAmI < Main.maxProjectiles
+                    && ReferenceEquals(Main.projectile[candidate.whoAmI], candidate);
+                if (!Matches(sourceCore))
+                {
+                    if (sourceLookupPerformed && sourceLookupTick == Main.GameUpdateCount) return false;
+                    sourceLookupPerformed = true;
+                    sourceLookupTick = Main.GameUpdateCount;
+                    sourceCore = null;
+                    for (int i = 0; i < Main.maxProjectiles; i++)
+                        if (Matches(Main.projectile[i])) { sourceCore = Main.projectile[i]; break; }
+                }
+                return sourceCore?.ModProjectile is WaterSummon summon && summon.IsInSnowBiome;
+            }
+        }
+
+        public override void OnSpawn(IEntitySource source)
+        {
+            if (source is EntitySource_Parent { Entity: Projectile parent }
+                && parent.ModProjectile is WaterSummon && parent.owner == Projectile.owner)
+            {
+                sourceCore = parent;
+                Projectile.ai[1] = parent.identity + 1;
+            }
+        }
+
         public override void SetStaticDefaults()
         {
             base.DisplayName.SetDefault("Saria");
@@ -23,8 +63,8 @@ namespace SariaMod.Items.Sapphire
         }
         public override void SetDefaults()
         {
-            base.Projectile.width = 500;
-            base.Projectile.height = 500;
+            base.Projectile.width = Diameter;
+            base.Projectile.height = Diameter;
             base.Projectile.alpha = 300;
             base.Projectile.friendly = true;
             base.Projectile.tileCollide = false;
@@ -46,17 +86,19 @@ namespace SariaMod.Items.Sapphire
             int sariaLevel = modPlayer.Sarialevel;
             if (Projectile.timeLeft == 24)
             {
+                WaterSummonPulseRipples.Start(Projectile);
                 for (int i = 0; i < 50; i++)
                 {
                     Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
-                    Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<BubbleDust2>(), speed * -23, Scale: 3.1f);
+                    Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<BubbleDust2>(), speed * -WaterSummonPulseVisuals.NormalSpeed, Scale: WaterSummonPulseVisuals.NormalScale);
                     d.noGravity = true;
+                    WaterSummonBubbleLight.TryAttach(d, Projectile);
                 }
                 SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Water2"), Projectile.Center);
             }
             Projectile.SariaBaseDamage();
             Projectile.damage -= (Projectile.damage) / 4;
-            SapphireBarrierHealing.HealWaterFriendlyNPCs(Projectile.Hitbox, sariaLevel);
+            SapphireBarrierHealing.HealWaterFriendlyNPCs(Projectile.Hitbox, sariaLevel, WaterSummonPulseVisuals.NormalRadius);
             {
                 if (SapphireBarrierHealing.IntersectsBarrierCircle(Projectile.Hitbox, player2.Hitbox, Projectile.width * 0.5f) && player2.active && (player2.team == player.team) && !player2.HasBuff(ModContent.BuffType<Healed>()))
                 {

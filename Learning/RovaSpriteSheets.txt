@@ -1,0 +1,47 @@
+ROVA SHARED PALETTE SHEETS, REVISION 6
+
+One ten-color palette supplies every layer. All colors were taken from the
+existing Rova body/core palette. Each individual sheet uses at most five colors.
+The comet has no exclusive reds, oranges or yellows: every comet color also
+appears in the Rova body, ribbons or center. Import RovaPalette.gpl into your
+sprite editor to keep new edits consistent. The ZIP includes its PNG/JSON too.
+
+All visible pixels and palette swatches are fully opaque. Empty backgrounds
+remain transparent. Frames run downward from the top. The five rightmost
+columns are a palette margin: two empty columns plus 3x3 swatches. Clean PNGs
+and Aseprite files omit this margin.
+
+1.png = Solid body, dark red and orange | 8 frames | 50 x 50 px | 200 ms | origin [25, 25]
+2.png = Inner yellow texture | 8 frames | 19 x 20 px | 200 ms | origin [10, 11]
+3.png = Sharp orange spiral ribbons | 20 frames | 50 x 50 px | 80 ms | origin [25, 25]
+4.png = Pulsing yellow star spiral | 20 frames | 30 x 29 px | 80 ms | origin [15, 16]
+5.png = Hot center | 8 frames | 12 x 11 px | 200 ms | origin [6, 5]
+6.png = Comet head, pale yellow | 4 frames | 11 x 14 px | 200 ms | origin [6, 6]
+7.png = Comet segment 2, gold | 4 frames | 10 x 14 px | 200 ms | origin [5, 6]
+8.png = Comet segment 3, amber | 4 frames | 9 x 12 px | 200 ms | origin [5, 5]
+9.png = Comet segment 4, orange | 4 frames | 8 x 11 px | 200 ms | origin [4, 5]
+10.png = Comet segment 5, red-orange | 4 frames | 7 x 9 px | 200 ms | origin [4, 4]
+11.png = Comet segment 6, red | 4 frames | 7 x 8 px | 200 ms | origin [4, 4]
+12.png = Comet segment 7, ember | 4 frames | 6 x 8 px | 200 ms | origin [3, 4]
+15.png = Outer body rings, opaque for editing | 8 frames | 50 x 50 px | 200 ms | origin [25, 25]
+
+3.png keeps the accepted three spiral paths, their rotation and inward-moving
+gaps. The former soft edge becomes a narrower solid edge with pointed ends.
+The loop still has 20 frames at 80 ms each. There are no blended colors.
+
+6.png through 12.png are the ONLY comet animations: seven pieces, four poses
+each. The renderer places these along the orbit with separate delays and depth
+tests. Each piece passes behind independently. The complete orbit is movement
+of those pieces, not a second animation. Sheets 13 and 14 are removed.
+
+15.png remains the separate eight-frame outer-ring layer. Keep it aligned with
+1.png and apply any desired transparency to this layer in-game after editing.
+The default preview and export remain fully opaque.
+
+Align the origins from manifest.json (RovaSpriteSheets.json in Items/Ruby).
+Draw rear comet pieces, rings, body, inner texture, ribbons, star, hot center,
+then front comet pieces. Body, inner texture and rings use the recorded body
+rotation and pulse. All timing and orbit settings are included in that map.
+
+Only the requested numbered exports are replaced in Items/Ruby. Existing mod
+artwork remains unchanged. These sheets are not connected to gameplay code yet.

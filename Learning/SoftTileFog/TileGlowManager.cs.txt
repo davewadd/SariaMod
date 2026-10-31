@@ -1,0 +1,374 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ModLoader;
+
+namespace Learning.SoftTileFog
+{
+    // Cosmetic state only. No terrain mutation, damage, entities or saved fields.
+    [Autoload(false)]
+    public class TileGlowManager : ModSystem
+    {
+        // Optional host-owned diagnostics; no project logger is required.
+        public static Action<string, string> DiagnosticLogger { get; set; }
+
+        public const int DefaultGlowDuration = 1500;
+        internal const int MaximumActiveTiles = 4096;
+        internal const int MaximumVisibleTiles = 2048;
+        internal const int VisualUpdateInterval = 6;
+        internal const int GeometryUpdateInterval = 30;
+        internal const int MaximumEdgeLights = 64;
+        internal const int ShimmerInterval = 12;
+        internal const float MaximumApplicationRadius = 1024f;
+        private static readonly Dictionary<(int x, int y), TileGlowData> glowingTiles = new();
+        private static readonly List<(int x, int y)> tilesToRemove = new(MaximumActiveTiles);
+        private static readonly List<FrostDrawTile> visibleTiles = new(MaximumVisibleTiles);
+        private static readonly List<int> edgeLights = new(MaximumEdgeLights);
+        private static readonly List<int> shimmerTiles = new(MaximumVisibleTiles);
+        private static int lastVisualTick = int.MinValue;
+        private static int lastAdmissionCleanupTick = int.MinValue;
+        private static int nextShimmerTick;
+        private static int nextDiagnosticTick;
+        private static int admissionCapHits;
+        private static int visibleCapHits;
+        private static int geometryChecks;
+        private static int shimmerSpawns;
+        private static int lastGeometryChecks;
+        private static int lastMaxGeometryAge;
+        private static readonly Color DeepBlue = new(10, 30, 100);
+        private static readonly Color MediumBlue = new(20, 60, 160);
+        private static readonly Color LightBlue = new(80, 160, 255);
+        private static readonly Color BrightWhite = new(255, 255, 255);
+
+        internal struct FrostDrawTile
+        {
+            public int X, Y, Depth;
+            public Vector4 Previous, Current;
+        }
+
+        internal static IReadOnlyList<FrostDrawTile> VisibleTiles => visibleTiles;
+        internal static float VisualFrameBlend => lastVisualTick == int.MinValue ? 0f
+            : MathHelper.Clamp(((int)Main.GameUpdateCount - lastVisualTick) / (float)VisualUpdateInterval, 0f, 1f);
+        internal static float NearbyFrost { get; private set; }
+        public static TileGlowManager Instance { get; private set; }
+
+        public override void Load() { Instance = this; ClearAllGlows(); }
+        public override void Unload() { ClearAllGlows(); Instance = null; DiagnosticLogger = null; }
+        public override void OnWorldLoad() => ClearAllGlows();
+        public override void OnWorldUnload() => ClearAllGlows();
+
+        public override void PreUpdatePlayers()
+        {
+            if (Main.dedServ || Main.gameMenu)
+                return;
+            int tick = (int)Main.GameUpdateCount;
+            if (lastVisualTick == int.MinValue || tick - lastVisualTick >= VisualUpdateInterval)
+                UpdateGlowingTiles();
+
+            // Terraria's light map is transient, so resubmit these few cached edge
+            // sources each tick, not the entire field and not a pulsing six-tick burst.
+            float blend = VisualFrameBlend;
+            foreach (int index in edgeLights)
+            {
+                FrostDrawTile tile = visibleTiles[index];
+                Vector4 value = Vector4.Lerp(tile.Previous, tile.Current, blend);
+                Lighting.AddLight(new Vector2(tile.X * 16f + 8f, tile.Y * 16f + 8f),
+                    new Vector3(value.X, value.Y, value.Z) * 0.065f);
+            }
+            SpawnAmbientShimmer(tick);
+        }
+
+        private static bool InWorld(int x, int y) =>
+            x >= 0 && y >= 0 && x < Main.maxTilesX && y < Main.maxTilesY;
+
+        private static bool EligibleTile(int x, int y)
+        {
+            if (!InWorld(x, y)) return false;
+            Tile tile = Main.tile[x, y];
+            return tile.HasTile && !tile.IsActuated && tile.LiquidAmount == 0;
+        }
+
+        private static bool BlocksFrost(int x, int y)
+        {
+            if (!InWorld(x, y)) return true; // World edges are not imaginary cave openings.
+            Tile tile = Main.tile[x, y];
+            return tile.HasTile && !tile.IsActuated && Main.tileSolid[tile.TileType]
+                && !Main.tileSolidTop[tile.TileType] && !tile.IsHalfBlock && (int)tile.Slope == 0;
+        }
+
+        // Eight-connected surface distance. Exposed tile = 0, then 1 and 2;
+        // 3 is excluded. Nonsolid objects, slopes and half blocks expose a surface.
+        private static int GetBuriedDepth(int x, int y)
+        {
+            if (!BlocksFrost(x, y)) return 0;
+            for (int radius = 1; radius <= 3; radius++)
+            {
+                for (int dx = -radius; dx <= radius; dx++)
+                    if (!BlocksFrost(x + dx, y - radius) || !BlocksFrost(x + dx, y + radius))
+                        return radius - 1;
+                for (int dy = -radius + 1; dy < radius; dy++)
+                    if (!BlocksFrost(x - radius, y + dy) || !BlocksFrost(x + radius, y + dy))
+                        return radius - 1;
+            }
+            return 3;
+        }
+
+        internal static bool TryGetActiveGlowTile(int x, int y, out int buriedDepth)
+        {
+            buriedDepth = 3;
+            if (!EligibleTile(x, y) || !glowingTiles.TryGetValue((x, y), out TileGlowData data)
+                || data.IsExpired((int)Main.GameUpdateCount))
+                return false;
+            buriedDepth = GetBuriedDepth(x, y);
+            return buriedDepth < 3;
+        }
+
+        // Kept for non-renderer consumers. Drawing reads the cached visible list.
+        internal static bool TryGetVisualColor(int x, int y, out Vector4 visual)
+        {
+            visual = Vector4.Zero;
+            if (Main.dedServ || !TryGetActiveGlowTile(x, y, out int depth))
+                return false;
+            TileGlowData data = glowingTiles[(x, y)];
+            visual = data.AdvanceVisual((int)Main.GameUpdateCount, depth);
+            glowingTiles[(x, y)] = data;
+            return visual.W > 1f / 255f;
+        }
+
+        public static void ApplyGlowInRadius(Vector2 worldCenter, float radius, int duration = DefaultGlowDuration)
+        {
+            if (Main.dedServ || duration <= 0 || !float.IsFinite(radius) || radius <= 0f
+                || !float.IsFinite(worldCenter.X) || !float.IsFinite(worldCenter.Y))
+                return;
+            // Retain offscreen state for camera travel, but bound a cosmetic
+            // application so oversized/network-supplied radii cannot scan a world.
+            radius = Math.Min(radius, MaximumApplicationRadius);
+            int minX = (int)MathHelper.Clamp((worldCenter.X - radius) / 16f, 0f, Main.maxTilesX - 1);
+            int minY = (int)MathHelper.Clamp((worldCenter.Y - radius) / 16f, 0f, Main.maxTilesY - 1);
+            int maxX = (int)MathHelper.Clamp((worldCenter.X + radius) / 16f + 1f, 0f, Main.maxTilesX - 1);
+            int maxY = (int)MathHelper.Clamp((worldCenter.Y + radius) / 16f + 1f, 0f, Main.maxTilesY - 1);
+            float radiusSquared = radius * radius;
+            int tick = (int)Main.GameUpdateCount;
+            for (int x = minX; x <= maxX; x++)
+            for (int y = minY; y <= maxY; y++)
+            {
+                if (!EligibleTile(x, y)) continue;
+                float distanceSquared = Vector2.DistanceSquared(worldCenter, new Vector2(x * 16f + 8f, y * 16f + 8f));
+                if (distanceSquared <= radiusSquared)
+                    RefreshTileGlow(x, y, tick, duration, (float)Math.Sqrt(distanceSquared), radius);
+            }
+        }
+
+        public static void ApplyGlowToTile(int x, int y, float distanceFromCenter, float maxRadius,
+            int duration = DefaultGlowDuration)
+        {
+            if (!Main.dedServ && duration > 0 && float.IsFinite(distanceFromCenter)
+                && float.IsFinite(maxRadius) && EligibleTile(x, y))
+                RefreshTileGlow(x, y, (int)Main.GameUpdateCount, duration, distanceFromCenter, maxRadius);
+        }
+
+        private static void RefreshTileGlow(int x, int y, int tick, int duration, float distance, float radius)
+        {
+            var key = (x, y);
+            bool exists = glowingTiles.TryGetValue(key, out TileGlowData existing);
+            if (!exists && glowingTiles.Count >= MaximumActiveTiles && lastAdmissionCleanupTick != tick)
+            {
+                lastAdmissionCleanupTick = tick;
+                tilesToRemove.Clear();
+                foreach (var entry in glowingTiles)
+                    if (entry.Value.IsExpired(tick)) tilesToRemove.Add(entry.Key);
+                foreach (var expired in tilesToRemove) glowingTiles.Remove(expired);
+            }
+            if (!exists && glowingTiles.Count >= MaximumActiveTiles) { admissionCapHits++; return; }
+            int depth = exists && tick < existing.NextDepthTick ? existing.CachedDepth : GetBuriedDepth(x, y);
+            if (depth >= 3) return;
+            var refreshed = new TileGlowData(tick, duration, Math.Max(0f, distance), Math.Max(0f, radius))
+                { CachedDepth = depth, NextDepthTick = tick + GeometryUpdateInterval };
+            if (exists && !existing.IsExpired(tick))
+            {
+                refreshed.RampUpStartTick = existing.RampUpStartTick;
+                refreshed.RampUpDuration = existing.RampUpDuration;
+                refreshed.ContinueVisualFrom(existing, tick, depth);
+                refreshed.DrawState = existing.DrawState;
+                refreshed.DrawTick = existing.DrawTick;
+                // Repeated attacks must not postpone geometry revalidation forever.
+                refreshed.NextDepthTick = existing.NextDepthTick > tick
+                    ? existing.NextDepthTick : tick + GeometryUpdateInterval;
+            }
+            glowingTiles[key] = refreshed;
+        }
+
+        private static void GetViewBounds(int margin, out int minX, out int minY, out int maxX, out int maxY)
+        {
+            Vector2 zoom = Main.GameViewMatrix?.Zoom ?? Vector2.One;
+            Vector2 half = new Vector2(Math.Max(1, Main.screenWidth), Math.Max(1, Main.screenHeight)) * 0.5f;
+            Vector2 center = Main.screenPosition + half;
+            Vector2 extent = new Vector2(half.X / Math.Max(0.1f, Math.Abs(zoom.X)),
+                half.Y / Math.Max(0.1f, Math.Abs(zoom.Y))) + new Vector2(margin);
+            minX = Math.Max(0, (int)Math.Floor((center.X - extent.X) / 16f));
+            minY = Math.Max(0, (int)Math.Floor((center.Y - extent.Y) / 16f));
+            maxX = Math.Min(Main.maxTilesX - 1, (int)Math.Ceiling((center.X + extent.X) / 16f));
+            maxY = Math.Min(Main.maxTilesY - 1, (int)Math.Ceiling((center.Y + extent.Y) / 16f));
+        }
+
+        private void UpdateGlowingTiles()
+        {
+            int tick = (int)Main.GameUpdateCount;
+            lastVisualTick = tick;
+            tilesToRemove.Clear();
+            visibleTiles.Clear();
+            edgeLights.Clear();
+            shimmerTiles.Clear();
+            NearbyFrost = 0f;
+            lastGeometryChecks = 0;
+            lastMaxGeometryAge = 0;
+            GetViewBounds(128, out int minX, out int minY, out int maxX, out int maxY);
+            Player player = Main.LocalPlayer;
+            foreach (var entry in glowingTiles)
+            {
+                var key = entry.Key;
+                TileGlowData data = entry.Value;
+                if (data.IsExpired(tick) || !EligibleTile(key.x, key.y))
+                {
+                    tilesToRemove.Add(key);
+                    continue;
+                }
+                if (key.x < minX || key.y < minY || key.x > maxX || key.y > maxY)
+                    continue;
+                if (tick >= data.NextDepthTick)
+                {
+                    data.CachedDepth = GetBuriedDepth(key.x, key.y);
+                    data.NextDepthTick = tick + GeometryUpdateInterval;
+                    lastGeometryChecks++;
+                }
+                lastMaxGeometryAge = Math.Max(lastMaxGeometryAge,
+                    GeometryUpdateInterval - (data.NextDepthTick - tick));
+                Vector4 current = data.AdvanceVisual(tick, data.CachedDepth);
+                // Recharge can advance the simulation between samples. Continue
+                // from the last displayed target, not that newer simulation state.
+                Vector4 previous = tick - data.DrawTick <= VisualUpdateInterval * 2
+                    ? data.DrawState : Vector4.Zero;
+                data.DrawState = current;
+                data.DrawTick = tick;
+                glowingTiles[key] = data;
+                // If terrain was filled in, ease out the former surface, then retire it.
+                if (data.CachedDepth >= 3 && current.W < 1f / 255f)
+                {
+                    tilesToRemove.Add(key);
+                    continue;
+                }
+                if (player != null && player.active && !player.dead)
+                {
+                    float proximity = MathHelper.Clamp(1f - Vector2.Distance(player.Center,
+                        new Vector2(key.x * 16f + 8f, key.y * 16f + 8f)) / 240f, 0f, 1f);
+                    NearbyFrost = Math.Max(NearbyFrost, current.W * proximity);
+                }
+                if (visibleTiles.Count >= MaximumVisibleTiles) { visibleCapHits++; continue; }
+                int index = visibleTiles.Count;
+                visibleTiles.Add(new FrostDrawTile { X = key.x, Y = key.y, Depth = data.CachedDepth,
+                    Previous = previous, Current = current });
+                if (data.CachedDepth == 0)
+                {
+                    shimmerTiles.Add(index);
+                    // Stable spatial thinning keeps light locations steady, without a
+                    // light source on every cell or selection that rotates and flickers.
+                    if ((key.x + key.y * 3) % 4 == 0 && edgeLights.Count < MaximumEdgeLights)
+                        edgeLights.Add(index);
+                }
+            }
+            foreach (var key in tilesToRemove) glowingTiles.Remove(key);
+            geometryChecks += lastGeometryChecks;
+            if (tick >= nextDiagnosticTick)
+            {
+                nextDiagnosticTick = tick + 300;
+                if (glowingTiles.Count > 0 || admissionCapHits > 0)
+                    DiagnosticLogger?.Invoke("IceTileFog", $"active={glowingTiles.Count}, visible={visibleTiles.Count}, "
+                        + $"activeCapHits={admissionCapHits}, visibleCapHits={visibleCapHits}, depthChecks={geometryChecks}, "
+                        + $"maxDepthAge={lastMaxGeometryAge}, edgeLights={edgeLights.Count}, shimmers={shimmerSpawns}.");
+                admissionCapHits = visibleCapHits = geometryChecks = shimmerSpawns = 0;
+            }
+        }
+
+        private static void SpawnAmbientShimmer(int tick)
+        {
+            if (tick < nextShimmerTick || shimmerTiles.Count == 0) return;
+            nextShimmerTick = tick + ShimmerInterval;
+            // One candidate and one admission attempt globally, not one per tile.
+            FrostDrawTile tile = visibleTiles[shimmerTiles[Main.rand.Next(shimmerTiles.Count)]];
+            if (tile.Current.W < 0.3f || !Main.rand.NextBool(3)
+                || !FogDustBudget.TryReserveColdDustSlot()) return;
+            Dust shimmer = Dust.NewDustPerfect(new Vector2(tile.X * 16f + Main.rand.Next(16),
+                tile.Y * 16f + Main.rand.Next(16)), ModContent.DustType<IceShimmerDust>(),
+                Vector2.Zero, 0, default, Main.rand.NextFloat(0.65f, 1f));
+            shimmer.noGravity = true;
+            shimmerSpawns++;
+        }
+
+        // Retained unchanged for frozen gore and existing public consumers.
+        public static Color GetGlowColor(float progress, float normalizedDistance)
+        {
+            // Phase timings - center tiles stay white much longer
+            float whitePhaseEnd = MathHelper.Lerp(0.5f, 0.1f, normalizedDistance);
+            float bluePhaseEnd = MathHelper.Lerp(0.75f, 0.45f, normalizedDistance);
+            
+            // Peak color by distance - center is pure white, edges start more blue
+            float distSquared = normalizedDistance * normalizedDistance;
+            Color peakColor = Color.Lerp(BrightWhite, LightBlue, distSquared);
+            
+            Color result;
+            
+            if (progress < whitePhaseEnd)
+            {
+                // White/bright phase
+                float rampUpEnd = whitePhaseEnd * 0.15f;
+                if (progress < rampUpEnd)
+                {
+                    // Very quick ramp from blue to peak
+                    float t = progress / rampUpEnd;
+                    t = t * t; // Ease in
+                    result = Color.Lerp(MediumBlue, peakColor, t);
+                }
+                else
+                {
+                    // Hold at peak color
+                    result = peakColor;
+                }
+            }
+            else if (progress < bluePhaseEnd)
+            {
+                // Transition from peak to deep dark blue
+                float t = (progress - whitePhaseEnd) / (bluePhaseEnd - whitePhaseEnd);
+                t = t * t; // Ease out - slower start, faster end
+                result = Color.Lerp(peakColor, DeepBlue, t);
+            }
+            else
+            {
+                // Fade from deep blue to transparent
+                float t = (progress - bluePhaseEnd) / (1f - bluePhaseEnd);
+                t = (float)Math.Sqrt(t); // Ease in - gradual fade
+                result = Color.Lerp(DeepBlue, Color.Transparent, t);
+            }
+            
+            return result;
+        }
+
+        public static int GetGlowingTileCount() => glowingTiles.Count;
+
+        public static void ClearAllGlows()
+        {
+            FogDustBudget.Reset();
+            glowingTiles.Clear();
+            tilesToRemove.Clear();
+            visibleTiles.Clear();
+            edgeLights.Clear();
+            shimmerTiles.Clear();
+            NearbyFrost = 0f;
+            lastVisualTick = int.MinValue;
+            lastAdmissionCleanupTick = int.MinValue;
+            nextShimmerTick = nextDiagnosticTick = 0;
+            admissionCapHits = visibleCapHits = geometryChecks = shimmerSpawns = 0;
+            lastGeometryChecks = lastMaxGeometryAge = 0;
+        }
+    }
+}

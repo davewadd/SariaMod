@@ -1,0 +1,17 @@
+Authored Psychic ring sheet integration, 2026-10-24
+
+Requested: use Items/Strange/PsychicRings.png for Saria's ring effects, with the attack arm's color treatment and no additional ongoing rendering cost.
+
+The user's 96x240 sheet contains five 96x48 cells: upright hand/arm ring, expanding leg ring, Saria jump ring, player jump ring, and flat support ring. The asset is unchanged (SHA256 A33494C3D1E3B749027B8E6FF8E8D21A9D02F022A2F14E786C574323B925D205). No generated image was added as a mod asset.
+
+PsychicRingSprites prepares a runtime texture during PostSetupContent, using the existing first-form arm's soft-back, authored-core, soft-front recipe. This is cached in one composite texture and unloaded with the mod. The original palette and pivot are retained. SariaAttackArmVisuals only gains a preparation entry point; its existing arm rendering is unchanged.
+
+The arm/leg rims use a small textured mesh in the shared Psychic atlas, retaining the slight edge wave and front/back split. Jump/support rings append ordinary sprites to the existing SpriteBatch. Existing ring timers, positions, size progression, opacity, cylinder light, echo trails and depth callers are unchanged. No targeting, sound, damage, movement or lifetime changes.
+
+Validation: final mod build succeeded with 116 existing warnings and zero errors. The targeted ring run passed 491 GPU/phase checks, including all five authored rows, first-form arm color equivalence (maximum channel difference 1), atlas sampling, full/split seam agreement under rotation and waves, front/back body overlap, end fade, and actual jump PreDraw. The full Psychic GPU harness passed 2864 checks, including unchanged ordinary Psychic phases and baseline arms. Captures of the individual rings and actual Saria arm/leg composition were visually inspected. No live gameplay test was performed.
+
+Performance: preparation is done once, not during each draw. The tested ring and jump rendering paths allocate zero managed memory after preparation. A hand half-rim uses 72 vertices instead of 864, measured at 0.002797 ms versus 0.008780 ms CPU per geometry build in the harness. Jump/support PreDraw now appends three sprites instead of 162 line pieces per half-projectile. These are local renderer measurements, not an in-game FPS guarantee.
+
+The offline original-template exporter explicitly calls the legacy procedural rim method so it can still reproduce the original drawing template without overwriting or depending on the user's artwork. Its build passed.
+
+Installed the verified package into tModLoader-1.4.3/Mods/SariaMod.tmod. SHA256 C8BD19753C41A671374EC6945BF239EEF07419C88CCBE7139331FA062DC23B1F. The staged package, previous installed package and source snapshots are in Performance/Temporary/Builds/PsychicRingSprites. This also installs the previously staged PelletTailStates changes. User-facing diagnostic captures remain under Performance/Temporary/Reports, excluded from the mod package.

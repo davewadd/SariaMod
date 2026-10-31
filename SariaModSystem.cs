@@ -107,7 +107,7 @@ namespace SariaMod
             Player localPlayer = Main.LocalPlayer;
             if (localPlayer != null
                 && localPlayer.active
-                && localPlayer.Fairy().LinkCableControlActive)
+                && localPlayer.Fairy().TryGetCameraSaria(out _, out _))
             {
                 // Teleports and respawns normally blend the next camera frame
                 // toward the player. That hidden-player interpolation is not
@@ -123,6 +123,8 @@ namespace SariaMod
 
             Player localPlayer = Main.LocalPlayer;
             if (localPlayer == null || !localPlayer.active || Main.myPlayer != localPlayer.whoAmI)
+                return;
+            if (localPlayer.Fairy().TryGetCameraSaria(out _, out _))
                 return;
 
             HookshotPlayer hookshotPlayer = localPlayer.GetModPlayer<HookshotPlayer>();

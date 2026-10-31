@@ -1,0 +1,1500 @@
+Psychic pellet performance, October 20, 2026
+
+Scope: reduce pellet cost without changing gameplay, visuals, sounds or timing.
+No movement, targeting, firing, recovery, damage, networking, sound, particle
+counts, lifetimes, random call order or trail sampling rules were changed.
+
+Changes:
+- Combine orbit tail geometry into one graphics submission per depth pass when
+  it fits. Preserve pellet/triangle order and flush before short indices overflow.
+- Reuse a bounded cache of 16 sample-count profiles for identical colors and
+  taper values. Its arrays are bounded to about 758 KiB when all slots are used.
+- Keep mod alpha hooks, with an exact fast path for unmodified alpha-zero color.
+- Avoid constructing discarded back-pass indices while preparing both passes.
+- Reuse head-outline line geometry and adjacent triangle corners.
+- Remove the temporary color array created at each ordinary triangle emission.
+No mod images or runtime diagnostic hooks were added.
+
+Validation against the immediately preceding installed startup-tail version:
+- Mod build: 0 errors, 116 existing warnings.
+- 144 native FNA-rendered PNG frames matched the prior SHA256 hashes exactly.
+- 216 orbit GPU checks, including formation, atom orbit, per-section depth,
+  moving centers, launch handoff, offscreen drawing and zero steady allocation.
+- A thirty-tail overlap fixture exceeded the short-index capacity multiple
+  times. Both combined depth passes matched individual drawing pixel for pixel.
+- Shared trail tests matched every vertex, color and triangle against the
+  frozen original, including alpha hooks, changing lengths and cache eviction.
+- Psychic runtime harness: 1078 assertions.
+- Locator and shared psychic shimmer runtime harness: 686380 assertions.
+
+Same-machine standalone CPU measurements (not whole-game FPS or GPU time):
+                                      Before       After
+Long flight trail, one pellet          0.0963 ms    0.0756 ms
+Startup trail, both depth passes       0.01183 ms   0.00868 ms
+Six moving orbit pellets, full draw    0.5186 ms    0.4430 ms
+These are about 21%, 27% and 15% reductions respectively. The frozen-original
+percentage printed by the shared trail harness includes earlier optimizations;
+the values above compare this task's fresh baseline to its completed changes.
+
+Installed package SHA256:
+7D9940D538CC57AC4C345A295DD46C9D8BE915EE69C1739569CFDF024594FD57
+Source/package backup: Performance/Temporary/Builds/PsychicPelletPerformance.
+Verification logs/hashes: Performance/Temporary/Reports/PsychicPelletPerformance.
+Disposable raw harness PNGs were removed after comparison. No live in-game
+session was observed or frame-rate improvement claimed.
+
+Hundreds-of-pellets follow-up, October 24, 2026
+
+The user requested the existing lightning appearance and behavior with one
+engine dust slot per complete bolt, plus lower pellet cost at high counts.
+Changes were made on the current DavidAdditions checkout with user approval.
+
+- LocatorLightShapeDust stores each bolt's 4-28 native points inside one dust
+  carrier. The seven cached segment/color setups still generate fresh angles
+  on each emission. Ordinary nine-point triangles also use one carrier.
+- Keep each point's native frame, scale, fade, position, color, light and
+  lifetime. Share identical velocity/rotation work and reuse per-slot storage.
+  Preserve native spawning random-call order and the pellet's original
+  double-precision trigonometry. Native rendering remains in dust draw order.
+- Guided intake/fling triangles retain their nine real dusts because their
+  controller addresses those particles individually.
+- Cache every possible short pellet trail profile, preserve the bounded
+  cache for longer trails, and combine consecutive flight tails and head
+  strokes in their original order. Flush around intervening sprites, batch
+  changes and short-index limits. Preserve alpha hooks and camera transforms.
+- Reduce repeated separation, field-type and target-distance calculations
+  without changing scan order, thresholds, ties or movement arithmetic.
+
+Verification:
+- Normal mod build and package install: 0 errors, 116 existing warnings.
+- 188,373 native point/light/pixel/random/lifecycle/dust-slot checks passed.
+- 36 overlapping flight render variants matched pixel for pixel at different
+  zooms and alpha values, with sprites before, between and after pellets.
+- Existing trail geometry, alpha-hook and steady-allocation checks passed.
+- Psychic runtime suite: 1,136 assertions. Locator/shared shimmer suite:
+  686,382 assertions. Guided triangles, cast lightning, accent cadence,
+  testing-staff batch limits and native rings remain covered.
+- Before/after ordinary movement, sound, networking and random fingerprint:
+  17DF81E0BF063FBBF6FD80465F20BC405B2E72F4F94A5076A1A022CB4CDE1652
+- Installed package was opened and its SariaMod.dll matched the exact tested
+  assembly bytes. Tested assembly SHA256:
+  3626211C061079E51F87BA589F2A8D7A12C7C1CFCC13A39CF60A5A22FB835DF3
+- Installed package SHA256:
+  542A197A14CFB6A8E252EFFA8E5B3D7A09145D08589A4A7676FC3ABECDD4F73F
+
+Same-machine standalone AI plus dust-update measurements:
+  Pellets       Before        After
+       63       0.998 ms      0.926 ms
+      300       4.256 ms      2.525 ms
+      500       8.743 ms      3.859 ms
+These measure the harness workload, not whole-game frame time. Draw timings
+were noisy and did not show a consistent high-count improvement, so do not
+claim a rendering percentage or guaranteed frame rate. With the dust cap
+under less pressure, the high-count fixture retained over 22,000 visible
+points rather than about 2,700, which also increases its drawing workload.
+Steady draw allocations were zero in the 63, 300 and 500 pellet fixtures.
+No live in-game session was observed and no images were added.
+
+Failure lessons:
+- Refresh the flight transform whenever starting an empty geometry batch,
+  even when reusing the same SpriteBatch. The first implementation retained
+  the preceding zoom; the corrected implementation passes repeated zooms.
+- Two custom packaging staging attempts failed to produce a package at the
+  expected path. Quoting a trailing ProjectDir backslash broke one command;
+  -modpath was not a valid staging override in the other. The normal build
+  target installed correctly. If staging is needed later, use a directory
+  without a trailing slash and verify this loader's -tmlsavedirectory option.
+  Omega Shenron reviewed subsequent packaging only for repeated attempts.
+
+Baseline source/DLL and previous installed package:
+Performance/Temporary/Builds/PsychicPelletScaling.
+Current validation logs:
+Performance/Temporary/Reports/PsychicPelletScaling.
+Obsolete staging targets and the generated baseline harness were removed.
+
+Live slowdown evidence and profiler coverage, October 24, 2026
+
+The user reported that the installed optimization still chugs with 63 pellets.
+Do not treat the earlier standalone scaling measurements as a resolved issue.
+The user requested that pellets and their visuals be linked to PERF for diagnosis.
+
+Existing automatic game records were available in:
+Performance/Temporary/Logs/performance-spikes-20261024-143213-009-SP-56388.jsonl
+There are 32 captures: 11 triggered with 63 pellets, four with 126, and 17 with
+zero. At the 63-pellet trigger, bodies, groups and ring shimmers were zero.
+The records have no loaded-code identifier, so their exact build cannot be
+established independently. Trust the serialized category keys, not old labels.
+
+Two representative peak frames from captures triggered with 63 pellets,
+October 24, Chicago time:
+  2:35:32.299 PM: frame 31.693 ms, draw 27.819 ms, projectile draw 25.058 ms,
+                 LocatorTrailBuild 22.987 ms, LocatorTrailSubmit 0.251 ms.
+  2:35:38.859 PM: frame 28.785 ms, draw 26.614 ms, projectile draw 23.461 ms,
+                 LocatorTrailBuild 21.323 ms, LocatorTrailSubmit 0.242 ms.
+Peak gameplay updates in these affected captures were about 3.6-5.0 ms.
+Update peaks are separate from the frame peaks and must not be added to them.
+Trigger counts are frozen at the trigger; the peak may be elsewhere in its window.
+
+Found a profiler naming bug: an obsolete Saria separated-water label had no
+matching enum slot, shifting all locator/psychic/draw names by one position.
+Removed that label without moving enum values. Added registry length checks
+and tests for the correct projectile-draw and trail-build labels.
+
+Added 18 timing categories and 17 counters, appended to preserve old indexes:
+- Ordinary and psychic pellet AI, separation, target and field searches.
+- Tail curve sampling, vertices/alpha calls, batch assembly, heads, actual
+  deferred submission, shared sprite flush/restoration and lighting.
+- Orbit visual update/draw/submit, guided triangles, psychic sprite submission,
+  hit effects and secondary pellets.
+- Grouped dust emission/update/draw/camera checks, active carrier/point counts,
+  lightning/triangle counts, processed points, light contributions and sprites.
+Timestamp scopes are per pellet, shape or batch, never per point or vertex.
+All original alpha hooks and all existing visual/gameplay work remain intact.
+Automatic spikes now include loadedModuleId and detailed trigger counts.
+
+Open the focused view with /sariaperf psychic or its Psychic button. Next counts
+and Next rows page through the complete focused data. /sariaperf all restores
+the normal view. Display filtering does not filter recordings. Reload the mod,
+then use /sariaperf capture 10 while reproducing 63 pellets for the next diagnosis.
+
+Validation: normal compile and package install passed with 116 existing warnings
+and zero errors. Profiler registry/export/domain/disabled/allocation/automatic
+capture suites passed. Native shape checks passed 190,955 assertions, including
+the live point gauge over each shape lifetime. All 36 flight GPU comparisons
+matched, trail geometry checks passed, and the ordinary movement/sound/network/
+random fingerprint remained unchanged. The installed package contains exactly
+the tested assembly (SHA256):
+8A05598E691517AF8D7F31A534049220F078A1E67EA2349869947EAD4DFEEC69
+Installed package SHA256:
+9F78F6BCD896B14FA16420856CBDA6435444AF559884C4BAF35FC37EEB45443C
+
+Reports: Performance/Temporary/Reports/PsychicPelletDiagnostics.
+Source/DLL baseline: Performance/Temporary/Builds/PsychicPelletDiagnostics.
+Disposable profiler fixture recordings were removed after successful testing.
+No new game frame was observed and no desktop capture was started. A game run
+of this diagnostic build is pending: the user is busy and will report when tested.
+This iteration adds measurement and fixes labeling; the stutter remains unresolved.
+Whis reviewed the scopes, counters and pages. Omega Shenron checked that this
+measurement approach did not repeat the earlier unverified optimization attempts.
+
+Complete lightning/triangle emitter coverage, October 24, 2026
+
+The user reported improvement and requested that all emitters of the same
+lightning and triangle dusts use the newer one-slot effects.
+
+Found two remaining legacy paths: LocatorSmall still created 16-28 native dusts
+per bolt, and PsychicDustVisuals used nine native dusts per guided triangle.
+LocatorSmall now calls the shared bolt helper, retaining its <=400 time gate,
+chance, size/jitter, velocity, color fade, double-precision angles and random
+order. Removed its temporary triangle-color array as in the main pellet.
+
+Guided intake/fling triangles now each keep nine points inside one carrier.
+The same carrier continues through the native-equivalent release fade. The
+controller keeps its original 96-group capacity, age arithmetic, slowed steps,
+pose easing, color quantization and threshold order. Before the native update,
+reset scale/fade/velocity but keep rotation. After it, move the live points and
+refresh cached color/light values. Release before the threshold tick's pose
+reset, preserving the prior .85-scale-equivalent floating-point state and tint.
+Capture offsets from the rounded world positions. Never revive culled points.
+Clear the guide token on every carrier allocation; matching tokens prevent an
+old controller from moving or absorbing a new bolt in the same reused objects.
+
+Audit: all ordinary pellet, small pellet, shared Locator and psychic-cast
+triangle/point-bolt emitters use LocatorLightShapeDust. Runtime native type-267
+creation remains only inside that carrier's initialization. Aliases RainbowMk2
+and LastPrism introduce no additional runtime emitters. Orbit triangles already
+use one pooled structure and zero dust slots; preserve their front/back draw.
+Tapered hit-visual lines, shader rings and unrelated DustID.Electric hookshot
+sparks are different effects and retain their existing behavior.
+
+Validation:
+- Build/package install succeeded with zero errors and one existing architecture
+  warning on the incremental build.
+- Recorded the previous compiled controller, then matched all 59,676 records
+  against the new controller. These cover exact point positions, frames, colors,
+  scales, fade, rotation, velocity, lighting order, native draw pixels and random
+  state through intake, outgoing motion, settling, free fade, owner loss, slowed
+  motion, camera clipping and explicit controller cleanup.
+- Added reused-Dust/Shape ownership, no-resurrection, final-one-slot capacity and
+  zero-allocation checks. Ten thousand warmed guidance updates allocate zero.
+- Shared native shape suite: 190,963 checks. All 36 flight pixel variants still
+  match, and the ordinary movement/sound/network/random fingerprint is unchanged.
+- Psychic runtime suite: 1,140 assertions; six eruption triangles retain their
+  54 visible points in six slots, and their exit still lasts 36 ticks.
+- Locator/shared shimmer runtime suite: 686,382 assertions.
+- Opened the installed package and confirmed its DLL exactly matches the tested
+  assembly, SHA256:
+  292CA1F2F9331D55723BA110FA085720B734B955DD6DD5C0087F89AC2FDADBCD
+  Package SHA256:
+  6350AD66DBA1EFA955BAC0B577966D02AB152097459EE20B0A069FF4B105B280
+
+Baseline source/DLL: Performance/Temporary/Builds/LocatorShapeCoverage/Baseline.
+Reports/native CSV reference: Performance/Temporary/Reports/LocatorShapeCoverage.
+The optional guided trace in LocatorPelletScalingHarness accepts SARIA_GUIDED_TRACE
+and SARIA_GUIDED_REFERENCE; the baseline assembly can be selected with the existing
+SariaScalingAssembly MSBuild property. Disposable baseline harness binaries and
+the duplicate matching current CSV were removed. No images or assets were added.
+No live game frame or whole-game frame-rate improvement was measured this turn.
+
+100-pellet staff target and Alchemist alpha scan, October 24, 2026
+
+The user requested automated testing and further performance work until 100
+pellets fired simultaneously from the Testing Staff can comfortably exist.
+Root made all changes. Whis supervised compatibility and looping risks;
+Omega Shenron checked that the approach did not repeat prior failed methods.
+
+The saved automatic spikes identify a concrete cost outside the dust changes.
+In performance-spikes-20261024-162426-846-SP-41808.jsonl and its two parts,
+the 63-pellet trigger at 16:49:00.843 local recorded a 28.015 ms peak frame,
+23.995 ms draw, 18.125 ms tail build and 18.024 ms tail vertices/alpha.
+Sampling was 0.083 ms and submission was 0.185 ms. Trigger counts do not prove
+the pellet count at a later peak. Other captures include larger stress states.
+The recorded code module was 0aa092ac-767c-4791-a266-6754091a18d7.
+
+Only SariaMod and AlchemistNPCLite were enabled. The installed Alchemist
+GetAlpha hook scans all 255 player slots before testing hostile && !friendly.
+It does this for every vertex even though friendly pellets always fall through
+to base.GetAlpha. This explains why the empty-global-hook fixture missed the
+live bottleneck. Do not substitute empty-hook benchmarks for modded-game proof.
+
+Added LocatorAlphaCompatibility, which moves that eligibility check before
+the scan, branching to the original base fallback for ineligible projectiles.
+Hostile/nonfriendly projectiles retain the original loop, buff logic, light
+and yellow result. Every original loader, alpha and base callback still runs.
+The external package on disk is untouched, and unload removes the runtime hook.
+The patch requires Alchemist module 9f950048-c0a9-4d39-962a-69059231b806 and
+an exact 41-instruction input IL fingerprint. Unknown versions/layouts retain
+their original hook. The guarantee covers the input to our manipulator;
+arbitrary hooks installed after it remain responsible for their own changes.
+Diagnostics are bounded load logging and alphaCompatibility in spike JSON.
+
+The first strict guard safely rejected runtime code because MonoMod represents
+the nullable constructor generic parameter as T rather than Cecil's on-disk
+!0. A complete instruction/operand comparison found this single difference.
+The verified runtime fingerprint is pinned, not generated as an acceptance
+value: 7363FF9493AD5D0018C0096E2BCC7F19131CB9DDA5B2F5B65DB9A2B7B03EF11A.
+Temporary full-IL dump code was removed after diagnosis. Another test run hit
+a shared Tests/bin file lock, so these harness outputs use their own directory
+under Performance/Temporary/Builds/PsychicStaff100 instead of stopping any app.
+
+Validation on the final build:
+- Real installed Alchemist assembly, 96 exact cases across hostile/friendly
+  flags, three tints and eight player/buff scenes, including all 255 active
+  and a buff only in slot 254. Results, base calls and lighting match exactly.
+- One hundred overlapping mature pellet tails/heads retain exact FNA pixels
+  and all 72,883 alpha callbacks per draw. Friendly buff scans fall to zero;
+  unloading restores the original scans. Unknown-module and same-sized edited
+  IL are rejected. A benign later hook composes correctly. Reapply succeeds.
+- Same-process native comparison with the actual Alchemist function:
+  29.505 ms before, 5.438 ms after, 81.6 percent reduction in this draw fixture.
+  A prior run measured 27.183 to 4.975 ms. These are median isolated rendering
+  timings with a fixture forwarding the loader to the real Alchemist callback,
+  not a fully initialized mod loader/world or a live FPS guarantee.
+- Shared shape suite: 190,963 checks, all 36 flight pixel variants exact.
+  Ordinary movement/sound/network/random SHA remains
+  17DF81E0BF063FBBF6FD80465F20BC405B2E72F4F94A5076A1A022CB4CDE1652.
+- Empty-global scaling comparison now includes 100 at the same origin and
+  100 spread. Final same-origin phase medians: AI+dust 1.402 ms, tails+heads
+  2.172 ms, mature shapes 1.381 ms. Spread: 1.573, 2.173 and 5.572 ms.
+  These phase measurements are separate, not a measured full frame; positions,
+  old history and timeLeft are held in this scaling fixture. Warmed draws
+  allocate zero bytes. Higher 300/500 stress cases are recorded, not certified.
+- Current Testing Staff/locator suite: 686,386 assertions. Real staff.Shoot
+  requests exactly 100 distinct stationary or moving Locator pellets from
+  the same origin, retaining speed, aim, damage and pool-exhaustion behavior.
+  NewProjectile is intercepted by that fixture; this is spawn-request proof.
+- Profiler suite: 156 integration checks plus 22 automatic capture checks.
+  JSON records the optional compatibility state and target fingerprint.
+- Build and package install: 116 existing warnings, zero errors. Opened the
+  installed tmod and confirmed its DLL exactly matches the tested assembly:
+  6249DB3CB42E1456108359BE29B70DD6B440D8BA90800D034EB5B38FF23A8841.
+  Installed tmod SHA256:
+  99B4DA4BADB479C0CFFA3018A2EB58CE5C932E364070328BD8329F873D94B4B1.
+
+Reports: Performance/Temporary/Reports/PsychicStaff100.
+Pre-change DLL: Performance/Temporary/Builds/PsychicStaff100/Baseline.
+Automated profiler recordings were deleted after passing; useful real captures
+and the native guidance reference remain because this is the same investigation.
+No new assets/images were added. No desktop capture was started and no live
+game frame inspected. The installed build still needs a user-performed reload
+and 100-pellet shot to establish whole-game frame pacing. The live observation
+runbook forbids automatic game input. Do not declare the live stutter resolved
+until the new loaded module/active compatibility and live timings confirm it.
+
+999-pellet target, October 24, 2026
+
+The user confirmed a major live improvement: nearly 999 pellets felt similar
+to the old 63-pellet stress. The new target is comfortable operation up to 999.
+The Testing Staff's old 950 maximum was raised to 999 in the shared clamp and
+UI label. Persistence and barrier-shot networking already use that shared
+constant. Preserve the native 1000-slot projectile pool and no-eviction rule:
+Saria and other active projectiles reduce the actual available count. The latest
+live captures commonly reached 995, not 999, because other slots were occupied.
+
+New real capture evidence: performance-spikes-20261024-182611-274-SP-26284.jsonl
+and part1 contain 10 triggers at 995, with module
+4e481ec9-f23d-4078-be90-1b7c11908759 and alphaCompatibility.enabled=true.
+One overlapping capture window peaked at 47.210 ms: draw 33.096 ms, tail build
+16.246, vertices 15.040, heads 3.538, flight geometry 2.834, submission 1.690.
+Update was 13.953, including separation 3.574. Another 995-trigger window had
+17.551 ms updating, with separation 3.816 and field search 2.651. Counts remain
+trigger snapshots, not assertions about a different peak frame.
+
+Retained rendering refinements:
+- The flight path no longer copies static indices into an array it does not
+  use. Other BuildTrail callers still receive their original index output.
+- Split the uncommon alpha fade arithmetic from the inlined common wrapper.
+  Every native loader/global/mod callback remains in the same order.
+- Flight batches use the full unsigned 16-bit GPU index range, up to 65532
+  vertices. FNA uploads short[] as raw 16-bit indices; negative C# shorts in
+  the upper half are intentional. Each complete tail or head line still fits.
+- Head strokes reuse immutable SpriteBatch Begin settings until End changes
+  the epoch. Keep the current view-matrix comparison and queued-sprite check
+  on every stroke. Restore the prior context after nested head rendering.
+  Existing world-space head arithmetic was not changed this turn.
+
+Rejected experiments, do not repeat without a new mechanism/evidence:
+- Replacing the ordinary all-slot loops with Span traversal gave no consistent
+  benefit. Restored those loops and their original field reads/order.
+- A native ProjectileLoader.GetAlpha IL specialization for zero/one hooks was
+  semantically correct in 24 native-vs-patched cases, repeated and unloaded.
+  It captured fresh registry/instance arrays, found the actual matching global
+  (including FairyProjectile before Alchemist), retained every callback and
+  exception, and fell back to the native iterator for multiple hooks/unknown
+  layout. It pinned native module 600e0ddc-4ede-4e2b-97a1-f312fbbd4be8 and
+  input IL 2B150E152DEFAC1C71209DDEA8F6B198165D51B67D6FD78A0A0D5D02C7466B07.
+  Clean A/B did not improve: baseline 25.208/25.322 ms same-origin and
+  25.332/25.438 spread; candidate 26.564/25.339 and 26.450/27.670.
+  Removed its production partial, diagnostics fields, signature probe and
+  standalone experiment tests. The successful Alchemist guard stays intact.
+  Early headline timings from a forwarding delegate/base tint are not directly
+  comparable to these clean native timings.
+
+The improved benchmark uses the unmodified native ProjectileLoader, actual
+Alchemist function and native null base implementation. Two per-projectile
+instances model FairyProjectile plus Alchemist; the latter is the sole alpha
+hook. No forwarding or counter/tint detour runs during timing. The spread grid
+keeps all 999 heads inside the fixture viewport. Compare fresh processes in
+alternating baseline/current order, retaining the already-successful Alchemist
+guard on both sides. SARIA_ALCHEMIST_BENCHMARK_ONLY=1 selects this path, with
+SARIA_ALCHEMIST_LAYOUT=spread for the second layout.
+
+Clean comparison of retained refinements, two runs per layout:
+- Same origin: baseline 26.087/25.419 ms, current 24.741/24.340 ms.
+- All-visible spread: baseline 25.635/25.318 ms, current 23.598/24.154 ms.
+This is about 4.7 percent and 6.3 percent improvement, respectively. Warmed
+draws allocate zero bytes. These are isolated tail/head measurements, not whole
+game frames or proof of comfortable live operation at 999.
+
+Validation:
+- 190,963 existing point/light/pixel/random/lifecycle/slot checks pass.
+- All 36 existing GPU flight variants match. Three additional 999-tail/head
+  comparisons pass at different zoom/alpha/intervening-sprite settings.
+- Six 999-head comparisons retain exact pixels and callback sequence while
+  callbacks queue sprites, End/Begin, change the live view without End, change
+  blend, or replace the active batch. Heads cross the batch-capacity boundary;
+  native GPU output also verifies indices above 32767.
+- The movement/sound/network/random SHA remains
+  17DF81E0BF063FBBF6FD80465F20BC405B2E72F4F94A5076A1A022CB4CDE1652.
+- The final native Alchemist comparison also passed all 96 semantic cases,
+  exact 999-pellet pixels, all 739,584 base/alpha callbacks, and unload behavior.
+  The final isolated draw measured 23.519 ms with the existing Alchemist guard;
+  its unpatched comparison is not the incremental gain claimed for this turn.
+- Testing Staff/locator suite: 686,394 assertions, including 999 stationary and
+  moving requests, persistence, exact type/origin/damage/speed, existing Saria
+  and ordinary slots, one free slot/full pool, native failure and no eviction.
+- The earlier loader-install/unload experiment before the guidance allocation
+  test caused a fixed 2560-byte measurement disturbance. Guidance code itself
+  was unchanged. Isolating allocation checks before detour lifecycle tests
+  restored zero steady allocation; the rejected experiment is now removed.
+- C# compilation succeeded with 116 existing warnings and 0 errors. Packaging
+  was initially blocked because the game held SariaMod.tmod open. After the
+  user closed tModLoader, the normal build/package install succeeded with
+  one existing architecture warning and 0 errors.
+- Final DLL SHA256:
+  0B69AC9CE77912A40E71D2A58C0D8406E554D1467B18D107DD1D77A970C544B0.
+  Final installed package SHA256:
+  694743FD825496EA97E24352B80A0F35E9E94F2E8B9E2E8972DDF5E72575C8D8.
+
+Reports: Performance/Temporary/Reports/Psychic999. Saved baseline:
+Performance/Temporary/Builds/Psychic999/Baseline. No new images/assets were
+added. No desktop capture or live observation session was started. The new
+installed build still needs a live 999 attempt to establish actual frame pacing.
+Whis reviewed compatibility; Omega Shenron supervised repeats. Root made all
+edits and ran all tests. Helpers were read-only.
+
+2026-10-25: dense pellet visual emission budget
+
+The user reported that the maximum count now works substantially better and
+explicitly authorized soft limits on pellet lightning and triangle emissions
+based on the on-screen pellet count. This permits fewer complete auxiliary
+shapes at high density. It does not authorize changing heads/tails, individual
+shape geometry, sound, targeting, motion, damage or networking.
+
+Evidence from performance-spikes-20261024-235456-103-SP-35272.jsonl:
+- Loaded module 7abd9e55-0f83-4029-acc8-c7e02697e1d0, alpha compatibility active.
+- 3,102 deduplicated fresh-update frames in windows triggered with at least
+  990 pellets: median frame23.949ms, update17.203ms, draw6.281ms.
+- Median separation3.802ms, field search2.768ms, targeting0.662ms; shape
+  drawing2.233ms, updating0.462ms and spawning0.484ms.
+- Trigger counts and peak-frame counts are different observations. Launch
+  spikes also include large tail/alpha preparation costs. Do not infer that
+  all remaining stutter comes from auxiliary shapes or compare fixture draw
+  times directly with these native full-frame measurements.
+
+Retained implementation:
+- LocatorPelletVisualBudget counts active LocatorPellets within a camera/zoom
+  viewport plus96px margin once per GameUpdateCount. Full emission through
+  100 visible pellets; above100 each emitter receives100/visibleCount of its
+  original opportunities, separately for lightning and triangles.
+- Deterministic hashed initial phases and fractional credits spread admissions
+  among every emitter. No Main.rand calls determine admission. Reference,
+  identity and owner guard slot reuse; world load/unload clears fixed storage.
+- Pellet-specific wrappers run the existing native carrier initialization and
+  then retire only the newly created carrier if denied. This preserves that
+  attempt's native initialization and random draws for the same input pool.
+  Existing effects finish naturally. Pool occupancy can subsequently differ,
+  so this does not promise globally identical random sequences under native
+  dust saturation. It avoids a custom random replay implementation.
+- Shared non-pellet, small-pellet, guided and cast emitters retain their existing
+  carrier paths. Accepted effects retain points/colors/motion/lights/fade.
+- The neighbor loop reuses its horizontal absolute difference while retaining
+  native slot order, additions and field-search order. Its incremental timing
+  is not independently established; do not claim a material AI speedup.
+- New PERF counters expose visible pellets and separate denied lightning and
+  triangle attempts. The frozen trigger state includes VisiblePellets. CSV,
+  automatic records and Psychic UI keep the new measurements. A startup sound
+  scope measures the existing call without changing it.
+
+Rejected implementation:
+- The neighbor scan temporarily selected the closest field in the same pass.
+  Native CanBeChasedBy is pure, but detoured targeting can create, move or kill
+  a field. Moving selection earlier changes supported hook order. Restored the
+  original FindClosestField after targeting. There is no complete public
+  MonoMod query for every past/future detour, and a new reflective hook registry
+  is not justified. Do not repeat this fusion without resolving that behavior.
+- The first ordering fixture hooked tiny CanBeChasedBy after it was inlined,
+  so the hook never ran. Corrected the fixture to detour the large
+  SariaCombatExtensions.ClosestNPCAt entry and assert hookRan before its field
+  result. This was a fixture failure, not a failure of the restored field path.
+- The new visible count is a gauge. Updated older broad harness rate ranges
+  that incorrectly assumed every future enum entry would be an event rate.
+  One premature rerun executed the old harness before its build completed.
+
+Controlled before/after fixture, two fresh processes per version, 999 visible
+pellets spread across the viewport:
+                              Previous runs       Retained runs
+AI plus all dust update ms    8.739 / 7.603       7.236 / 7.962
+All particle drawing ms       5.037 / 4.440       1.971 / 1.795
+All pellet visual drawing ms 33.306 /33.295      28.741 /29.420
+Mature shape groups           1452                 407
+Mature visible shape points  22113                5555
+Mature loose shimmer slots    1402                2566
+
+Particle drawing is about60percent cheaper, and the combined pellet visual
+pass is about12to14percent cheaper in these comparisons. Update timings vary,
+so there is no clear overall AI improvement claim. Same-origin fixtures lose
+their shapes as repeated separation drives fixed-position pellet velocities
+outward; their visual results are noisy and are not evidence for this budget.
+The harness now loads the EXISTING PsychicShimmerDust texture, keeps loose
+shimmers alive and draws them with the native dust pass. This matters because
+fewer shape slots allow more shimmers through the existing shared pool limit.
+No new images were generated or added.
+
+The fixture calls AI twice but holds positions, history and lifetime fixed.
+It detours lighting into the existing recorder and excludes world/other-mod
+game-frame work. These numbers measure controlled workloads, not native game
+FPS or proof that999 is now stutter-free. Both versions keep the successful
+alpha compatibility patch. Warmed head/tail drawing and budget admission
+allocate zero managed bytes.
+
+Validation:
+- Existing190,963 shape point/light/pixel/random/lifecycle/slot assertions pass,
+  plus all existing flight/head GPU parity and999 batch-boundary cases.
+- Original movement/sound/network/random trace still hashes to
+  17DF81E0BF063FBBF6FD80465F20BC405B2E72F4F94A5076A1A022CB4CDE1652.
+- New density checks cover63/100 full rate,999 fairness/no starvation,
+  iteration order, independent shape credits, camera/zoom, offscreen population,
+  complete initialization random parity, existing carriers, reference/identity/
+  owner reuse and zero allocation.
+- Target-hook ordering, equal-distance native field order, inactive/invalid
+  owners and same-update field death/type reuse pass.
+- Core compilation:116 existing warnings,0errors. Normal package installation
+  succeeds with one existing architecture warning,0errors.
+- Final profiler harness:163 gameplay/writer integration checks and22 automatic
+  capture checks pass, including the new gauge/rates and frozen visible count.
+- Package-only verification confirms the installed .tmod contains the exact
+  tested DLL. Synthetic fixture records and the superseded fusion timing were
+  removed after recording the result.
+- Final installed DLL SHA256:
+  38E9A13D95F600836E159C88171F20778E87A1FFAE7DD8127A988FD1289526FB.
+- Final package SHA256:
+  9B1D4F7462590BFE1DF436BB62BA4157DB403CF29E3C1BA53C2243D66FCB8714.
+
+Reports:Performance/Temporary/Reports/PsychicDensity. Baseline DLL:
+Performance/Temporary/Builds/PsychicDensity/Baseline. Preserve real user
+captures while this issue remains active. Remove synthetic profiler fixture
+folders and the superseded fused-candidate timing after recording this result.
+No live observation session was started. Root made all changes, builds and
+tests. Bulma supported analysis, Whis supervised correctness and looping,
+Omega Shenron reviewed repeat avoidance only; all helpers were read-only.
+
+2026-10-25: high-stress maximum pellet capture and further CPU reductions
+
+The user extensively tested the previous density-budget build and requested
+further optimization. They then explicitly requested a full GPT-6.1 Sol Ultra
+team. Goku analyzed the saved captures and native projectile/NPC callbacks;
+Vegeta reviewed native sound traversal, tests and compatibility; Shenron
+supervised correctness and looping; Omega Shenron Ultra reviewed only repeat
+avoidance. These helpers were read-only. Root authored every change and ran
+all builds and tests. Older inherited-model helpers were stopped when the user
+requested the explicit model. Work remained on the authorized DavidAdditions
+checkout, with no branch switch or push.
+
+Input evidence:
+- performance-samples-20261025-110126-317-SP-59064.csv and matching spikes,
+  rollover parts1to3 and entities in Performance/Temporary/Logs/.
+- All296 captures identify module c6150f3e-1fe6-4296-b792-aad6361afa04, with
+  Alchemist alpha compatibility active. The saved local baseline DLL identifies
+  e3696efe-5372-4fa2-bd1b-e603778cd88f, so do not claim exact binary identity
+  between that saved baseline and the user's captured assembly.
+- Deduplicate frame history by(sequence,utc), not sequence alone: resets reuse
+  sequence numbers. 53,280 entries produce28,956 distinct frames, including
+  17,099 fresh-update frames. Peak-frame counts differ from trigger counts.
+- Five exact992to994-pellet launch triggers with at most10NPCs have median
+  frame47.831ms, update37.449ms, startup sound19.864ms and heads4.706ms.
+  Four154NPC launch triggers have median frame69.642ms, update59.015ms and
+  startup sound21.721ms. These are separate populations, not additive costs.
+- 791 strict mature high-count targeting frames have median frame23.868ms,
+  update17.072ms, draw6.262ms, separation3.758ms, field2.617ms,
+  target0.674ms, heads0.310ms, tail vertices0.370ms and shapes0.990ms.
+- An ordinary startup-associated frame at11:21:04.630 is102.213ms, including
+  update31.974ms, draw58.835ms, tail vertices/alpha32.342ms and heads4.238ms.
+  The worst285.422ms frame is mostly interface242.079ms. Do not attribute it
+  all to pellets. Nested timing medians must not be added together.
+
+Retained changes:
+- LocatorPelletSoundPlayback replaces only the sound slot iterator used by
+  native SoundPlayer.Play_Inner while within an original pellet startup call.
+  A generated traversal reads live slot storage and preserves native ascending
+  order, holes, generations and the native Has(index>=Count) omission behavior.
+  It does not coalesce requests, remove stopped voices, skip IsPlaying or alter
+  style limits, replacement, Stop, variant/pitch selection, Add or returned
+  handles. Unrelated playback uses the original iterator.
+- The patch pins tModLoader module600e0ddc-4ede-4e2b-97a1-f312fbbd4be8 and
+  ReLogic module7ec8c08c-b00c-426e-922c-2a72b901bdb5, plus the complete input
+  Play_Inner IL fingerprint:
+  AC3961F17092EDA4ED7325BE5CEB582B8A5B022A03A465E5AB3F99D5348E94B2.
+  Unknown modules/IL retain native playback. Startup scopes are thread-local,
+  nesting/exception safe, and existing iterators capture their traversal so
+  unloading inside a callback cannot invalidate them. This reproduces pinned
+  native traversal semantics; opaque external detours of generic iterator,
+  Has or GetPair internals are outside that compatibility guarantee.
+- Diagnostic formatting and bounded load status live in Performance/Calls/.
+  Spike JSON adds pelletSoundPlayback(enabled,status,fingerprint). Existing
+  timing/counter indexes remain unchanged.
+- FindClosestField checks type before active, and confines projectile-array
+  and center locals to that one scan. Selection still follows targeting. No
+  cross-call cache or earlier field selection was introduced; strict-distance
+  ties, all owners and live field updates retain original semantics.
+- Separation rejects the horizontal/Manhattan distance before active/owner
+  reads. Native slot order and exact velocity additions remain unchanged.
+  Dense overlapping pellets still perform every original contribution.
+- The existing100-visible-pellet lightning/triangle budget is unchanged. There
+  are no additional visual reductions or changes to heads, tails or sounds.
+
+Controlled measurements, two fresh processes per version:
+- Unpatched native994-sound burst medians20.330/20.327ms; optimized
+  15.589/15.342ms, approximately23to25percent less startup audio CPU. Each run
+  warms twice and measures five samples; the second reverses version order.
+  Native modes remove the patch and create a fresh native playback delegate.
+  These are existing FNA audio calls using a dummy audio driver, not live
+  audible output or full-game FPS measurements.
+- Actual FindClosestField,1,000queries at999pellets:
+  0fields: before1.258/1.260ms, after0.700/0.704ms.
+  1field:  before1.276/1.288ms, after0.707/0.717ms.
+  3fields: before1.299/1.292ms, after0.739/0.755ms.
+  The isolated live field query is about42to44percent cheaper.
+- Neighbor ordering compared against the field-only candidate,999pellets:
+  same origin AI+dust: before10.024/10.100ms, after9.911/10.092ms.
+  spread AI+dust:      before6.353/6.935ms, after5.476/5.349ms.
+  Spread gains are about14to23percent; no material dense gain is established.
+  Both versions retain the same budget, heads and tail renderer. These fixed
+  layouts hold positions/history/lifetime and exclude world/other-mod work.
+  Do not add separate benchmark savings into a predicted native frame result.
+
+Rejected or corrected attempts:
+- Cached head hexagon corners and shared inner/outer line math passed exact
+  geometry/GPU/callback parity, but repeated head timing gains were only about
+  2percent and mixed. A simpler per-polygon corner lookup was slower. Removed
+  both production experiments and their unused helper. Do not repeat these as
+  established improvements. The independent frozen original head reference
+  remains in Tests/ to make future comparisons meaningful.
+- Do not bypass Projectile.Damage during harmless startup. Native damage
+  processing invokes ProjectileLoader.CanHitNPC, NPCLoader.CanBeHitByProjectile
+  and PlayerLoader.CanHitNPCWithProj before the friendly/hostile gate. With154
+  NPCs this adds substantial native loader work outside pellet AI. Skipping it
+  through CanDamage=false changes supported forced-hit callback behavior.
+  Inspected Fairy/Derpy callbacks are already cheap; Alchemist adds none here.
+- Initial generated traversal lookup omitted nonpublic SlotId.IsActive. Added
+  explicit binding and a useful MissingMemberException. The strict disk IL
+  hash differed from runtime generic aliases; compared all79instructions,
+  8locals and1exception handler. The only differences were four !0/T aliases.
+  Pin the verified runtime hash above, never loosen the fingerprint blindly.
+- Two dependent harness launches happened before their asynchronous builds
+  completed. Rebuilt/polled to completion and reran serially. Do not treat a
+  shell session ID as a successful completed build.
+- The first package check used an absent tModLoader/Mods path. Resolved the
+  actual tModLoader-1.4.3/Mods install and verified that package instead.
+
+Validation and installation:
+- Core build:116 existing warnings,0errors. Normal build/package installation
+  succeeded with one existing architecture warning and0errors.
+- Final190,963 point/light/pixel/random/lifecycle/slot checks, native dust pass,
+  flight GPU parity and999-head callback scenes all pass. Head reference scenes
+  also cover a callback changing GlobalTimeWrappedHourly between strokes.
+- Original movement/sound/network/random trace remains:
+  17DF81E0BF063FBBF6FD80465F20BC405B2E72F4F94A5076A1A022CB4CDE1652.
+- Final density fairness,63/100 full rate, live post-target field selection,
+  ties, owner parity and same-update field slot reuse checks pass.
+- Sound tests compare actual native voices/variants/pitch/volume/pan/positions,
+  raw SlotId handles, dedicated sound RNG and cleanup. Nine callback scenes
+  cover style OR matching, live future/current removal, add/reuse, nested calls,
+  vector replacement, paused/stopped/disposed voices, thrown callbacks and
+  unload-in-callback. Tests also cover full4096slots, thread-local fallback,
+  nesting/exceptions, unchanged unrelated playback, modified-IL rejection and
+  native restoration on unload. Sound-facing hooks assert they really ran.
+- Final profiler harness:164 gameplay/writer integration checks and22 automatic
+  capture checks pass, including new sound activation metadata.
+- Final real Alchemist alpha compatibility checks pass, including all255
+  players, hostile highlights, base callbacks, exact pixels and unload. The
+  temporary head-only benchmark switch was removed with its rejected experiment.
+- Package verification confirms that the installed .tmod contains the exact
+  tested DLL, SHA256:
+  3671BC07B53E56D4157FBC97B9FC7780422CA1057D0B4502851B7AA6F24692EF.
+- Installed package SHA256:
+  6A5845B27B9DBF7D3A751929E1521CF8AECA835FDF8457E84D1FDA32C38F7EA9.
+  Install: C:/Users/david/OneDrive/Documents/My Games/Terraria/
+  tModLoader-1.4.3/Mods/SariaMod.tmod.
+
+Reports: Performance/Temporary/Reports/PsychicStress. Saved baseline and
+controlled harnesses: Performance/Temporary/Builds/PsychicStress. Superseded
+head experiment logs, raw IL comparison and synthetic profiler fixture records
+were removed after recording these findings. Preserve the real user captures
+while the issue continues. No generated assets or images were added. No live
+observation session was started, and no game inputs were sent. The installed
+build needs a fresh live maximum-count capture before claiming999 is smooth.
+
+2026-10-25: second extreme-stress capture and allocation/native AI reductions
+
+The user requested another maximum-size team with Whis and Omega Shenron,
+all GPT-6.1 Sol at ultra. Three helpers filled the available slots alongside
+root: Bulma Ultra analyzed native implementation and allocation opportunities;
+Whis Ultra supervised correctness and looping; Omega Shenron Repeat reviewed
+only whether proposed methods repeated failed attempts. All helpers were
+read-only. Root made every edit and ran every build and test. Continued on
+the explicitly authorized DavidAdditions checkout, with no branch switch/push.
+
+Input evidence:
+- performance-spikes-20261025-144150-512-SP-23144.jsonl:66 records,
+  11,880 history entries and6,716 distinct frames after deduplication by
+  (sequence,utc). The5,493 fresh-update frames each have exactly one unique
+  update. Duplicate payloads agree. Only two fresh frames are unfocused.
+- Every record identifies module b39d6191-aff2-4e43-8d44-1b103f977bee with the
+  Alchemist alpha and native sound playback optimizations active. Other work
+  rebuilt the local binary during initial inspection, so this capture is not
+  claimed to identify the saved baseline or final tested assembly exactly.
+- Three exact994-pellet startup triggers, all994 visible and4to6NPCs:
+  median frame45.031ms, update34.556ms, startup sound18.444ms, heads4.819ms.
+- Eighteen exact mature triggers with at least990pellets, field search>=1ms
+  and no startup sound: median frame22.396ms, update15.295ms, draw6.123ms,
+  pelletAI7.034ms, separation2.912ms, field2.107ms, targeting0.603ms,
+  emission0.493ms, shape update0.518ms and shape drawing2.581ms.
+  Visible pellets range0to86; do not treat all990+ as visible or make the
+  existing visibility budget depend on total population instead.
+- The same mature triggers have median15,086shape points,1,047carriers,
+  745loose shimmers and174,200whole-frame allocated bytes. Median residual
+  projectile phase after pelletAI is6.540ms; it is not all pellet-owned work.
+- Broad high-count trigger windows contain1,940fresh frames: median frame
+  21.462ms, update14.475ms, draw6.176ms. This is a different population from
+  the exact trigger subset above. Timings are inclusive and non-additive.
+- Launch-associated tail vertex/alpha spikes remain around28ms. The overall
+  maximum155.369ms identifies ColdWaveCenter at134.839ms with no pellet timers.
+  A97.151ms mixed-stress frame includes ColdWaveHitBox15.940ms and NPCdraw
+  13.680ms, so neither maximum should be attributed wholly to pellets.
+
+Retained changes:
+- SariaFireWarmth.ApplyAroundProjectile formerly allocated a captured-lambda
+  display class at method entry, before its null/active/non-fire guards, on
+  every FairyProjectile.PostAI call. Moving only the existing player predicate
+  into a helper after those guards removes that recurring allocation. Its
+  lambda still reads projectile.Center afresh for each player, preserving
+  movement caused by earlier AddBuff callbacks. A LocatorPellet type check
+  also avoids the18 unrelated fire-class checks without changing fire cases.
+- LocatorShimmerVisuals allocates its two ring handles and their lists at the
+  first real ring update. Pellets disable rings, so they avoid those unused
+  objects. Clear before initialization remains inert; initialized handles
+  retain their original retirement, toggling and re-enable lifecycle.
+- Separation retains the exact original neighbor order and component float
+  additions in a local Vector2. A finally block writes back the accumulated
+  result, preserving partial state if the native scan encounters an invalid
+  array/entry. No contribution, distance rule, owner or update is skipped.
+- LocatorPelletVanillaAI pins tModLoader module
+  600e0ddc-4ede-4e2b-97a1-f312fbbd4be8 and proves the current zero-style path
+  consists of188 aiStyle comparisons followed by return. A four-instruction
+  prefix returns for zero, or enters the unchanged original body otherwise.
+  The proof permits no calls/stores/other field reads on that path, rejects
+  reached exception regions, and bounds traversal to reject cycles. Unknown
+  versions/paths retain native execution. Local initialization and all1702
+  native locals remain unchanged, as do method-entry/exit and loader hooks.
+- Activation logging lives in Performance/Calls/. Spike JSON adds
+  pelletVanillaAI(enabled,status,targetModule,verifiedConditions). No new
+  per-projectile log stream or timing/counter index was introduced.
+- The existing100-visible-pellet lightning/triangle allowance is unchanged.
+  This pass adds no visual reductions, generated images or gameplay changes.
+
+Controlled measurements:
+- Actual FairyProjectile.PostAI,999pellets with two subupdates: recurring
+  allocation47,952bytes/update before,0after. That avoids about2.74MiB/sec at
+  60updates/sec. Narrow hook CPU0.1466ms before,0.0263ms after (final0.0240ms).
+- Constructors for999pellets:695,304bytes before,367,632after, saving327,672
+  bytes (328per pellet, about320KiB per burst). Fresh ring enabling still
+  allocates and behaves as before for consumers that actually use rings.
+- Fixed999dense AI+dust layouts in two fresh processes per version:
+  baseline9.950/9.893ms, candidate9.070/9.232ms, about7to9percent cheaper.
+  Spread results5.466/5.335ms versus5.881/5.253ms do not establish a gain.
+- Native zero-style dispatch for1,998calls, using an empty ILHook on both
+  sides to control for MonoMod regeneration/JIT settings:
+  native1.4247/1.4262ms, prefix1.1613/1.1399ms, saving about0.26to0.29ms.
+  Unhooked-native comparisons alone are not the causal control because the
+  game's native method already participates in hook generation.
+- These isolated results are not live FPS or proof of stutter-free999.
+  Do not add independent medians into a predicted full-game frame saving.
+
+Rejected experiments and corrected test failures:
+- Test-only native HookList.InstanceEnumerator.MoveNext cursor-local rewrite
+  retained all callbacks and stores but regressed real Alchemist999spread
+  rendering: native24.897/24.072ms, rewrite26.500/26.337ms. Removed prototype.
+- Test-only FNA GenerateVertexInfo SIMD quad rewrite preserved method hooks
+  and SpriteBatch ordering but regressed native dust drawing:
+  native1.735/1.495ms, SIMD2.608/2.674ms. Removed prototype.
+- Its initial probe put a fallback label before inserted instructions, causing
+  a loop. Stopped only the verified root-owned harness process and corrected
+  the label using DefineLabel followed by MarkLabel after the prefix, with a
+  bounded target-index assertion. A premature rebuild encountered that own
+  process's file lock; after shutdown, rebuilt and awaited completion.
+- Conditional native local initialization (InitLocals=false with explicit
+  initialization of all locals after the guard) failed IL compilation with
+  InvalidProgramException. Removed it. ILContext.OnDispose cannot validate a
+  final manipulator chain: each manipulator has its own context, MakeReadOnly
+  clears Method, and disposal occurs on the next refresh. Later local additions
+  or pre-prefix reads could violate initialization. Keep native initialization.
+- Initial independent separation reference omitted the original startup
+  velocity*=0.985f and failed on the saved baseline too. Corrected the fixture,
+  then verified baseline and candidate against the actual original order.
+- Initial native test compilation missed the GameMain alias; added it. The
+  independent proof test compares the incoming InitLocals value before/after
+  the prefix, because MonoMod clones report a different flag than disk IL.
+- Shimmer pooling was not implemented. Reusing customData objects can revive
+  stale occupied-lattice entries or diagnostics ownership, and nested spawn
+  hooks share the same dust type. A scoped allocator alone cannot prove the
+  original object identity and attribution contract. This is distinct from
+  the retained lazy allocation of ring handles that were never used.
+- No rejected head trig, field/target fusion, CanDamage suppression, Span
+  enumeration or alpha-router approach was repeated.
+
+Validation and installation:
+- Core build:116 existing warnings,0errors. Normal package installation:
+  one existing architecture warning,0errors.
+- Final190,963 shape point/light/pixel/random/lifecycle/slot assertions,
+  native dust pass, flight GPU comparisons and999-head callback scenes pass.
+  Density fairness,63/100 full effects and live field selection also pass.
+- Movement/sound/network/random trace remains exactly
+  17DF81E0BF063FBBF6FD80465F20BC405B2E72F4F94A5076A1A022CB4CDE1652.
+- Allocation tests cover live AddBuff movement/order, client ownership,
+  non-fire guards, first/delayed ring enable, same-tick toggles, Clear/re-enable,
+  exact ring draw inputs/lights/RNG and original ordered separation. Raw float
+  tests include signed zero, NaNs, infinities, dense mixed owners, self aliases
+  and partial exception state for null/short arrays and null neighbors.
+- Native AI tests cover actual method-entry/exit and ProjectileLoader ordering,
+  live pre-hook aiStyle mutation, side-effect/exception-region/cycle rejection,
+  unknown modules, unchanged locals/initialization and unload/reinstall.
+- Final native sound callback, voice, pitch, handle, limit, RNG and exception
+  checks pass. Real Alchemist alpha compatibility,255players, hostile
+  highlights, base callbacks, exact pixels and unload pass.
+- Profiler harness:165 gameplay/writer integration checks and22 automatic
+  capture checks pass, including the new native AI activation metadata.
+- Installed package contains the exact tested DLL, SHA256:
+  FB64035065BF3C57E52F0B3F3EE00B3034AA94D9591EB5357AB17FD059C361EC.
+- Installed package SHA256:
+  AC0D790866812D996F4A7BD8D156FAC3C7AAEA669B688AE9191F9D7126484E71.
+  Install: C:/Users/david/OneDrive/Documents/My Games/Terraria/
+  tModLoader-1.4.3/Mods/SariaMod.tmod.
+
+Reports:Performance/Temporary/Reports/PsychicExtreme. Keep the baseline/final
+assemblies and clean controlled reports while this issue continues. Removed
+discarded prototype builds, failed probe outputs and synthetic profiler fixture
+records after recording these findings. Preserve the real user captures.
+No live observation session was started and no game input was sent. A fresh
+maximum-count game capture is needed to assess combined frame pacing.
+
+2026-10-25: real-combat capture, native collision and damage overhead
+
+Scope and evidence:
+- User confirmed ordinary Testing Staff shots are still slow and psychic field
+  combat is the more demanding relevant case. Ordinary field-hit pellets and
+  ordinary staff pellets run the same LocatorPellet AI. Active pellet counters
+  also include dedicated attack phases and cannot independently prove origin.
+- Read retained performance-samples-20261025-160258-423-SP-11492 CSV, matching
+  entity records and spike parts2 through9. Retained coverage is21:18:48 through
+  21:49:44UTC, about31minutes, with1776snapshots and504spike captures. Base/part1
+  were not retained; the filename timestamp is not the coverage start.
+- Deduplicated90,720history entries into38,585(sequence,UTC) frames with no
+  conflicting duplicates. Fresh one-update focus has37,775frames. There are
+  2051entity records. Captured module9b6db0f0-bc0e-4392-ac90-462b161809e5 is
+  not the local baseline/final module, so these are not identical-build timings.
+- For58exact spike triggers with at least900pellets, at least100context NPCs
+  and no startup sound, median frame55.980ms, update35.253ms, draw20.390ms,
+  pelletAI5.595ms, projectilephase31.519ms and per-row phase minusAI25.669ms.
+  Tail vertices7.618ms, heads4.053ms, shape draw0.240ms. NPC context is the
+  latest preceding sample; trigger pellet counts are exact. Inclusive medians
+  must not be added into a projected frame saving.
+- With at least900pellets, at most10context NPCs and no startup sound,12triggers
+  have frame43.657ms, update16.587ms, draw25.893ms, residual6.516ms. Native
+  collision/eligibility work under NPC pressure is a substantial missing cost.
+- Selected slow records include1112ColdWaveCenter,654BabySlime and197
+  ColdWaveHitBox, with median elapsed7.756/6.946/8.995ms. Of7441fresh combat
+  frames with residual at least20ms,5971had no slow entity record (residual
+  median25.175ms). Source projectile spawning adds cost but does not explain
+  all of the persistent native projectile work.
+- Worst frame262.424ms includes ItemsPhase160.478ms; two other roughly260ms
+  frames include ItemsPhase197.249/194.080ms. Those maxima are not all pellets.
+
+Retained changes:
+- LocatorPelletCollision shortens empty NPCLoader.CanBeHitByProjectile,
+  PlayerLoader.CanHitNPCWithProj and ProjectileLoader.Colliding global loops.
+  Preserve public loader entry/exit, all ModNPC/ModPlayer/ModProjectile/global
+  callbacks, native order, nullable forced results and exceptions. Capture the
+  original hook list, evaluate original entity/owner/global-array arguments,
+  then test that captured list's indices.Length immediately before enumeration.
+  Nonempty registries retain the native foreach, including live mutations.
+- Pin supported native module600e0ddc-4ede-4e2b-97a1-f312fbbd4be8 and each full
+  incoming loader IL fingerprint. Unknown versions or altered input use native
+  execution. Preserve native local initialization. Missing methods have safe
+  activation metadata and exact reflection signatures avoid overload ambiguity.
+- Native Projectile.Colliding has a bounded proof of its pure mod-projectile
+  dispatch path. Eligible mod types with aiStyle0 keep the live IsAWhip array
+  access, then skip85pure comparison instructions before the original loader.
+  After the original loader and false native AABB result, a fresh live type
+  guard can skip114pure instructions, including28vanilla type comparisons.
+  Callback type/style/whip mutations and forced results retain native behavior.
+  No calls, stores, unknown operations, exception handlers, cycles or uncertain
+  type comparisons are accepted by the proof. Native locals remain unchanged.
+- This empty-loop shortcut does not preserve detours of the generic internal
+  iterator itself for empty lists, the same boundary as existing sound traversal.
+  Public loader callbacks remain. Later IL manipulators require compatibility
+  review, and any unexpected incoming IL disables the applicable shortcut.
+- FairyProjectile.CanHitNPC returns its original null immediately for eligible
+  LocatorPellet mod types, avoiding unrelated frozen-remnant classification.
+  Preserve temporary Javelin/native-type behavior and original other projectiles.
+- Dedicated psychic launch calls use the existing exact startup sound scope.
+  Removed redundant nested pellet timing bookkeeping. Existing profiler scope
+  logic already deduplicated elapsed time, so this was not a double-count fix.
+- Added native pellet Damage and full eligible field-hit spawn scopes through
+  Performance/Calls/LocatorPelletCombatDiagnostics. Added event-rate counters
+  for field spawn attempts and attempts returning the no-slot sentinel. Spike
+  JSON now records all four collision activation states. Existing indices remain.
+- Full-pool NewProjectile attempts can still initialize the sentinel projectile,
+  invoke OnSpawn and affect RNG/state. Did not skip those attempts or change
+  native oldest-projectile selection. New metrics make that remaining cost visible.
+- No visual-density thresholds, assets, sounds, damage, movement, target choices,
+  spawn counts or other gameplay rules changed in this pass. No generated images.
+
+Controlled results and verification:
+- Actual native Projectile.Damage,990pellets,154NPCs,two subupdates,304,920
+  calls per eligibility loader/frame. Both versions include actual new Damage
+  diagnostic wrapper and identity ILHooks on the native/loader comparison methods.
+  Harmless case23.467ms before,15.797ms after (32.7percent lower).
+  Friendly/far case43.014ms before,31.494ms after (26.8percent lower).
+  These isolate native damage checks, not live frame/FPS or a50percent overall
+  improvement. They do not prove stutter-free999. Timing varies across runs.
+- Golden callback tests cover null/true/false, ordered early exit, live registries,
+  callbacks populating later registries, null/invalid owners and arrays, entry/
+  exit hooks, unrelated projectiles, exceptions, forced collision, type/style/
+  whip mutation, native beam hits, modified input, proof bounds and unload.
+- Final190,964 visual/behavior assertions, native dust and GPU flight comparisons,
+  999-head boundaries, exact callbacks, density fairness and field order pass.
+  Movement/sound/network/random trace remains
+  17DF81E0BF063FBBF6FD80465F20BC405B2E72F4F94A5076A1A022CB4CDE1652.
+- Native sound/RNG/exception, real Alchemist alpha/pixel/255-player, zero recurring
+  PostAI allocation, ring state and raw-float separation checks pass. These
+  validate retained earlier optimizations; their gains are not new-pass gains.
+- Profiler passes171gameplay/writer/entity checks and22automatic capture checks.
+  Existing thermal counter-rate fixture updated for the two new event counters.
+- Final core build116existing warnings,0errors. Normal installation1existing
+  architecture warning,0errors. Installed package contains exact tested DLL:
+  BCD5FEF01D43AF39CCBBAC10950305616F0526D254E0826EB9B9452A2BB5D37B.
+  Package SHA256:
+  356EA432E4D61EE1E80EC88CA1C7BC341C2B8823C5463F749C52C75BCFB999C7.
+  Baseline DLL84BF61DF049795BE771EBBFBB7F5EA38845CDB78F136F6726CCE8BF01B6B8102.
+  Install C:/Users/david/OneDrive/Documents/My Games/Terraria/
+  tModLoader-1.4.3/Mods/SariaMod.tmod.
+
+Rejected probes and corrected attempts:
+- Removed ProjectileLoader.CanHitNPC empty-loop target: Fairy and Derpy make
+  its registry nonempty, so the additional guard adds work without skipping it.
+- Initial empty-loop prototype checked before owner.modPlayers access, skipping
+  original null-owner exceptions. Corrected argument evaluation before the guard.
+- Initial post-collision insertion did not intercept incoming AABB branch labels.
+  MoveAfterLabels fixes entry. Reject post==final to prevent a self-target loop.
+- Direct fixture initially bypassed ILContext.Invoke label normalization; changed
+  it to use the real manipulator pipeline. Added missing native Colliding identity
+  hook to both benchmark sides, then actual diagnostic wrapper to both sides.
+- Missing-method metadata fallback originally dereferenced MethodInfo. Keep name
+  independent and use explicit signatures. Unknown-method metadata now tested.
+- Initial spawn-counter fixture recorded before Reset; corrected test ordering.
+  First profiler test expected the previous event-rate set; updated its registry.
+- Default restore failedNU1301with sandbox proxy, cached restore lacked
+  tModLoader.CodeAssist(NU1101). Authorized network restore succeeded.
+- Deferred opaque alpha callback folding: no complete proof of all current and
+  previously applied native hooks. No alpha-bypass implementation was retained.
+- Did not repeat failed Span enumeration, alpha router, iterator cursor, SIMD
+  vertex, cached head trig or unsafe native local-initialization experiments.
+- Whis supervised correctness/looping; Omega Shenron only reviewed prior failures
+  and novelty; Bulma analyzed captures and reviewed callbacks. All were read-only
+  GPT-6.1Sol ultra helpers. Root made all edits and ran builds/tests.
+
+Keep CaptureAnalysis.json, clean final checks and baseline/final assemblies in
+Performance/Temporary/{Reports,Builds}/PsychicCombat while investigation continues.
+Remove this pass's obsolete probes and synthetic profiler fixture after this
+record. Preserve all real user captures. No game input or live observation session
+was started. Next real-combat capture must establish total-frame impact and the
+remaining native damage/spawn/render distribution before claiming the50percent
+target or smooth999projectiles.
+
+2026-10-25: remaining field-spawn cost and native defaults dispatch
+
+User requested continued optimization toward 50 percent without changing
+visuals, sound, behavior or functionality, and offered Live Observation Mode.
+Read its complete runbook. Used the new telemetry for CPU attribution; no
+desktop capture session was started, no game frame was inspected, and no game
+input or window control was used. Existing branch authorization still applies.
+Whis supervised semantic risks and looping, Omega Shenron reviewed only prior
+attempts/novelty, and Bulma analyzed new captures. All helpers remained read-only.
+
+New gameplay evidence:
+- Prefix performance-*-20261025-180418-348-SP-50396. Baseline DLL hash BCD5FEF...
+  and captured module 53df341b-631d-4c19-8280-da0bab881191 identify the installed
+  previous pass. All four collision optimizations and alpha/sound/native AI
+  optimizations were active. This is actual gameplay evidence from that build.
+- Attribution frozen at 23:13:07.6212233 UTC (18:13:07 CDT): 108 spike records,
+  19,381 history entries, 10,493 distinct frames, 6,709 focused frames with one
+  fresh linked update. Later records may exist, so this is an explicit cutoff.
+- 1,170 frames with pellet Damage >=10 ms and exactly zero field spawning:
+  median frame 54.953 ms, Damage 19.865 ms, allocation 218,744 bytes/frame.
+  Spawn optimization cannot fix that persistent native Damage cost by itself.
+- 476 frames with field spawning >=1 ms: median frame 68.134 ms, Damage
+  20.292 ms, spawn 3.795 ms, allocation 1,002,508 bytes/frame.
+- 102 frames with field spawning >=5 ms: median frame 76.401 ms, Damage
+  20.633 ms, spawn 7.480 ms, allocation 1,709,620 bytes/frame. Peak sampled
+  spawn time was about 11.4 ms. Allocation includes the whole frame.
+- Crowded CSV samples show median sampled sentinel/attempt rate ratio 97.35
+  percent and peaks above 6,000 attempts/second. Ratios of sampled rates are
+  not unique event totals. Do not add inclusive timing medians into predictions.
+
+Retained implementation:
+- Effects/Saria/LocatorPelletDefaults.cs patches native Projectile.SetDefaults
+  after all original common reset steps. For live type >=ProjectileID.Count,
+  it skips 865 proven vanilla type comparisons (3,460 IL instructions) and
+  enters the original common continuation at native offset 0x10009. The first
+  comparison is at 0x0301. Maximum compared vanilla constant is 971.
+- Four-instruction block parser permits only this.type loads, integer constants
+  and supported signed/equality branches. Constants must be below 972, cycles
+  are rejected, and 1,024 blocks is a hard bound. Exactly 865 blocks must reach
+  the continuation. No skipped calls, writes, locals or exception handlers.
+- Pinned native module remains 600e0ddc-4ede-4e2b-97a1-f312fbbd4be8. Unknown
+  versions/altered paths fall back to native behavior. Guard reads current type
+  after earlier reset hooks. Incoming labels reach the new guard. Native locals
+  and InitLocals remain unchanged; original entry/exit hooks are retained.
+- All arrays, constructors, fresh mod/global objects, global defaults, wet/honey
+  collision, native slot search/oldest selection, sentinel initialization,
+  spawn callbacks and RNG still execute. This is a CPU reduction and does not
+  reduce those allocation counts. No new cap, dropped attempt or visual change.
+- Bounded activation record lives in Performance/Calls/. Spike JSON now has
+  pelletDefaults(enabled,status,verifiedConditions,targetModule). Existing
+  damage/spawn categories and counters remain the measurements for live work.
+
+Controlled native measurements:
+- Real native NewProjectile, empty tile world, actual LocatorPellet constructors,
+  Fairy/Derpy global defaults/spawn handlers and an observing global. Both sides
+  include the same identity ILHook on native SetDefaults, controlling MonoMod
+  regeneration. Counts below are for 200 calls, not a live game frame.
+- Final defaults-only 0.442 ->0.216 ms (51.1 percent lower CPU).
+- Full protected pool, all 200 calls initialize sentinel: 0.876 ->0.620 ms
+  (29.2 percent lower CPU).
+- Free-slot case: 0.509 ->0.285 ms (44.0 percent lower CPU).
+- Earlier clean runs: defaults 0.419/0.423 ->0.209/0.213 ms; full pool
+  0.914/0.894 ->0.614/0.631 ms; free pool 0.508/0.599 ->0.288/0.291 ms.
+  These are controlled spawn-path gains, not a 50 percent whole-game result.
+
+Validation:
+- State/partial-exception comparisons across vanilla/mod/invalid types cover
+  arrays, defaults, live callback mutations and callback exceptions.
+- Full spawn golden traces cover native entry/exit and default/spawn order,
+  parent source identities, fresh mod instances, free/oldest/sentinel slots,
+  callback changes to the pool, thrown callbacks, projectile state and RNG.
+- Proof tests reject reachable Nop/call/store, cycles, uncertain constants and
+  exception regions. Preserve local initialization. A preceding IL callback
+  changes live type from mod to vanilla; original vanilla initialization still
+  executes. Unload/reinstall succeeds.
+- Full visual/behavior harness passes with the new optimization active, including
+  native GPU comparisons, 999-head boundaries, field selection and density rules.
+  Movement/sound/network/random SHA remains
+  17DF81E0BF063FBBF6FD80465F20BC405B2E72F4F94A5076A1A022CB4CDE1652.
+- Profiler passes 172 gameplay/writer/entity integration checks and 22 automatic
+  capture checks, including new defaults activation metadata.
+- Restore succeeds. Core compilation and normal package installation succeed
+  with 116 existing warnings, zero errors. Installed DLL is byte-identical to
+  tested DLL, SHA256:
+  6A17979BD2D898518AFD32009CF0593C218A84B8CBF5710440D29393D9E9CBF4.
+  New module: 7ca37794-dc36-4209-abc0-9fdcf8b06a50.
+  Package SHA256:
+  DEFEC7ED854F8B3686623929E80238626CAD4481A4F1764E38848157809C6526.
+  Install: tModLoader-1.4.3/Mods/SariaMod.tmod. No runtime game test of this new
+  module occurred; next gameplay capture must establish its total frame impact.
+
+Fixture corrections and rejected directions:
+- Tilemap constructor is nonpublic; fixture uses the existing harness pattern
+  with reflection and ushort dimensions. Initial fixture failed to compile.
+- Generic projectile-array expansion accidentally included Main.projectile,
+  adding null tail slots. Exclude that pool from type-indexed array expansion.
+- The spawn fixture initially filled templates without advancing nextProjectile;
+  GetProjectile returned null. Set the native count and add a registration check
+  plus a bounded fixture state line. These were setup failures, not game bugs.
+- Golden identity checks are asserted outside caught callback exceptions so
+  identical failures on both comparison sides cannot hide invalid reuse.
+- Whis inspected remaining native Damage dispatch: largest 31/30-comparison
+  chains occur only after successful collision. Failed NPC candidates have no
+  similarly large remaining pure chain. Do not imply small once-per-update or
+  successful-hit patches will remove persistent ~20 ms eligibility work.
+- Harmless Damage still invokes all eligibility callbacks, player permission
+  helper and temporary NPC netOffset position changes. Skipping those changes
+  observable callbacks and float roundtrip bits, so it remains rejected.
+- Source reuse/hoisted target state, instance pooling, callback context pooling,
+  cached slot/oldest selection and skipped WetCollision change observable native
+  behavior. No such shortcuts were retained. Array.Clear reset experiments and
+  lazy unused list allocation were considered but not implemented or measured.
+
+Preserve real captures and clean reports plus baseline/final assemblies under
+Performance/Temporary/{Reports,Builds}/PsychicSpawning. Remove obsolete probes,
+raw native IL dumps and the b9d491ca synthetic profiler fixture after this record.
+Live Observation Mode remains useful for correlating visible events or checking
+visual parity, but screenshots are not required to identify these measured CPU
+costs. No live-capture shutdown is needed because none was started.
+
+2026-10-25 on-screen rendering follow-up, completed and installed
+- Latest real capture 20261025-183859-642-SP-48864 uses installed module
+  7ca37794-dc36-4209-abc0-9fdcf8b06a50. Mature heavy frames primarily grow
+  in tail vertices/alpha, not updates. Preserve this ongoing-issue capture.
+- Rejected bounds-validated managed-ref color/vertex access experiment:
+  real patched Alchemist, native loader, 999 spread pellets: 23.797/24.698 ms
+  versus scalar-position-only 23.154/23.578 ms. Added ref state did not help;
+  reverted before installation. Reports: PsychicVisibility/*Harness-*.log.
+- Index-layout prefix cache deferred before implementation. Exposed index
+  array can be mutated by a GPU draw hook, so skipping original writes lacks
+  an exact preservation contract. No cache code was added.
+
+Retained rendering change and evidence:
+- LocatorTrailRenderer.BuildTrailCore and BuildDepthTrailCore construct X/Y
+  directly with the original multiply/add grouping. This removes the nested
+  FNA Vector2 operator temporaries from each of the nine bands. Every sample,
+  alpha callback, color input, offset read and scratch-buffer write remains at
+  its original point. No tail reduction, effect-limit adjustment, asset change,
+  new cache, skipped callback, sound change or gameplay change was made.
+- Helpers were read-only GPT-6.1 Sol ultra: Bulma (capture/render analysis),
+  Whis (supervision/correctness), Omega Shenron (repeat-manager only).
+- Capture attribution: 1189 fresh mature frames (vertices>=1ms, startup sound0)
+  have medians frame25.365/update10.111/draw15.223/vertices4.841 ms. Heavy579
+  frames (vertices>=5ms) have30.193/10.076/19.810/7.568ms. Counts are not joined
+  from a later trigger. VisiblePellets tracks head hitboxes, not tail coverage.
+  Startup frames are separate sound spikes. Captures predate this new change.
+- CPU-only control calls the production BuildTrailCore(projectile,false) with
+  actual patched Alchemist/native ProjectileLoader, 999 pellets, 79068 samples
+  per pass (711612 alpha calls by the unchanged nine-band loop). Five timed
+  blocks of30 repetitions, warmed caches, two independent runs per build/layout:
+  spread baseline15.348/15.614 ms, retained13.720/13.238 ms (12.9% mean lower);
+  same-origin baseline15.355/15.620, retained13.306/13.249 (14.3% mean lower).
+- Initial short 10-iteration drawing runs were mixed in the overlapping case:
+  baseline median24.726ms versus25.752ms retained, despite faster spread.
+  Longer50-iteration blocks resolve that conflicting result: overlapping
+  baseline25.937/25.341ms versus24.464/23.930ms retained (5.6% mean lower).
+  Record the short result rather than hiding it. These are controlled renderer
+  timings, not measured live-world FPS or a50% whole-game improvement.
+- Extended the existing harness with raw float-bit vertex comparison and alpha
+  callbacks that mutate scale, gfxOffY and camera on every band. Normal and
+  both depth passes retain exact geometry, colors, callback inputs/count/order.
+  Full native GPU parity passes through999 pellets, unsigned-index boundaries,
+  intervening sprites, view/blend/batch changes. Composite tests190963 pass,
+  warmed draw allocations remain0, field density/search tests pass, and the
+  movement/sound/network/RNG hash remains
+  17DF81E0BF063FBBF6FD80465F20BC405B2E72F4F94A5076A1A022CB4CDE1652.
+- Native GenerateVertexInfo position-prefix memoization was considered but
+  deferred without implementation. It needs more hook/exception preservation
+  machinery and the capture shows a smaller potential than tail vertices.
+- No live observation/capture session was started. Preserve real stress logs;
+  remove rejected RefHarness binaries after recording the failed experiment.
+- Longer spread draw result: baseline27.177/26.989ms, retained24.394/24.467ms,
+  9.8% lower mean time. Full overlapping result above is5.6% lower. Both use
+  actual patched Alchemist hooks and report0 bytes allocated per10 draws.
+- Initial install was blocked by the game's open SariaMod.tmod handle. User
+  closed tModLoader, then full Rebuild succeeded (115 existing warnings,
+  0 errors). A full Rebuild was also needed after restoring the scalar source
+  from a backup with an older timestamp; incremental compilation had retained
+  the rejected ref DLL in obj. That DLL was never installed. Always compare
+  final bin and packaged assembly with the actual measured/tested assembly.
+- Installed module4ccf5f67-0980-46b2-8c7a-568086488731; exact packaged DLL check
+  passed, SHA2567501F31084396F71CA840174397B3AE71498E4730B705D4A3701DFFD1E7AF257.
+  Installed tmod SHA256
+  7E417F00ECE0E381650F8072FC93FC991B2B271FEE49D0F7BE96B0BDE3051043.
+  Reports and compared builds remain under PsychicVisibility; rejected ref
+  binaries removed. Real captures retained because this is the same issue.
+
+2026-10-29 evening: psychic pellet fast mode (DEBUG button left-click)
+
+User request
+Massively improve performance for both pellet sources (field/staff pellets,
+psychicPhase 0, and Saria's base psychic attack pellets, psychicPhase != 0;
+the user treats these as different projectiles), aiming near the projectile
+limit. The user explicitly relaxed the earlier "no visible or audible change"
+rule: performance is the top priority, visuals and gameplay next, and every
+change sits behind a live switch so the user can judge it in game. The user
+was away for this pass; no game was run and nothing was measured yet. The
+mod was not compiled here (no SDK in the remote session); the user builds.
+
+Evidence reused from the captures recorded above (not re-measured):
+- Mature ~990 pellets: separation ~3 ms, field search ~2 ms per tick.
+- Launch bursts: startup sound 18 to 20 ms for ~994 identical sounds.
+- Combat with 100+ NPCs: native Projectile.Damage ~20 ms, mostly per-NPC
+  eligibility callbacks, including pellets that cannot hurt anything.
+- Drawing: tail vertices/alpha 5 to 8 ms with ~711k GetAlpha calls per frame,
+  while only 0 to 86 of ~990 pellets were on screen. No view culling existed.
+- Field spawn attempts against a full pool: ~97 percent fail after building
+  a sentinel projectile, peaks above 6000 attempts per second.
+
+Changes (Items/Strange/LocatorPelletFastPath.cs plus guarded call sites)
+Every path checks PsychicPelletFastMode.Enabled; OFF runs the original code.
+1. View culling: PreDraw returns early when the pellet, its oldPos history and
+   a 160 px light margin are all off screen. Triangle/bolt/shimmer emission and
+   recall flashes skip beyond a 192 px margin. Orbit visuals are unchanged.
+2. Trail alpha: hooks are asked once per tail with the first row of band
+   colors. If none returns a color, all vertices use the native default alpha
+   (identity at alpha 0, the existing fade otherwise) without hook calls.
+   Any hook that returns a color keeps the original per-vertex calls.
+3. Separation: 20 px grid of all active projectiles built once per tick; each
+   pellet moves its own entry when it updates. Same distance rule, owner check
+   and +-0.04 nudges; summation order differs, others are up to one tick stale.
+4. Field search: active field slots listed once per tick, same ascending order
+   and strict distance test, live active/type checks at use.
+5. CanDamage: ordinary pellets that are not friendly return false, and any
+   pellet with no active NPC (grown by 96 px plus speed) in its 128 px cells
+   returns false, skipping the whole native per-NPC loop. PvP owners and
+   oversized NPC coverage keep full checks.
+6. Sounds: at most 4 launch, 4 hit and 4 recall sounds per tick across all
+   pellets (both sources). Hundreds of identical voices were inaudible anyway.
+7. Full pool: PsychicPelletAuthority.SpawnLocally skips NewProjectile when no
+   slot is free (cached for the tick), recording the same sentinel counter.
+
+Prior rejected ideas were not repeated (Span loops, alpha router IL, iterator
+cursor, SIMD vertices, head trig caches, early field/target fusion).
+Item 3 is not the rejected fusion: targeting order is unchanged.
+Item 5 differs from the rejected CanDamage idea in intent: it was rejected
+under the exact-callback rule, which the user has now relaxed behind the switch.
+
+Next useful evidence: a recording near the maximum pellet count, in combat with
+many NPCs, toggling the DEBUG button ON and OFF in the same scene.
+
+2026-10-29 evening: Testing Staff pellets beyond the natural limit
+User request: the staff must be able to spawn more pellets than the natural
+limit, and the staff UI should show what the natural limit is.
+- Natural limit stays PsychicFieldRules.WorldPelletCapacity = 105 (barrier
+  field-hit FieldExtra and PsychicBonus pellets at once, world-wide).
+- New StaffPelletCapacity = 1000 for Ordinary accounts, which only
+  PsychicPelletAuthority.HandleStaff creates. The account table now holds
+  TotalPelletCapacity = 1105 entries. Accounts track StaffCount and
+  NaturalCount. Natural checks (HandleHit, TryReserve) use NaturalCount, so
+  staff pellets never use or block the natural allowance. HandleStaff clamps
+  to the staff allowance. The client grant room check uses the total.
+- The native 1000-slot projectile pool is still the real ceiling; Saria and
+  other projectiles occupy some slots, and full-pool attempts still fail.
+- Staff UI count section shows "Natural limit 105" when Locator Pellet is
+  selected, with a hover tooltip explaining both limits.
+- Account lookups scan the table linearly; at 1105 entries this is a small
+  one-time cost per pellet spawn/kill, not per frame.
+
+2026-10-29 night: first fast-mode recordings and launch hitch pass
+Evidence: performance-spikes-20261029-201210-486-SP-31424 and
+performance-*-20261029-202113-444-SP-32240 (user build with fast mode).
+Mode identified per second: OFF shows ~1.9 ms field search and ~15 ms damage
+in combat; ON shows ~0.15 ms field search and ~0.1 to 0.5 ms damage.
+- ~996 pellets, ~150 to 200 NPCs: OFF mean 42.3 ms/frame (~24 fps, update
+  33.8 ms); ON mean 21.7 to 22.5 ms (~45 fps, update ~15 ms).
+- 4-NPC 999 ramp (01:22 to 01:24 UTC) was recorded OFF: startup sound grows
+  roughly with the square of the volley (312: 2 ms, 612: 9 ms, 996: 20 ms),
+  because each play scans the voices already started that tick. The ON
+  4-per-tick sound cap removes it; ON launches show under 1 ms of sound.
+- Remaining ON launch hitch: ~0.5 s of 50 to 65 ms frames when ~995 pellets are
+  on screen together. Tail vertices 15 to 20 ms, flight geometry 6 to 15 ms,
+  submission 4 to 12 ms, heads 4 to 5 ms.
+- Remaining ON mature cost: targeting 5.7 ms of 8 ms pellet AI (ClosestNPCAt
+  calls CanBeChasedBy on every NPC slot, per pellet, per update).
+- Single 27 ms ItemsPhase and a 250 ms interface frame are not pellet work.
+
+Added to fast mode
+- Targeting: chaseable NPC list built once per tick (same ascending order,
+  same Distance < best + half-size rule, ignoreTiles, no boss priority). Live
+  active check at use. Bypasses detours of SariaCombatExtensions.ClosestNPCAt.
+- Tail detail: flight tail sample spacing 4 px x (visible pellets + 99) / 200,
+  clamped 1 to 4 (4 px up to 300 visible, 16 px above 700). Light stride
+  along the tail scales to keep the same light spacing. Orbit depth tails
+  are unchanged. Non-pellet Locator trails are unchanged.
+Not changed: heads (4 to 5 ms with ~1000 visible) remain full detail.
+
+2026-10-30: fifth pass, staff options and the remaining 999 costs
+Evidence: performance-spikes-20261030-083045-818-SP-36708 (user build). Mode
+taken per frame from LocatorPelletDamage (OFF ~16 ms, ON under 1 ms).
+- ON mature median (3314 frames): frame 19.6 ms, update 13.6 ms, pellet AI
+  7.6 ms of which targeting 5.25 ms, separation 0.8 ms. Pellet draw is small
+  once the volley spreads off screen.
+- ON launch frames with ~999 on screen: 41 to 46 ms. Trail build 10 to 12
+  (vertices 9 to 11), flight geometry 4 to 9, submission 2.5 to 7.5, heads 4 to
+  5, shape spawn ~2.3. Tails are long here: pellets fly at up to ~40 px per
+  update, so history segments are long and coarse sampling alone helps little.
+- Fire tick: PlayersPhase 10 to 12 ms (accounts and 999 NewProjectile calls),
+  separation 5.7 ms, heads 9.8 ms.
+- Cause of staff pellets flying away (user report): all staff pellets spawn
+  at one point with one velocity. The original separation rule then adds
+  0.04 per overlapping neighbor to both axes; with ~1000 pellets stacked,
+  the first update adds up to about +40 px per update toward down-right,
+  spread by update order. Startup only damps by 0.985 per update, so the
+  line of pellets travels up to roughly 2000 px. Not changed; the user may
+  want a spawn spread or a separation cap (ask first, it changes the look).
+
+Added to fast mode (DEBUG left-click), all in the files named
+- Targeting reuse (LocatorPelletFastPath.ChaseTarget, LocatorPellet.FastPath.cs):
+  up to 150 active pellets search every update exactly as before (natural
+  play is unchanged). 151 to 400: every 2nd update; above 400: every 4th,
+  staggered by slot. Between searches the pellet keeps its target while it
+  is still in the tick's chaseable list, active and inside the same range
+  rule; otherwise it searches at once. A "no target" result is also kept
+  until the next search. A new pellet always searches on its first update.
+  This is a behavior change (switch to a closer enemy up to 3 updates late),
+  unlike the earlier rejected exact-callback "hoisted target state" idea.
+- Tail detail: divisor = visible pellets / 125, clamped 1 to 7 (4 px up to 249
+  visible, 28 px at 875+). With a divisor above 1, history points closer than
+  the sample spacing are skipped (head and tail end always kept).
+- Flight tails are written straight into the flight batch buffer
+  (SampleTrail + WriteTrailVertices) instead of built aside and copied.
+  Identical vertices; OFF keeps the original build-and-copy path.
+- Free projectile slot check resumes from the last free slot (wraps once).
+
+Permanent (not behind the switch, same results)
+- PsychicPelletAccounts: ticket-to-entry dictionary, free-entry stack (lowest
+  entry first, as before), committed slot array and committed identity set.
+  Replaces the linear Find, the free-entry scan and the full TryCommit scan;
+  the commit rule (unique projectile slot, unique owner+session+identity)
+  is unchanged. Targets the fire tick PlayersPhase spike.
+
+Gameplay requested by the user
+- Testing Staff barriers: each hit gives the usual one pellet per covering
+  Testing Staff barrier (still at most the team's usual per-hit power,
+  marks.Power, max 6) on every hit. No one-at-a-time rule, no player extra
+  capacity and no world limit. These pellets use the staff allowance
+  (PsychicPelletAccount.StaffAllowance, authority only, not networked; kind
+  stays FieldExtra so netcode validation is unchanged). Natural barriers keep
+  every original rule, in the same mark order.
+  AcceptHit is still only reached when some pellet can be given.
+- Testing Staff "Keep on screen" toggle (Locator Pellet options panel under
+  the staff UI): staff-created pellets (Ordinary accounts) bounce off the
+  owner's visible screen edge at the current zoom, 8 px inset; pellets left
+  outside by a camera move are clamped back in. Owner only (PostAI);
+  multiplayer sets netUpdate on a bounce. Barrier and Saria pellets ignore it.
+
+Rejected before implementation this pass
+- A shared per-frame head direction table with deduplicated alpha calls was
+  written, then removed before delivery: the earlier record shows head
+  corner/line caches gave only ~2 percent. Heads stay as they were. A head
+  LOD for dense volleys would be a visible change and needs the user's OK.
+- Shape carriers that are refused by the visual budget are still created and
+  retired (kept for the existing random-draw order rule).
+
+Files: Items/Strange/LocatorPelletFastPath.cs, LocatorPellet.cs,
+LocatorPellet.FastPath.cs (new), LocatorPellet.StaffScreen.cs (new),
+LocatorTrailRenderer.cs, LocatorTrailRenderer.FlightBatch.cs,
+PsychicPelletAccounts.cs, PsychicFieldRules.cs (comment),
+TestingStaffPelletOptions.cs (new), TestingStaffUIPanel.Pellets.cs (new),
+TestingStaffUIPanel.cs, TestingStaffUIPanel.PsychicField.cs,
+Netcode/PsychicPelletAuthority.cs, Netcode/PsychicFieldAuthority.TestingStaff.cs.
+Written without a compiler; the user builds in Visual Studio.
+Next useful evidence: the same 999 staff test, ON then OFF, plus one run
+with Keep on screen ON, and one hit test on Testing Staff barriers.
+
+2026-10-30 afternoon: sixth pass, previous fast mode made permanent, aggressive mode
+User report: still too laggy with ~999 pellets kept on screen and with pellets
+from barrier hits (the normal in-game source); ~600 on screen is fine alone.
+Barriers spike while moving until they settle. Request: make the current
+changes permanent, then more aggressive fixes on the DEBUG switch.
+Evidence: performance-*-20261030-123504-778-SP-37520 (mode per frame unknown;
+the recorder has no switch field).
+- 999 kept on screen with ~95 NPCs (17:37:11): frames 85 to 105 ms. Tail
+  vertices 35 to 41 ms (about 1.7 to 1.9 million vertices a frame, ~200
+  samples per tail: fast pellets at ~70 px per update leave 2000 px tails),
+  flight geometry ~10, submission 6 to 9, heads ~4.3, pellet damage ~10
+  (pellets among NPCs pass the coarse cell gate), separation ~3.
+- Barrier hit volleys with 93 fields and ~180 NPCs (17:42:44 to 17:43:32):
+  median 22 ms, spikes from separation 8.4 to 8.7 ms (pellets stacked on hit
+  NPCs), field pellet spawn ~4 ms, terrain tile rebuild 9 to 15 ms on rebuild
+  frames. Not pellet work: ItemsPhase 67 ms and PlayersPhase 51 ms single
+  frames (mass kills dropping loot), and LongshotDashHitbox entity records of
+  16 to 19 ms per update (one hitbox damaging many NPCs).
+- Moving barriers (17:41:47 to 17:42:13, 114 fields): "moving" is the
+  separation in PsychicFieldSystem.SeparateIncompatibleFields/SeparateFullGroups
+  pushing stacked fields apart at up to 6 px per tick. While stacked, every
+  field is on screen and overlaps all others: PsychicFieldDraw 7.8 ms mean,
+  15 ms peaks (Coverage loops over ~113 neighbors per rim point), and
+  presentation 20 to 30 ms (GPU fill from ~114 overlapping full-size soft
+  sprites). Once spread out the same fields cost ~1.6 ms.
+
+Made permanent (the PsychicPelletFastMode checks were removed; the old OFF
+paths were deleted except the separation full scan, which stays as the
+fallback for sizes the grid cannot hold): view culling, sound budget, grid
+separation, field list, targeting list and reuse, coarse CanDamage gate,
+alpha hook check, tail detail divisor and history skipping, direct flight
+tail writes, free slot check.
+
+Aggressive mode (DEBUG left-click, PsychicPelletFastMode now means this)
+- Tail sample budget: past 150 visible pellets all tails share about 24000
+  samples (24000 / visible each, at least 10). Spacing grows to fit the tail.
+- Heads: one alpha hook call per color (6 per head instead of 28). With 400+
+  visible, the 4 faint fill lines and the expanding ring's inner line are
+  skipped (28 strokes to 18). Not the rejected corner/trig cache.
+- Separation: a pellet stops after 32 matching neighbors. Large stacks push
+  less. Side effect: the staff spawn burst no longer flings pellets ~2000 px.
+- Damage: after the 128 px cell gate, a pellet must overlap an NPC hitbox
+  (both grown by 16 px; NPC boxes listed in 64 px cells once per tick) to run
+  the native per-NPC checks. NPCs over 256 cells and overflow always pass.
+  PvP owners keep full checks. Other mods' larger Colliding hitboxes beyond
+  16 px would be missed in this mode.
+- Barriers: where 8+ fields overlap a field's center, about 4 are drawn,
+  picked by field id hash, at overlap/4 strength (first-order same brightness).
+  Picks change as the stack spreads, so faint fields can pop in.
+- Tiles: a covered tile too dark for 4 pieces without the tint is drawn as
+  one tinted piece (both slice requirements raised for that call only).
+
+Files: Items/Strange/LocatorPellet.cs, LocatorPellet.Psychic.cs,
+LocatorPellet.FieldExtras.cs, LocatorPellet.FastPath.cs (comment),
+LocatorPelletFastPath.cs, LocatorShimmerVisuals.cs, LocatorTrailRenderer.cs,
+LocatorTrailRenderer.FlightBatch.cs, Netcode/PsychicPelletAuthority.cs,
+Effects/Saria/PsychicFieldDrawSystem.cs, Tiles/TileGlow/IceTileLighting.cs,
+Performance/Calls/PsychicPelletFastMode.cs, Performance/UI/NetworkProfilerUIPanel.cs
+(tooltip text only; right-click untouched).
+Next useful evidence: the same three scenes (999 kept on screen, barrier hit
+volley, stacked barriers spreading) once ON and once OFF.
+
+2026-10-30: recordings now state the DEBUG switch
+The user toggles DEBUG while recording, so captures must say which mode each
+frame used. Added: counter PsychicDebugMode (samples CSV column
+counter_PsychicDebugMode, 1 ON / 0 OFF, also in spike context counters and the
+dashboard as "DEBUG mode (1 ON, 0 OFF)"), a per-frame "debug":"ON"/"OFF" field
+in every spike capture frame and its maximumFrame, and debugAtWrite on each
+capture. Set when each frame sample is recorded (PerformanceProfiler
+RecordFrameSample). Older recordings have no such field.
+Files: Performance/PerformanceTypes.cs, PerformanceProfiler.cs,
+UI/PerformanceProfilerUiAdapter.cs, README.md (DEBUG button text was outdated).
+
+2026-10-30 afternoon: first recording with the DEBUG marker (20261030-140050-056-SP-33236)
+16260 ON frames, 2620 OFF. Scene from the samples CSV (pellets, NPCs, fields).
+- ~999 pellets, few NPCs: ON median 17.0 ms (p95 27.5), OFF 22.4 (p95 30.2).
+  Draw 9.5 vs 13.2, heads 1.1 vs 3.4, update unchanged ~8.5 (ProjectilesPhase
+  ~6.5, of which pellet AI ~2.7: the rest is native per-projectile overhead,
+  doubled by extraUpdates 1).
+- ~999 pellets with 100+ NPCs, ON: median 19.9 ms (no OFF sample).
+- Barrier-hit pellets, 6 fields, ~200 NPCs: ON 28.2 vs OFF 27.9 median, p95
+  40 vs 42. Spread over pellet draw ~5 to 6, ground under fields ~4.5, field
+  spirits ~2.7, projectile updates ~7.5.
+- 80 to 100 ms spikes there are kill-related: PlayersPhase 45 to 52 ms and
+  ItemsPhase 20 to 48 ms as ~200 NPCs die; LongshotDashHitbox 14 to 22 ms per
+  update (entity records, almost nothing in named timings).
+- Stacked moving barriers were not exercised (at most 1 moving).
+Follow-up added: Derpy Rod "Loot: ON/OFF" toggle (Items/Strange/DerpyRodGlobalNPC.Loot.cs,
+hooks NPC.NPCLoot_DropItems/DropMoney/DropHeals/DropCommonLifeAndMana by
+reflection; logs which were found) and a dash hitbox probe
+(Performance/Calls/HookshotDashDiagnostics.cs: category HookshotDashDamage,
+counters HookshotDashHits/HookshotDashKills per second).
+
+2026-10-30: option 3, pre-drawn heads (aggressive mode)
+Items/Strange/LocatorPelletHeadAtlas.cs rasterizes at load (4x4 samples per
+texel, 2 texels per pixel at scale 0.5) the exact line rectangles of
+DrawHexagonHeadWithSparks: outline, inner outline, the four fill lines and the
+expanding outline/inner line at 48 sizes. In aggressive mode a head is 5 tinted
+textured quads (same colors, same ApplyAlpha inputs, same order, same lights)
+queued in the flight batch and drawn right after that batch's tails
+(LocatorTrailRenderer.FlightBatch.cs, TryQueueFlightHeadSprite). Outside the
+flight batch it falls back to SpriteBatch.Draw with the same pieces.
+Differences: heads are drawn after the tails of the same batch instead of
+interleaved; sub-pixel lines are smooth (anti-aliased coverage) instead of
+rasterized 1-pixel quads; expanding size steps in 48 frames. The earlier
+"dense heads" stroke skipping was removed (full detail again).
+Tails on the GPU need a compiled shader; this workspace has no fxc, so that
+part waits for a compile step on the user's PC.
+
+2026-10-30 evening: option 2, GPU tails (DEBUG aggressive mode)
+Recorded tail costs: ON launch frames tail vertices 9-11 ms, flight geometry
+4-9, submission 2.5-7.5; 999 kept on screen tail vertices 35-41 ms (~1.8 M
+vertices). SIMD vertex writing was tried earlier and was slower, so the vertex
+count itself is reduced instead.
+- The CPU tail is 9 vertices per sample (one per colour band, colour baked per
+  vertex) and 48 indices per segment. The GPU tail is 2 vertices per sample
+  (the outer edges, x = -1/+1 across) and 6 indices per segment: about 4.5x
+  fewer vertices, 8x fewer indices, and no per-band colour work on the CPU.
+- Effects/LocatorTails.fx: vertex shader only transforms; pixel shader rebuilds
+  the band profile from |x| x half width as a sum of clamped linear steps
+  between the band distances (2.4, 6, 14, 24) using band colour x band strength
+  (passed in from the CPU arrays, so both stay in step) times the per-vertex
+  fade x opacity. Same spine samples, normals, taper, width, fade and opacity
+  as WriteTrailVertices; Catmull-Rom sampling, LimitPelletTail, the sample
+  budget and the tail lights stay on the CPU, unchanged.
+- Differences: colours are computed in floats per pixel instead of 8-bit
+  vertex colours interpolated per triangle, so tiny rounding/diagonal-split
+  differences vanish; drawn in the flight batch after the CPU tails and before
+  the heads.
+- Falls back to the CPU tail when Effects/LocatorTails.xnb is missing or a
+  GetAlpha hook changes pellet colours. Only the flight batch path uses it
+  (orbit depth tails and unbatched draws are unchanged).
+- Build: Tools/Assets/BuildLocatorTails.ps1 (fxc fx_2_0, raw bytecode in
+  Performance/Temporary/Builds/LocatorTails, XNB wrapper in Effects/).
+Files: Effects/LocatorTails.fx, Tools/Assets/BuildLocatorTails.ps1,
+Items/Strange/LocatorTrailRenderer.GpuTails.cs, LocatorTrailRenderer.FlightBatch.cs,
+LocatorTrailRenderer.Profile.cs (per-sample Fades).
+Next: option 1, one update per tick (sub-steps + swept hitbox), then the swarm.
+
+2026-10-30 evening: recording 20261030-182709-357-SP-39368 (heads atlas, dash probe, loot)
+25,112 frames (23,406 DEBUG ON, 1,706 OFF). GPU tails were not built yet.
+Medians, same scenes, ON vs OFF:
+- 999 staff pellets on screen, few NPCs: frame 19.1 vs 23.2 ms (p95 23.5 vs
+  30.1); heads 0.82 vs 4.77; tail draw 1.90 vs 2.38; pellet AI 3.37 vs 3.18;
+  ProjectilesPhase 7.5 vs 7.2.
+- Barrier fight (7 fields, 80-200 NPCs, 300-950 visible pellets): frame 26.3
+  vs 29.7 (p95 33.9 vs 36.9); heads 0.65 vs 3.21; tails 2.27 vs 2.68; pellet
+  damage 0.42 vs 1.29; ProjectilesPhase 7.6 vs 8.4. Remaining ON costs:
+  FullDraw 14.3, FullUpdate 11.0, DrawProjectiles 3.8, LocatorVisualDraw 3.0,
+  reserve draw 2.5, field draw 1.3, separation 1.1, vanilla AI 1.1.
+Hookshot dash (LongshotDashHitbox, probe HookshotDashDamage): one dash hits
+~165-195 NPCs in a single update and costs 12-17 ms (~0.08 ms per hit), almost
+all inside the native hit pipeline (named Saria scopes inside are small).
+FieldPelletSpawn: one hit that spawns barrier pellets costs 3-5.5 ms (seen on
+LongshotProjectile and the Slime Staff minion, BabySlime: 129 records, median
+4.6 ms each), i.e. NewProjectile per pellet - a swarm spawn removes most of it.
+Mass kills (~200 slimes) in four waves: waves 1-2 had ItemsPhase/PlayersPhase
+near 0; waves 3-4 had ItemsPhase 21-47 ms and PlayersPhase 108-206 ms (largest
+frame 238 ms), consistent with loot ON (drops spawning, then picked up). The
+Derpy Rod loot state is not recorded, so this needs the user's confirmation.

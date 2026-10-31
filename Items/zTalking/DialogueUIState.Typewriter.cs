@@ -247,7 +247,8 @@ namespace SariaMod.Items.zTalking
                                 MaxInstances = 3,
                                 SoundLimitBehavior = SoundLimitBehavior.ReplaceOldest
                             };
-                            SoundEngine.PlaySound(talkingSound, Main.LocalPlayer.Center);
+                            // UI sound: no world position.
+                            SoundEngine.PlaySound(talkingSound);
                             _soundCooldown = 3;
                         }
                     }

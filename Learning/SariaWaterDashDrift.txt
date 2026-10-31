@@ -1,0 +1,26 @@
+2026-10-15: Forward drift when ending water dash
+
+The previous stop slowed over 14 updates, then moved backward for six updates.
+The requested feel is a fast loss of dash speed followed by a small forward
+current. Keep the 14-update brake, blending to 1.2 pixels/update at full dash
+speed, then fade that forward velocity to zero over 20 updates with SmoothStep.
+Scale the drift from actual pre-brake velocity so an early release stays small.
+No other movement, collision, launch, input, damage or network handling changed.
+
+The installed-engine harness measured 83.775 pixels from release to rest, with
+11.400 pixels in the final drift. Compared with the previous approximately
+55.4-pixel final stopping point, this is 28.375 extra pixels (1.77 tiles).
+All four directions continuously decelerate and end at exactly zero velocity.
+Existing wall collision, water exits, jump cancellation and multiplayer checks
+passed. Full Link Cable harness: 227164 assertions. Build: zero errors, 117
+warnings. No manual in-game observation was performed.
+
+Logs and staged packages: Performance/Temporary/Logs/WaterDashDrift-*.log and
+Performance/Temporary/Builds/WaterDashDrift/. Pre-edit sources are in
+Performance/Temporary/Reports/WaterDashDrift/Before/.
+Previously completed ChargeLayer, SnowPulse and NpcVeil temporary records were
+already absent at this task's cleanup check. No shared runtime diagnostics were
+removed.
+
+Installed and verified assembly MVID: d60277c0-8a6e-4673-a360-e65126f632ac.
+Installed SHA256: 59BE10F5CF63E46AD450B34D950ADFFABD0EAEDB9D27F695DE027E559DC0C7D3

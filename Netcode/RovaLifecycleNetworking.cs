@@ -1262,6 +1262,7 @@ namespace SariaMod.Netcode
                 Projectile projectile = Main.projectile[i];
                 if (!projectile.active || projectile.owner != manifest.Owner)
                     continue;
+                if (projectile.ModProjectile is TestingStaffRovaCenter or TestingStaffRovaBeam) continue;
 
                 if (projectile.ModProjectile is RovaCenter center)
                 {

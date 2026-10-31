@@ -1,0 +1,116 @@
+Rova beam fireballs and guided meteor shower, 2026-10-16
+
+User request:
+- Give the Rova beam's enhanced embers some of the approved eruption meteor traits.
+- Each shower meteor must launch from the core and travel along the beam to its top, unless the beam leaves the existing ten-degree upward window.
+
+Changes:
+- Upgraded beam embers reuse the full existing Flame artwork and moving flame layers. Falling shower meteors grow from scale 1 to 1.65; other enhanced beam embers grow from 0.75 to 1.25. Ordinary heated-tile and unupgraded embers keep their small renderer and native movement. No image or audio assets were added.
+- The upward shower launches pairs at the core. Each meteor follows the beam at its own speed until reaching the actual current tip, then enters an individually randomized ballistic arc. Normal tip releases return to core height about two to three seconds after release, with landing bands covering both sides and rightward curvature during descent. World bounds constrain the path.
+- Moving outside ten degrees, ending/removing the beam, or sharply shortening it releases riders at their current position into a falling arc. They do not teleport to the tip or reconnect later. Core-to-tip guidance retains tile collision and adds swept enemy checks.
+- Guidance uses the beam's owner and network identity, with a cached local slot. Flight phase, progress, speed, landing target, acceleration, and visual growth synchronize. Observers do not randomize arcs or duplicate death spawns.
+- Beam meteors keep existing damage, eight-second lifetime, eruption upgrade gate, pair cadence, sixteen-shower-ember cap, immediate tile/enemy/water eruption, independent Explosion3 visuals, and exclusion from heated-tile ember counts.
+- Dry enhanced-ember eruptions leave the same four-second Flame remnant as eruption meteors, subject to the existing flame cap. Both meteor types share that helper. If the larger Flame body overlaps the contacted surface, it can move at most six pixels to a clear adjacent point; the explosion stays at impact. Fully embedded deaths skip the Flame. Normal and sparse Flame lifetimes are unchanged.
+
+Verification:
+- Cached restore and staged build passed with zero errors and 116 existing warnings.
+- RovaCoreVisualHarness passed 370 checks, covering core launches, tracking inside the ten-degree window, release outside it, beam slot reuse, different client slots, network flight/growth, both-side coverage, arrival variation, near-space containment, swept enemy collision, contact explosions, clear surface remnants, existing beam layering, and actual FNA rendering.
+- EruptionClusterRuntimeHarness passed all 54 checks after extracting and extending the shared remnant helper.
+- Both harness assemblies were verified against the staged assembly SHA256 FA5AABE3F2A828D2D554F2003778A8DC6432E91A6C4E5AF8EDD8D7EAA53FD97A.
+- Inspected the actual-renderer capture in Performance/Temporary/Reports/RovaMeteorRefinement/FireballStages.png. This diagnostic is excluded from the mod package.
+- An initial test fixture did not apply Terraria's native tileCollide default; guidance now explicitly enables it on local spawn and network receipt. A later coverage assertion allowed too little of the intended random landing jitter; trajectory diagnostics showed a valid 253.8-pixel near-side landing. The test now covers the full intended near band and also checks each landing against its individual assigned offset.
+- No live gameplay session was performed.
+
+Installation:
+- Another chat installed the barrier update during verification. Compared its compiled method bodies with this tested assembly: the only difference was the final Flame remnant clearance helper. The other update is preserved.
+- Previous installed package backed up and hash verified at Performance/Temporary/Builds/RovaMeteorRefinement/BeforeUpdate-3E75848F3017.tmod.
+- Installed and hash verified package 61F47B8A8F6A885E84ACA72E985552B6D2A3D60B720DDA0FD4DD3146689EAE57 at tModLoader-1.4.3/Mods/SariaMod.tmod.
+- Validation against the installed package passed 388 checks, including exact packaged assembly, shaders, and unchanged user sprite pixels.
+- Removed the superseded eruption build/test/seeker logs and redundant eruption renderer captures. Current Rova diagnostics and the current eruption regression log remain under Performance/Temporary.
+
+Smaller beam flames and direct manual launch, 2026-10-16
+
+- User approved meteor behavior and requested smaller flames, approximately the impact sprite's size, plus direct launch at an existing Z-target or red charge marker.
+- RovaEmber scales its complete fireball rendering to 35 percent, including all secondary Flame sprite positions. Its physical size, damage, flight, descent growth, and remnants remain unchanged. The shared Flame renderer defaults to its previous scale for eruption meteors and normal flames. Actual FNA capture measures the fully grown beam meteor at 36 by 32 pixels, versus the impact sprite at 30 by 34.
+- The unfired center now takes the exact cursor heading and cancels automatic sweep preparation for either marker. Previously, only the right-hold guide cancelled that preparation, and slow center turning ran after beam creation. The first beam update also resolves the current marker directly; subsequent movement retains the original 0.026-radian slow turn rate. Automatic shots still retain their distance-aware clockwise sweep.
+- Build passed with zero errors and 115 warnings. RovaCoreVisualHarness passed 389 checks including exact staged package assembly and unchanged user assets. RovaTargetingRuntimeHarness passed 153 checks including both cursor types, varied initial headings, later slow steering, and automatic terrain/intercept regressions. RubySeekerRuntimeHarness passed 60 checks for the additional requested seeker contact fix.
+- Staged package: Performance/Temporary/Builds/RovaManualLaunch/Mods/SariaMod.tmod, SHA256 937FBF45F9ABB94D1D6A5099BE20895FEA57F60E1D60D35DD7BAAA4EDB66955A.
+- The installed mod was locked when the checks finished. Asked the user to save and close tModLoader before installation. No live gameplay session performed.
+- After the user confirmed closure, backed up and verified the previous package at Performance/Temporary/Builds/RovaManualLaunch/BeforeUpdate-8D12D250138E.tmod. Installed and hash verified 937FBF45F9ABB94D1D6A5099BE20895FEA57F60E1D60D35DD7BAAA4EDB66955A. Removed superseded RovaMeteorRefinement logs; the current RovaManualLaunch build/test logs remain.
+
+Smooth automatic sweep and separate descent rates, 2026-10-16
+
+- User rejected the mid-sweep reach correction because it could visibly slow or
+  stall the beam. Removed LimitSweepStepForReach. An active automatic beam now
+  always follows its existing smooth acceleration/rotation schedule.
+- Before an automatic target starts a charge, and again immediately before a
+  shot is armed, simulate the normal first sweep using actual extension speeds,
+  solid-tile contact, extinguishing-liquid contact, predicted NPC movement and
+  the beam's damage width. Targets this sweep cannot hit are skipped, rather
+  than changing the shot into a direct automatic attack or slowing it later.
+- Candidate ordering is nearest first using stack memory; the first reachable
+  enemy ends the search. Failed searches/checks retry at twelve-tick intervals.
+  If a target becomes unsuitable during charging, no shot is armed until a
+  suitable enemy or manual marker is available. Z-target/red-marker direct
+  launches and subsequent manual steering remain unchanged.
+- EruptionClusterEmber retimes only the descending part to 1.08x speed.
+  Rova shower meteors retime only descent to 0.92x. FlameMeteorMotion scales
+  discrete velocity and acceleration together to retain the same ballistic
+  curve and landing area. Upward launch and ascent remain exactly unchanged.
+  The one-time descent state synchronizes with both meteor types, preventing
+  another speed adjustment after a multiplayer update. Ordinary embers, beam
+  riding, damage, particles, textures and sounds remain unchanged.
+
+Validation:
+- Build succeeded with zero errors and 115 existing warnings.
+- 413 Rova rendering/gameplay/package checks, 156 targeting checks, and 59
+  eruption cluster checks passed against the isolated staged assembly.
+- The actual unmodified-speed sweep misses two terrain fixtures; preflight
+  rejects both. A third terrain fixture is still hittable and remains eligible.
+  Tests also cover a farther eligible alternative, water, cleared obstructions,
+  open-air moving enemies, and unchanged manual-marker launch behavior.
+- Descent reference tests initially differed by 0.056 and 0.212 pixels on ascent.
+  Added timing/error diagnostics, which exposed missing native position/velocity
+  requantization in the reference simulator. After matching the original
+  integration order and world clamps, ascent differences are exactly zero.
+  Production flight code did not need an ascent change.
+- Five eruption returns were 5-8 updates earlier; fourteen Rova returns were
+  12-18 extra updates later (Rova runs twice per tick). World bounds, landing
+  coverage, collision restoration, remnants, damage and synchronized descent
+  all pass. No live gameplay session was performed.
+- Installed package SHA256:
+  1F9B0AD817C47478BD3E59B819E02CA73E1E646285BF91D51BD64F64C78D0A53
+- Tested assembly SHA256:
+  C1F35C0A9C049E6A8E60CF11670DDA68F3906A52154089C1DD42BC15FE85C501
+- Another chat's installed package was newer than the prior Rova installation,
+  but predates this build. No gameplay source was newer than this tested DLL.
+  Backed up the installed package before copying and verified the installed hash.
+- Current outputs: Performance/Temporary/Builds/RovaSmoothSweep/ and
+  Performance/Temporary/Logs/RovaSmoothSweep-{Build,Core,Target,Eruption}.log.
+  Superseded RovaPerformance build/logs were removed after installation; its
+  durable findings remain in Learning/Performance/RovaRenderingPerformance.txt.
+
+Full-reach shower gate and ceiling ember fall room, 2026-10-30
+
+- User request: the upward meteor shower (the additional explosions from
+  pointing the beam up) may only happen when the beam points straight up and
+  is fully extended. Impact pulses, their explosions and their tip embers are
+  separate and stay unchanged. No other upward explosion source may run where
+  the shower could not, and exploding embers need real room to fall.
+- User choices: "fully extended" means the full 2000 pixel MaxBeamLength in
+  open air; the existing ten-degree window stays; the warning and new meteors
+  only start once the shower can actually happen. Rider guidance is unchanged.
+- RovaBeam.HasFullOpenAirReach requires BeamTravelLength at MaxBeamLength and
+  no reached surface (solid or extinguishing liquid). It replaces the old
+  180 pixel minimum in UpdateMeteorShower and also gates
+  MeteorWarningIntensity. The slower 47-tick surface cadence could no longer
+  run, so the shower always uses its 29-tick open-air cadence.
+- Upgraded ceiling drops from RovaBeamEndpoint still erupt as before, but only
+  spawn when a 14 pixel wide column from the ember's center down through 48
+  pixels (about three tiles) is free of solid tiles. This covers a Rova center
+  buried in terrain. Unupgraded ceiling embers are unchanged.
+- Tests: RovaMeteorShowerTests now spawns at full reach, checks that ceiling
+  or liquid contact and a 1999 pixel beam produce no shower or warning, and
+  keeps its 900 pixel tip for flight checks. RovaBeamEmberTests checks the
+  fall room against the existing stone tile fixture. Not yet built or run;
+  tModLoader was open at the time.

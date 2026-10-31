@@ -710,7 +710,9 @@ namespace SariaMod.Performance
                         Add(clause.Flags == ExceptionHandlingClauseOptions.Filter
                             ? clause.FilterOffset.ToString(CultureInfo.InvariantCulture)
                             : "no-filter");
-                        Add(GetTypeName(clause.CatchType));
+                        Add(GetTypeName(clause.Flags == ExceptionHandlingClauseOptions.Clause
+                            ? clause.CatchType
+                            : null));
                     }
                     AddBytes(body.GetILAsByteArray());
                 }

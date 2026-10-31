@@ -1,0 +1,61 @@
+Psychic control strength and segmented targets, 2026-10-26
+
+Requested behavior
+Scale Psychic movement control against maximum health, not remaining health.
+Ten-hit or weaker strength has only a tiny baseline slow. Four-hit or weaker
+strength has slowdown only. Stronger casts progressively restrain and lift;
+one-shot strength completely controls movement. Bosses require more than half
+their maximum health in damage before receiving hold/lift. A grabbed segment
+retains the original damage area; its head also displays Psychic and receives
+movement/status effects without an extra hit. Body segments are not lifted.
+
+Implementation
+PsychicEnemyMovement uses the normal noncritical burst estimate after native
+defense, armor penetration, Ichor/Betsy's Curse, Saria's Chilled defense bonus,
+and the native taken-damage multiplier. It never rolls damage, invokes hit
+hooks, or subtracts health to estimate strength. Random critical/variance and
+other mods' arbitrary hit hooks are not predicted. Shared-health/native-chain
+targets use the resolved head's maximum health.
+
+The horizontal slow is 5% at <=10%, grows to 35% at 25%, then grows to 100%
+at 100% damage/max-health. Slow-only movement restores unscaled horizontal AI
+input before the next NPC AI so the tiny reduction cannot compound into a full
+stop. Collision/knockback changes are preserved. Eligible holds additionally
+cap horizontal speed, retain a controlled vertical speed against AI dashes,
+and ease toward a small upward velocity. Full control reaches zero horizontal
+speed and the existing -0.2 upward speed. Authority and fixed per-NPC storage
+remain server/single-player only. Overlapping requests use the strongest cast
+once per update, without stacking segment counts.
+
+Psychic routes segment movement and on-hit statuses to the resolved head.
+The existing hover debuff is not applied to weak base Psychic hits or body
+segments, preventing it from bypassing the new rules. Pellet debuffs retain
+their prior behavior. Damage area, burst timing, damage value, sounds, and
+pellet production remain in the original Psychic projectile.
+
+PsychicHeadEcho is a harmless visual projectile using the existing Psychic
+renderer and dusts. One copy per affected head per cast shares its parent's
+clock, draws around the head with the existing layer system, and has no hit,
+sound, movement-control, or pellet-spawning code. It synchronizes head type,
+lifetime and animation state, validates cached parents, and finishes in place
+if its head is lost. No image assets added.
+
+Verification
+Inspected the installed engine's StrikeNPC, CalculateDamageNPCsTake and
+checkArmorPenetration IL before implementing the noncritical damage estimate.
+Full rebuild: 116 existing warnings, zero errors.
+6724 Psychic runtime assertions passed, including exact threshold boundaries,
+current-health independence, defense/penetration, repeated fast AI velocities,
+noncompounding baseline slow, native gravity, native wyvern links, shared
+health, one head visual per chain, no extra damage/statuses on segments,
+observer synchronization, expiry, existing pellet behavior, and zero steady
+movement allocations. Eight GPU checks passed; the head echo is pixel-identical
+to normal Psychic at formation, hold, eruption and fade sample ages.
+
+Harness adjustments: replaced obsolete constant-lift expectations for weak
+casts, used reflection for the internal age property, and provided real per-NPC
+FairyGlobalNPC fixture instances for the new head lifetime checks.
+
+Staged in Performance/Temporary/Builds/PsychicControlStrength. Installed package
+left untouched under the existing next-run deferral. No live in-game playtest
+performed for this update.

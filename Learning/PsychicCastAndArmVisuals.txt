@@ -1,0 +1,73 @@
+Psychic cast trails and elemental charging arms, October 18, 2026
+
+Scope requested by the user:
+Fire attack arms receive the existing hair/Rova upward flame shimmer, ghost
+arms gain softened edges and a dark aura, and gemstone arms receive stronger
+color smoothing. The user subsequently identified charging arms as the
+original source of the difference. Their actual ChargingLeft/RightMask1
+sprites now use the same per-form treatment, including the distinct left
+mantis mask. Charging sounds, sparks, dust, eyes and attack timing are intact.
+
+Arm processing preserves authored palette and frame placement. Source sheets
+are prepared once and only occupied frames are cached. Fire and ghost accents
+belong to each prepared sheet, avoiding Rova's separate mask cache. Fire uses
+the same four upward-biased copies and six-tick random cadence as Rova/hair.
+Ghost base remains normally alpha blended; its shadow uses premultiplied dark
+color. Charging arms retain their prior no-movement-trail draw path.
+
+Psychic head, hand and arm rings now have two short faint echoes. Their counts
+are fixed; no extra projectile or dust is spawned. Moving ring trails are
+capped at 4.5 scaled pixels and reset on teleport-sized motion. Head ring
+traces follow earlier rotation and expansion phases. Head duration increases
+from 24 to 36 ticks, keeping its existing trigger and attachment points.
+
+The two new lower-body rings each surround BOTH legs. They are not separate
+left/right leg rings. Source body and feet frames 44 through 58 were inspected;
+new rings begin in exposed-leg frames 46 and 48, then follow the combined-foot
+centers through the cast. After the user's October 18 refinement, horizontal
+radius grows continuously from 7 to 44 pixels over the 12-tick slide and
+20-tick independent downward fade. Vertical radius grows from 2 to 10 pixels.
+Each faint echo uses its earlier, smaller size. Back semicircles
+draw before the body and front semicircles after it, wrapping the dress and
+legs. Colors match the existing normal feet rings: DeepPink, HotPink, and a
+HotPink/white core. No new ring starts after frame 49 or on non-Psychic/charged
+attacks. Existing individual foot sprites and support waves are retained.
+
+Native GPU verification passed 1,458 checks, including both charging-arm
+directions for all seven forms, palette retention, six-tick fire flicker,
+bounded batch counts, actual-art previews, leg ring attachment and lifetime,
+and zero steady managed allocations for the added drawing. The first GPU
+test used the wrong expected head sprite count because each halo submits an
+additional quad. Logged the actual sprite/batch counts and corrected that
+test expectation; the renderer itself was unchanged for this correction.
+Psychic runtime harness passed 1,042 assertions, including timing, sound cues,
+pellet grouping and the extended head-flash lifetime.
+Mod build: zero errors, 116 existing warnings. Live gameplay not observed.
+
+Previews and inspection sheets: Performance/Temporary/Reports/PsychicCastTrails
+and Performance/Temporary/Reports/PsychicCastSpriteReferences.
+No new image assets were added to the mod. All captures are excluded records.
+
+October 18 eruption ripple refinement:
+The 8:53 AM October 17 GIF had palette-reduction contours that were absent
+from its corresponding MP4. The user requested this oddity deliberately in
+game, then clarified that it should travel outward briefly rather than stay
+on the burst. PsychicSprites shader mode 4 draws one jagged annular contour
+pulse across the existing Psychic6 circle. It is present only between visual
+times 5.20 and 6.45, with a fade envelope. Psychic's clock, sounds, damage,
+other phases, existing dust, and sprites are unchanged. It uses one quad and
+one additional batch while active, with no extra texture or projectile.
+
+Native GPU verification passed 1,478 checks after the ripple and leg changes.
+Checks cover increasing ripple radius, complete absence outside its interval,
+zero steady managed allocations, and unchanged native pixels in four other
+attack phases. Inspected actual GPU frames and the updated leg/arm contact
+sheet. MP4 previews use those native frames, avoiding GIF palette artifacts.
+The latest build has zero errors and 116 existing warnings. Live gameplay
+has not been observed for this update.
+
+Installed and SHA256-verified package (includes the earlier arm/head changes):
+Performance/Temporary/Builds/PsychicEruptionRipple/tModLoader-1.4.3/Mods/SariaMod.tmod
+SHA256: 2A6DA1FF7024C58E4DDA2A71C2E7E7CC35F6195AFB64C5884A697ED82C8F09EC
+Previous installed package backed up in the same task build folder.
+Native ripple previews: Performance/Temporary/Reports/PsychicEruptionRipple.

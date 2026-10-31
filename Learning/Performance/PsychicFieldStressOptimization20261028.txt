@@ -1,0 +1,95 @@
+Psychic field heavy scene and Testing Staff, 2026-10-28
+
+Request
+Improve nine live fields plus nine closing fields with 210 spirits, preserve visuals and behavior,
+test the maximum three-player spirit count, and add small conditional Testing Staff controls.
+The current maximum is three owners times80 stored power, or240 spirits.
+
+Rendering change
+Only PsychicFieldDrawSystem opts into indexed PsychicSpriteBatch submission. Adjacent trail rows
+and sprite corners share their existing vertices. Triangle order, vertex attributes, blend order,
+artwork, shaders, exposure, animation and lifecycle are unchanged. Normal Psychic Begin retains
+the expanded submission path. Both vertex and index buffers are fixed; capacity flushes reload
+the required row and hidden gaps invalidate row reuse. The extra index array is128KiB.
+No generated images, lower detail, reduced effect counts, or mask4 cropping were introduced.
+
+Matched FNA/D3D11 rendering test, 1920x1080, nine-field grid at0.3zoom, all spirits visible
+Before and after use the same pinned world seed, tick, centers and closing age.
+Results from BaselineRuntime.log and IndexedParity.log, median/p95 milliseconds:
+210, nine live+nine closing: CPU8.907/9.644 ->6.348/9.327; completed19.685/20.798 ->16.616/20.643.
+240, nine live+nine closing: CPU9.232/11.219 ->6.460/6.850; completed20.215/22.486 ->16.643/17.300.
+240, nine live: CPU5.208/5.803 ->4.198/5.428; completed10.952/11.996 ->9.712/10.905.
+The maximum heavy case reduced median CPU submission by30.0% and completed rendering by17.7%.
+Completed measurements include a GPU-completing one-pixel readback, not an in-game FPS counter.
+Warm render allocation was0. Actual FNA/game assets and shader were used; a live multiplayer
+session was not driven. These timings do not establish a guaranteed frame rate.
+
+Visual verification
+34 deterministic whole-frame stress images match the old DLL exactly, covering210/240 spirits,
+closing ages18/35/36/54/89 and zoom0.3/0.65/1. Seven additional direct comparisons use6000-point
+ribbons and4500 sprite quads to cover gaps, both buffer limits and blend changes, also exact.
+The first hash attempt compared different Guid-generated world seeds. The test was corrected to
+pin world and tick, and BOTH old DLL and new DLL were rerun. No indexed geometry change was
+needed. This was a fixture mismatch, not an accepted visual regression.
+The previously rejected mask4 crop remains rejected and unchanged.
+
+Staff controls
+Psychic Field appends canonical option19 without renumbering existing options. The small panel
+appears only for this selection. It controls spirits per use, team and grid spacing. Existing
+Projectiles per use controls field count1..999, subject to free native slots. Auto-repeat is off
+for field placement. The preset selects9 fields,240 spirits and900pixel spacing.
+Up to three fields share one simulated visual owner with an80-spirit bank. Requested spirits are
+distributed evenly across these groups, capped by group capacity and the existing global512
+visual pool. Nine fields support240;21 fields were also tested with512. Actual player teams and
+saved StoredPower are never edited. The test values are renderer identities, not fake players.
+Fields retain ordinary opening, closing, gravity, marks, team links and separation behavior.
+Tests do not increase ordinary owned-field capacity or get retired by ordinary owner-cap eviction.
+Selected field team is canonical and used consistently by team-related field behavior.
+
+How to reproduce
+Reload the mod. Right-click Testing Staff, select Psychic Field, press the9/240 preset.
+Click the world to place nine, click again to place the second set, and allow them to open.
+With count still9, press Close oldest9. The newer nine remain while the older nine close.
+Close all test fields removes only the caller's test fields. The normal separation system still
+moves incompatible/overfull clusters; this live sequence is not a frozen geometry benchmark.
+Spirits controls: normal click1, Shift10, Ctrl100. Spacing: normal50pixels, Shift250pixels.
+All six field team choices are available. Close actions are scoped to the actual owner/session.
+
+Authority and bounded lifetime
+Packet253 adds subkinds16(spawn test fields) and17(close test fields). Held-staff, sender, world,
+session, increasing request sequence, finite positions and numeric bounds are checked server-side.
+Creation uses existing grants/native identity binding/acknowledgement/retirement, not raw unapproved
+client spawns. Grant and ExtraAI carry team, visual group, spirit bank and group lifetime token.
+The server restores its own approved metadata when the owner first binds the native projectile.
+Virtual groups are globally allocated from1000 fixed slots, reserved across pending grants too.
+An additional about365KiB of fixed owner arrays supports them. Missing owners and changed group
+tokens retire histories/references; world teardown clears all arrays. Normal owner loops remain255.
+Native free-slot scanning excludes Terraria's extra sentinel array entry.
+
+Verification records in Performance/Temporary/Reports/PsychicFieldStress20261028
+FinalStress.log:2945 checks passed, all requested240/512 spirits actually updated/drawn, including
+immediate group reuse and group1000, with0 warm update bytes. Updates averaged0.330/0.322ms for240
+and0.730ms for512 during that run. UI strings allocate as ordinary UI text; no zero-allocation
+claim is made for the UI itself.
+FullRuntime.log:610757 checks passed on the final production DLL, including final native-slot
+protection, full reserve routes/cleanup, field lifecycle and GPU rendering.
+StaffFocusedRegression.log:1951 assertions passed for existing oldpsychic selection and incoming/
+reflected barrier request, server spawn, broadcast, reflection, preview and malformed input paths.
+Staff UI bounds, click capture and wheel capture passed at1x/1.5x/2x scale in the field harness.
+FinalBuild.log: full build/install succeeded,116 existing warnings,0 errors.
+PackageCheck.log: installed package contains exactly the final tested DLL.
+Final DLL SHA256: E016D30DF603024C17B1810838535973E97215CC66E7A8E157F80CC9EE9BBDC5
+Installed tmod SHA256: FD79935232E220EE9398341F2EC7BD1701B0EF3455EE99525C56054B07AE358F
+
+Broader legacy harness limitations
+The locator-wide filter stopped at an obsolete reflected Locator ring method lookup (null).
+An older generic staff count fixture also still expects raw999 LocatorPellet spawns, predating
+the canonical105 governed-pellet cap. No gameplay limit was changed to satisfy that old fixture.
+A focused staff filter exercises the relevant current selection and barrier networking paths.
+These broader failures are retained in StaffRegression.log and were not reported as passing.
+The current field harness covers the governed pellet authority as well as the new field paths.
+
+Review
+Whis supervised scope and repeat prevention. Piccolo reviewed multiplayer, Bulma performance,
+and Gohan exceptions. All source edits, builds and tests were performed by root.
+The approved20261027 fallback was not changed.

@@ -88,7 +88,7 @@ namespace SariaMod.Items.Strange
                 {
                     // Always tile-scan every tick so idle position never enters geometry,
                     // regardless of whether the player is moving or standing still.
-                    float wallSafe = projectile.CalcWallSafeClose(close);
+                    float wallSafe = SariaMovementExtensions.CalcWallSafeClose(player, close);
 
                     if (wallSafe < CachedClose)
                     {

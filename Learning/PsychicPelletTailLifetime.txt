@@ -1,0 +1,34 @@
+Psychic pellet stale tail, 2026-10-26
+
+Report: rare pellet tail remains connected to Saria after toggling manual aim,
+including a pellet falling after a hit until its lifetime expires.
+
+Found a matching lifetime failure in Saria's orbit visual registry. It held an
+old LocatorPellet instance after the native Projectile entity was reused. The
+registry checked active and OrbitOwner only, so the old history could still be
+drawn to the replacement's current position. The old instance no longer ran AI
+to age or retire that history. Kill previously cleared shimmer rings only.
+
+The GPU harness reproduced this failure before the fix: oldTrailVisible=True
+while replacementOwnsEntity=True. This is a controlled slot-reuse reproduction,
+not a live capture of the user's exact right-click sequence.
+
+Fix: OrbitOwner now validates both the pellet instance and Saria instance
+against their entity's current ModProjectile. Existing draw and registry pruning
+use that validation. Kill clears orbit ownership/history immediately. An invalid
+owner also releases the recorded history during the pellet update.
+
+The regular flight handoff still drains rear tail segments on its original
+schedule. No movement, orbit geometry, tail lengths, damage, timing, sound,
+particle emission, or network payload changes. The fix uses reference checks
+and clears fixed state, with no new particles, loops or allocations.
+
+Validation: full mod rebuild, 116 existing warnings, zero errors. 789 pellet
+orbit GPU checks passed, including slot reuse with the same identity, kill
+before inactive state, registry replacement, Saria slot reuse, normal depth
+handoff, clipping/retraction, and allocation checks. 6131 Psychic runtime
+assertions passed, including manual regrouping, native hits, falling movement,
+recall and observer synchronization.
+
+Staged under Performance/Temporary/Builds/PsychicPelletTailLifetime. Installed
+package left untouched under the user's next-run installation deferral.

@@ -1,0 +1,220 @@
+Psychic underground drawing and continuous impact contours, 2026-10-29
+
+User scope
+Keep the improved nearby-impact limit. Keep dust-based outlines, make them
+continuous and closer to the original. Reduce underground tile and barrier
+cost. Apply equivalent tile improvements to RovaBeam heat and ice. Root made
+all edits; Whis supervised, Piccolo reviewed tiles, Vegeta reviewed barriers.
+
+Capture evidence
+Latest samples/spikes dated 20261029-152439-676-SP-26116 were deduplicated by
+frame and stale UPS-zero rows excluded. Stable underground window 15:34:15
+through15:34:52 local:1406 fresh frames,12 stationary fields,240 reserves,
+one Saria, roughly7 NPCs and26 projectiles. Mean frame26.287ms, draw23.691ms,
+pink tile draw12.404ms, field draw1.695ms, tile update0.171ms. Around3436
+sampled surface tiles and24098 pink quads. This is not the combined stress
+acceptance case. An earlier stack had about140 fields and512 reserves;
+do not attribute that count to the stable12-field window.
+
+Implementation
+- Impact hexagons use six continuous edge strips from the existing dust
+  sprite, still one carrier per hexagon. Two hexagons plus one bolt per
+  admitted effect. Original radii, growth/shrink, rotation and palette retained;
+  nearby cap, audio and gameplay unchanged. The dust texture is softer than
+  the original solid lines. The initial8px-high crop was visibly too thin;
+  a2x4 bright-center crop restores the stroke weight. No MagicPixel contour
+  fallback or new artwork. Ordinary triangle/lightning output unchanged.
+- Pink tile geometry/material data prepares once per draw invocation for
+  both layers. Heat does the same with an owning scope. Exception cleanup
+  clears references even if preparation or graphics submission fails.
+- Fixed exact-key caches reuse molten palette arithmetic and shared vertex
+  pigment, without quantization. Vertex epochs advance each pass; caches
+  clear during world/mod cleanup. No sampling cadence or thermal gameplay
+  change. Heat rendering includes RovaBeam-generated heated tiles.
+- Heat/pink merge only uniformly colored full/half-block quads and omit
+  entirely zero RGBA submissions. Additive zero-alpha RGB is retained.
+  Ice omits shape quadrants proven completely empty by its existing mask.
+- Native coating hooks avoid psychic lookups for zero heat/frost coatings;
+  tile lighting reuses its single psychic strength lookup.
+- Barrier middle pass skips unused rim/gap preparation. Rim passes reuse
+  already accepted cluster members through fixed per-invocation marks,
+  preserving owner/team/client eligibility and all overlap arithmetic.
+
+Measured results, native FNA D3D11 on RTX2060
+Dense underground fixture, same tile geometry and animation tick:
+Zoom       Before CPU median   After CPU median   Before completed   After completed
+1.00       15.296ms            9.526ms            17.011ms           10.660ms
+0.65       30.634ms            20.209ms           37.326ms           26.713ms
+0.30       92.739ms            62.126ms           105.060ms          73.576ms
+CPU reduction about33-38 percent, completed reduction about28-37 percent.
+This fixture is denser than the capture; these are component timings, not
+whole-game FPS or proof of the combined scene. The40 bytes/frame are the
+measured native TileBatch.End allocation, unchanged by this work.
+Twelve moving/static fields with320 spirits and12 closing effects:96 images
+match exactly. CPU median gain small, approximately1-3 percent; do not claim
+the tile speedup as a barrier-only gain. GPU/completed timings remain noisy.
+Continuous dust impact warm draw: three nearby animations0.056ms;200 spatially
+separate animations1.481ms, with0 warm draw allocations. The older dotted
+dust result is not this contour version. Initial dust pool growth still
+allocates; no claim of zero cold-start allocation.
+
+Verification
+- Full mod build:0 errors,116 existing warnings. Installed16:17:34 local.
+- Package verifier confirms exact tested DLL and unchanged Psychic shader.
+-4,617 underground harness checks, including six matching baseline images,
+  same-tick actuation/restoration/movement and released prepared references.
+-40 additional native heat/pink/ice image comparisons, all6 tile shapes,
+  fractional cameras, zoom.3/.65/1/1.259/1.5, transparency and additive relief.
+  Vertex cache collision, changed tick/new epoch and uint wrap also pass.
+-293,042 independent RGBA palette/interpolation comparisons pass.
+- Targeted ice material, native lighting, object coating, thermal networking
+  state and heat geometry checks pass. HeatCoating harness also passes.
+-190,963 ordinary dust composite/light/pixel/lifecycle checks pass.
+-4,762 impact harness checks pass, including cap, native dust culling,
+  generation-safe slot reuse, cleanup, audio count and non-damaging behavior.
+- Member stamp tests cover multiple accepted clusters, team changes, dead
+  owners and stamp wrap. All96 field motion/lifecycle images match.
+- Broad IceGore3 suite stops on Cold4LightRuntimeTests' light submission
+  assertion before reaching tile tests. Retained IceRegression.log; targeted
+  tile tests run separately and pass. No Cold4 source change in this work.
+
+Installed DLL SHA256:
+72E5F8E197A08A64453F8642A45A1F2B834A31D663FF118136826E723AC9403C
+Installed package SHA256:
+84B904A1507EECBCCF7E7779CF94355F1B30853073F5EA109BF9E49F28AA684F
+Reports: Performance/Temporary/Reports/PsychicUnderground20261029
+Motion comparisons: Performance/Temporary/Reports/PsychicFieldProfiles20261029/
+UndergroundBeforeFrames.csv and UndergroundAfterFrames.csv, matchingHashes.csv.
+
+Still unverified or separate pending work
+User's combined in-game12-fields/max-reserves/3-Sarias/200-NPC/200-projectile
+scene is not passed by these component tests. Current logic-only harness
+excludes native NPC/Saria AI and their drawing. No claim of zero performance
+impact or50-percent whole-scene improvement. Earlier90-percent nearly closed
+gap extension remains pending; current gap geometry still fills closed holes.
+See PsychicImpactOptimization20261029.txt for the retained design and other
+earlier outstanding visual review items. Retain same-issue diagnostics until
+the user's follow-up resolves this performance work.
+
+2026-10-29 continuation, user still reports underground and some surface stalls.
+New work order: combined Testing Staff scene first, then performance.
+Prior unsuccessful approaches recovered by Whis from review history:
+- Local sampler attempt about1.9407ms, no accepted gain.
+- Scanline attempt about1.9719ms, no accepted gain.
+- Hash-mixing attempt about1.9721ms, no accepted gain.
+- NoBlur/Mask4-crop proposals rejected for changing visual coverage.
+Do not repeat these as a fix without distinct evidence and mechanism.
+Current captures show pink tile draw8.532ms mean, separate heavy native terrain
+frames with idle thermal coating and native-light hooks, not proof of GPU stalls.
+Omega Shenron must review new performance attempts against this history.
+Staff fixture corrections: missing counter labels caught by existing count
+assertion; test reflection mistakenly read CurrentAngle property as a field.
+These were corrected before installation, not claimed runtime fixes.
+
+2026-10-29 combined Testing Staff and further terrain pass, installed17:33:58.
+The user's report of an underground regression remains unresolved as a whole.
+
+Testing Staff, delivered before terrain changes
+- Final selection is Combined barrier test. A click places the selected scene.
+- Default1 water,6 psychic,1 upward Rova. Triple preset3 water,6 psychic,3 Rova.
+- Independent water/psychic/Rova counts, spirits, field team and spacing.
+  Shift changes counts by10,Control by100. Zero disables an individual type.
+- Both presets use160 reserve visuals, matching the existing six-field test
+  ownership grouping. More psychic fields allow larger reserve banks through
+  the existing test capacity. This does not create three actual Saria actors.
+- Test water cores persist. Test Rova cores use real charge/beam/cooldown
+  presentation and keep aiming upward, ignoring ordinary target guides.
+- Close all test summons affects the requesting owner's test objects, with
+  normal water expiration. Ordinary same-owner summons remain separate.
+- Authority validates world/session, held staff, owner and request sequence.
+  Negative test generations separate test Rova objects from ordinary positive
+  lifecycle epochs. Retirement validates exact world/owner/identity/generation.
+- Initial admission reserves native slots for direct children. Added immediate
+  test-only capacity checks for delayed beam/ring/endpoint/pillar/water pulse
+  and field spawns, plus delayed client test-field grants. A full native pool
+  otherwise uses FindOldestProjectile and may overwrite an active projectile.
+  Beam creation resumes when a slot opens. These are direct-child guards,
+  not a claim that every inherited meteor/ember/death-effect descendant has
+  been changed. Ordinary combat capacity behavior is not modified.
+
+Accepted performance changes, no new image assets or shader changes
+- Skip empty heat/frost coating queries before opening per-tile profiler
+  scopes. Check retained display data, including previous heat artwork, so
+  fades remain visible. Preserve nested draw context and pending wall flushes.
+- Native frost-light hook skips only if both frost and psychic data are absent.
+  Its former counter includes pink lighting; zero frost did not mean all of
+  that measured work was unnecessary.
+- Shared axis-aligned TileMaterialBatch fast path fills the same native quad
+  vertices. Native TileBatch still handles grouping, rollover and sorting.
+  Layout/signature checks fall back to native Draw if the fast path is absent.
+- Exact row/column gradient merges reduce full/half-tile submissions without
+  changing interpolation. Nonmatching shapes/colors retain existing runs.
+- Fixed1024-slot run-color cache verifies shape and all9 exactRGBA anchors.
+  About550KiB, no world/texture/projectile references, invalidated on world
+  load/unload. Existing general color sampler and Color.Lerp are unchanged.
+- Pack already-clampedRGBA once and preserve exact scale/cast arithmetic in
+  pink, heat and frost conversion. Native arithmetic remains fallback for
+  unsupported scale values. Shared applicable changes also cover Rova heat
+  and ice, rather than optimizing only the pink effect.
+- Added terrain draw/rebuild and psychic tile prepare/foundation/relief/flush
+  profiler categories. Diagnostic implementation stays inPerformance/Calls.
+
+Dense underground component measurements, native FNA D3D11, RTX2060
+Zoom   Prior installed CPU   Current CPU median/p95   Current completed median/p95
+1.00   9.526ms               8.175/11.300ms            9.183/13.078ms
+0.65   20.209ms              17.438/23.959ms           20.435/30.845ms
+0.30   62.126ms              52.724/56.761ms           63.175/68.413ms
+About14-15percent faster than the prior installed dense tile fixture. Fresh
+same-turn zoom1 baseline9.792ms gives16.5percent. Native40bytes/frame End
+allocation remains unchanged. Current quads40939/80817/239601 respectively.
+Completed timings include CPU and GPU waiting; do not call them GPU-only.
+Zoom0.3 remains far above a16.7ms whole-frame budget. This is not a pass.
+Empty-map250000 coating callbacks, profiler enabled:17.933->1.942ms in the
+controlled run. Later logic-only repeat20.314->4.427ms, still substantially
+lower but machine timing varies. Neither number is a whole-game percentage.
+Paired warmed fast-queue component8.128ms versus8.439ms native, about3.7percent.
+An earlier un-warmed alternating test failed its allocation assertion93bytes
+perframe; warming both paths removes first-use noise and restores40bytes.
+
+Current capture evidence used to choose work
+Latest162912 capture, clean16:32:10-21 interval:12 stationary fields,240reserves,
+1Saria,about7NPC,21projectiles,no impact carriers. Frame21.165ms mean,
+Draw18.762ms,PinkTile8.532ms,Terrain4.489ms. Roughly every fourth frame has
+Terrain17.094ms mean versus0.374ms on intervening frames. Added categories
+will separate rebuilds from submission in the user's next recording.
+Do not count stale duplicate sequence9901 after16:32:23 as fresh samples.
+The200NPC burst includes death/player processing and192 impact carriers;
+it does not prove200 independent combat projectiles or three actual Sarias.
+
+Verification
+- Compile0errors,116 existingwarnings. Final incremental package build0errors.
+- Psychic field/staff runtime4642 checks after final capacity changes.
+- Earlier final GPU underground run4654 checks, all6 baseline images unchanged.
+- Shared native tile pixel suite29248 checks:40images covering6shapes,
+  fractional cameras and5zoomlevels, plus2interleaved24000quad rollover tests.
+  Explicit column-gradient and repeated cache-hit paths included.
+-952064 exactRGBA sampler/scaling oracle comparisons and293042 independent
+  frozen legacy palette/formula comparisons pass.
+- Targeted ice material/lighting/coating/thermal networking and heat coating
+  suites pass. Existing unrelated broad Cold4 assertion remains separate.
+-199 ordinary Rova targeting checks pass after final capacity guards.
+- Package verifier confirms exact tested assembly and unchanged Psychic shader.
+- No live multiplayer socket session or complete combined in-game rendering
+  run was performed. Logic fixture's12fields/3Sarias/200NPC/200projectiles
+  excludes native NPC/Saria AI and drawing and must be labeled as such.
+
+Testing infrastructure lesson
+These harness projects shareTests/obj/Debug/net6.0. Concurrent dotnet run
+builds can race the apphost and launch the wrong harness. RovaRegression.log
+contains an accidental LocatorPelletScaling run, not a Rova failure. Build
+sequentially and execute the explicitTests/bin/Debug/net6.0/HarnessName.dll.
+RovaVerified.log and RovaFinal.log are the correct199-check Rova runs.
+
+Installed DLL SHA256:
+20F7DB83344ACB67AAAEB4198957D36E380852FA7493AB11FFE8996D487E566A
+Installed package SHA256:
+7880BF383B78D748210A18FD570FD6FD7B54301E787DA1A4DF6041A9B0E3C691
+Reports:Performance/Temporary/Reports/CombinedBarrier20261029.
+Retain same-issue diagnostics. Next useful evidence is a fresh full scene
+capture with this package, including underground movement and native terrain
+rebuild categories. No claim of zero impact or a50percent whole-scene win.

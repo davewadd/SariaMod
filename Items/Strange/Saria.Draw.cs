@@ -84,11 +84,9 @@ namespace SariaMod.Items.Strange
 
         public override void PostDraw(Color lightColor)
         {
-            // Owner-only LinkCable destination marker. In the LinkCable dot-placement
-            // mode only the owning player sees the marked location; the A* trail stays
-            // hidden here (it is shown solely through the debug overlay). Drawn in
-            // PostDraw so it is visible in normal gameplay without debug visuals on.
-            if (_linkCableFollow && Main.myPlayer == Projectile.owner && _followMarkedPosition != Vector2.Zero)
+            // Clicked destinations stay visible until arrival. The hitbox overlay
+            // draws stored markers independently, including after Saria arrives.
+            if (ShouldDrawLinkCableDestinationMarker)
             {
                 Texture2D pixelMark = TextureAssets.MagicPixel.Value;
                 Vector2 markScreen  = _followMarkedPosition - Main.screenPosition;
@@ -159,7 +157,8 @@ namespace SariaMod.Items.Strange
                         }
                     }
 
-                    if (ChangeForm > 0 && (Main.myPlayer == Projectile.owner))
+                    // Test Sarias never take part in the form change wheel or its talk click.
+                    if (ChangeForm > 0 && !IsTestSaria && (Main.myPlayer == Projectile.owner) && !modPlayer.HealBallMouseInputBlocked)
                     {
                         if (between <= 30 && (Main.myPlayer == Projectile.owner))
                         {
@@ -247,8 +246,17 @@ namespace SariaMod.Items.Strange
                     // Tick transform phase once before all transform draws.
                     TickTransformPhase();
 
+                    using var swimmingDraw = BeginSwimmingDraw();
                     Projectile.SariaBubbleFaceLoader((int)ChangeForm, (int)Eating, lightColor);
+                    using var walkingStartupDraw = BeginWalkingStartupDraw();
+                    using var jumpPeakDraw = BeginJumpPeakDraw();
+                    using var waterDashDraw = BeginWaterDashDraw();
                     Color sariaLightColor = ApplyColdWaterFormChilledVisuals(lightColor);
+                    DrawWaterDashAfterimages(sariaLightColor);
+                    DrawPsychicHeadVisual(front: false);
+                    DrawPsychicPelletOrbits(front: false);
+                    DrawPsychicArmVisual(front: false);
+                    DrawPsychicLegVisual(front: false);
                     Projectile.SariaFeetandArmDraw((int)Transform, (int)Eating, sariaLightColor);
 
                     // Idle feet pass (bottommost — drawn before body so glow stays underneath)
@@ -257,6 +265,7 @@ namespace SariaMod.Items.Strange
 
                     // Body pass (behind faces) — body, eat, hair, scar, body masks only
                     Projectile.SariaBodyDraw((int)Transform, (int)Eating, (int)IsCharging, (int)ChannelState, (int)SpecialAnimate, sariaLightColor, armsOnly: false);
+                    DrawPsychicLegVisual(front: true);
 
                     // Idle legs pass (behind faces)
                     if (Projectile.frame <= SariaIdleAnimator.IdleFrameMax && Eating <= 0)
@@ -318,6 +327,8 @@ namespace SariaMod.Items.Strange
 
                     // Attack arm top pass — drawn over direction arms and idle arms
                     Projectile.SariaAttackArmTopDraw(Transform, (int)IsCharging, (int)ChannelState, (int)Eating, Sleep, Cursed, sariaLightColor);
+                    DrawPsychicArmVisual(front: true);
+                    DrawPsychicHeadVisual(front: true);
 
                     Projectile.SariaChargingAnimation((int)Transform, (bool)Sleep, (int)Eating, (int)IsCharging, (bool)Cursed, (int)ChannelState, (int)Mood, sariaLightColor);
                     Projectile.SariaEatDraw((int)Transform, (int)Eating, sariaLightColor, IdleAnimator);
@@ -450,11 +461,7 @@ namespace SariaMod.Items.Strange
                         }
                     }
 
-                    if (XpTimer && Main.myPlayer == Projectile.owner)
-                    {
-                        Projectile.SariaDrawInterface(lightColor, SariaExtensions1.InterfaceType.XPBar);
-                        Projectile.SariaDrawInterface(lightColor, SariaExtensions1.InterfaceType.NextBoss);
-                    }
+                    DrawPsychicPelletOrbits(front: true);
 
                     // Transformation glow sphere — drawn absolutely last so it overlays
                     // every body layer, arm, face, and UI element.
@@ -506,7 +513,7 @@ namespace SariaMod.Items.Strange
         public void DrawDebugOverlay(SpriteBatch spriteBatch)
         {
             // Marked location — drawn for all clients so everyone sees the chosen target dot.
-            if ((Follow || _linkCableFollow) && _followMarkedPosition != Vector2.Zero)
+            if (ShowFollowRouteDebug && _followMarkedPosition != Vector2.Zero)
             {
                 Texture2D pixelMark = TextureAssets.MagicPixel.Value;
                 Vector2 markScreen  = _followMarkedPosition - Main.screenPosition;
@@ -527,7 +534,7 @@ namespace SariaMod.Items.Strange
 
             // A* pink dotted trail — drawn for all clients (synced via Extra AI).
             // A pink dot sits on each tile node, joined by a pink dotted line.
-            if ((Follow || _linkCableFollow) && _followPath.Count > 0)
+            if (ShowFollowRouteDebug && _followPath.Count > 0)
             {
                 Texture2D pixelPath = TextureAssets.MagicPixel.Value;
                 Color pathColor = new Color(255, 105, 200, 230);
@@ -658,6 +665,14 @@ namespace SariaMod.Items.Strange
                     Color greenActive  = new Color( 60, 230,  80, 230); Color greenDim  = new Color( 60, 230,  80,  60);
                     Color yellowActive = new Color(255, 220,   0, 200); Color yellowDim = new Color(255, 220,   0,  50);
 
+                    if (ShowControlledHeadSuppression && di == 1 && _detectorResults[di].Suppressed)
+                    {
+                        // A dim head node shows when the white inner body is
+                        // providing passage clearance instead of the tall head.
+                        pinkActive = pinkDim;
+                        greenActive = greenDim;
+                    }
+
                     if (dcfg.PinkDepth > 0)
                         DrawOutline(pinkR,   dp ? pinkActive   : pinkDim);
                     if (dcfg.GreenDepth > 0)
@@ -676,7 +691,7 @@ namespace SariaMod.Items.Strange
                         out Rectangle orangeWallR, out _, out _);
 
                     int owLeft   = orangeWallL.Left;
-                    int owRight  = orangeWallR.Right - 2;
+                    int owRight  = orangeWallR.Right;
                     int owTop    = Math.Min(orangeWallL.Top,    orangeWallR.Top);
                     int owBottom = Math.Max(orangeWallL.Bottom, orangeWallR.Bottom);
                     DrawOutline(
@@ -684,31 +699,9 @@ namespace SariaMod.Items.Strange
                         new Color(255, 140, 0, 200));
                 }
 
-                // Body-fit box: outer left of left-wall green → outer right of right-wall green,
-                // top Y of the side green rects → bottom of the feet green rect.
-                // This represents the actual collision footprint.
-                {
-                    SariaDetector.GetFacingDir(_detectorConfigs[0].RotationDegrees, out int f0x, out int f0y);
-                    SariaDetector.GetFacingDir(_detectorConfigs[2].RotationDegrees, out int f2x, out int f2y);
-                    SariaDetector.GetFacingDir(_detectorConfigs[3].RotationDegrees, out int f3x, out int f3y);
-
-                    SariaDetector.GetProbeRects(in _detectorConfigs[0], dbgSpritePos, f0x, f0y,
-                        out _, out Rectangle greenFeet,  out _,
-                        Projectile.width, Projectile.spriteDirection);
-                    SariaDetector.GetProbeRects(in _detectorConfigs[2], dbgSpritePos, f2x, f2y,
-                        out _, out Rectangle greenWallL, out _);
-                    SariaDetector.GetProbeRects(in _detectorConfigs[3], dbgSpritePos, f3x, f3y,
-                        out _, out Rectangle greenWallR, out _);
-
-                    int boxLeft   = greenWallL.Right;
-                    int boxRight  = greenWallR.Left - 2;
-                    int boxTop    = Math.Min(greenWallL.Y, greenWallR.Y);
-                    int boxBottom = greenFeet.Bottom - 2;
-
-                    DrawOutline(
-                        new Rectangle(boxLeft, boxTop, boxRight - boxLeft, boxBottom - boxTop),
-                        new Color(255, 255, 255, 200));
-                }
+                // Use the same probe-derived body as manual tile collision.
+                DrawOutline(GetDetectorBodyRect(dbgSpritePos, Projectile.width, Projectile.spriteDirection),
+                    new Color(255, 255, 255, 200));
             }
 
             // White ring: radius = TileCollisionRadius — ground-probe active inside, disabled outside (non-cursed).

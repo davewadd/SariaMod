@@ -8,7 +8,7 @@ namespace SariaMod.Items.Emerald
         public override void SetStaticDefaults()
         {
             DisplayName.SetDefault("Living Green Shard");
-            Tooltip.SetDefault("You should'nt even have this");
+            Tooltip.SetDefault("Automatically heals you to full below 50% health\nSaves you from fatal damage and restores health to just above 50%\nNo cooldown");
         }
         public override void SetDefaults()
         {
@@ -22,6 +22,7 @@ namespace SariaMod.Items.Emerald
         }
         public override void UpdateAccessory(Player player, bool hideVisual)
         {
+            player.GetModPlayer<FairyHealShardPlayer>().HealShardEquipped = true;
             if (!player.dead && player.statLife < player.statLifeMax2 / 2)
             {
                 player.Heal(player.statLifeMax2 - player.statLife);

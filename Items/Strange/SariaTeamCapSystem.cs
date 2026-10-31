@@ -60,8 +60,10 @@ namespace SariaMod.Items.Strange
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
                 Projectile projectile = Main.projectile[i];
+                // Testing Staff test Sarias are never admitted, counted or rejected.
                 if (!projectile.active || projectile.type != sariaType
-                    || projectile.owner < 0 || projectile.owner >= Main.maxPlayers)
+                    || projectile.owner < 0 || projectile.owner >= Main.maxPlayers
+                    || Saria.IsTest(projectile))
                 {
                     continue;
                 }
@@ -124,8 +126,10 @@ namespace SariaMod.Items.Strange
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
                 Projectile projectile = Main.projectile[i];
+                // Testing Staff test Sarias are never admitted, counted or rejected.
                 if (!projectile.active || projectile.type != sariaType
-                    || projectile.owner < 0 || projectile.owner >= Main.maxPlayers)
+                    || projectile.owner < 0 || projectile.owner >= Main.maxPlayers
+                    || Saria.IsTest(projectile))
                 {
                     continue;
                 }
@@ -235,7 +239,8 @@ namespace SariaMod.Items.Strange
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
                 Projectile projectile = Main.projectile[i];
-                if (projectile.active && projectile.type == sariaType && projectile.owner == owner)
+                if (projectile.active && projectile.type == sariaType && projectile.owner == owner
+                    && !Saria.IsTest(projectile))
                 {
                     projectile.Kill();
                 }

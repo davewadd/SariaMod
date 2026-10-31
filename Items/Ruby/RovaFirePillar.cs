@@ -11,7 +11,7 @@ using Terraria.ModLoader;
 namespace SariaMod.Items.Ruby
 {
     /// <summary>
-    /// Procedural fire pillar that appears only when RovaBeam reaches a solid
+    /// Procedural fire pillar that appears when RovaBeam reaches a blocking
     /// surface. The parent beam supplies the impact point and surface normal.
     /// </summary>
     public class RovaFirePillar : ModProjectile
@@ -47,6 +47,7 @@ namespace SariaMod.Items.Ruby
         private int SurfaceTileY = int.MinValue;
 
         internal bool IsErupted => Erupted;
+        private bool LiquidImpact;
 
         private struct FlameTongue
         {
@@ -171,7 +172,7 @@ namespace SariaMod.Items.Ruby
             }
 
             bool surfaceActive = !Erupted
-                && beam.HasSurfaceContact()
+                && beam.HasVisualSurfaceContact()
                 && !beam.IsBeamEnding
                 && IsSameSurface(beam);
 
@@ -380,6 +381,14 @@ namespace SariaMod.Items.Ruby
         }
 
         public override bool PreDraw(ref Color lightColor)
+            => LiquidImpact && Sapphire.WaterBallDrawSystem.LiquidImpactPassAvailable ? false : DrawImpact();
+
+        internal void DrawAfterLiquids()
+        {
+            if (LiquidImpact) DrawImpact();
+        }
+
+        private bool DrawImpact()
         {
             int beamHandle = (int)Projectile.ai[0];
             Projectile beamProjectile = RovaProjectileLink.Find<RovaBeam>(
@@ -409,8 +418,10 @@ namespace SariaMod.Items.Ruby
             int parentOwner,
             int parentHandle,
             int centerEpoch,
-            int shotSequence)
+            int shotSequence,
+            bool liquidImpact = false)
         {
+            LiquidImpact = liquidImpact;
             ParentOwner = parentOwner;
             Projectile.ai[0] = parentHandle;
             ParentCenterEpoch = centerEpoch;

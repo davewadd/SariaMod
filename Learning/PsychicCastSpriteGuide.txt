@@ -1,0 +1,75 @@
+Psychic head, hand and feet sprite references
+October 18, 2026
+
+These PNGs are editing references, not new installed mod artwork. The head
+flash currently reuses your existing Psychic images. The hand and feet rings
+are still drawn by their existing code. No new PNG was added as a mod asset.
+
+The pack contains one static frame per piece. You do not need animation sheets
+for these: code can handle their fading, rotation, growth, slight edge movement
+and placement. Keep the transparent margins and centered pivot when editing.
+
+HEAD
+HeadBack.png: 96x96, pivot (48,48). Enclosure behind Saria's head.
+HeadFront.png: 96x96, pivot (48,48). Pink-purple face wash, foreground and shimmer.
+These captures include the latest October 18 adjustment: the head effect is
+28 percent larger, its rotating rear rim expands outward while fading, and
+a light pink-purple overlay crosses the face. The rim still makes a half-turn.
+They show the effect at its brightest point, including its intended
+faintness. They may be difficult to see on white. View them over a dark canvas.
+They are flattened references for the two draw layers, not separate source
+pieces for each moving small ring. The OriginalHeadSources folder includes
+exact copies of the source artwork if you want to edit those pieces separately:
+  Psychic1.png: white shimmer.
+  Psychic2.png and Psychic5.png: pink and blue ring halves/blend.
+  Psychic4.png: dark purple background.
+  Psychic11.png: the small inner outline rings.
+Each original is 88x90; the runtime uses the first 88x88 and ignores the last
+two rows. Preserve those original files in the pack if you edit alternatives.
+
+The head flash begins at frame 48 of the normal Psychic cast and lasts 24 game
+ticks (0.4 seconds). It follows the authored head positions in frames 48-56,
+including facing, scaling, rotation and vertical sprite offset. It uses no
+triangle dust. HeadFlashPreview.png shows no flash, peak, fading and nearly
+finished, left to right, enlarged 3x for inspection. This is a renderer capture
+using the actual body/face artwork, not a screenshot from a live play session.
+
+HAND
+HandOuter.png: 20x44, pivot (10,22). Main upright oval.
+HandSupport.png: 16x36, pivot (8,18). Smaller faint support oval.
+HandInner.png: 8x12, pivot (4,6). Reuse this shape for the three small rings,
+with size differences supplied by code. Their centers circle inside the oval.
+Keep the hand's vertical oval silhouette. It still attaches to the existing
+hand point and uses the same casting frames and fades. This update adds only
+a 4 percent size swell during its first 16 visible ticks, then returns to its
+usual scale. Its existing subtle edge waves remain.
+
+ArmLoopBack.png and ArmLoopFront.png: 20x44 each, shared pivot (10,22).
+These are the two halves of the added loops around the extending Psychic arm.
+They show the right-facing version; swap their sides for a left-facing cast.
+The halves share the same ellipse so their ends meet. Code forms one loop at
+casting frames 45, 47 and 49. They leave the arm at frames 47, 49 and 50, then
+travel outward and fade over 16 ticks. These are added visual layers; they do
+not change the attack animation, firing times or later hand rings.
+ArmLoopPreview.png shows frames 45-48 across the top and 49, 50, 51 and the
+finished effect across the bottom, enlarged 2x from the native renderer.
+
+FEET
+FeetBack.png and FeetFront.png: 96x32 each, shared pivot (48,16).
+Paint the upper half in Back and lower half in Front so Saria's feet can sit
+between the two. The main ring is about 84x16 before its soft edge. Code can
+reuse the pair for the smaller expanding rings.
+FeetFlatBack.png and FeetFlatFront.png: 96x20 each, shared pivot (48,10).
+These optional references show the existing flatter support variant. They can
+instead be derived from the same main pair by compressing it vertically. The
+current movement-dependent colors and opacity are still controlled by code.
+No feet-ring behavior was changed in this update.
+
+EDITING NOTES
+Rendered references have transparent backgrounds and conventional PNG alpha.
+The game uses additive/screen blending for some pieces, so a paint editor's
+normal compositing will not exactly reproduce their appearance in-game.
+For your final drawings, you can paint solid colors and let the game provide
+the overall fades. Do not bake the very faint head opacity into final artwork
+again if we keep applying the same fade in code. These files are references
+to edit and review first; a later change will connect your finished sprites.

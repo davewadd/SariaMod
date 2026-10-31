@@ -18,7 +18,7 @@
 //    together. A packet change is incomplete until all of them agree.
 // 7. This warning and registry are permanent. They must not be deleted.
 //
-// CURRENT OCCUPIED IDS (verified 2026-07-22):
+// CURRENT OCCUPIED IDS (verified 2026-10-30):
 //   0  PlaySound
 //   1  RemoveBuff
 //   2  PlayFrozenHitEffect
@@ -42,18 +42,32 @@
 //  20  SyncSariaProgression
 //  21  FirePlayerDamageAttempt / FirePlayerDamageNetworking
 //  22  DerpyRodSpawnRequest / DerpyRodNetworking
+//  23  RETIRED: TestingStaffNPCSpawnRequest. Never reuse this ID.
+//  24  PotionAccessorySlotUpdate / PotionAccessoryNetworking
+//  25  FlashBarrierReflection / FlashBarrierReflectionNetworking (server to clients)
+//  26  TestingStaffBarrierSpawnRequest / TestingStaffBarrierNetworking (client to server)
+//  27  FireBlastKnockback / FireBlastKnockbackNetworking (client to server, then native NPC sync)
+//  28  SariaRareCloudNetworking (0 server election, 1 elected client snapshot relayed by server)
+//  29  TestSaria / TestSariaNetworking (0 spawn request, 1 spawn on attached client,
+//      2 remove-all request, 3 remove-all broadcast)
 // 200  SyncFogBreath
-// 247  TileGlowNetworking
+// 247  TileGlowNetworking (0 radius, 1 tile, 2 join snapshot request, 3 snapshot batch)
+//      Applications are server-authored. Snapshot records are 28 bytes, including chill intensity.
+//      Subtypes 4/5/6 request, begin and end an atomic thermal-section refresh (UInt16 sectionX/Y).
 // 248  PlayerDebuffSyncNetworking
 // 249  FireSoundSyncMessage
 // 250  SariaSoundSyncMessage
 // 251  IceDomeNetworking
 // 252  FrozenNPCNetworking / FrozenGoreMarkingNetworking (intentional alias)
-// 253  PsychicFieldNetworking
+// 253  PsychicFieldNetworking (0 summon, 1 owner spawn grant, 2 session, 3 session request,
+//      4 native identity bind, 5 dismiss, 6 failed spawn, 7 enemy mark summaries, 8 exact field retirement,
+//      9 hit batch, 10 pellet grant, 11 pellet bind, 12 pellet finish, 13 spent pellet, 14 pellet retirement, 15 staff pellets,
+//      16 staff field scene, 17 close staff fields)
 // 254  HookshotSyncMessage
 // 255  TileHeatNetworking
+//      Subtype 5 restores current heat on join (32-byte records); all heat messages are server-authored.
 //
-// CURRENTLY UNASSIGNED RANGES: 23-199 and 201-246.
+// CURRENTLY UNASSIGNED RANGES: 30-199 and 201-246.
 // Re-scan the whole repository before using any value from those ranges.
 // =============================================================================
 
@@ -119,6 +133,7 @@ namespace SariaMod
             SariaSilhouetteMaskBuilder.ClearCache();
             SariaPowerDownPatternShader.Unload();
             RovaVisualAssets.Unload();
+            RovaLavaCoreVisual.Unload();
             FrozenShatterSoundTicks.Clear();
             // Set the static instance back to null when the mod is unloaded.
             // This is good practice to prevent memory leaks and issues on reload.
@@ -197,6 +212,7 @@ namespace SariaMod
             RequestRovaEmberSpawn = 18,
             RovaLifecycle = 19,
             SyncSariaProgression = 20,
+            PotionAccessorySlotUpdate = 24,
             SyncFogBreath = 200,
         }
         public override void HandlePacket(BinaryReader reader, int whoAmI)
@@ -233,6 +249,11 @@ namespace SariaMod
                 rawReader.BaseStream,
                 GetPacketName(firstByte),
                 capturePacketFields);
+            if (firstByte == SariaRareCloudNetworking.PacketId)
+            {
+                SariaRareCloudNetworking.HandlePacket(reader, whoAmI);
+                return;
+            }
             if (firstByte == SariaCursorNetworking.PacketId)
             {
                 SariaCursorNetworking.HandlePacket(reader, whoAmI);
@@ -260,6 +281,36 @@ namespace SariaMod
             if (firstByte == DerpyRodNetworking.PacketId)
             {
                 DerpyRodNetworking.HandlePacket(reader, whoAmI);
+                return;
+            }
+
+            if (firstByte == PotionAccessoryNetworking.PacketId)
+            {
+                PotionAccessoryNetworking.HandlePacket(reader, whoAmI);
+                return;
+            }
+
+            if (firstByte == FlashBarrierReflectionNetworking.PacketId)
+            {
+                FlashBarrierReflectionNetworking.HandlePacket(reader);
+                return;
+            }
+
+            if (firstByte == TestingStaffBarrierNetworking.PacketId)
+            {
+                TestingStaffBarrierNetworking.HandlePacket(reader, whoAmI);
+                return;
+            }
+
+            if (firstByte == FireBlastKnockbackNetworking.PacketId)
+            {
+                FireBlastKnockbackNetworking.HandlePacket(reader, whoAmI);
+                return;
+            }
+
+            if (firstByte == TestSariaNetworking.PacketId)
+            {
+                TestSariaNetworking.HandlePacket(reader, whoAmI);
                 return;
             }
 
@@ -436,6 +487,8 @@ namespace SariaMod
             else if (type == SoundMessageType.RemoveBuff) // Handle the new buff removal message
             {
                 int npcWhoAmI = reader.ReadInt32();
+                int npcType = reader.ReadInt32();
+                uint lifetime = reader.ReadUInt32();
                 if (Main.netMode == NetmodeID.Server)
                 {
                     if (npcWhoAmI < 0 || npcWhoAmI >= Main.maxNPCs || !Main.npc[npcWhoAmI].active)
@@ -443,6 +496,8 @@ namespace SariaMod
 
                     // On the server, apply the removal.
                     NPC npc = Main.npc[npcWhoAmI];
+                    if (npc.type != npcType || lifetime == 0
+                        || npc.GetGlobalNPC<FairyGlobalNPC>().FrozenLifetime != lifetime) return;
                     int buffIndex = npc.FindBuffIndex(ModContent.BuffType<EnemyFrozen>());
                     if (buffIndex != -1)
                     {
@@ -685,9 +740,6 @@ namespace SariaMod
                     if (!linkCable)
                         fp.LinkCableTarget = Vector2.Zero;
 
-                    Diagnostics.SariaDebug.LogSilent("SpawnGate",
-                        $"SyncLinkCable received: player[{playerIndex}] LinkCable={linkCable} netMode={Main.netMode}");
-
                     if (Main.netMode == NetmodeID.Server)
                     {
                         // Relay to all other clients (sender already applied it locally).
@@ -776,7 +828,10 @@ namespace SariaMod
                 int sariaLevel = reader.ReadByte("sariaLevel");
                 int sariaXp = reader.ReadInt32("sariaXp");
                 int tmPointsUsed = reader.ReadByte("tmPointsUsed");
-                bool upgrade4 = reader.ReadBoolean("sariaUpgrade4");
+                byte upgrades = reader.ReadByte("sariaUpgrades");
+                int storedPower = reader.ReadInt32("storedPower");
+                bool upgrade4 = (upgrades & 1) != 0, upgrade7 = (upgrades & 2) != 0, upgrade9 = (upgrades & 4) != 0;
+                bool upgrade5 = (upgrades & 8) != 0, upgrade6 = (upgrades & 16) != 0;
 
                 if (Main.netMode == NetmodeID.Server)
                 {
@@ -808,13 +863,13 @@ namespace SariaMod
                             sariaLevel,
                             sariaXp,
                             tmPointsUsed,
-                            upgrade4);
+                            upgrade4, upgrade7, upgrade9, upgrade5, upgrade6, storedPower);
                     FairyPlayer ownerState = Main.player[whoAmI].Fairy();
                     ownerState.ApplySariaProgressionSnapshot(
                         snapshot.Level,
                         snapshot.Xp,
                         snapshot.TMPointsUsed,
-                        snapshot.Upgrade4);
+                        snapshot.Upgrade4, snapshot.Upgrade7, snapshot.Upgrade9, snapshot.Upgrade5, snapshot.Upgrade6, snapshot.StoredPower);
 #if DEBUG
                     Diagnostics.SariaDebug.LogSilent(
                         "SariaProgressionNet",
@@ -833,12 +888,12 @@ namespace SariaMod
                             sariaLevel,
                             sariaXp,
                             tmPointsUsed,
-                            upgrade4);
+                            upgrade4, upgrade7, upgrade9, upgrade5, upgrade6, storedPower);
                     Main.player[playerIndex].Fairy().ApplySariaProgressionSnapshot(
                         snapshot.Level,
                         snapshot.Xp,
                         snapshot.TMPointsUsed,
-                        snapshot.Upgrade4);
+                        snapshot.Upgrade4, snapshot.Upgrade7, snapshot.Upgrade9, snapshot.Upgrade5, snapshot.Upgrade6, snapshot.StoredPower);
 #if DEBUG
                     Diagnostics.SariaDebug.LogSilent(
                         "SariaProgressionNet",
@@ -890,6 +945,7 @@ namespace SariaMod
         // Generic helper method to play any sound based on its index.
         public static void PlaySound(Vector2 position, int soundIndex)
         {
+            using var entityTiming = Performance.PerformanceEntityDiagnostics.Measure(Performance.PerformanceCategory.SariaSound);
             string soundPath;
             if (soundIndex == 6)
             {
@@ -936,7 +992,7 @@ namespace SariaMod
                     npc.position,
                     new Vector2(Main.rand.Next(-6, 7), Main.rand.Next(-6, 7)),
                     backGoreType,
-                    2f);
+                    BurningBodyFlameVisuals.GetNPCIceGoreScale(npc, false, goreIndex));
                 gore.light = 0.5f;
             }
 
@@ -1010,6 +1066,12 @@ namespace SariaMod
                         if (id == RovaLifecycleNetworking.PacketId)            return "RovaLifecycle";
                         if (id == FirePlayerDamageNetworking.PacketId)         return "FirePlayerDamageAttempt";
                         if (id == DerpyRodNetworking.PacketId)                 return "DerpyRodSpawnRequest";
+                        if (id == PotionAccessoryNetworking.PacketId)          return "PotionAccessorySlotUpdate";
+                        if (id == FlashBarrierReflectionNetworking.PacketId)    return "FlashBarrierReflection";
+                        if (id == TestingStaffBarrierNetworking.PacketId)       return "TestingStaffBarrierSpawnRequest";
+                        if (id == FireBlastKnockbackNetworking.PacketId)         return "FireBlastKnockback";
+                        if (id == TestSariaNetworking.PacketId)                  return "TestSaria";
+                        if (id == SariaRareCloudNetworking.PacketId)             return "RareCloudSync";
                         if (id == FireSoundSyncMessage.PacketId)                return "FireSoundSync";
 
                         if (Enum.IsDefined(typeof(SoundMessageType), id))
@@ -1018,36 +1080,5 @@ namespace SariaMod
                         return $"Unknown(0x{id:X2})";
                     }
 
-                    /// <summary>
-                    /// Logs a received packet header to chat/console.
-                    /// RecordSend removes the complete tModLoader framing header,
-                    /// so TX and RX both reflect the same mod payload byte count.
-                    /// </summary>
-                    private static void DebugLogPacketReceived(byte id, int fromWho)
-                    {
-                        string name = GetPacketName(id);
-                        string side = Main.netMode == NetmodeID.Server ? "[Server]" : "[Client]";
-                        string msg  = $"{side} RX packet: {name} (id={id}) from whoAmI={fromWho}";
-
-                        if (Main.netMode == NetmodeID.Server)
-                            Console.WriteLine("[SariaMod] " + msg);
-                        else
-                            Main.NewText(msg, 100, 200, 255);
-                    }
-
-                    /// <summary>
-                    /// Logs specific payload values read from inside a packet handler.
-                    /// Call after reading all values to show exactly what was received.
-                    /// </summary>
-                    public static void DebugLogPacketDetails(string details)
-                    {
-                        string side = Main.netMode == NetmodeID.Server ? "[Server]" : "[Client]";
-                        string msg  = $"{side}   -> {details}";
-
-                        if (Main.netMode == NetmodeID.Server)
-                            Console.WriteLine("[SariaMod] " + msg);
-                        else
-                            Main.NewText(msg, 150, 230, 180);
-                    }
                 }
             }

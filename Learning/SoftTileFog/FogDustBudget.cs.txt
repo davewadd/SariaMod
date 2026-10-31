@@ -1,0 +1,117 @@
+using System;
+using Terraria;
+
+namespace Learning.SoftTileFog
+{
+    // Local to this reference. Preserve the original cold/half-pool thresholds,
+    // without reservations or dependencies shared with other project effects.
+    internal static class FogDustBudget
+    {
+        private const int ColdDustPoolDivisor = 64;
+        private static ulong lastCapacityCheckTick = ulong.MaxValue;
+        private static int activeDustCountWithReservations;
+        private static ulong lastColdDustBudgetTick = ulong.MaxValue;
+        private static int coldDustReservations;
+
+        internal static void Reset()
+        {
+            lastCapacityCheckTick = lastColdDustBudgetTick = ulong.MaxValue;
+            activeDustCountWithReservations = coldDustReservations = 0;
+        }
+
+        /// <summary>
+        /// Reserves one visual dust slot while keeping all participating effects below
+        /// half of Terraria's dust pool. Reservations are shared for the current update.
+        /// </summary>
+        public static bool TryReserveHalfCapacitySlot()
+        {
+            return TryReserveHalfCapacitySlots(1);
+        }
+
+        /// <summary>
+        /// Atomically reserves several dust slots for an effect that must spawn as a group.
+        /// </summary>
+        public static bool TryReserveHalfCapacitySlots(int slots)
+        {
+            if (slots <= 0)
+            {
+                return true;
+            }
+
+            if (Main.dedServ)
+            {
+                return false;
+            }
+
+            int halfDustLimit = Main.maxDust / 2;
+            ulong currentTick = Main.GameUpdateCount;
+            if (lastCapacityCheckTick != currentTick)
+            {
+                lastCapacityCheckTick = currentTick;
+                activeDustCountWithReservations = 0;
+
+                for (int i = 0; i < Main.maxDust; i++)
+                {
+                    if (!Main.dust[i].active)
+                    {
+                        continue;
+                    }
+
+                    activeDustCountWithReservations++;
+                    if (activeDustCountWithReservations >= halfDustLimit)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            if (activeDustCountWithReservations + slots > halfDustLimit)
+            {
+                return false;
+            }
+
+            activeDustCountWithReservations += slots;
+            return true;
+        }
+
+        internal static bool TryReserveColdDustSlot()
+        {
+            return TryReserveColdDustSlots(1);
+        }
+
+        internal static bool TryReserveColdDustSlots(int slots)
+        {
+            if (slots <= 0)
+            {
+                return true;
+            }
+
+            if (Main.dedServ)
+            {
+                return false;
+            }
+
+            ulong currentTick = Main.GameUpdateCount;
+            if (lastColdDustBudgetTick != currentTick)
+            {
+                lastColdDustBudgetTick = currentTick;
+                coldDustReservations = 0;
+            }
+
+            int maximumColdDustReservations = Math.Max(1, Main.maxDust / ColdDustPoolDivisor);
+            if (coldDustReservations + slots > maximumColdDustReservations)
+            {
+                return false;
+            }
+
+            if (!TryReserveHalfCapacitySlots(slots))
+            {
+                return false;
+            }
+
+            coldDustReservations += slots;
+            return true;
+        }
+
+    }
+}

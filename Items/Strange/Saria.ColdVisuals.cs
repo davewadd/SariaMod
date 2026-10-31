@@ -4,7 +4,6 @@ using SariaMod.Buffs;
 using SariaMod.Dusts;
 using SariaMod.Diagnostics;
 using SariaMod.Gores;
-using SariaMod.Items.Sapphire;
 using Terraria;
 using Terraria.ID;
 using Terraria.ModLoader;
@@ -40,7 +39,6 @@ namespace SariaMod.Items.Strange
 
             return exposedRain
                 || nonLavaLiquid
-                || WaterBall.IsInsideAnyWaterBall(Projectile.Hitbox)
                 || Projectile.IsUnderThunderCloud()
                 || Projectile.IsTouchingWaterBarrier();
         }

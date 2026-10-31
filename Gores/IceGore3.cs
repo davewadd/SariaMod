@@ -8,13 +8,35 @@ namespace SariaMod.Gores
 {
     public class IceGore3 : ModGore
     {
+        internal const int SetupLifetimeTicks = 300;
+        internal const int MaxSetupProtectionTicks = 600;
+        internal const int DescentFadeInTicks = 20;
+
+        public override Color? GetAlpha(Gore gore, Color lightColor)
+        {
+            // Engine alpha also controls retirement. Hide only the rendered color,
+            // including the draw before the first Update and the custom draw hook.
+            float opacity = FrozenGoreSystem.GetIceGore3VisualOpacity(gore);
+            if (opacity <= 0f || gore.alpha >= 255)
+                return Color.Transparent;
+
+            if (opacity >= 1f)
+                return null;
+
+            return lightColor * (opacity * (1f - gore.alpha / 255f));
+        }
+
         public override bool Update(Gore gore)
         {
             if (gore.numFrames == 0)
             {
                 gore.scale = 2f;
-                gore.timeLeft = 300;// Initial upward velocity
             }
+
+            FrozenGoreSystem.ApplyIceGore3SetupLifetime(gore);
+            float visualOpacity = FrozenGoreSystem.UpdateIceGore3VisualOpacity(gore);
+            FrozenGoreSystem.RecordIceGore3Update(gore, visualOpacity);
+
             // --- Deterministic Randomization for Sway Amount ---
             if (gore.timeLeft <= 550)
             {
@@ -33,8 +55,11 @@ namespace SariaMod.Gores
                 gore.rotation += gore.velocity.X * 0.1f;
             }
                 gore.scale -= 1f / 300f;
-                float light = 0.45f * gore.scale;
-                Lighting.AddLight(gore.position, light, light, light);
+                float light = gore.scale * 0.5f * visualOpacity;
+                if (light > 0f)
+                {
+                    FrozenGoreSystem.AddIceGoreLight(gore, gore.position, light);
+                }
                 return true;
         }
     }

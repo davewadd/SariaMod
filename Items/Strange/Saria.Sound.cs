@@ -40,9 +40,24 @@ namespace SariaMod.Items.Strange
             10,  // 4 Step2
             30,  // 5 IceBarrier1 (one-shot, generous floor)
             30,  // 6 IceBarrier2
+            20,  // 7 WaterDash
+            20,  // 8 WaterLeap
         };
 
         private readonly int[] _lastSoundTick = new int[SoundCooldownTicks.Length];
+        private int movementHoverFrameSteps;
+
+        private void AdvanceMovementHoverSound(bool moving)
+        {
+            if (!moving)
+            {
+                movementHoverFrameSteps = 0;
+                return;
+            }
+            if (++movementHoverFrameSteps < 3) return;
+            movementHoverFrameSteps = 0;
+            PlaySyncedSariaSound(SariaSoundId.Hover);
+        }
 
 
         public void SetMoodFor(MoodState state, int durationTicks, int priority = 0)
@@ -92,15 +107,20 @@ namespace SariaMod.Items.Strange
             // Actually, I'll check if I can use a standard sound or if I should define it.
             // I'll use SoundID.Item1 (generic) or similar if I don't have a specific one, but let's try to be specific if possible.
             // I'll use a safe fallback.
-            SoundEngine.PlaySound(SoundID.MenuClose, Projectile.Center);
+            // Played when a dialogue closes, so it is a UI sound with no world position.
+            SoundEngine.PlaySound(SoundID.MenuClose);
 
             // Visual effect for sighing (e.g. small dust or emote)
             CombatText.NewText(Projectile.getRect(), Color.LightGray, "*Sigh*", true);
         }
 
 
-        private void PlaySyncedSariaSound(SariaSoundId soundId)
+        private void PlaySyncedSariaSound(SariaSoundId soundId, bool discreteEvent = false)
         {
+            // The jump already supplies its flight cue, including when the
+            // animation enters flight a few ticks after the input was accepted.
+            if (soundId == SariaSoundId.Fly && _linkCableJumpFlightEffectPending && !discreteEvent)
+                return;
             // Per-sound rate limit. Animation triggers fire every tick the condition
             // is true — without this gate the same sound would queue dozens of times
             // per second, swamping the network with tiny packets and stacking the
@@ -109,7 +129,7 @@ namespace SariaMod.Items.Strange
             if (sid > 0 && sid < SoundCooldownTicks.Length && SoundCooldownTicks[sid] > 0)
             {
                 int now = (int)Main.GameUpdateCount;
-                if (now - _lastSoundTick[sid] < SoundCooldownTicks[sid])
+                if (!discreteEvent && now - _lastSoundTick[sid] < SoundCooldownTicks[sid])
                     return;
                 _lastSoundTick[sid] = now;
             }
@@ -122,6 +142,8 @@ namespace SariaMod.Items.Strange
                     SariaSoundId.Fly => new SoundStyle("SariaMod/Sounds/Fly"),
                     SariaSoundId.Step1 => new SoundStyle("SariaMod/Sounds/Step1"),
                     SariaSoundId.Step2 => new SoundStyle("SariaMod/Sounds/Step2"),
+                    SariaSoundId.WaterDash => new SoundStyle("SariaMod/Sounds/Water2") { Volume = 0.55f, Pitch = 0.15f },
+                    SariaSoundId.WaterLeap => SoundID.Splash,
                     _ => default
                 };
 
@@ -140,6 +162,8 @@ namespace SariaMod.Items.Strange
                     SariaSoundId.Fly => new SoundStyle("SariaMod/Sounds/Fly"),
                     SariaSoundId.Step1 => new SoundStyle("SariaMod/Sounds/Step1"),
                     SariaSoundId.Step2 => new SoundStyle("SariaMod/Sounds/Step2"),
+                    SariaSoundId.WaterDash => new SoundStyle("SariaMod/Sounds/Water2") { Volume = 0.55f, Pitch = 0.15f },
+                    SariaSoundId.WaterLeap => SoundID.Splash,
                     _ => default
                 };
 

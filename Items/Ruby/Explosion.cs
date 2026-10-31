@@ -14,20 +14,19 @@ namespace SariaMod.Items.Ruby
 {
     public class Explosion : CircularHitboxProjectile
     {
+        internal const int BlastDiameter = 800;
+        internal bool StationarySeekerBlast;
         private const int VisualTailTicks = EruptionSmokeVisuals.LifetimeTicks;
         private const int CoreDiskPuffsPerTick = 2;
         private const int CoreDiskSampleCount = 50;
         private const int InnerShellPuffsPerTick = 3;
         private const int OuterShellPuffsPerTick = 3;
-        private const int ClusterEruptionSampleCount = 5;
-        private const float ClusterEruptionScatterRadius = 180f;
-        private const float OuterShellAngleJitter = 0.06981317f;
-        private const float OuterShellSpeedVariation = 0.04f;
-        private const float OuterShellSpawnJitter = 3f;
         private readonly EruptionSmokeVisuals eruptionSmokeVisuals = new EruptionSmokeVisuals(256);
         private bool attackFinished;
         private int visualTailTimeLeft;
         private int smokePatternTick;
+        private FireBlastKnockback blastKnockback;
+        private bool clusterEmbersLaunched;
         private bool SpawnsClusterEruptions => Projectile.ai[1] >= 0.5f;
 
         public override void SetStaticDefaults()
@@ -42,15 +41,19 @@ namespace SariaMod.Items.Ruby
         public override void SendExtraAI(BinaryWriter writer)
         {
             writer.Write(HitBomb);
+            writer.Write(StationarySeekerBlast);
+            writer.Write(clusterEmbersLaunched);
         }
         public override void ReceiveExtraAI(BinaryReader reader)
         {
-            HitBomb = (int)reader.ReadSingle();
+            HitBomb = reader.ReadInt32();
+            StationarySeekerBlast = reader.ReadBoolean();
+            clusterEmbersLaunched = reader.ReadBoolean();
         }
         public override void SetDefaults()
         {
-            base.Projectile.width = 800;
-            base.Projectile.height = 800;
+            base.Projectile.width = BlastDiameter;
+            base.Projectile.height = BlastDiameter;
             base.Projectile.alpha = 300;
             base.Projectile.friendly = true;
             base.Projectile.tileCollide = false;
@@ -84,14 +87,15 @@ namespace SariaMod.Items.Ruby
             }
 
             Player player = Main.player[base.Projectile.owner];
-            FairyProjectile.HomeInOnNPC(base.Projectile, ignoreTiles: true, 600f, 25f, 20f);
+            if (StationarySeekerBlast) Projectile.velocity = Vector2.Zero;
+            else FairyProjectile.HomeInOnNPC(base.Projectile, ignoreTiles: true, 600f, 25f, 20f);
             Projectile.SariaBaseDamage();
+            TryLaunchClusterEmbers();
             Vector2 centerthis = Projectile.Center;
             centerthis.X -= 30;
             centerthis.Y -= 35;
 
             float identityPhase = EruptionSmokeVisuals.CreatePatternPhase(0, Projectile.identity);
-            float patternPhase = EruptionSmokeVisuals.CreatePatternPhase(smokePatternTick, Projectile.identity);
             for (int d = 0; d < CoreDiskPuffsPerTick; d++)
             {
                 int sampleIndex = smokePatternTick * CoreDiskPuffsPerTick + d;
@@ -108,39 +112,28 @@ namespace SariaMod.Items.Ruby
 
             if (Projectile.frame == 1)
             {
-                eruptionSmokeVisuals.SpawnEvenRing(
+                eruptionSmokeVisuals.SpawnScatteredRing(
                     centerthis,
                     1.4f,
                     EruptionSmokeKind.Yellow,
-                    InnerShellPuffsPerTick,
-                    patternPhase);
-                eruptionSmokeVisuals.SpawnEvenRing(
+                    InnerShellPuffsPerTick);
+                eruptionSmokeVisuals.SpawnScatteredRing(
                     centerthis,
                     3.5f,
                     EruptionSmokeKind.YellowOrange,
-                    InnerShellPuffsPerTick,
-                    patternPhase + MathHelper.Pi / InnerShellPuffsPerTick);
+                    InnerShellPuffsPerTick);
             }
 
-            float redPhase = patternPhase + MathHelper.Pi / 6f;
-            eruptionSmokeVisuals.SpawnEvenRing(
+            eruptionSmokeVisuals.SpawnScatteredRing(
                 centerthis,
                 7f,
                 EruptionSmokeKind.Red,
-                OuterShellPuffsPerTick,
-                redPhase,
-                OuterShellAngleJitter,
-                OuterShellSpeedVariation,
-                OuterShellSpawnJitter);
-            eruptionSmokeVisuals.SpawnEvenRing(
+                OuterShellPuffsPerTick);
+            eruptionSmokeVisuals.SpawnScatteredRing(
                 centerthis,
                 14f,
                 EruptionSmokeKind.Smoke,
-                OuterShellPuffsPerTick,
-                redPhase + MathHelper.Pi / OuterShellPuffsPerTick,
-                OuterShellAngleJitter,
-                OuterShellSpeedVariation,
-                OuterShellSpawnJitter);
+                OuterShellPuffsPerTick);
 
             for (int i = 0; i < 5; i++)
             {
@@ -156,21 +149,6 @@ namespace SariaMod.Items.Ruby
                 if (base.Projectile.frameCounter >= 5)
                 {
                     base.Projectile.frame++;
-                    if (SpawnsClusterEruptions)
-                    {
-                        int childIndex = base.Projectile.frame - 1;
-                        Vector2 childOffset = EruptionSmokeVisuals.CreateSunflowerOffset(
-                            childIndex,
-                            ClusterEruptionSampleCount,
-                            ClusterEruptionScatterRadius,
-                            EruptionSmokeVisuals.CreatePatternPhase(0, Projectile.identity));
-                        int childType = ModContent.ProjectileType<Explosion3>();
-                        if (Main.myPlayer == Projectile.owner
-                            && EruptionProjectileLimitGlobal.CanSpawn(Projectile.owner, childType))
-                        {
-                            Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center + new Vector2(0f, -10f) + childOffset, Vector2.Zero, childType, (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
-                        }
-                    }
                     base.Projectile.frameCounter = 0;
                 }
                 if (base.Projectile.frame >= Main.projFrames[base.Projectile.type])
@@ -186,8 +164,8 @@ namespace SariaMod.Items.Ruby
                 {
                     if (Main.myPlayer == Projectile.owner)
                     {
-                        PlaySyncedFireSound(FireSoundId.Bomb);
-                        PlaySyncedFireSound(FireSoundId.Item116);
+                        PlaySyncedFireSound(FireSoundId.EruptionBomb);
+                        PlaySyncedFireSound(FireSoundId.EruptionImpact);
                     }
                 }
                 if (base.Projectile.timeLeft == 195)
@@ -211,6 +189,30 @@ namespace SariaMod.Items.Ruby
                         }
                     }
                 }
+            }
+        }
+
+        private void TryLaunchClusterEmbers()
+        {
+            if (!SpawnsClusterEruptions || clusterEmbersLaunched || Main.myPlayer != Projectile.owner) return;
+            clusterEmbersLaunched = true;
+            Projectile.netUpdate = true;
+            int damage = Math.Max(1, Projectile.damage / EruptionClusterEmber.EmberCount);
+            Span<int> timingSlots = stackalloc int[EruptionClusterEmber.EmberCount];
+            for (int i = 0; i < timingSlots.Length; i++) timingSlots[i] = i;
+            for (int i = timingSlots.Length - 1; i > 0; i--)
+            {
+                int other = Main.rand.Next(i + 1);
+                (timingSlots[i], timingSlots[other]) = (timingSlots[other], timingSlots[i]);
+            }
+            for (int lane = 0; lane < EruptionClusterEmber.EmberCount; lane++)
+            {
+                int index = Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center,
+                    Vector2.Zero, ModContent.ProjectileType<EruptionClusterEmber>(),
+                    damage, 0f, Projectile.owner, Projectile.Center.Y, lane);
+                if (index >= 0 && index < Main.maxProjectiles
+                    && Main.projectile[index].ModProjectile is EruptionClusterEmber ember)
+                    ember.ConfigureFlight(timingSlots[lane]);
             }
         }
 
@@ -257,27 +259,15 @@ namespace SariaMod.Items.Ruby
             {
                 damage *= 6;
             }
-            int myPlayer = Main.myPlayer;
-            if (Main.player[myPlayer].position.X + (float)(Main.player[myPlayer].width / 2) < Projectile.position.X + (float)(Projectile.width / 2))
-            {
-                hitDirection = 1;
-            }
-            else
-            {
-                hitDirection = -1;
-            }
+            blastKnockback.Begin(target, target.Center - Projectile.Center, ref hitDirection);
         }
+        public override void OnHitNPC(NPC target, int damage, float knockback, bool crit)
+            => blastKnockback.Complete(Projectile, target);
          private void PlaySyncedFireSound(FireSoundId soundId)
         {
             if (Main.netMode == NetmodeID.SinglePlayer)
             {
-                SoundStyle style = soundId switch
-                {
-                    FireSoundId.Bomb => new SoundStyle("SariaMod/Sounds/Bomb"),
-                    FireSoundId.Item116 => SoundID.Item116,
-                    FireSoundId.Dragon => SoundID.DD2_SkyDragonsFuryShot,
-                    _ => default
-                };
+                SoundStyle style = FireSoundSyncMessage.GetSoundStyle(soundId);
 
                 if (style != default)
                     SoundEngine.PlaySound(style, Projectile.Center);
@@ -288,13 +278,7 @@ namespace SariaMod.Items.Ruby
             // In multiplayer, always let the local client hear the sound if this is their projectile.
             if (Main.myPlayer == Projectile.owner)
             {
-                SoundStyle localStyle = soundId switch
-                {
-                    FireSoundId.Bomb => new SoundStyle("SariaMod/Sounds/Bomb"),
-                    FireSoundId.Item116 => SoundID.Item116,
-                    FireSoundId.Dragon => SoundID.DD2_SkyDragonsFuryShot,
-                    _ => default
-                };
+                SoundStyle localStyle = FireSoundSyncMessage.GetSoundStyle(soundId);
 
                 if (localStyle != default)
                     SoundEngine.PlaySound(localStyle, Projectile.Center);

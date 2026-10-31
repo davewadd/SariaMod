@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TmlInstall Condition="'$(TmlInstall)' == ''">C:\Program Files (x86)\Steam\steamapps\common\tModLoader</TmlInstall>
+    <RovaModAssembly Condition="'$(RovaModAssembly)' == ''">../bin/Debug/net6.0/SariaMod.dll</RovaModAssembly>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="RovaCoreVisualTests.cs" />
+    <Compile Include="RovaCoreEchoTests.cs" />
+    <Compile Include="RovaCoreOuterRingTests.cs" />
+    <Compile Include="RovaFireRingTests.cs" />
+    <Compile Include="RovaBeamSpriteTests.cs" />
+    <Compile Include="RovaBeamHeadTests.cs" />
+    <Compile Include="RovaImpactDeathTests.cs" />
+    <Compile Include="RovaBeamUnderlayTests.cs" />
+    <Compile Include="RovaBeamEmberTests.cs" />
+    <Compile Include="RovaHeatLayerTests.cs" />
+    <Compile Include="RovaRenderPerformanceTests.cs" />
+    <Compile Include="RovaMeteorShowerTests.cs" />
+    <Compile Include="RovaBeamRefinementTests.cs" />
+    <Reference Include="$(RovaModAssembly)" />
+    <Reference Include="$(TmlInstall)/tModLoader.dll" Private="false" />
+    <Reference Include="../bin/Debug/net6.0/FNA.dll" Private="false" />
+    <Reference Include="../bin/Debug/net6.0/ReLogic.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/monomod.runtimedetour/22.5.31.2/lib/net5.0/MonoMod.RuntimeDetour.dll" Private="false" />
+  </ItemGroup>
+</Project>

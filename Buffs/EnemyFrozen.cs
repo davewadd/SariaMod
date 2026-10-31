@@ -48,7 +48,8 @@ namespace SariaMod.Buffs
         }
         public override void Update(NPC npc, ref int buffIndex)
         {
-            npc.buffTime[buffIndex] = MaximumBuffTime;
+            if (NpcFrozenController.IsBossFamily(npc)) { npc.DelBuff(buffIndex--); return; }
+            if (!NpcFrozenController.IsCorpse(npc)) npc.buffTime[buffIndex] = MaximumBuffTime;
         }
     }
 }

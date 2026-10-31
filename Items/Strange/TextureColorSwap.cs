@@ -17,7 +17,7 @@ namespace SariaMod.Items.Strange
     /// Destination pixels preserve full RGBA, including semi-transparent colors.
     ///
     /// Usage:
-    ///   var map = TextureColorSwap.LoadSwapMap("SariaMod/ColorsForSaria5Faces");
+    ///   var map = TextureColorSwap.LoadSwapMap("SariaMod/Effects/Saria/Palettes/ColorsForSaria5Faces");
     ///   var result = TextureColorSwap.Apply(originalTexture, map, cacheGroup: 3);
     /// </summary>
     public static class TextureColorSwap

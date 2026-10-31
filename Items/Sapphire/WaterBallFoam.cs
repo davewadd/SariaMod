@@ -6,7 +6,7 @@ using Terraria.ModLoader;
 
 namespace SariaMod.Items.Sapphire
 {
-    public class WaterBallFoam : ModProjectile
+    public class WaterBallFoam : WaterBallVisualLayer
     {
         private const int FrameSpeed = 12;
 
@@ -45,26 +45,8 @@ namespace SariaMod.Items.Sapphire
 
         public override void AI()
         {
-            int parentIndex = (int)Projectile.ai[0];
-            if (!Main.projectile.IndexInRange(parentIndex))
-            {
-                Projectile.Kill();
-                return;
-            }
-
-            Projectile parent = Main.projectile[parentIndex];
-            if (!parent.active || !WaterBall.IsWaterBallProjectile(parent))
-            {
-                Projectile.Kill();
-                return;
-            }
-
-            Projectile.position = parent.position;
-            Projectile.velocity = Vector2.Zero;
-            Projectile.rotation = parent.rotation;
-            Projectile.scale = parent.scale;
-            Projectile.gfxOffY = parent.gfxOffY;
-            Projectile.timeLeft = parent.timeLeft;
+            if (!TryGetParent(out Projectile parent)) return;
+            SynchronizeWithParent(parent);
 
             Projectile.frameCounter++;
             if (Projectile.frameCounter >= FrameSpeed)

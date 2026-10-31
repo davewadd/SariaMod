@@ -1,0 +1,296 @@
+2026-10-11: Beam root covered by the outer core rings
+
+The earlier implementation split only the 30-pixel yellow connector at 18 pixels.
+The main beam body still drew before every core sprite. Since layers 1 and 2
+extend much farther than 30 pixels from the center, they covered the following
+beam section. The earlier GPU test incorrectly expected that occlusion at 40
+pixels, so it checked the implementation rather than the requested appearance.
+
+Correction: draw the complete beam's first 18 pixels after layers 1 through 4
+and before layer 5. Draw the remaining beam after the whole core. Keep the
+existing short connector colors, beam fade/width, liquid contact clipping,
+particles, and orbiting glob logic. Do not move the whole beam under layer 5.
+
+Regression evidence: actual FNA rendering checks the base at 8 pixels, foreground
+connector at 22, outer-ring overlap at 40 and 60, and distant beam at 80. Repeat
+for horizontal, vertical, and reverse directions. Check both sides of the split
+without assuming identical raster inclusion for left-facing and right-facing
+edges. Synthetic opaque sprites make the intended overlap unambiguous.
+
+Layer 3/3.5 clarification: layer 3.5 is underneath layer 3. Fade layer 3 over it.
+Speed up toward layer 3; slow down toward layer 3.5. The echo replays earlier
+angles, rather than accumulating a different permanent angular velocity.
+
+2026-10-11: Beam head separates at liquid contact and rests above tile splash
+
+The first sprite integration computed the body join from the damage travel
+length while placing the head at a different liquid visual anchor. The water
+width contact can also be off the beam axis. The earlier seam tests exercised
+free space only, so they did not cover this gap. Tip anchoring left the entire
+head on the dry side, and removing the persistent molten cover exposed it.
+
+Correction: project the visual water anchor onto the beam axis, compute both
+body joins from that same anchor, center the surface head there, and draw a
+persistent molten cover immediately over it. Retain damage collision at the
+original contact. Blend Body1 out over Body2 and overlap the first twelve head
+rows with Body2 using an alpha ramp. Share the flame shimmer phase across beam
+pieces. Tests now render tile and off-axis water contacts in four directions
+and all head frames, check continuous coverage and log the covered head area.
+Limited runtime geometry logging lives in Performance/Calls/RovaBeamHeadDiagnostics.cs.
+
+Further user direction: head plays normal frames every four ticks; all beam
+parts shrink to 85 percent with matching hitboxes. Traveling impacts use the
+existing stationary Explosion3 at contact (limit ten per owner), emit a launch
+splash at the core and trailing FlameDust2 from both rear edges. An impact that
+reaches open range erupts and releases two or three Endpoint-kind RovaEmbers,
+which the tile-heat counters already exclude. Remove the custom Explosion2
+mode and smoke-scale parameter from the first integration.
+
+Verification: 244 core/beam visual and runtime checks passed, plus 89 targeting/liquid checks. The final GPU render also checks identical body shading across repeated rows at half and full opacity. The uniform body now draws as one stripe; nonuniform future edits retain tiled rendering with a separate shimmer pass. This removes the fade-in bands found during preview inspection. The mod build has zero errors and 127 existing warnings. No live gameplay verification was performed for this update.
+
+2026-10-11: Traveling impact vanishes at water or during cleanup without exploding
+
+The previous impact implementation emitted Explosion3 inside Detonate, but liquid
+contact, parent loss, beam ending and normal expiration could remove the projectile
+without calling Detonate. Move the eruption into the projectile Kill callback and
+use a per-instance guard to emit it once. Contact handlers set the position and
+request death. Only the owner creates gameplay projectiles; observer callbacks do
+not duplicate them. Water contact uses the same endpoint anchor as the splash.
+When the owner's ten Explosion3 slots are occupied, retire the oldest to make room
+for this death eruption. Free-range expiration still releases two or three embers.
+Limited death-event logging lives in Performance/Calls/RovaImpactDeathDiagnostics.cs.
+
+Impact-spawned embers now receive eight seconds of lifetime, accounting for their
+extra update. Their Endpoint source metadata remains excluded from heated-tile
+and center-overheat counts. Other ember sources retain their existing lifetime.
+Beam sprites now use scale 0.65 rather than 0.85, with a matching 16.9-pixel body
+collision width and 26-pixel traveling-impact hitbox. Preserve the body/head join,
+layer order, animation, aiming and travel behavior. Enlarge endpoint cap and flying
+globs by twenty percent relative to the previous 0.85 scale, independently of beam
+thickness. Leave the center's orbiting globs unchanged.
+
+Verification: final build passed with zero errors and 127 existing warnings.
+259 core visual/runtime checks and 89 targeting/liquid checks passed on the final
+assembly (MVID 3d136457-6de3-4e30-9969-2ad6b6e05f7d). Death tests cover water,
+external removal, expiration, beam ending, parent loss, angled tile faces,
+repeated callbacks, remote replicas and a full eruption budget. The installed
+Projectile.Update loop confirms impact embers expire at 480 game ticks with
+extraUpdates=1. FNA captures include the enlarged endpoint bubbles and flying
+globs; packaged sprite pixels remain identical to the user's source images.
+One rebuild caught concurrent profiler edits between matching API changes; the
+following build succeeded without modifying those unrelated files.
+Installed package SHA256: 4C3523B302211D88B9019B272F79F91703A9550FBDC0CC815E5B5375328C639C.
+Previous installed package backed up in Performance/Temporary/Builds/RovaImpactDeath/.
+No live gameplay verification was performed.
+
+2026-10-11: Faint animated heat underlay for both beam bodies
+
+Add a copy of each existing beam body immediately behind that body's draw.
+The final user-directed settings are 1.7 times the main width, 18 to 25 percent
+opacity with its own cadence, and continuously bending heat edges. Main beam
+sprites vary gently between 88 and 100 percent opacity during their active life.
+Retain the original strong death flicker, body/head joins, liquid split, layer
+order, collision, damage, aiming, and orbital globs. User PNGs are unchanged.
+
+The heat shader uses distance along the whole beam rather than each texture tile
+for continuous waves across repeated textures and liquid draw ranges. Padding
+allows both inward and outward edge motion; only the transverse silhouette is
+warped. The existing sprite batch state capture is shared, and caller sampling,
+transform and effect are restored before rendering the sharp main beam. No new
+image asset was created. Effects/RovaBeamHeatWarp.fx and its compiled XNB are
+built with Tools/Assets/BuildRovaBeamHeatWarp.ps1.
+
+Verification: build passed with zero errors and 127 existing warnings. 279 core
+visual/runtime checks and 89 targeting/liquid checks passed on final assembly
+b5cb625e-aa6e-4230-95c0-381e44df0227. GPU tests observe 1,468 changing edge pixels
+with constant underlay opacity and zero alpha differences when the same wave is
+split into separate draw ranges. Package shader bytes and original user sprite
+pixels match the tested files. The unchanged death curve, faint opacity bounds,
+separate flicker rates, width, endpoint containment and caller batch state are
+covered. Captures are in Performance/Temporary/Reports/RovaLayeredCore/.
+Installed SHA256: AC0FD641125CBE155AB116515A0E6629E52539A48BD96851D8CB7FC04F4E9B17.
+Prior packages are backed up under Performance/Temporary/Builds/RovaBeamUnderlay/.
+No live gameplay verification was performed.
+
+2026-10-12: Beam ember upgrades, consistent compositing, center heat, and distance-aware automatic aim
+
+Beam impact embers and ceiling drops with the first eruption upgrade now keep
+8 seconds of lifetime, Endpoint source metadata, and vanilla tile-stop behavior.
+Their dry death creates one stationary Explosion3 with their own damage, using
+ai[0] = -2 to bypass the normal Saria damage recalculation. Normal water
+extinguishing and ordinary heated-tile embers are unchanged. ExtraAI carries the
+beam flag from the initial spawn. The upward fan is now +/-0.12 radians, with
+0.985 horizontal drag per subupdate; ceiling drops also use tighter lateral
+spread. Existing ember counts and surface emission intervals remain unchanged.
+
+The head and endpoint splashes now draw with Body2 in the center composite.
+The endpoint no longer repaints itself in the normal projectile or late liquid
+pass, and the body no longer withholds its last 24 pixels for that late pass.
+Water/terrain contact anchors, clipping for damage, and surface splash shapes
+remain unchanged. The late liquid hook still handles fire pillars.
+
+RovaCoreHeatVisual reuses the heated-tile band tint, pulse, widths and interpolated
+quad renderer, plus FlameDust, SmokeDust6 and SmokeDust artwork/behavior. The
+client-only particle list caps at 24 and emits about seven particles per second.
+It draws after the two body layers and before 3.5 and 3, so both ribbons cover
+its glow and dust. No image assets were created or changed. Diagnostic PNGs are
+only in Performance/Temporary/Reports/RovaLayeredCore/.
+
+The old two-pass moving-target estimate can oscillate between incompatible
+arrival distances/times. A bounded whole-frame intercept search now uses actual
+12/100 pixel extension phases and the existing angular acceleration, with a
+24-pixel minimum reach margin before crossing. Selected-NPC tracking no longer
+overwrites a pending automatic sweep's starting angle. The continuous sweep,
+manual guides, range, terrain collision and attack timing are preserved. This
+predicts constant enemy velocity in unobstructed travel; a later direction
+change or intervening obstruction can still prevent a hit. Bounded automatic
+shot diagnostics record distance, velocity, crossing tick, reach and angle in
+Performance/Calls/RovaTargetingDiagnostics.cs.
+
+Harness setup repairs: corrected a namespace assumption for the damage hook;
+then intercepted world-light submissions because the headless fixture has no
+running lighting engine. Neither failure was in the mod implementation.
+
+Verification: zero build errors, 127 existing warnings. Final assembly MVID
+0257aef7-58ce-4862-8ce2-05407bb7aa64 passed 297 core/runtime/GPU checks and 124
+targeting/liquid checks (421 total). Added coverage for ember replication,
+normal tile contact, bounded lateral drift, exact-once death, own-damage
+Explosion3 AI, owner authority, sparse heat particles, heat under layer 3,
+shared head/body occlusion at solid and liquid contacts, and moving/static
+intercepts from 48 to 1999 pixels. Inspected CenterHeatLayers.png. Existing
+package checks preserve all visible user sprite pixels. RovaLavaGlobVisual.cs
+remains SHA256 55006FCCFC017E54C94F773EC932B035756FC7AE77A6ABF7B36F34D74379CBEC.
+No live gameplay verification was performed.
+
+Installed after the user closed tModLoader. Verified installed SHA256:
+D549C7B258B3C75CBB37719EBFB9090B4CA7286B57A299508D5AD2F2C87E4E92.
+Previous installed package backed up and verified as
+Performance/Temporary/Builds/RovaBeamEmbersAndLayering/BeforeUpdate-8BDC32E0C804.tmod.
+
+2026-10-12: Beam embers erupt immediately on contact
+User clarified that beam embers must erupt on a surface/enemy, rather than sit
+on terrain until expiry. The previous interpretation preserving tile-stop
+behavior was incorrect for the upgraded beam-specific embers.
+
+RovaEmber now retires beam embers from OnTileCollide and OnHitNPC immediately.
+Kill remains the single guarded Explosion3 creation path, preserving ember
+source damage and owning-client authority. Water extinguishing runs after the
+beam eruption, so liquid contact also produces the eruption. Ordinary embers
+retain their previous tile-stop, penetration and water-extinguishing behavior.
+Bounded contact/death logs live in Performance/Calls/RovaImpactDeathDiagnostics.cs.
+
+The first contact harness run encountered native dust logic for synthetic
+projectile ID 805, which aliases a vanilla type. Contact fixtures now use the
+inert native ID already used by the pulse fixtures while retaining the attached
+RovaEmber ModProjectile. The actual Terraria Kill lifecycle is exercised.
+
+Build passed with zero errors and 127 existing warnings. 308 core/runtime/GPU
+checks passed, including floor, wall, ceiling, enemy and water contact, repeated
+callbacks, ordinary ember behavior, explosion damage and replica authority.
+Final assembly MVID: 22432cb4-2883-40f6-80b2-259045142180.
+No live gameplay verification, image assets or orbiting-glob changes.
+Verified installed SHA256:
+9608DA2A9586DD945241677B2016586ED97186BDDCEA77F188C8A6F1AD1CAB84.
+Previous installed package is backed up in
+Performance/Temporary/Builds/RovaEmberContact/BeforeUpdate-B57946A51860.tmod.
+
+2026-10-15: Wider impact ribbons, combined beam heat and upward meteor shower
+The traveling impact now emits its existing two FlameDust2 trails farther apart
+(18.2 rather than 11.7 pixels to either side), at scale 1.3 rather than 0.78.
+Their outward velocity is 1.2-2.4 pixels per update, with a stronger backward
+trail. The larger scale extends their native lifetime without extra emissions.
+
+Added a second warped heat band at 2.65 times body width and about 6-8 percent
+opacity, independently flickering. RovaBeamHeatWarp now composites the main
+body, both heat bands and Saria's four shimmer samples in one sprite submission
+per body section. The source connector and long body retain their original
+positions around the core layers. No PNG assets were added or edited.
+
+With the existing first eruption upgrade, sustained upward aim starts paired
+meteor emissions after 30 ticks. Open air emits a pair every 18 ticks, surface
+aim every 36 ticks. Seven spread bands cover both sides, with a per-owner cap
+of 24 active shower embers. These use the existing enhanced ember lifetime,
+gravity, immediate contact eruption, own-damage Explosion3 and Endpoint source
+classification, outside heated-tile counts. Metadata is consumed before native
+AI and included in ExtraAI for the first projectile sync.
+
+Removed obsolete head, targeting, liquid-impact and impact-death diagnostics
+and their call sites, following the updated diagnostic cleanup instruction.
+The local NuGet network was unavailable; restore succeeded using the already
+cached tModLoader.CodeAssist 0.1.5 package as its source. No dependency changes.
+Harness expectations were updated for the first ribbon emission being delayed
+until its wider backward offset clears the center, faint connector heat over
+occlusion-marker pixels, and sampling a moving heat silhouette across a band
+rather than assuming a fixed edge pixel stays opaque. Diagnostic output
+confirmed these were fixture expectations, not implementation failures.
+
+Build: 117 warnings, zero errors. 344 runtime/GPU/package checks passed.
+Actual native projectile gravity returned sample meteors at offsets from
+-554 to +529 pixels after roughly 1.2-1.3 seconds from 600 pixels above center.
+Measured sprite submissions: old single-layer Body1=450 and Body2=5; new
+combined three-layer Body1=1 and Body2=1. This verifies reduced submissions,
+not an in-game frame-rate measurement. Inspected SpriteBeamStages.png and
+BeamHeatWarpStages.png. No live gameplay verification was performed.
+
+Tested assembly SHA256:
+36487C3082000E57CF4793CEF3ECDB002A32C6294F5DE251C5BC58E7A54A9E9D
+Installed and verified package SHA256:
+C89448C506DBEEDD68B11ED206D8D348B4587C393BA38B6CAC3A429974622F96
+Previous installed package backed up and verified under
+Performance/Temporary/Builds/RovaMeteor/BeforeUpdate-8D29ACE64076.tmod.
+
+2026-10-15: Screenshot 474/475 reach miss, tip meteors and connected impact trails
+User reported a short beam passing the left dummy after terrain interrupted its
+extension, a jump near the end of extension, dotted impact trails, overly long
+ember-explosion effects and replacement of older explosions. They requested
+modest core fire pulses and fewer meteors emitted only from the tip within ten
+degrees of vertical.
+
+RovaBeam now eases extension speed from 12 to 32 pixels per update after its
+initial 120 ticks, rather than stepping instantly from 12 to 100. Launch
+prediction and runtime extension use the same speed function. When the first
+selected target lies just ahead, the sweep checks its actual visible reach.
+After clearing blocking terrain it reduces its forward rotation until the tip
+can reach the enemy. It retains clockwise motion, manual override, maximum
+range, lifetime and terrain/liquid blocking. Expensive line checks are only
+performed near the target while reach is insufficient. Bounded reach logs
+are in Performance/Calls/RovaSweepReachDiagnostics.cs for the next playtest.
+
+The terrain regression uses the actual aim, tile/liquid scan and hitbox paths.
+Without reach protection, a 1346-pixel dummy is passed at 794 pixels of reach;
+with protection it is hit. A 1707-pixel target reproduces the miss and passes
+with protection too. A horizontal shot also hits. This fills the missing
+terrain-interruption coverage in the earlier unobstructed prediction tests.
+
+Meteor shower: same upgrade, 30-tick warmup, now a strict +/-10-degree cone.
+Pairs originate from the actual tip (ten pixels toward air at a surface), every
+30 open-air ticks or 48 surface ticks. Active shower cap is 16 instead of 24.
+The existing drift correction still distributes them around the center on both
+sides. Native gravity tests from a 2000-pixel tip return them in about two
+seconds, within their existing eight-second lifetime.
+
+Core fire: eight outward FlameDust2 particles every 36 firing ticks, scale
+1.15, no emission during fade-out, duplicate update calls suppressed.
+Impact ribbon width and velocity remain unchanged. Spatial interpolation
+fills movement with samples at no more than four pixels apart during normal
+travel, bounded to twelve samples per edge for sudden angle changes.
+
+Beam ember Explosion3 instances no longer replace older explosion projectiles
+or occupy the ordinary eruption cap. Their smoke has private storage excluded
+from the shared eviction queue and fades with alpha increments of six rather
+than two (43 ticks instead of 128). Local overflow skips new smoke instead of
+removing old puffs. Their visual tail ends naturally after 43 ticks. Accent
+dust reuses SmokeDust6 artwork with the same faster fade. Normal eruption
+behavior and beam-ember damage/contact mechanics remain unchanged.
+
+Final build: zero errors, 117 existing warnings. 372 core/runtime/GPU/package
+checks plus 135 targeting/liquid/terrain checks passed (507 total). Included
+particle independence under saturation, cone boundary, reduced rate, actual
+tip positions, gravity, filled trail sampling and modest center emission.
+No new image assets and no live gameplay verification. Earlier Rova records
+remain relevant to this continuing issue.
+
+Installed and verified package SHA256:
+E89E6489F6F5ACEBF19433109ADC98CA2AF773715FE5315B86BA75B89D478253
+Verified previous installed package backup:
+Performance/Temporary/Builds/RovaRefinements/BeforeUpdate-1C76F3CFDA52.tmod.

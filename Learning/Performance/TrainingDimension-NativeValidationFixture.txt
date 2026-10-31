@@ -1,0 +1,4 @@
+10/12/2026 6:33:17 PM
+System.NullReferenceException: Object reference not set to an instance of an object.
+   at Terraria.IO.WorldFile.ValidateWorld(BinaryReader fileIO) in D:\a\tModLoader\tModLoader\src\tModLoader\Terraria\IO\WorldFile.cs:line 2073
+

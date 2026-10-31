@@ -34,6 +34,7 @@ namespace SariaMod.Items.Sapphire
             new List<WaterBallSplashDropletVisual>(BurstSplashDropletCount);
         private int age;
         private bool burstStarted;
+        private bool isSummonField;
 
         internal bool Active { get; private set; } = true;
 
@@ -44,8 +45,9 @@ namespace SariaMod.Items.Sapphire
         internal static WaterBallExpirationVisual Create(Projectile parent)
         {
             WaterBallExpirationVisual visual = new WaterBallExpirationVisual();
-            int[] ringCounts = { 1, 8, 12, 10 };
-            float[] ringRadii = { 0f, 7f, 15f, 22f };
+            visual.isSummonField = parent.ModProjectile is WaterSummonField;
+            int[] ringCounts = visual.isSummonField ? new[] { 1, 12, 20, 32, 44 } : new[] { 1, 8, 12, 10 };
+            float[] ringRadii = visual.isSummonField ? new[] { 0f, 7f, 14f, 21f, 26f } : new[] { 0f, 7f, 15f, 22f };
             float angleOffset = HashToUnit(parent.identity * 0.37f) * MathHelper.TwoPi;
 
             for (int ring = 0; ring < ringCounts.Length; ring++)
@@ -74,9 +76,12 @@ namespace SariaMod.Items.Sapphire
                         MinimumGlobRadius,
                         MaximumGlobRadius,
                         sizeRoll);
+                    if (visual.isSummonField)
+                        globRadius = MathHelper.Lerp(7f, 12f, sizeRoll) / Math.Max(1f, parent.scale);
                     visual.globs.Add(new Glob(
                         angle.ToRotationVector2() * radius,
-                        globRadius));
+                        globRadius,
+                        visual.isSummonField));
                 }
             }
 
@@ -134,7 +139,7 @@ namespace SariaMod.Items.Sapphire
                         globs.Count);
                 }
 
-                for (int i = 0; i < BurstSplashDropletCount; i++)
+                for (int i = 0; i < (isSummonField ? 0 : BurstSplashDropletCount); i++)
                 {
                     burstSplashDroplets.Add(
                         WaterBallSplashDropletVisual.CreateForExpiration(
@@ -167,7 +172,8 @@ namespace SariaMod.Items.Sapphire
             float disturbanceStrength,
             float disturbancePhase)
         {
-            DrawComposite(
+            if (!isSummonField)
+                DrawComposite(
                 parent,
                 lightColor,
                 visualScale,
@@ -175,20 +181,23 @@ namespace SariaMod.Items.Sapphire
                 disturbanceStrength,
                 disturbancePhase);
 
-            float waterBallBrightness = WaterBall.GetFullyLitWaterBallColor(
+            float waterBallBrightness = WaterBall.GetWaterBallPulseBrightness(
                 parent,
-                inversePulseMinimum: 0.8f).R / 255f;
+                inversePulseMinimum: 0.8f);
+            Color waterBallTint = WaterBall.GetWaterBallTint(parent);
             for (int i = 0; i < globs.Count; i++)
                 globs[i].Draw(
                     lightColor,
                     age,
                     burstStarted,
-                    waterBallBrightness);
+                    waterBallBrightness,
+                    waterBallTint);
 
             for (int i = 0; i < burstSplashDroplets.Count; i++)
                 burstSplashDroplets[i].Draw(
                     lightColor,
-                    waterBallBrightness);
+                    waterBallBrightness,
+                    waterBallTint);
         }
 
         private static void DrawComposite(
@@ -202,9 +211,9 @@ namespace SariaMod.Items.Sapphire
             if (visualOpacity <= 0.001f)
                 return;
 
-            Projectile underlay = FindChild<WaterBallFoamUnderlay>(parent);
-            Projectile frontOverlay = FindChild<WaterBallFrontOverlay>(parent);
-            Projectile foam = FindChild<WaterBallFoam>(parent);
+            Projectile underlay = WaterBall.FindVisualChild<WaterBallFoamUnderlay>(parent);
+            Projectile frontOverlay = WaterBall.FindVisualChild<WaterBallFrontOverlay>(parent);
+            Projectile foam = WaterBall.FindVisualChild<WaterBallFoam>(parent);
 
             DrawLayer(
                 underlay,
@@ -273,25 +282,6 @@ namespace SariaMod.Items.Sapphire
                 visualOpacityOverride: visualOpacity);
         }
 
-        private static Projectile FindChild<T>(Projectile parent)
-            where T : ModProjectile
-        {
-            int childType = ModContent.ProjectileType<T>();
-            for (int i = 0; i < Main.maxProjectiles; i++)
-            {
-                Projectile candidate = Main.projectile[i];
-                if (candidate.active
-                    && candidate.owner == parent.owner
-                    && candidate.type == childType
-                    && (int)candidate.ai[0] == parent.whoAmI)
-                {
-                    return candidate;
-                }
-            }
-
-            return null;
-        }
-
         private sealed class Glob
         {
             private readonly Vector2 formationOffset;
@@ -302,11 +292,19 @@ namespace SariaMod.Items.Sapphire
             private bool burst;
             private bool splashing;
             private int splashAge;
+            private readonly Color outerColor;
+            private readonly Color innerColor;
+            private readonly Color deepColor;
+            private readonly float burstSpeedMultiplier;
 
-            internal Glob(Vector2 formationOffset, float baseRadius)
+            internal Glob(Vector2 formationOffset, float baseRadius, bool isSummonField)
             {
                 this.formationOffset = formationOffset;
                 this.baseRadius = baseRadius;
+                outerColor = isSummonField ? WaterSummonFieldTextures.LightWater : OuterColor;
+                innerColor = isSummonField ? Color.Lerp(WaterSummonFieldTextures.LightWater, WaterSummonFieldTextures.DarkWater, 0.4f) : InnerColor;
+                deepColor = isSummonField ? WaterSummonFieldTextures.DarkWater : DeepColor;
+                burstSpeedMultiplier = isSummonField ? 2f : 1f;
             }
 
             internal void UpdateFormation(
@@ -339,7 +337,7 @@ namespace SariaMod.Items.Sapphire
                     MinimumBurstSpeed,
                     MaximumBurstSpeed,
                     speedRoll);
-                velocity = direction * speed
+                velocity = direction * speed * burstSpeedMultiplier
                     + parent.velocity * ParentVelocityMultiplier;
             }
 
@@ -379,7 +377,8 @@ namespace SariaMod.Items.Sapphire
                 Color lightColor,
                 int age,
                 bool burstStarted,
-                float waterBallBrightness)
+                float waterBallBrightness,
+                Color waterBallTint)
             {
                 if (radius <= 0f)
                     return;
@@ -405,18 +404,22 @@ namespace SariaMod.Items.Sapphire
                         drawPosition,
                         radius * MathHelper.Lerp(1.1f, 2.6f, spread),
                         radius * MathHelper.Lerp(0.35f, 0.7f, spread),
-                        OuterColor * MathHelper.Clamp(
-                            waterBallBrightness * fade * splashFade,
-                            0f,
-                            1f));
+                        WaterBall.ApplyWaterBallTint(
+                            outerColor * MathHelper.Clamp(
+                                waterBallBrightness * fade * splashFade,
+                                0f,
+                                1f),
+                            waterBallTint));
                     DrawSoftEllipse(
                         drawPosition,
                         radius * MathHelper.Lerp(0.5f, 1.6f, spread),
                         radius * MathHelper.Lerp(0.2f, 0.4f, spread),
-                        InnerColor * MathHelper.Clamp(
-                            waterBallBrightness * fade * splashFade * 0.9f,
-                            0f,
-                            1f));
+                        WaterBall.ApplyWaterBallTint(
+                            innerColor * MathHelper.Clamp(
+                                waterBallBrightness * fade * splashFade * 0.9f,
+                                0f,
+                                1f),
+                            waterBallTint));
                     return;
                 }
 
@@ -424,26 +427,32 @@ namespace SariaMod.Items.Sapphire
                     drawPosition,
                     radius,
                     radius,
-                    OuterColor * MathHelper.Clamp(
-                        waterBallBrightness * fade,
-                        0f,
-                        1f));
+                    WaterBall.ApplyWaterBallTint(
+                        outerColor * MathHelper.Clamp(
+                            waterBallBrightness * fade,
+                            0f,
+                            1f),
+                        waterBallTint));
                 DrawSoftEllipse(
                     drawPosition,
                     radius * 0.68f,
                     radius * 0.68f,
-                    InnerColor * MathHelper.Clamp(
-                        waterBallBrightness * fade,
-                        0f,
-                        1f));
+                    WaterBall.ApplyWaterBallTint(
+                        innerColor * MathHelper.Clamp(
+                            waterBallBrightness * fade,
+                            0f,
+                            1f),
+                        waterBallTint));
                 DrawSoftEllipse(
                     drawPosition,
                     radius * 0.32f,
                     radius * 0.32f,
-                    DeepColor * MathHelper.Clamp(
-                        waterBallBrightness * fade * 0.8f,
-                        0f,
-                        1f));
+                    WaterBall.ApplyWaterBallTint(
+                        deepColor * MathHelper.Clamp(
+                            waterBallBrightness * fade * 0.8f,
+                            0f,
+                            1f),
+                        waterBallTint));
             }
 
             private static void DrawSoftEllipse(

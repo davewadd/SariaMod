@@ -13,6 +13,9 @@ namespace SariaMod.Items.Strange
 {
     public class Ztarget4 : ModProjectile
     {
+        public override Color? GetAlpha(Color lightColor)
+            => Color.White * MathHelper.Clamp(Projectile.Opacity, 0f, 1f);
+
         public override void SetStaticDefaults()
         {
             base.DisplayName.SetDefault("Saria");
@@ -110,7 +113,7 @@ namespace SariaMod.Items.Strange
             bool rovaCenterExists = false;
             for (int i = 0; i < 1000; i++)
             {
-                if (Main.projectile[i].active && Main.projectile[i].ModProjectile is RovaCenter && Main.projectile[i].owner == Projectile.owner)
+                if (Main.projectile[i].active && Main.projectile[i].ModProjectile is RovaCenter && Main.projectile[i].ModProjectile is not TestingStaffRovaCenter && Main.projectile[i].owner == Projectile.owner)
                 {
                     rovaCenterExists = true;
                     break;
@@ -180,7 +183,7 @@ namespace SariaMod.Items.Strange
             {
                 if (Main.projectile[i].active
                     && Main.projectile[i].owner == Projectile.owner
-                    && Main.projectile[i].ModProjectile is RovaCenter)
+                    && Main.projectile[i].ModProjectile is RovaCenter && Main.projectile[i].ModProjectile is not TestingStaffRovaCenter)
                 {
                     return;
                 }

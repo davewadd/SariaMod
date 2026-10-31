@@ -1,0 +1,24 @@
+Psychic head preference, 2026-10-25
+
+Request: when Saria selects an enemy segment and its head is within Psychic's
+existing reach, focus the Psychic attack on that head.
+
+FindCastTarget starts with the existing target selection, resolves only that
+enemy's linked leader with the existing read-only segment resolver, and promotes
+the head only if it remains chaseable, within 2000 pixels of Saria, and intersects
+the fully zoomed-out attack view. Otherwise the selected segment is retained.
+Both automatic Saria facing and actual automatic Psychic creation use this
+selection. Manual marker/cursor acquisition and pellet selection are unchanged.
+No ongoing Psychic projectile behavior or rendering was modified.
+
+Validation: full mod rebuild passed with 115 existing warnings and zero errors.
+The Psychic runtime harness passed 6094 assertions, including 18 new checks for
+head selection, shared-health and native worm chains, Destroyer links, range/view
+boundaries, untargetable heads, broken/cyclic links, manual marker preservation,
+pellet isolation and zero steady managed allocations in repeated selection.
+This was runtime-harness validation, not a live-world test.
+
+The full package, including the previously approved hand-ring update, is staged
+under Performance/Temporary/Builds/PsychicHeadTarget. Installation remains
+deferred per the user's request to continue their current important tests.
+Do not install automatically or create a background installer.

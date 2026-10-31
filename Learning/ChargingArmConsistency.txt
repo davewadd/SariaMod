@@ -1,0 +1,51 @@
+Charging-arm consistency, October 19, 2026
+
+Request: the special colored arm treatments look inconsistent while charging,
+especially between standing and moving charge frames.
+
+Findings:
+- Standing body frames 4-11 already include a sharp colored charge arm. The
+  softened charge mask was drawn over those pixels. Moving frames 36-42 and
+  falling frames 97-98 do not contain that duplicate, so their edges and
+  intensity differed even though they used the same effect renderer.
+- Several charging masks also include ordinary arm pixels, especially the
+  left-facing startup/recovery frames and the bug form. The old processing
+  blurred those ordinary pixels along with the energy ramp.
+- Previous charging GPU coverage inspected only frame 8 of the mask itself.
+
+Correction:
+- Cache the eight standing body frames with only the duplicate energy colors
+  cleared inside the authored charge-arm region. The body retains its normal
+  facing flip; the separate left/right charging masks retain their own shapes.
+- Use the pure held-charge frame 9 to identify each directional mask's energy
+  palette. Blur and apply accents only to those colors; preserve other mask
+  pixels in a separate unblurred layer with their original alpha and colors.
+- Fire retains its existing flicker, ghost its shadow treatment, and gemstone
+  its stronger smoothing. No attack AI, timing, audio, or source PNG changed.
+- Standing-body caches contain eight frames per form, not full sheet copies.
+  Caches prepare on load, are reused by drawing and are disposed on unload.
+
+Verification:
+- Staged mod build: zero errors, 116 existing warnings.
+- 2129 native charging/attack-arm GPU checks passed. Coverage includes all
+  seven forms in both directions, startup/standing frames 4-11, moving frames
+  36-42 and falling frames 97-98, ordinary mask pixels remaining exact, body
+  pixels outside the replacement remaining exact, no source texture mutation,
+  unchanged non-charging body output, full alpha fade, the fire cadence and
+  zero steady managed drawing allocations.
+- Existing form 4 and form 5 body-mask palettes do not contain the removed
+  charging-energy colors, so those mask passes do not redraw the duplicate.
+- Inspected native renderer comparison:
+  Performance/Temporary/Reports/ChargingArmConsistency/StandingWalkingFlyingFalling.png
+  Rows are forms 1-7; left four columns face left, right four face right.
+  Each set shows frames 8, 36, 40, 97. This isolates body and charging arms,
+  rather than displaying the complete in-game face/hair/dust composition.
+- Temporary raw source contact sheets used for diagnosis were removed.
+- No live in-game observation has been performed for this change.
+
+Staged package: Performance/Temporary/Builds/ChargingArmConsistency/
+  tModLoader-1.4.3/Mods/SariaMod.tmod
+SHA256: 5D346AC7F6CB005C2ED5F3B0425A1ABB8718989CF44F4FE685892E6E36F9B026
+Installed after the package lock cleared. The installed SHA256 matches the
+tested staged package above. Previous installed package preserved as
+Previous-SariaMod.tmod in the ChargingArmConsistency build folder.

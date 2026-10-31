@@ -13,9 +13,28 @@ namespace SariaMod.Items.Sapphire
         public const int HealingPerRequest = 10;
 
         private const int MaxLiveBubblesPerOwner = 20;
-        private const int MaxStoredHealth = 250;
         private static readonly bool[] HasShownOverflowPop = new bool[Main.maxPlayers];
         private static readonly ulong[] LastOverflowPopUpdate = new ulong[Main.maxPlayers];
+
+        public static bool IsReserveFull(Player player)
+        {
+            FairyPlayer modPlayer = player.Fairy();
+            return modPlayer.StoredHealth >= modPlayer.MaxStoredHealth;
+        }
+
+        public static void SpawnFromHit(Projectile projectile)
+        {
+            if (projectile.owner != Main.myPlayer)
+                return;
+
+            SpawnOrOverflow(
+                projectile.GetSource_FromThis(),
+                projectile.Center + Utils.RandomVector2(Main.rand, -24f, 24f),
+                Vector2.One.RotatedByRandom(MathHelper.TwoPi) * 4f,
+                1,
+                projectile.knockBack,
+                projectile.owner);
+        }
 
         public static void SpawnOrOverflow(IEntitySource source, Vector2 position, Vector2 velocity, int damage, float knockback, int owner)
         {
@@ -23,6 +42,8 @@ namespace SariaMod.Items.Sapphire
             {
                 return;
             }
+            if (!Main.player[owner].active || Main.player[owner].dead)
+                return;
 
             int healBubbleType = ModContent.ProjectileType<HealBubble>();
             int liveBubbleCount = 0;
@@ -41,7 +62,8 @@ namespace SariaMod.Items.Sapphire
                 }
             }
 
-            int projectileIndex = Projectile.NewProjectile(source, position, velocity, healBubbleType, damage, knockback, owner, HealingPerRequest);
+            float mode = IsReserveFull(Main.player[owner]) ? -1f : 0f;
+            int projectileIndex = Projectile.NewProjectile(source, position, velocity, healBubbleType, 1, knockback, owner, HealingPerRequest, mode);
             if (projectileIndex < 0 || projectileIndex >= Main.maxProjectiles)
             {
                 CreditOverflow(owner, HealingPerRequest);
@@ -59,7 +81,8 @@ namespace SariaMod.Items.Sapphire
         {
             ShowCursorPop(position);
 
-            if (owner == Main.myPlayer && owner >= 0 && owner < Main.maxPlayers)
+            if (owner == Main.myPlayer && owner >= 0 && owner < Main.maxPlayers
+                && Main.player[owner].active && !Main.player[owner].dead)
             {
                 AddStoredHealth(Main.player[owner], healingValue);
             }
@@ -67,7 +90,8 @@ namespace SariaMod.Items.Sapphire
 
         private static void CreditOverflow(int owner, int healingValue)
         {
-            AddStoredHealth(Main.player[owner], healingValue);
+            if (!AddStoredHealth(Main.player[owner], healingValue))
+                return;
 
             ulong currentUpdate = Main.GameUpdateCount;
             if (HasShownOverflowPop[owner] && LastOverflowPopUpdate[owner] == currentUpdate)
@@ -80,16 +104,18 @@ namespace SariaMod.Items.Sapphire
             ShowCursorPop(Main.MouseWorld + new Vector2(-20f, -5f));
         }
 
-        private static void AddStoredHealth(Player player, int healingValue)
+        private static bool AddStoredHealth(Player player, int healingValue)
         {
             FairyPlayer modPlayer = player.Fairy();
+            int previous = modPlayer.StoredHealth;
             modPlayer.StoredHealth = System.Math.Clamp(
                 modPlayer.StoredHealth + healingValue,
                 0,
-                MaxStoredHealth);
+                modPlayer.MaxStoredHealth);
+            return modPlayer.StoredHealth > previous;
         }
 
-        private static void ShowCursorPop(Vector2 position)
+        internal static void ShowCursorPop(Vector2 position)
         {
             if (Main.dedServ)
             {

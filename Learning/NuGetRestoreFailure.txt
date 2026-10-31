@@ -1,0 +1,15 @@
+2026-10-27: NuGet restore failed with NU1301 because api.nuget.org could not
+be resolved. The failed obj/project.assets.json also contained NU1900 for
+unavailable audit data. SariaMod.csproj used floating tModLoader.CodeAssist
+0.1.*, while complete0.1.5 and required.NET6 reference packs were cached.
+Pinned only the package version to0.1.5. Preserved all other project settings,
+package sources, global cache, network settings and gameplay files.
+
+Verification: restore from an empty local feed using the existing global cache
+and command-scoped NuGetAudit=false succeeded in156ms. Compile then completed
+with116warnings,zeroerrors. A forced normal restore with the original sources
+and auditing enabled succeeded in211ms. Restored assets resolve0.1.5 and have
+no restore errors. This proves cached builds work on this machine; it does not
+claim that system DNS was repaired or that an uncached machine builds offline.
+Read-only Whis scope review; root made the edit and ran verification.
+Reports:Performance/Temporary/Reports/NuGetRestore.

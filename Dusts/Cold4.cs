@@ -1,3 +1,4 @@
+using System;
 using Terraria;
 using Terraria.ModLoader;
 namespace SariaMod.Dusts
@@ -29,14 +30,21 @@ namespace SariaMod.Dusts
                 dust.active = false;
             }
             
-            // Add a hint of white light - very subtle glow
-            float light = 0.08f * dust.scale;
-            float whiteHint = 0.06f * dust.scale;
-            Lighting.AddLight(dust.position, whiteHint, whiteHint + 0.01f, light);
-            
             if (dust.scale < 0.5f)
             {
                 dust.active = false;
+            }
+
+            if (dust.active && !dust.noLight)
+            {
+                // Visual size keeps growing, but the light stays subtle and
+                // smoothly approaches zero before the 300-tick retirement.
+                float remaining = Math.Clamp((300f - dust.alpha) / 300f, 0f, 1f);
+                float fade = remaining * remaining * (3f - 2f * remaining);
+                float lightScale = Math.Min(dust.scale, 1f);
+                float whiteHint = 0.06f * lightScale;
+                Lighting.AddLight(dust.position, whiteHint * fade,
+                    (whiteHint + 0.01f) * fade, 0.08f * lightScale * fade);
             }
             return false;
         }

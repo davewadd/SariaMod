@@ -1,0 +1,456 @@
+Psychic field redesign, 2026-10-25
+
+Authority and workflow
+- User authorized implementation on current DavidAdditions checkout. No branch
+  changes, pushes, generated images, unrelated changes or extra root folders.
+- Root alone edits/builds/tests. User explicitly reassigns Omega Shenron from
+  repeat-only duties to scope/change tracking for this redesign. This supersedes
+  the older generic Omega role. Whis manages sequence and prevents loops.
+- All helpers GPT-6.1 Sol ultra. Three concurrent helper slots, so multiplayer,
+  performance and exception reviewers rotate through the third slot while
+  Whis/Omega supervise. Each section needs all three specialists' agreement
+  (resolve blockers first) before starting the next section.
+- Preserve current real captures because this remains the same performance issue.
+
+Confirmed gameplay requirements
+1. Original Psychic attack pellets remain separate from barrier-extra counts.
+   Psychic and its original attack pellets can trigger normal field extras and
+   owned-field bonus. Field/bonus extras must NEVER recursively generate extras.
+2. A normal field extra remembers its exact contributing barrier instance and
+   attacking player. One outstanding normal extra per player per barrier.
+   Zombie/slime sharing the same three barrier marks share that player's three
+   occupied allowances. Other players have independent allowances.
+3. Per-player soft active-extra capacity = 6 + owned live fields (currently at
+   most three). All field/bonus extras from all sources/clusters count together.
+   Field loss permits existing overflow to finish; new spawning waits for room.
+   Absolute extra cap nine: delete newest extras above nine. Original Psychic
+   base pellets excluded from this personal cap.
+4. UPDATED by user: world cap105 for governed real LocatorPellets, including
+   field extras and Testing Staff. Original normal attack base pellets are
+   completely outside this new limit, and reserve visuals are excluded.
+   No new cap, reservation admission, server grant delay or spawn gate on the
+   original attack. Its production, timing, spending and existing limits stay.
+   The earlier135 all-source interpretation is superseded. Failed extra spawns
+   never consume stored power.
+5. Eligible normal hit fills missing barrier contributions, maximum mark power6,
+   subject to personal/world space. Psychic-source hit also requests one bonus
+   per OWN active field, independent of where owned fields are located. Normal
+   contributions filled first, then bonuses, always respecting global room.
+6. Direct Psychic and original Psychic pellet hits make all generated extras
+   use NORMAL Psychic pellet baseline damage (direct SourceDamage/3, inherited
+   pellet original baseline without dividing/reducing again). Other source hits
+   retain existing20% source damage behavior and existing source-owner handling.
+7. Psychic-source extras that never hit an enemy recall and can restore one
+   stored power once. Spent extras do not refund. Ordinary extras retain behavior.
+8. Storage addition capacity = 50 + 10*OWN live fields. Existing excess retained
+   after field loss, save/load and network sync. Example73 with no fields stays73;
+   additions blocked, normal spending lowers it. Do not change existing automatic
+   use of StoredPower by Saria's normal Psychic pellet attack. No new release key,
+   manual-only reserve, duplicate bank or automatic spend on field summon.
+
+Teams, marks and moving barriers
+9. Neutral is default team0. Neutral players can use all marks. Neutral-owned
+   barriers benefit all players. Colored players use own-color and neutral marks.
+10. Fields fuse only with equal team, INCLUDING neutral with other neutral owners.
+    Incompatible teams (also neutral versus colored) cannot fuse and glide apart
+    until circles stop overlapping. Pair moves split equally along separation
+    axis. Multiple overlaps handled together, small balanced movement, stable
+    coincident-center direction and no ping-pong. Server controls movement.
+    Team change breaks invalid links immediately, IDs/occupied allowances remain.
+    Gravity/other physical field effects still apply to EVERY player.
+11. Enemy marks remember distinct contributing barrier IDs and team, with4-second
+    per-contribution linger. Same barrier refreshes rather than stacking. Whole
+    connected equal-team cluster contributes when enemy touches one member.
+    Four green then three different green display power6 (not7). Green/red marks
+    independent. At most three team marks per enemy, one per contributing team.
+    Neutral can use multiple team marks but still obeys personal/world caps.
+    Old versus newly occupied NPC slots, field replacement, merges/splits,
+    owner/team changes, disconnects, world unload must not leave stale counts.
+12. Each player's normal contributions are tracked by stable field instance ID,
+    not projectile slot. On-hit checks read bounded records, not scan all
+    projectiles per pellet/enemy. Network requests must not duplicate credit or
+    bypass owner, team, damage or counts. Counter/timer changes synchronized;
+    no per-frame per-particle networking.
+
+Field reserve visualization
+13. Display player's ACTUAL stored power as circulating spirit/pellet visuals
+    around own fields, shared across those fields rather than duplicated per field.
+    Player keeps ownership through linking. Spending decreases display, recovery
+    increases it. Existing pellet appearance/trails, portal-like flow preserved.
+14. Reserve visuals are not real projectiles or individual dust carriers. Shared
+    bounded draw budget, skip offscreen/covered detail that adds no visible result,
+    consider visible trails/glow before skipping. No gameplay/storage loss from
+    visual budget. Procedural/existing assets only, no new generated image assets.
+15. Integrate new draw/count work with existing performance diagnostics under
+    Performance/Calls. Test three Sarias using their unchanged normal attacks,
+    alongside capped extras, linked fields, stored power and multiplayer.
+    The earlier shorthand 'base30' was a test scenario, never a new cap or a
+    change to normal attack production. Report measured results honestly.
+
+Sections and review gates (root updates below)
+A. Bounded rule/state model, unique field contributions and player accounting.
+B. Runtime fields/team marks/separation and multiplayer authority integration.
+C. Pellet source tags, spawning/damage/caps/recovery; original base producers.
+D. Stored power capacity, overflow preservation, save/network/spend integration.
+E. Lightweight reserve display and profiler integration.
+F. Cross-system tests, specialist review, build/install/package verification.
+
+Settled integration decisions, confirmed by Whis and Omega
+- Enemy mark contribution needs its exact originating field still live on the
+  recorded team. Remove dead-field and old-team marks. Keep the outstanding
+  pellet's occupied allowance until that pellet actually ends.
+- Keep all live distinct contributors within the native1000-slot bound. Display
+  power remains at most6 per team. Fourth team evicts least recently touched
+  team, with lower team ID winning an equal-age eviction tie.
+- Psychic bonus requires a usable enemy mark. Full or overflowing storage
+  rejects new recall credit; recall still ends exactly once.
+- New user instructions name this supervisor/rotating-critic setup Z Fighters.
+
+Status: A complete. Mod compile passed; PsychicFieldRulesHarness passed1364
+checks. Piccolo, Bulma and Gohan approved the final105/base-exempt revision;
+Whis confirmed the gate. Review fixes included physical-slot uniqueness,
+fail-closed origin validation and preservation of older storage overflow.
+B complete: compile passed, PsychicFieldRuntimeHarness40 checks passed;
+Piccolo/Bulma/Gohan approved actual revision. Native installed packet mask and
+identity/OnSpawn/send ordering checked against installed assembly. Live
+multiplayer has not been run. Review fixes: sender/session admission, finite
+position guard, exact retirement on reused slots, unacknowledged/invalid fields
+excluded from gameplay, indexed contribution refresh. A harness now1367 checks,
+including100000 warm contribution refreshes with no allocations.
+C in progress: eligible hit sources, extra spawning, damage, caps and recall.
+
+2026-10-26 visual clarification, required acceptance:
+- User explicitly says no rush. Do not finish until reserve visuals comfortably
+  handle three players with70 stored power EACH (210 total) simultaneously.
+- Divide each owner's reserve visuals evenly across that owner's own fields.
+  If one is linked to friendly fields owned by others, that assigned visual
+  population also travels around the connected friendly field boundaries.
+- Preserve individual pellet appearance for separated/trailing/low-count
+  reserves. Dense overlap may share drawing work when the visible result is
+  already a continuous line. Do not blindly draw70 independent costly effects.
+- User will supply a video of desired current appearance. Continue C/D while
+  waiting. Treat70x3 as minimum acceptance load, not a change to agreed stored
+  power capacity (50+10 per own live field, existing overflow preserved).
+C complete: compiled; combined field/pellet runtime356checks passed; all three
+specialists approved actual revision. Tested source parent/full-width baseline,
+shared field allowances,105non-base cap, original production exemption,
+source session/ownership lifecycle, once/spent recovery, exact metadata and
+fixed64 hit batching (129ordered hits). No live multiplayer session claimed.
+D in progress: storage overflow/save/network and existing automatic spending.
+D complete: compile passed; rules12934, progression318, original attack6112,
+field runtime381 checks passed. Piccolo/Bulma/Gohan approved actual corrected
+revision, Omega verified bank/refund-only base-producer diff against baseline.
+Fixed production packet20 Int32 consumption, same-frame field count invalidation,
+and overflow-safe manual-miss subtraction. No live multiplayer claim.
+E active. User video decoded from supplied MP4,79.786seconds1280x720/30fps;
+reviewed overview and half-second frames28-34seconds. Distinct pink/purple/cyan
+streaks collect into a bright curved stream, sparks and loose trails at edges,
+uneven spacing and sweeping turns. Ignore enemy pursuit portions. Diagnostic
+frame sheets under Performance/Temporary/Reports/PsychicFieldRedesign/VideoReference.
+E complete: native GPU fixture406 checks pass and Piccolo/Bulma/Gohan approve.
+210 heads, even owner sharing, separate low-count heads/trails, shallow-chain
+travel, remote/session/team replacement and bounded world cleanup verified.
+RTX2060 render median3.101ms vs10.496ms original210 same positions; mixed
+210reserves+135renderers10.174ms. Includes GPU fence/readback, excludes combat
+AI and native lighting propagation. No live gameplay or live multiplayer claim.
+F active. First profiler registry check caught missing display-name entries for
+new reserve categories/counters. Added exact names and expanded failure output
+with lengths so future enum/name mismatches are immediately visible.
+Final test launcher also exposed shared Tests/obj incremental apphost confusion:
+pure rules/protocol commands launched field runtime despite their project names.
+Use explicit Rebuild followed by named DLL to verify the intended harness.
+Final status,2026-10-26: A-E implemented and approved by all three specialists.
+F automated verification and installed package verification complete. Live game
+stress acceptance and live multiplayer validation remain pending a user session.
+Verified named-DLL checks: rules12934, progression/protocol318, originalattack6112,
+combined field/pellet/reserve406. Profiler registry/export/UI182 plus its thermal
+and slowdown checks pass; original pellet native sound behavior checks pass.
+Profiler tests explicitly include reserve update/render domains, count gauges,
+Psychic focus and CSV export. Fixed stale test expectations for appended gauges.
+Final rebuild:116 warnings,0errors. Existing normal attack producer remains
+outside the105 governed-pellet cap. No new base30 limit or production change.
+Installed package contains exact tested DLL SHA256:
+2730F8BEAAA24E28D8DF12E61AEA15D9400196D1231F2614A5003F5889C7B7B7
+Installed/staged package SHA256:
+B65F038238D49410EEA12D078985CB567A1B639FDDE06892484B4CDFE5445230
+Package installed at tModLoader-1.4.3/Mods/SariaMod.tmod; previous package backup
+and matching new copy under Performance/Temporary/Builds/PsychicFieldRedesign.
+Graphics fixture confirms210 simultaneous heads and bounded mixed render work,
+not a claim of live gameplay FPS or50percent overall improvement. No live capture
+session was started. User-supplied recorded video inspected directly via frames.
+Refinement2026-10-26: user confirms one-player SP capture, automatic LinkCable
+pellets appear but stored bank seems unchanged. Reproduced ready3, thenbank50,
+automatic release bypassing reserve. Fix fills existing10 slots at scheduled
+release, only successful spawns charged, baseline inherited. No normal burst
+production change. Phase0/1 exact parent proof and stale-group cleanup reviewed.
+6131 attack assertions/388 field-protocol checks pass, all three critics approve.
+Next: reserve-only single-field radius, gradual even spread and width; replace
+hard field lines with existing authored psychic sprites/dust, bounded cost.
+Latest live capture matched tested MVID. ReserveDraw p95 .879ms, hitvisualdraw
+p95 2.324ms in recorded spike windows. No claim of full-session percentile.
+Refinement complete, 2026-10-26:
+- Automatic ready groups now fill vacant slots from stored power before their
+  scheduled volley. Three ready pellets plus 50 stored power becomes ten pellets
+  with 43 stored power. Failed spawns are not charged. An empty stale group spends
+  nothing. Fresh Psychic production, the ten-slot limit and timing are unchanged.
+- Single-field reserves stay near the 640-pixel radius, within 598 to 646 pixels
+  when mature. They spread evenly with age and their existing ribbons widen by
+  at most 18 percent. Linked streams retain their field travel with a bounded
+  speed spread. Head drawing shares a fixed 112-vertex template for equal age
+  and opacity, invalidated at the start of every draw.
+- Existing Psychic3, Psychic8 and Psychic10 artwork replaces field lines with
+  animated strokes, sparks, curls and flowing motes. Direct sprites create no
+  dust entities. Covered friendly edges and offscreen pieces are skipped. No
+  field gameplay, physics, team, admission or asset changes were introduced.
+  PsychicFieldDraw now has its own profiler label, render domain and CSV export.
+- The first thumbnail check failed because the eight-pixel dust frame held only
+  a three-pixel diamond. Occupancy logging and pixel inspection identified this.
+  Cropping the existing (3,12,3,3) diamond with matching origin and scale fixed it.
+  The thumbnail now has 748 occupied pixels. Gohan found that far connections
+  could disappear when their lower-slot endpoint was offscreen. Native and local
+  culling now cover twice the radius plus padding. The narrow-camera regression
+  draws only that endpoint and confirms that its visible connection survives.
+- HitVisual reuses six stack-local edge records across each hexagon's two passes.
+  Camera and gfx offsets remain fresh before every alpha callback. Inner points
+  are built after outer callbacks. Degenerate skips and lightning RNG remain
+  unchanged. Thirty-two frozen-baseline comparisons match pixels, callback order
+  and RNG exactly, including hooks that mutate camera and inner-hex inputs.
+  An earlier related head-geometry experiment was rejected; this hit-renderer
+  candidate was retained only after exact parity and a measured improvement.
+Final validation passed: 6,131 attack assertions; 520 field, protocol, reserve,
+art and impact checks; 183 profiler checks plus 22 slowdown and thermal checks.
+All three critics approved each actual stage. Whis supervised the gates and
+Omega checked scope. Root alone made changes and ran builds and tests.
+Final RTX 2060, D3D11, 1920x1080 fixture measurements (median / p95):
+  210 reserve update: 0.381 / 0.635 ms. Draw CPU: 2.562 / 2.781 ms.
+  Completed GPU/readback: 3.479 / 3.978 ms. Clear baseline: 0.688 / 0.808 ms.
+  210 native pellets at the same positions: CPU 7.541 / 7.939 ms;
+  completed GPU/readback 10.558 / 11.910 ms.
+  Nine fields: old CPU 0.443 / 0.568 ms, new CPU 0.307 / 0.394 ms;
+  new completed GPU/readback 1.029 / 1.228 ms.
+  Nine fields plus 210 reserves: CPU 1.980 / 2.426 ms;
+  completed GPU/readback 2.881 / 3.393 ms.
+  Nine densely overlapping fields: completed GPU/readback 1.110 / 1.365 ms.
+  128 impact hexagons: old CPU 0.594 / 0.706 ms, new CPU 0.438 / 0.530 ms.
+All warmed visual fixtures allocated zero bytes. These are fixture measurements,
+not live multiplayer or FPS results. The hexagon improvement does not establish
+26 percent for the entire impact effect, or 50 percent for overall gameplay.
+Final rebuild: 116 warnings, zero errors. Installed into the existing
+ tModLoader-1.4.3/Mods/SariaMod.tmod location. The rebuilt DLL exactly matches the
+prebuild tested DLL. The package verifier also confirmed byte-for-byte equality.
+Tested DLL SHA256:
+D4CBC6195180B55F85D0FB7278F47AE1012966852881DA74C5FAC96F05F01DC0
+Package SHA256:
+1E449DB54C08F5707F0873C5C432387EB6719795066BFFE5A7F17384714D7330
+Backup and staged copy: Performance/Temporary/Builds/PsychicFieldRefinement.
+Reports: Performance/Temporary/Reports/PsychicFieldRefinement.
+Live-game visual acceptance and actual multiplayer remain pending a user session.
+
+2026-10-26: Cohesive reserve groups and sprite-only liquid field art.
+User requested a persistent larger clump with smaller streams that separate and
+rejoin, plus thicker, darker, slower blue-to-pink field walls and transparent
+liquid layers behind and over terrain. Existing Psychic orb effects retained.
+This supersedes the prior permanently even phase-spread visual arrangement.
+The user then explicitly prohibited new drawn shapes except existing sprites or
+dust artwork. Removed the in-progress procedural field mesh completely before
+installation. That intermediate renderer was superseded by user preference,
+not shipped. Current field body samples only existing Psychic 4/8/9/10 sprites;
+existing animated Psychic orb effects remain. No new images or shader assets.
+
+Reserve motion keeps at least 80 percent of each stream in a core while the
+remaining tail expands and rejoins over 1200 ticks. Single fields keep the tight
+near-edge orbit; linked streams follow their guide's original route through a
+fixed 160-position history. Owner quotas and allocation remain unchanged.
+The new path history is fixed value storage and cleared on world reset.
+
+Field drawing shares sprite placements across the whole layer, refreshes live
+nearby overlap values per field, and uses the native pre-wall hook plus the
+foreground tile hook. The existing UI preview preserves its caller transform
+and scissor. Distant fields are excluded before per-sprite coverage work.
+The field body opts into cropping transparent sprite margins in the existing
+atlas. Local UVs and positions are preserved, with a one-texel guard. Crop is
+false by default and excluded for blur or nonzero masks; other callers retain
+their existing rendering. All four tested assets differed by at most 1/255 per
+channel after cropping, with no pixel over that difference.
+
+Validation: 617 field/runtime/GPU assertions and 6131 actual Psychic attack
+assertions passed. Native renderer fixture, D3D11 RTX 2060 at 1920x1080:
+- Nine fields plus 210 reserves, zoom 0.3: CPU 2.124/2.338ms median/p95;
+  completed render including readback 3.940/4.393ms.
+- Dense nine fields, zoom 0.65: completed 7.521/8.234ms.
+- Dense nine fields plus 210 reserves, zoom 0.3, all 210 heads onscreen:
+  completed 4.854/5.326ms.
+- Nine visible plus 700 distant fields, zoom 0.65: CPU 1.111/1.419ms;
+  identical pixels to nine fields alone; only 8 nearby fields in scratch.
+- All warmed draw fixtures allocated zero bytes.
+The differently zoomed scenes have different pixel coverage and must not be
+compared as if adding 210 spirits reduced cost. The uncropped sprite candidate
+cost 22.870/23.299ms in the same dense nine-field closeup; cropping reduced that
+cost while preserving artwork within the above one-channel tolerance.
+A dense-scene test initially required 210 drawn heads at zoom 0.65. Logged owner
+counts/positions confirmed 210 active spirits with some outside that closeup.
+Corrected the fixture to zoom 0.3 so all 210 are onscreen; no production count,
+visibility or movement change was made in response to this test assumption.
+Obsolete intermediate mesh/crop and camera-audit logs removed after recording
+the lesson. Current reports and diagnostic screenshots remain under
+Performance/Temporary/Reports/PsychicFieldLiquid; none are mod assets.
+
+Bulma approved performance, Piccolo multiplayer/lifecycle, Gohan exceptions
+and optional cropping; Whis and Omega Shenron approved scope. Root made all
+code changes and ran all builds/tests. No attack production, damage, stored
+power, caps, teams, multiplayer authority or sound rules changed this turn.
+Final full build: 116 warnings, zero errors. Installed package verified to
+contain byte-for-byte the exact tested DLL, SHA256:
+A9CE6283CECFBB901A5C9064C7A09BBE9AEB22DDD6D2DB748E73D36E4DAA15A9
+Backup and installed copy: Performance/Temporary/Builds/PsychicFieldLiquid.
+These are automated native-renderer fixture results, not live-world FPS or
+actual multiplayer measurements. User visual acceptance remains pending.
+
+2026-10-26: Waving field rim, warm rings and a dark void center.
+User explicitly limited this revision to barrier visuals. Requested narrower,
+faster, deeper blue-to-pink walls with stronger waves, visible orange Psychic
+rings, single-field reserve wavering, then a void-like interior. The ordinary
+hit versus Psychic bonus discussion did not authorize any spawn-rule changes.
+
+Reused existing Psychic sprites only. Replaced horizontal interior bands with
+slowly rotating dark-purple layers behind terrain and a subtle front layer.
+The rim now uses two rear layers and one front layer, with 96 stamps per layer
+and tangent alignment along the shared wave. Three staggered warm rings fade
+from orange through pink using existing Psychic effects. Existing purple orb
+effects remain. No new images, procedural shapes, shaders or dust entities.
+Single-field reserves follow a shared radial wave bounded to 581..663 pixels;
+the 80 percent core and peeling/rejoining tail remain. Linked routes unchanged.
+
+The first candidate passed 663 checks but its preview showed rim seams and
+large steps in the dark center. One bounded refinement switched those stamps
+to existing Psychic6 and compensated their scale for its larger artwork area.
+No additional blur, layers, render targets or cache was introduced. The final
+source passed 664 field/runtime/native-renderer checks twice, including all
+210 reserve heads, zero warmed draw allocation, orange ring visibility, dark
+center, world cleanup, clipping and distant-field isolation. Eight existing
+assets passed crop parity within 1/255 per channel. The single-field movement
+test covers a full 1200-tick group cycle, radial bounds and measurable waving.
+
+Final GPU timing acceptance remains pending. Both final runs showed large
+stalls in unchanged controls, including empty-frame clear/readback. The user
+confirmed another program was using the graphics card. Do not attribute those
+timings to this change or claim a final latency improvement from them. Do not
+substitute the earlier candidate's cleaner timings for the final artwork.
+Retain Final.log and Repeat.log as evidence; avoid further full runs while the
+same competing load remains. Reports and diagnostic screenshots are under
+Performance/Temporary/Reports/PsychicFieldVoid and excluded from the mod.
+
+Bulma approved bounded performance design with the GPU measurement limitation;
+Piccolo approved multiplayer/lifecycle, Gohan exceptions, and Whis/Omega scope.
+Root alone edited and ran builds/tests. No gameplay, attack, damage, sound,
+stored-power, team, count-limit or network-authority changes in this revision.
+Final full build: 116 warnings, zero errors. Installed into the existing
+tModLoader-1.4.3/Mods/SariaMod.tmod location. Both the rebuilt DLL and packaged
+DLL exactly match the tested assembly, SHA256:
+264ED53829C8269504F08279EA413E46C2D79728D3A449C8F3A6997968D6862C
+Backup and installed copy: Performance/Temporary/Builds/PsychicFieldVoid.
+Live-world appearance, clean GPU latency and actual multiplayer performance
+remain unverified by this fixture run.
+
+2026-10-26: Native small Psychic effects, continuous tails and archived preview.
+User rejected broad segmented rims, isolated orbiting germs, giant interior
+circles, rigidly rotating ribbons and daylight pixel steps. Explicitly allowed
+reuse of the native pellet trail renderer and requested the existing Psychic
+attack's small distortions and ring ripples. Preserve normal attack gameplay.
+
+Root implemented all edits. Whis supervised scope and loops; Omega Shenron
+reviewed repeat risk; Bulma, Gohan and Piccolo approved performance, exception
+handling and multiplayer source respectively. No agent edited or ran tests.
+
+Barrier interior now repeats small native IncomingPose/RingPose sequences,
+including hollowing, color distortion, split authored halves and the existing
+mask4 small traveling ripple. This reuses that native procedural ripple under
+the specific user request; it is not accurate to describe every effect as
+sprite-only. No shader or image asset was added or changed. Existing backdrop
+art is filtered once into six runtime atlas tiles with a reused 30 KiB scratch
+buffer and 392 KiB additional GPU storage. The normal raw artwork is retained.
+A 1100-world-pixel culling bound covers the translated filtered artwork.
+Daylight and night use the same composition, without relying on darkness to
+hide pixel steps. Three interior ribbons now move inward and bend over time.
+
+A uniform closed ribbon read as a plain outline. Three overlapping long tails
+still flattened their bright/taper variation. One two-versus-three overlap
+trial retained two 82-percent-circle native tails at opposite phases, with80
+samples each and .85 width. They share a gently waving contour and overlap
+continuously, including each other's fading endpoints. This is a refinement
+of the existing-tail approach, not a newly invented drawing method. Field-only
+ring submissions are grouped by blend mode to avoid alternating for every
+small ring. Original Psychic's draw ordering and shader remain unchanged.
+
+Crossing visuals track players, Saria and enemies locally, with exact actor
+lifetimes, field/session priming, teleport suppression, swept boundary tests,
+shared local-area cooldowns, 64 fixed patches, existing Item8 sound and cleanup.
+Separate locations can ripple independently; overlapping fields share nearby
+cooldowns. Native tests cover150 simultaneous contacts, patch reuse, pool cap,
+player teleport, NPC reuse, Saria and lifecycle clearing. No network packets
+or gameplay events were introduced for these cosmetic crossings.
+
+Reserve head visibility uses a fixed spatial grid and existing tail coverage.
+Hidden heads inside the bright stream fade while exposed tips remain. Initial
+coincident-head tie handling erased all heads; per-segment deterministic ties
+now preserve the leading tip. Saturated grid lists unlink hidden heads early.
+210/512 head classification tests allocate zero bytes. No reserve counts,
+stored power, movement, projectile generation or damage rules changed.
+
+Added OldPsychic and archived OldPsychicVisuals under Learning by the user's
+explicit request, with only those two files included in compilation. Staff
+shows and saves oldpsychic, appended index18 without shifting prior identities.
+It is a harmless stationary cursor preview, follows a nearby valid NPC, plays
+the full archived formation sequence and has bounded ExtraAI/lifetime cleanup.
+The archived text remains intact. Initial native spawn already has zero damage.
+
+Current final native renderer/runtime harness:911 checks passed. Nine fields:
+CPU median2.466ms,p95 3.382ms,38field batches; nine plus210 reserves:median4.172ms,
+p95 4.310ms. Both have zero warmed allocations. Reserve update median.255ms,
+p95 .340ms; reserve drawing median1.804ms,p95 1.970ms.709-field distant workload
+median3.373ms,p95 3.554ms. Dense coincident nine plus210 reserves atzoom.3 had
+18 exposed heads with all210 visible spirits retained and zero warm allocation.
+GPU/readback numbers are recorded but are not clean live-game performance
+claims because the user confirmed another GPU-heavy application was running.
+A complete reserve cycle is warmed before zero-allocation measurements; an
+initial shorter warmup previously encountered bounded first-peak scratch growth.
+
+Recorded100 native frames for bright and dark backgrounds at matching phases,
+plus a side-by-side diagnostic GIF. These are renderer fixtures, not live
+multiplayer or actual world screenshots. The final normal Psychic comparison
+used106 frozen earlier reference frames and the final assembly:62,521,344pixels,
+18,986changed,190over1,maximum2/255channel,mean.000108694/255. This tiny difference
+is compatible with normalized UV rounding from the taller atlas. Do not claim
+pixel-identical output. No original attack animation timing change was made.
+
+Focused oldpsychic staff harness:13 assertions passed, including zero initial
+damage, count, all speed choices, cursor placement, saved identity and observer
+safety. The broader legacy locator filter is not a passing validation: after
+updating its menu count and mock source-global attachment it reaches a stale
+reflection lookup for the retired per-ring Particles field. Kept this failure
+visible in StaffTests.log rather than changing production to satisfy that old
+fixture. The current field/native and focused preview checks are the gates.
+
+During work an unrelated PsychicEnemyMovement.cs edit in the shared checkout
+was missing the SariaMod.Gores namespace. Added only that import to compile.
+An earlier render invocation ran a stale DLL after the compile failed; those
+results were discarded and subsequent shell commands stop on build failure.
+The recorded final tests use the verified current assembly below.
+
+Full rebuild/install:116warnings,zeroerrors. Installed package and rebuiltDLL
+match the tested DLL exactly, SHA256:
+73ECDC4714A363BDEB4AA8CF9E9027E10AB4F5532E2F84B834FD8F931CF66D1E
+Installed tModLoader-1.4.3/Mods/SariaMod.tmod. Backup and verified copy under
+Performance/Temporary/Builds/PsychicFieldFlow. Current reports, failed legacy
+fixture log, parity data and visual captures under Performance/Temporary/Reports/
+PsychicFieldFlow. Current user visual approval, actual multiplayer/audio feel,
+and clean full-game GPU performance remain unverified.
+
+2026-10-27: David approved the current visual direction and requested a fallback
+before further alterations. Durable stamp:Learning/Performance/
+PsychicFieldApproved20261027/ApprovedFallback.txt. The folder contains a verified
+76-entry source/artwork/shader/reference ZIP, per-file hash manifest and the
+installed package. Every archived source byte and the package copy were checked.
+Current installed DLL matches the previously tested73ECDC47...CF66D1E assembly.
+This acceptance resolves the earlier visual repeat-investigation subject.
+No production source, installed mod or gameplay was changed to create the stamp.

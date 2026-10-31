@@ -10,8 +10,10 @@ x64/
 x86/
 
 # tModLoader generated packages and logs
+.mgstats
 *.tmod
 *.tmod.bak
+SubWorlds/Saves/
 debugsaria*.txt
 SariaModLogs/
 
@@ -19,6 +21,10 @@ SariaModLogs/
 Performance/LiveCapture/*
 !Performance/LiveCapture/Capture-SariaClients.ps1
 Performance/HeapCaptures/
+Performance/Temporary/Logs/
+Performance/Temporary/Reports/
+Performance/Temporary/Builds/
+Performance/Temporary/LiveCapture/
 *.gcdump
 *.diagsession
 *.etl

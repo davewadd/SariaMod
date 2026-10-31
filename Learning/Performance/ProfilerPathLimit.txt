@@ -1,0 +1,29 @@
+2026-10-12: Visual Studio project evaluation failed on profiler test output.
+
+Cause: the profiler harness put a full GUID below a long fixture directory name.
+Its output reached 284 characters in this checkout. Compile Remove exclusions
+did not keep JSONL files out of the SDK's default None items. Visual Studio's
+MSBuild then failed with MSB4248 while expanding FullPath. The .NET command-line
+build accepted those paths, so that build alone did not verify project loading.
+
+Correction: SariaMod.csproj now excludes Performance/Temporary/Logs, Reports,
+Builds and LiveCapture from SDK default item enumeration. Active diagnostic
+source elsewhere in Performance/Temporary still compiles. The profiler harness
+uses Reports/Perf/<8-character ID> and checks every generated fixture file,
+including rollover output, is shorter than 240 characters.
+
+The two existing long fixture directories were moved to Reports/Perf/16a89759
+and Reports/Perf/fb26380a. File counts and total bytes were preserved. The move
+manifest is Performance/Temporary/Reports/ProfilerPaths/Moved.json.
+
+Verification: reproduced MSB4248 with Visual Studio 18 MSBuild before editing.
+After the project exclusion, the same project evaluation passed while the old
+overlong files were still present. No disposable output items were included;
+ToRemoveFrozenChilledPerformance.cs remained in Compile. Visual Studio design-
+time ResolveReferences passed. The staged mod build passed with 0 errors and
+127 existing warnings. The profiler harness passed 269 registry checks,
+20 writer/boundary checks and 22 automatic-capture checks. New fixture paths
+reached at most 222 characters. No files in Performance/Temporary remained at
+or above 260 characters. Logs are Performance/Temporary/Logs/ProfilerPaths-*.
+
+No gameplay code or installed mod package was changed by this correction.

@@ -1,0 +1,23 @@
+FlashBarrier performance, 2026-10-16
+
+Evidence: performance-spikes-20261016-202005-343-SP-11464.jsonl records FlashBarrier at 8.9195ms on update 803 and 131.0533ms on update 947, exactly 144 updates later. Update 947 takes 132.245ms overall, including only 0.045ms in the separate dust phase. This matches the original SetupFinishTick=144 and first Barrier.mp3 playback. The recording identifies the entity, not its individual internal calls, so sound decoding is a timing/code-based explanation rather than a recorded stack sample.
+
+Sounds/FlashBarrierAudio.cs now loads Barrier.mp3, FlashBarrierLoop and vanilla Item4 during client PostSetupContent using the existing asset repository. Nothing plays during preloading; dedicated servers skip audio. Existing sounds, pitches, volume, sequencing and near-tail overlap are unchanged.
+
+Dusts/PsychicShimmerDust.cs caches immutable geometry for up to eight radii, prepares the two normal barrier layouts during loading, calculates each orbit axis once per update, reuses exact startup rotations/pivots and reuses one scatter selection list. Particle counts, budgets, random selection order, alpha, lighting and native dust rendering remain intact. Idle ready barriers stop processing their finished startup pattern. FairyProjectile only scans shields for eligible threats, resolves the shield types once, and stops after the first reflection; hostility is cleared at that point in the original behavior as well.
+
+Verification used the same new harness with the saved pre-optimization DLL and the optimized DLL. The 1794-frame particle/light trace hashes are identical: 2D23227745BB62CA2FE888A62C06426D4F5373F9A11212DFC55C33135FD6A827. This includes exact float positions/velocities/rotations/scales, source frames, particle colors, active counts and lighting calls. Native sprite submission is unchanged. These are executable trace comparisons, not screenshots or a manual visual inspection.
+
+Focused CPU microbenchmarks, median microseconds/call across seven samples:
+Ready barrier AI: 0.4193 before, 0.1788 after.
+Expanded setup placements: 14.5714 before, 5.5554 after.
+Expanded orbit: 25.6250 before, 6.8756 after.
+Closing placements: 22.6017 before, 8.3685 after.
+Friendly projectile reflection path: 1.0184 before, 0.0210 after.
+The sampled steady-state cases allocate zero bytes per call. These timings exclude real native audio playback, native dust drawing and GPU work, and are not an end-to-end FPS measurement.
+
+Build: 115 warnings, zero errors. Focused locator/shared shimmer suite: 686379 assertions. Separate barrier suite: 21864 assertions, covering sound sequencing/preload, reflection (native traps, exclusions and homing), ownership, startup/recharge, teardown and multiplayer lifecycle. A direct generic Request hook did not intercept the asset call in the headless fixture; intercepting the actual PostSetupContent request instructions fixed the fixture without changing gameplay code.
+
+Staged build, saved baseline, tests and backups: Performance/Temporary/Builds/FlashBarrierPerf. Audit snapshots: Performance/Temporary/Reports/FlashBarrierPerf. Logs: Performance/Temporary/Logs/FlashBarrierPerf-*. Installed package MVID cb6db12f-9a6f-4cae-a8f1-f27e5431b66f matches the tested assembly. Installed SHA256 6643BF6DA740519C012A7D1977B75A4A70A8FB07E85891A0195833E25263A15A.
+
+The obsolete BarrierFinish and BarrierStartup staged builds, source snapshots and verification logs were removed after retaining the baseline needed here. Existing runtime captures and other tasks' diagnostics remain intact. A new live recording is still needed to verify hitch removal in the game; no manual gameplay/audio audition was performed.

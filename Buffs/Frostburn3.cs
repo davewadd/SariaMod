@@ -52,7 +52,7 @@ namespace SariaMod.Buffs
         public override void Update(NPC npc, ref int buffIndex)
         {
             npc.GetGlobalNPC<FairyGlobalNPC>().Frostburn2 = true;
-            FrozenNPCVisualManager.MarkNPCAsChilledLocal(npc.whoAmI);
+            FrozenNPCVisualManager.RefreshChilledEffect(npc.whoAmI);
             if (Main.rand.NextBool(2) && VisualDustLimiter.TryReserveColdDustSlot())
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius * sphereRadius));

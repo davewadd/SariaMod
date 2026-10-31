@@ -1,0 +1,113 @@
+Psychic field motion and GPU work, October 28, 2026
+
+Request and boundaries
+Optimize the actual repeated Testing Staff scene as well as nine active fields,
+nine simultaneous closing effects and 240 reserve spirits. Preserve artwork,
+animation, sound, movement, field linking, pellet rules and multiplayer behavior.
+User requested stronger reviewers. Whis supervised; GPT-6 Astra ultra Vegeta and
+Piccolo reviewed rendering and correctness. Omega Shenron served only as repeat
+manager after rejected exact-output attempts. Root made all changes and ran tests.
+Worked on the already authorized DavidAdditions checkout. No branches or pushes.
+
+Observed real capture
+Session 20261028-172426-070-SP-30684 was on the installed indexed build, not an old
+package. Across 26,830 deduplicated frames, field draw median/p95 was 1.490/2.362ms,
+but worst field draw was 67.911ms, including 63.700ms in PsychicSpriteSubmit.
+The burst coincided with reserves rising from 240 to 512 and active projectiles
+from 18 to 44. The old capture cannot establish exact field/retirement counts.
+Other hitches involved presentation, terrain and interface work. Do not sum
+nested timing categories or label every frame as a nine-field scene.
+
+Retained implementation
+1. Indexed field sprites reject only completely offscreen quads before changing
+   blend state. Original positions/UVs remain for every intersecting quad. The
+   check handles viewport origin, scissor, affine transforms, a two-pixel guard,
+   and conservatively retains unsupported/nonfinite cases. No mask4 UV cropping.
+   Rounded-zero-alpha field quads/ribbons also skip identity draw operations.
+2. A source-built unblurred shader skips the unused nine-sample halo calculation.
+   The original generic pixel program and vertex programs remain byte-identical.
+   Only masks0/3/4 without actual blur may use the specialized program. Hollow and
+   two-color rings, actual halos and ordinary nonindexed Psychic retain generic.
+3. When a sensitive item enters a blend batch, the renderer finishes its optimized
+   prefix, then keeps that batch on the original shader until a natural blend or
+   capacity boundary. This avoids repeated shader switches for nearby small lights.
+   Flush/Begin/Dispose reset bounded state; strip rows are reseeded after flushes.
+4. Performance captures now record active/moving/opening/closing fields, animation
+   clock, zoom and camera. Four field counts appear in the performance dashboard.
+   Diagnostic implementation remains in Performance/Calls/PsychicReserveDiagnostics.
+No new art, generated image assets, reduced spirit counts, new limits or gameplay
+changes. No persistent geometry/render-target cache or new GPU buffer allocation.
+
+Shader evidence and rejected approaches
+The original compiled pixel program is flattened: 738 instructions,18 texture
+samples,13 sincos,101 comparison/select instructions, no conditional flow control.
+The specialized program has175 instructions,2 texture samples,5 sincos,12 compares.
+These are static program counts, not a whole-GPU power or utilization measurement.
+
+Historical mask4 artwork cropping remains rejected (floor-grain interpolation
+changed, previously up to56/255 channel error). Do not retry UV cropping variants.
+The first unrestricted NoBlur wrapper failed125/144 moving hashes. Restricting to
+masks0/3/4 without correcting its arithmetic also failed125/144. A real-frame probe
+found RGB-only differences <=1/255 in at most326 of2,073,600 pixels; generic matched
+all original hashes. A white-tint isolated probe was insufficient to localize this.
+Vegeta identified the specialized inside-coverage constant as0x3F800001 rather than
+exact1.0(0x3F800000). Final color multiplication order was unchanged. Omega approved
+one bounded diagnostic: change that constant alone in a separate temporary XNB.
+It restored144/144 hashes. Production uses an explicit boolean bounds test only
+in the specialized helper, not a patched binary. Generic keeps the original step
+expression. Source-built restricted dispatch then passed144/144 as well.
+Restoring unrestricted NoBlur after this correction still failed29/144 complex
+moving frames, despite40 isolated mask/color/alpha cases passing. That route is
+rejected. Keep masks1/2 generic. Do not reopen it based solely on isolated probes.
+The accepted sticky batching mechanism is distinct: it preserves this proven
+partition and reduces transitions. Omega approved its bounded parity/timing trial.
+Dedicated streaming buffers and further shader/compiler experiments were deferred.
+
+Matched moving tests
+Tests/PsychicFieldMotionRuntimeTests advances GameUpdateCount, GlobalTime, real
+field authority movement, group separation, DrawingCenter interpolation and reserve
+routes. It includes native queued SpriteBatch handoffs before/after rear and late
+passes. Each scenario runs240 frames, opening then nine retirements at frame120,
+covering collapse and native eruption. Cameras move for moving scenes. Zooms are
+0.3,0.65,1,1.5. Scenes are nine fields/240 spirits, moving nine/240, moving27/512 and
+moving45/512, the latter representing five overlapping staff grids. All requested
+spirits remain active. Reference and candidate use the same inputs and original
+shader/assembly baseline. Tests run actual FNA D3D11 on this RTX2060 at1920x1080.
+These are effect-renderer and runtime tests, not whole-game FPS or power readings.
+
+Completed render median / p95 milliseconds at zoom1:
+Scene                 Baseline             Retained batch version
+Nine /240             15.504 /24.933        7.680 /11.956
+Moving nine /240      14.779 /23.220        7.195 /11.218
+Moving27 /512         24.398 /35.823        12.642 /20.900
+Moving45 /512         30.802 /53.863        16.230 /29.576
+Moving nine median improvement51.3%; moving45 improvement47.3%.
+Limit: moving45 at zoom0.3 improved median35.91->29.34ms, while p9543.842->43.750ms
+was effectively unchanged. Nine at zoom0.3 improved median11.96->10.85ms, p95
+18.67->17.03ms. Do not claim every dense phase is solved or zero performance impact.
+Full results and individual frames: Performance/Temporary/Reports/PsychicFieldMotion20261028/
+Comparison.csv, BaselineFrames.csv, BatchFrames.csv, BaselineExtendedFrames.csv,
+BatchExtendedFrames.csv, BatchMotion.log and BatchExtendedMotion.log.
+
+Verification and installation
+144 original moving-frame RGBA hashes plus48 extended hashes match exactly.
+FullRuntime.log:610,797 checks passed (runtime, multiplayer, cleanup, rendering).
+CapacityStress.log:2,987 passed, including34 prior stress hashes, seven mixed
+indexed/generic6000-point/4500-quad capacity/blend cases and40 shader color probes.
+Final fixed nine active+nine closing+240 spirits: completed median10.294ms,
+p9511.579ms; CPU median6.194ms; zero warm draw allocation. Staff512 update0.664ms,
+zero warm allocation. Moving tests have first-use FNA allocations, not a claim of
+zero allocations during startup. Subsequent warm scenes are allocation-free.
+Full build installed successfully with116 existing warnings and0errors.
+PackageCheck.log verifies BOTH the DLL and shader bytes in the installed tmod.
+Tested/installed DLL SHA256:
+C5DC87D08CDA452527B6C78CE851C3E8A85CC1EC3E1FBF5039AD3ED16F172016
+Tested/installed PsychicSprites.xnb SHA256:
+4D23D871F02132197350D46EEED7A43236363797DBDBE86B606C2E00D392DC59
+Generic pixel bytecode SHA256 (unchanged):
+813E7CC577AF7693F2793462679A173465973D65DCC10FCEFD8BAD3D9B1A7E40
+Specialized pixel bytecode SHA256:
+52037449814F288FFC5E93CB49A54EA96BFFCCE3709DB6F952FC4044E6C27599
+Installed at the existing tModLoader-1.4.3/Mods/SariaMod.tmod path. Reload is needed.
+No live game run of this new build has yet been observed. New captures can confirm
+remaining real-game costs using the added field-state counters.

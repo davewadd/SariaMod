@@ -54,6 +54,7 @@ namespace SariaMod.Items.Sapphire
         private const int ExpirationSwellStartTick = 5;
         internal const float ImageRadius = 28f;
         internal const float HitboxRadius = 28f;
+        internal const int ProjectileSize = 88;
         private readonly List<WaterBallDropletVisual> dropletVisuals = new List<WaterBallDropletVisual>(MaximumAttachedDroplets);
         private readonly List<WaterBallSplashDropletVisual> transitionSplashDroplets =
             new List<WaterBallSplashDropletVisual>(MaximumTransitionSplashDroplets);
@@ -64,6 +65,7 @@ namespace SariaMod.Items.Sapphire
         private int nextDropletSequence;
         private int nextTransitionSplashSequence;
         private int iceParticleTimer;
+        private int iceParticlePhase = -1;
         private bool spawnSnowParticleNext;
         private float disturbanceStrength;
         private float disturbancePhase;
@@ -82,17 +84,52 @@ namespace SariaMod.Items.Sapphire
 
         internal bool IsExpiring => expirationStarted;
 
+        internal bool IsExpirationFinalPhase => expirationBurstStarted;
+
+        internal bool IsExpirationComplete => expirationStarted
+            && expirationTimer >= WaterBallExpirationVisual.LifetimeTicks;
+
         internal bool IsStarting => startupActive;
 
         protected virtual bool IsIceImbued => false;
+
+        protected virtual Color FullyLitTint => Color.White;
+
+        /// <summary>
+        /// Active lifetime used by the WaterBall lifecycle. Specialized balls
+        /// can shorten or extend this without having the base startup and
+        /// release transitions restore the default lifetime.
+        /// </summary>
+        protected virtual int ActiveLifetimeTicks => LifetimeTicks;
+
+        protected virtual bool UsesStartupAnimation => true;
+
+        protected virtual bool UsesStationaryFormation => false;
+
+        protected virtual bool UsesExpirationAnimation => true;
+
+        protected virtual bool ReactsToEntityTransitions => true;
+
+        protected virtual bool UsesWaterBallVisualLayers => true;
+
+        protected virtual bool UsesWaterBallDroplets => true;
+
+        protected virtual int VisualAgeTicks => ActiveLifetimeTicks - Projectile.timeLeft;
+
+        protected virtual float VisualOpacityMultiplier => 1f;
+
+        internal virtual bool IsWaterActive => Projectile.scale > 0f && !IsStarting && !IsExpiring;
+
+        protected virtual Texture2D GetVisualTexture(Projectile layer)
+            => TextureAssets.Projectile[layer.type].Value;
 
         internal float VisualScale => startupActive
             ? GetStartupVisualScale()
             : Projectile.scale;
 
-        internal float VisualOpacity => startupActive
+        internal float VisualOpacity => VisualOpacityMultiplier * (startupActive
             ? GetStartupVisualOpacity()
-            : 1f;
+            : 1f);
 
         internal float ExpirationVisualScale
         {
@@ -142,15 +179,15 @@ namespace SariaMod.Items.Sapphire
 
         public override void SetDefaults()
         {
-            Projectile.width = 88;
-            Projectile.height = 88;
+            Projectile.width = ProjectileSize;
+            Projectile.height = ProjectileSize;
             Projectile.netImportant = true;
             Projectile.friendly = false;
             Projectile.hostile = false;
             Projectile.tileCollide = false;
             Projectile.ignoreWater = true;
             Projectile.penetrate = -1;
-            Projectile.timeLeft = LifetimeTicks;
+            Projectile.timeLeft = ActiveLifetimeTicks;
             Projectile.hide = true;
         }
 
@@ -164,7 +201,9 @@ namespace SariaMod.Items.Sapphire
 
         public override void OnSpawn(IEntitySource source)
         {
-            startupActive = Math.Abs(Projectile.ai[1] - StartupFlag) <= 0.01f;
+            WaterBallLiquidSystem.Invalidate();
+            startupActive = UsesStartupAnimation
+                && (UsesStationaryFormation || Math.Abs(Projectile.ai[1] - StartupFlag) <= 0.01f);
             if (startupActive)
             {
                 Projectile.scale = StartupStartingScale;
@@ -185,40 +224,40 @@ namespace SariaMod.Items.Sapphire
 
         private void CreateVisualLayers()
         {
-            if (visualLayersCreated || Main.myPlayer != Projectile.owner)
+            if (!UsesWaterBallVisualLayers || visualLayersCreated || Main.myPlayer != Projectile.owner)
                 return;
 
             visualLayersCreated = true;
 
             Projectile.NewProjectile(
                 Projectile.GetSource_FromThis(),
-                Projectile.position,
+                Projectile.Center,
                 Vector2.Zero,
                 ModContent.ProjectileType<WaterBallFrontOverlay>(),
                 0,
                 0f,
                 Projectile.owner,
-                Projectile.whoAmI);
+                Projectile.identity);
 
             Projectile.NewProjectile(
                 Projectile.GetSource_FromThis(),
-                Projectile.position,
+                Projectile.Center,
                 Vector2.Zero,
                 ModContent.ProjectileType<WaterBallFoamUnderlay>(),
                 0,
                 0f,
                 Projectile.owner,
-                Projectile.whoAmI);
+                Projectile.identity);
 
             Projectile.NewProjectile(
                 Projectile.GetSource_FromThis(),
-                Projectile.position,
+                Projectile.Center,
                 Vector2.Zero,
                 ModContent.ProjectileType<WaterBallFoam>(),
                 0,
                 0f,
                 Projectile.owner,
-                Projectile.whoAmI);
+                Projectile.identity);
         }
 
         internal void SynchronizeVisualLayerCenters()
@@ -260,7 +299,7 @@ namespace SariaMod.Items.Sapphire
                 return;
             }
 
-            if (!expirationStarted && Projectile.timeLeft <= 2)
+            if (UsesExpirationAnimation && !expirationStarted && Projectile.timeLeft <= 2)
                 BeginExpiration();
 
             if (expirationStarted)
@@ -297,14 +336,13 @@ namespace SariaMod.Items.Sapphire
                 float lightPulse = GetLightPulse(Projectile);
                 Lighting.AddLight(
                     Projectile.Center,
-                    new Vector3(0.05f, 0.55f, 0.8f) * lightPulse * Projectile.scale);
-                if (!expirationStarted)
-                {
+                    new Vector3(0.05f, 0.55f, 0.8f) * lightPulse * Projectile.scale * VisualOpacityMultiplier);
+                if (!expirationStarted && ReactsToEntityTransitions)
                     UpdateVisualDisturbance();
-                    if (IsIceImbued)
-                        UpdateIceImbuedVisuals();
-                }
-                UpdateDropletVisuals();
+                if (IsIceImbued)
+                    UpdateIceImbuedVisuals();
+                if (UsesWaterBallDroplets || expirationStarted)
+                    UpdateDropletVisuals();
             }
         }
 
@@ -327,7 +365,7 @@ namespace SariaMod.Items.Sapphire
             {
                 startupActive = true;
                 startupTimer = Math.Max(startupTimer, remoteStartupTimer);
-                Projectile.timeLeft = LifetimeTicks;
+                Projectile.timeLeft = ActiveLifetimeTicks;
             }
             else if (startupActive)
             {
@@ -366,7 +404,9 @@ namespace SariaMod.Items.Sapphire
             float visualScaleOverride = -1f,
             float visualOpacityOverride = -1f)
         {
-            Texture2D texture = TextureAssets.Projectile[visualProjectile.type].Value;
+            Texture2D texture = pulseSource?.ModProjectile is WaterBall waterBall
+                ? waterBall.GetVisualTexture(visualProjectile)
+                : TextureAssets.Projectile[visualProjectile.type].Value;
             Rectangle source = texture.Frame(
                 1,
                 Main.projFrames[visualProjectile.type],
@@ -387,6 +427,10 @@ namespace SariaMod.Items.Sapphire
 
             if (waveEdges)
             {
+                float reefStrength = 0f;
+                if (pulseSource?.ModProjectile is WaterSummon && visualProjectile.ModProjectile is WaterBallFoamUnderlay
+                    && WaterBallLiquidSystem.TryGetSummonField(pulseSource.Center, out WaterSummonField field, out _))
+                    reefStrength = field.AccentLights.CenterIntensity;
                 DrawEdgeWave(
                     texture,
                     source,
@@ -402,7 +446,8 @@ namespace SariaMod.Items.Sapphire
                         : visualProjectile.velocity.Length(),
                     spriteBatch,
                     disturbanceStrength,
-                    disturbancePhase);
+                    disturbancePhase,
+                    reefStrength);
             }
             else
             {
@@ -430,7 +475,8 @@ namespace SariaMod.Items.Sapphire
             float projectileSpeed,
             SpriteBatch spriteBatch,
             float disturbanceStrength,
-            float disturbancePhase)
+            float disturbancePhase,
+            float reefStrength = 0f)
         {
             int edgeWidth = Math.Min(10, source.Width / 5);
             int sliceHeight = 4;
@@ -480,7 +526,26 @@ namespace SariaMod.Items.Sapphire
                     * 0.75f
                     * disturbanceAmplitude);
 
-            spriteBatch.Draw(
+            if (reefStrength > 0f)
+            {
+                for (int y = 0; y < source.Height; y += sliceHeight)
+                {
+                    int height = Math.Min(sliceHeight, source.Height - y);
+                    for (int x = 0; x < centerSource.Width; x += 8)
+                    {
+                        int width = Math.Min(8, centerSource.Width - x);
+                        Vector2 local = new Vector2(x + width * 0.5f - centerSource.Width * 0.5f,
+                            y + height * 0.5f - source.Height * 0.5f);
+                        spriteBatch.Draw(texture,
+                            disturbedDrawPosition + (local * new Vector2(scaledWidth, scaledHeight)).RotatedBy(rotation),
+                            new Rectangle(centerSource.X + x, source.Y + y, width, height),
+                            WaterSummonReefColors.FoamColor(drawColor, local.RotatedBy(rotation), reefStrength),
+                            rotation, new Vector2(width * 0.5f, height * 0.5f),
+                            new Vector2(scaledWidth, scaledHeight), SpriteEffects.None, 0f);
+                    }
+                }
+            }
+            else spriteBatch.Draw(
                 texture,
                 disturbedDrawPosition,
                 centerSource,
@@ -540,7 +605,8 @@ namespace SariaMod.Items.Sapphire
                     texture,
                     leftPosition,
                     leftSource,
-                    drawColor,
+                    reefStrength > 0f ? WaterSummonReefColors.FoamColor(drawColor,
+                        (leftPosition - disturbedDrawPosition) / scale, reefStrength) : drawColor,
                     rotation,
                     new Vector2(edgeWidth * 0.5f, height * 0.5f),
                     new Vector2(scaledWidth, scaledHeight),
@@ -550,7 +616,8 @@ namespace SariaMod.Items.Sapphire
                     texture,
                     rightPosition,
                     rightSource,
-                    drawColor,
+                    reefStrength > 0f ? WaterSummonReefColors.FoamColor(drawColor,
+                        (rightPosition - disturbedDrawPosition) / scale, reefStrength) : drawColor,
                     rotation,
                     new Vector2(edgeWidth * 0.5f, height * 0.5f),
                     new Vector2(scaledWidth, scaledHeight),
@@ -561,15 +628,28 @@ namespace SariaMod.Items.Sapphire
 
         private void UpdateIceImbuedVisuals()
         {
-            if (Main.dedServ || expirationStarted)
+            if (Main.dedServ)
                 return;
+
+            int currentPhase = expirationStarted
+                ? 2
+                : startupActive
+                    ? 0
+                    : 1;
+            if (currentPhase != iceParticlePhase)
+            {
+                iceParticlePhase = currentPhase;
+                iceParticleTimer = 0;
+            }
 
             iceParticleTimer++;
             if (iceParticleTimer < IceParticleSpawnInterval)
                 return;
 
             iceParticleTimer = 0;
-            if (!VisualDustLimiter.TryReserveColdDustSlot())
+            if (IsIceImbued
+                ? !VisualDustLimiter.TryReserveChilledWaterBallDustSlot()
+                : !VisualDustLimiter.TryReserveColdDustSlot())
                 return;
 
             float angle = Main.rand.NextFloat(MathHelper.TwoPi);
@@ -588,6 +668,16 @@ namespace SariaMod.Items.Sapphire
                 dustType,
                 Main.rand.NextVector2Circular(0.45f, 0.45f),
                 Scale: 1.6f);
+        }
+
+        internal virtual void DisturbSurface(Vector2 position, float strength)
+            => AddVisualDisturbance(0.3f * strength);
+
+        protected void AddVisualDisturbance(float strength, float phaseShift = 0.8f)
+        {
+            disturbanceStrength = MathHelper.Clamp(
+                disturbanceStrength + strength, 0f, MaximumDisturbanceStrength);
+            disturbancePhase += phaseShift;
         }
 
         private void UpdateVisualDisturbance()
@@ -654,12 +744,7 @@ namespace SariaMod.Items.Sapphire
 
             if (transitionCount > 0)
             {
-                disturbanceStrength = MathHelper.Clamp(
-                    disturbanceStrength
-                        + DisturbancePerTransition * transitionCount,
-                    0f,
-                    MaximumDisturbanceStrength);
-                disturbancePhase += transitionCount * 0.8f;
+                AddVisualDisturbance(DisturbancePerTransition * transitionCount, transitionCount * 0.8f);
                 SpawnTransitionSplashDroplets(transitionCount);
             }
 
@@ -704,7 +789,7 @@ namespace SariaMod.Items.Sapphire
                     continue;
 
                 if (waterBall.ModProjectile is WaterBall waterBallMod
-                    && (waterBallMod.IsStarting || waterBallMod.IsExpiring))
+                    && !waterBallMod.IsWaterActive)
                 {
                     continue;
                 }
@@ -748,7 +833,7 @@ namespace SariaMod.Items.Sapphire
                     continue;
 
                 if (waterBall.ModProjectile is WaterBall waterBallMod
-                    && (waterBallMod.IsStarting || waterBallMod.IsExpiring))
+                    && !waterBallMod.IsWaterActive)
                 {
                     continue;
                 }
@@ -767,7 +852,7 @@ namespace SariaMod.Items.Sapphire
 
         private bool IsInsideWaterBall(Rectangle targetHitbox)
         {
-            if (startupActive || expirationStarted)
+            if (!IsWaterActive)
                 return false;
 
             return SapphireBarrierHealing.IntersectsBarrierCircle(
@@ -787,8 +872,9 @@ namespace SariaMod.Items.Sapphire
         internal static bool ShouldIgnoreProjectileForWaterInteraction(Projectile projectile)
         {
             return projectile.hide
+                || projectile.ModProjectile is HealCursor or HealCursorVisual
                 || IsWaterBallVisualProjectile(projectile)
-                || projectile.type == ModContent.ProjectileType<WaterBarrier>()
+                || projectile.ModProjectile is WaterBarrier
                 || projectile.type == ModContent.ProjectileType<WaterBarrier2>()
                 || projectile.type == ModContent.ProjectileType<WaterBarrier3>()
                 || projectile.type == ModContent.ProjectileType<WaterBarrierSmall>();
@@ -798,6 +884,26 @@ namespace SariaMod.Items.Sapphire
         {
             return ShouldIgnoreProjectileForWaterInteraction(projectile)
                 || projectile.alpha >= 255;
+        }
+
+        internal static Color GetWaterBallTint(Projectile visualProjectile)
+        {
+            if (visualProjectile != null
+                && visualProjectile.ModProjectile is WaterBall waterBall)
+            {
+                return waterBall.FullyLitTint;
+            }
+
+            return Color.White;
+        }
+
+        internal static Color ApplyWaterBallTint(Color color, Color tint)
+        {
+            return new Color(
+                (byte)(color.R * tint.R / 255),
+                (byte)(color.G * tint.G / 255),
+                (byte)(color.B * tint.B / 255),
+                color.A);
         }
 
         internal static Color ApplyWaterBallLighting(Color color, Color lightColor)
@@ -815,6 +921,20 @@ namespace SariaMod.Items.Sapphire
             return Color.Lerp(lightColor, Color.White, 0.35f);
         }
 
+        internal static float GetWaterBallPulseBrightness(
+            Projectile visualProjectile,
+            float inversePulseMinimum)
+        {
+            float pulse = (GetLightPulse(visualProjectile) - 0.8f) / 0.2f;
+            return MathHelper.Clamp(
+                MathHelper.Lerp(
+                    inversePulseMinimum,
+                    1f,
+                    1f - pulse),
+                0f,
+                1f);
+        }
+
         private static float GetLightPulse(Projectile visualProjectile)
         {
             return 0.8f
@@ -826,13 +946,15 @@ namespace SariaMod.Items.Sapphire
             Projectile visualProjectile,
             float inversePulseMinimum)
         {
-            float pulse = (GetLightPulse(visualProjectile) - 0.8f) / 0.2f;
-            float brightness = MathHelper.Lerp(
-                inversePulseMinimum,
-                1f,
-                1f - pulse);
-            byte channel = (byte)(255f * MathHelper.Clamp(brightness, 0f, 1f));
-            return new Color(channel, channel, channel, 255);
+            float brightness = GetWaterBallPulseBrightness(
+                visualProjectile,
+                inversePulseMinimum);
+            Color tint = GetWaterBallTint(visualProjectile);
+            return new Color(
+                (byte)(tint.R * brightness),
+                (byte)(tint.G * brightness),
+                (byte)(tint.B * brightness),
+                255);
         }
 
         public override bool PreDraw(ref Color lightColor)
@@ -845,7 +967,7 @@ namespace SariaMod.Items.Sapphire
         private void UpdateStartupPhase()
         {
             startupTimer = Math.Min(startupTimer + 1, StartupPhaseTicks);
-            Projectile.timeLeft = LifetimeTicks;
+            Projectile.timeLeft = ActiveLifetimeTicks;
 
             if (!Main.dedServ)
             {
@@ -901,6 +1023,15 @@ namespace SariaMod.Items.Sapphire
 
         private bool ShouldStartActivePhase()
         {
+            // ai[0] names Saria's slot on the owner, not on other machines.
+            // Observers and the server receive the owner's phase in ExtraAI.
+            if (Main.netMode == NetmodeID.Server
+                || (Main.netMode == NetmodeID.MultiplayerClient && Projectile.owner != Main.myPlayer))
+                return false;
+
+            if (UsesStationaryFormation)
+                return startupTimer >= StartupFormationTicks;
+
             int parentIndex = (int)Projectile.ai[0];
             if (Projectile.ai[0] >= 0f
                 && Main.projectile.IndexInRange(parentIndex)
@@ -925,7 +1056,7 @@ namespace SariaMod.Items.Sapphire
             Projectile.scale = StartupEndingScale;
             Projectile.frame = 0;
             Projectile.frameCounter = 0;
-            Projectile.timeLeft = LifetimeTicks;
+            Projectile.timeLeft = ActiveLifetimeTicks;
             CreateVisualLayers();
 
             if (playSound && !Main.dedServ && Main.myPlayer == Projectile.owner)
@@ -978,19 +1109,22 @@ namespace SariaMod.Items.Sapphire
             startupVisual.DrawGlobs(
                 Projectile,
                 VisualScale,
-                VisualOpacity);
+                VisualOpacity,
+                GetWaterBallTint(Projectile));
         }
 
         private void UpdateDropletVisuals()
         {
             if (!expirationStarted)
             {
-                int elapsedTicks = LifetimeTicks - Projectile.timeLeft;
+                int elapsedTicks = VisualAgeTicks;
                 if (elapsedTicks >= nextDropletSpawnTick)
                 {
                     int sequence = nextDropletSequence++;
                     nextDropletSpawnTick += DropletSpawnInterval;
-                    if (dropletVisuals.Count < MaximumAttachedDroplets)
+                    int capacity = WaterBallLiquidSystem.IntersectsSummonField(Projectile.Center, 0f, 0f)
+                        ? 16 : MaximumAttachedDroplets;
+                    if (dropletVisuals.Count < capacity)
                     {
                         dropletVisuals.Add(
                             WaterBallDropletVisual.Create(Projectile, sequence));
@@ -1054,17 +1188,22 @@ namespace SariaMod.Items.Sapphire
 
             Color attachedPulseColor =
                 GetFullyLitWaterBallColor(Projectile, 0.9f);
+            Color waterBallTint = GetWaterBallTint(Projectile);
             for (int i = 0; i < dropletVisuals.Count; i++)
                 dropletVisuals[i].Draw(
                     lightColor,
-                    attachedPulseColor);
+                    attachedPulseColor,
+                    waterBallTint,
+                    VisualOpacityMultiplier);
 
             for (int i = 0; i < transitionSplashDroplets.Count; i++)
-                transitionSplashDroplets[i].Draw(lightColor);
+                transitionSplashDroplets[i].Draw(
+                    lightColor,
+                    waterBallTint);
 
         }
 
-        internal void DrawWorldBaseLayer(Color lightColor, SpriteBatch spriteBatch)
+        internal virtual void DrawWorldBaseLayer(Color lightColor, SpriteBatch spriteBatch)
         {
             if (Main.dedServ || expirationStarted)
                 return;
@@ -1082,7 +1221,7 @@ namespace SariaMod.Items.Sapphire
                 visualOpacityOverride: VisualOpacity);
         }
 
-        internal void DrawWorldForegroundLayers(Color lightColor, SpriteBatch spriteBatch)
+        internal virtual void DrawWorldForegroundLayers(Color lightColor, SpriteBatch spriteBatch)
         {
             if (Main.dedServ)
                 return;
@@ -1162,6 +1301,10 @@ namespace SariaMod.Items.Sapphire
 
         private Projectile FindVisualChild<T>()
             where T : ModProjectile
+            => FindVisualChild<T>(Projectile);
+
+        internal static Projectile FindVisualChild<T>(Projectile parent)
+            where T : ModProjectile
         {
             int childType = ModContent.ProjectileType<T>();
             for (int i = 0; i < Main.maxProjectiles; i++)
@@ -1169,8 +1312,12 @@ namespace SariaMod.Items.Sapphire
                 Projectile child = Main.projectile[i];
                 if (child.active
                     && child.type == childType
-                    && (int)child.ai[0] == Projectile.whoAmI)
+                    && child.owner == parent.owner
+                    && child.ai[0] == parent.identity
+                    && child.ModProjectile is WaterBallVisualLayer layer
+                    && layer.MatchesParent(parent))
                 {
+                    layer.SynchronizeWithParent(parent);
                     return child;
                 }
             }
@@ -1200,6 +1347,9 @@ namespace SariaMod.Items.Sapphire
 
         private void InitializeExpirationVisual(string trigger, bool playEffects)
         {
+            startupActive = false;
+            startupTimer = 0;
+            startupVisual = null;
             expirationVisual = Main.dedServ
                 ? null
                 : WaterBallExpirationVisual.Create(Projectile);
@@ -1219,7 +1369,7 @@ namespace SariaMod.Items.Sapphire
 
         public override bool PreKill(int timeLeft)
         {
-            if (!expirationStarted && timeLeft <= 1)
+            if (UsesExpirationAnimation && !expirationStarted && timeLeft <= 1)
             {
                 BeginExpiration("PreKill");
                 return false;

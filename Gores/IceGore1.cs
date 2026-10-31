@@ -27,6 +27,7 @@ namespace SariaMod.Gores
                 return;
 
             Vector2 burstPosition = gore.position;
+            float burstScale = gore.scale;
             bool committed = FrozenGoreSystem.TryCommitIceGore1NaturalCompletion(gore);
 
             // Main.gore[] slots are mutable and may be reused synchronously by the
@@ -34,12 +35,13 @@ namespace SariaMod.Gores
             // captured position so a reused child can never be deactivated here.
             gore.active = false;
             if (committed)
-                CompleteBurstAt(burstPosition, allowChildGores);
+                CompleteBurstAt(burstPosition, allowChildGores, burstScale);
         }
 
         internal static void CompleteBurstAt(
             Vector2 position,
-            bool allowChildGores)
+            bool allowChildGores,
+            float childScale = 2f)
         {
             const int childGoreCount = 3;
             if (allowChildGores
@@ -66,7 +68,7 @@ namespace SariaMod.Gores
                             position,
                             new Vector2(Main.rand.Next(-6, 7), Main.rand.Next(-6, 7)),
                             childGoreType,
-                            2f);
+                            childScale);
                         if (goreIndex >= 0 && goreIndex < Main.maxGore)
                         {
                             FrozenGoreSystem.RegisterAppearanceOnlyGore(Main.gore[goreIndex]);
@@ -97,8 +99,7 @@ namespace SariaMod.Gores
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
                 Dust.NewDust(new Vector2((gore.position.X) + radius * (float)Math.Cos(angle), (gore.position.Y) + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Snow2>(), 0f, 0f, 0, default(Color), 1.5f);
             }
-            float light = 0.8f;
-            Lighting.AddLight(gore.position, light, light, light);
+            FrozenGoreSystem.AddIceGoreLight(gore, gore.position, 1f);
             // Optional: Make the gore freeze in place after a few ticks.
             // if (gore.timeLeft > 80)
             // {

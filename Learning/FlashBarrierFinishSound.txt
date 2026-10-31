@@ -1,0 +1,39 @@
+FlashBarrier finish sound and small-core shimmer, 2026-10-16
+
+Use the supplied Sounds/Barrier.mp3 for FinishSweepSound. The installed tModLoader registers MP3Reader for .mp3 assets, so conversion is unnecessary. Preserve the existing 0.35 volume and phase-specific pitch. Opening and impact cues retain their existing sounds.
+
+The small ready core uses PsychicShimmerDust.UpdateOrbitPattern, the same two counterclockwise rim highlights as the expanded barrier. Begin after SetupShimmerTicks so the original outward reveal reaches the edge first. Use the repeating game clock so a long-lived core does not stop rotating when the network phase age reaches its cap.
+
+An initial edit applied the reveal guard to the phase-entry sound block instead of the new orbit call. The initial-audio regression check caught this; restore phase-entry behavior and guard only the orbit call. The final focused suite passes startup, finish/recharge sounds, persistent rotating edges, impact protection, cleanup and observer timing.
+
+The full shared harness stops at CheckLinkCableAttackEmission expecting a form-zero shot at frame 47. Current SariaResources starts its psychic attack sequence at frame 48. This task does not modify that attack or its test.
+
+The shared bin output changed during verification. Build with OutputPath and IntermediateOutputPath under Performance/Temporary/Builds/BarrierFinish and test a separate copy of that assembly. Final focused run passed 686336 assertions; build succeeded with 115 warnings and no errors. Package MVID fc42fc17-cdbe-49c7-ab1b-43a00d468463 matches the tested assembly.
+
+Also qualified Terraria.Main.dedServ in PerformanceProfiler to resolve the compilation error encountered before testing. Removed the completed prior WaterDashDrift task's disposable reports and staged builds only.
+
+Installed to tModLoader-1.4.3/Mods/SariaMod.tmod. SHA256 3E75848F301750827142B528C564D8C52A84CBFC8CAF4C047D95CAB1128FBB8E. No manual in-game audio or visual check was performed.
+
+Follow-up correction, 2026-10-16:
+The user wanted the small-core orbit only during startup, not a persistent player effect. Orbit now runs after the outward reveal reaches the rim, then releases its held particles into their existing exit animation at the finish. Startup is fully clear by its original endpoint. Expanded-barrier orbit is unchanged. Late completed-startup snapshots do not recreate the orbit.
+
+Restore SoundID.Item4 as the finishing cue. Schedule the supplied Barrier sound near the end of Item4, with roughly 80ms overlap, using its loaded duration and actual playback pitch (including vanilla pitch variation). Delays are local to the barrier, run once, and cancel when its owner disappears, it is killed, or the game returns to the menu. Keep the opening, impact and loop behavior intact.
+
+Validation: isolated build succeeded with 115 warnings and no errors. Focused suite passed 686374 assertions, including rotating startup, complete retirement, restored finish cue, delayed accents for opening/closing/recharge, cancellation, and late observer suppression. No manual audio audition. Package MVID ee029077-9ab4-4504-ad72-5083274c05ba verified against tested assembly. Installed SHA256 7AA145C06D72DDCCB356BC4A53BDB12F664EB9F3FD615236E1D60153D83359A9. Current temporary records use Performance/Temporary/Builds/BarrierStartup, Reports/BarrierStartup and Logs/BarrierStartup-*.
+Midpoint correction, 2026-10-17:
+The near-ending overlap still sounded too late. Schedule the Barrier accent at 50% of the original Item4 cue's actual pitch-adjusted duration, replacing the previous 80ms-tail calculation. Keep both sounds, pitches, volumes, lifecycle cancellation and the previous performance changes intact. The 618ms test cue schedules at 17 updates for pitch +0.15 and 21 updates for pitch -0.15.
+Validation: isolated build passed with 115 warnings and no errors; 21864 focused barrier assertions passed, including exact onset and one-time playback. Packaged MVID 2f81f43a-8147-4ad0-aff9-4330c1438559 matches the tested assembly. Installation is pending because tModLoader has SariaMod.tmod locked; user was asked to close it. No manual in-game audio audition. Staged package and logs remain under Performance/Temporary/Builds/BarrierMidpoint and Performance/Temporary/Logs/BarrierMidpoint-*.
+
+Midpoint update installed after the user closed tModLoader, 2026-10-17. Installed package matches the verified staged package byte-for-byte, SHA256 8BFB55777A090BEC2F340783C156A9185A041DF742EE4D03F9615CB6823B2727. Installation is no longer pending.
+Simultaneous finish correction, 2026-10-17:
+The user still found the midpoint accent too late and explicitly requested both sounds at the same time. FinishSweepSound now stops its loop and immediately plays Item4 and Barrier in the same call, with the existing volume, pitch and position. Removed the obsolete delay fields, update method and cleanup assignments. This supersedes both the 80ms-tail and midpoint approaches. Test event logging now records both cues, verifying the stop/magic/barrier order in the same update for setup, closing and recharge and no subsequent repeat.
+Validation: isolated build passed with 115 warnings and no errors. Focused suite passed 21865 barrier assertions; package MVID f9743444-a5b8-4216-91e7-225a3395a948 matches the tested assembly. Installation pending because tModLoader locks the destination package; user was asked to close it. No manual audio audition. Current staged package and records are in Performance/Temporary/Builds/BarrierTogether and Performance/Temporary/Logs/BarrierTogether-*.
+
+Installation remained locked after the user's close confirmation and a retry. Read-only process inspection found dotnet.exe PID 30404 running tModLoader.dll. Asked the user to finish closing it or authorize ending that specific remaining game process. No process was stopped; installation remains pending.
+
+Simultaneous finish update installed successfully after the user fully closed the remaining game process, 2026-10-17. Installed package SHA256 3C1FC667F664485214C1C4B11648821690222D57B39780B07D71C3CC83799410 matches the tested package. Installation is no longer pending.
+Original sound restored by user preference, 2026-10-17:
+Removed the added Barrier sound from FinishSweepSound and removed its content preload. The original Item4 finishing cue retains the same volume, pitch, position and loop-stop timing. The supplied Barrier.mp3 asset is preserved for possible future use, with no runtime callers. Other barrier performance improvements and visuals are unchanged.
+Validation: isolated build passed with 115 warnings and no errors; 21864 focused barrier assertions passed, including absence of the removed sound across setup, closing, recharge and staff preview, and loading only the retained custom loop. Package MVID ccb68613-19b3-45f0-9176-c89d89afe6b8 matches the tested assembly. Installation is pending because tModLoader locks SariaMod.tmod; user was asked to fully exit it. No manual audio audition. Current staging and logs use Performance/Temporary/Builds/BarrierOriginalSound and Performance/Temporary/Logs/BarrierOriginalSound-*. Removed obsolete BarrierMidpoint and BarrierTogether staged builds and logs; the current task preserves a backup of the previously installed package.
+
+Original-sound-only update installed successfully after the user fully closed tModLoader, 2026-10-17. Installed package SHA256 78C6A716EDFB12453EC1DA171413028425133029CFB1AF654B573860BEBAE965 matches the tested staged package. Installation is no longer pending.

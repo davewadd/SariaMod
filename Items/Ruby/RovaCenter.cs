@@ -19,12 +19,13 @@ namespace SariaMod.Items.Ruby
     /// <summary>
     /// RovaCenter: the stationary fire emitter spawned after a successful charge.
     /// States:
-    ///   0 = Firing (beam just spawned, following cursor)
+    ///   0 = Firing (beam just spawned)
     ///   1 = Cooldown (beam expired, idle)
     ///   2 = Auto-aim (no player input for 10s, auto-targets enemy)
-    ///   3 = Manual-override (player charges while RovaCenter exists, beam aims at ztarget4)
+    ///   3 = Manual guidance (right-hold target within beam range, or red charge marker)
     /// </summary>
-    public class RovaCenter : ModProjectile
+    [SariaSentry("Rova", MarkerColor = SariaSentryMarkerColor.Fire)]
+    public partial class RovaCenter : ModProjectile
     {
         private int StateTimer;
         private int BeamCooldownTimer;
@@ -35,6 +36,8 @@ namespace SariaMod.Items.Ruby
         private bool InitialAimSet;
         private bool NextBeamAutoRotates;
         private int AutoTargetNpcIndex = -1;
+        private ulong NextAutomaticSearchTick;
+        private ulong NextAutomaticFireCheckTick;
         private bool DespawnEruptionSpawned;
         private int _idleTimer;
         private int ZtargetProjectileIndex = -1;
@@ -50,10 +53,10 @@ namespace SariaMod.Items.Ruby
         // ChargeFire2 finishes before firing.
         private const int ChargeFire1SoundDurationTicks = 102;
         private const int DelayAfterChargeFire1Ticks = 60;
-        private const int ChargeFire2StartTicks = ChargeFire1SoundDurationTicks + DelayAfterChargeFire1Ticks;
+        internal const int ChargeFire2StartTicks = ChargeFire1SoundDurationTicks + DelayAfterChargeFire1Ticks;
         private const int ChargeFire2SoundDurationTicks = 36;
         private const int BeamDelayAfterChargeFire2Ticks = ChargeFire2SoundDurationTicks + 30;
-        private const int ChargeStartupTicks = ChargeFire2StartTicks + BeamDelayAfterChargeFire2Ticks;
+        internal const int ChargeStartupTicks = ChargeFire2StartTicks + BeamDelayAfterChargeFire2Ticks;
         private const int DesiredBeamIntervalTicks = 10 * 60; // 10 seconds from one beam ending to the next beam firing
         private const int MinimumPostBeamChargeDelayTicks = 360; // 6 seconds before a new charge may begin
         private const int NextChargeDelayTicks = DesiredBeamIntervalTicks - ChargeStartupTicks;
@@ -83,6 +86,12 @@ namespace SariaMod.Items.Ruby
         private bool SuppressLinkedCleanup;
         internal bool SuppressDespawnEruption;
         public bool ChargeFire2StartedValue => ChargeFire2Started;
+        internal int CoreVisualChargeTimer => StateTimer;
+        internal bool CoreVisualCharging => !BeamFired;
+        internal bool CoreVisualForming => !BeamFired && BeamShotSequence == 0;
+        internal bool CoreVisualResting => BeamFired && !AwaitingBeamConfirmation && BeamCooldownTimer > 0;
+        internal int CoreVisualCooldownTicks => BeamCooldownTimer;
+        internal int CoreVisualPrechargeTicks => BeamCooldownTimer - (NextChargeDelayTicks - 30);
         internal int BeamShotSequenceValue => BeamShotSequence;
         internal int CenterEpochValue => CenterEpoch;
         internal int ActiveBeamIdentityValue => ActiveBeamIdentity;
@@ -234,6 +243,7 @@ namespace SariaMod.Items.Ruby
 
         public override void AI()
         {
+            if (this is TestingStaffRovaCenter) { UpdateStaffTest(); return; }
             Player player = Main.player[Projectile.owner];
             bool isGameplayAuthority = Main.netMode != NetmodeID.MultiplayerClient;
 
@@ -352,7 +362,6 @@ namespace SariaMod.Items.Ruby
 
             RovaLavaCoreVisual.Update(Projectile);
 
-            // Check if player is holding left-click with the HealBall while RovaCenter exists.
             FairyPlayer modPlayer = player.Fairy();
             bool rightMouseBlocksCharge = modPlayer.LinkCable
                 ? Main.myPlayer == Projectile.owner
@@ -361,27 +370,31 @@ namespace SariaMod.Items.Ruby
             bool playerCharging = modPlayer.SariaLeftControlDown
                 && player.HeldItem.type == ModContent.ItemType<HealBall>()
                 && !rightMouseBlocksCharge;
-
-            // Check if player is right-click targeting (ztarget exists)
-            bool hasRightClickTarget =
-                !modPlayer.LinkCable && player.HasMinionAttackTargetNPC;
-
-            // Look for ztarget4 for manual override
             int foundZtarget4 = FindOwnedZtarget4();
             if (!playerCharging
                 && modPlayer.LinkCable
                 && player.HeldItem.type == ModContent.ItemType<HealBall>()
                 && foundZtarget4 >= 0)
             {
-                // Link Cable deliberately suppresses player.channel. The synchronized
-                // charge target is the server/observer proof that Saria is charging.
+                // Link Cable uses the synchronized marker as proof of charging.
                 playerCharging = true;
             }
+
+            bool hasChargeTarget = foundZtarget4 >= 0 && playerCharging;
+            bool hasRightClickTarget =
+                !modPlayer.LinkCable && player.HasMinionAttackTargetNPC;
+            bool hasGuideTarget = Projectile.TryGetOwnedZtargetRealTarget(
+                BeamRange, out Vector2 guideTargetCenter)
+                && Vector2.DistanceSquared(Projectile.Center, guideTargetCenter) > 0.0001f;
 
             if (!InitialAimSet)
             {
                 InitialAimSet = true;
-                if (foundZtarget4 >= 0)
+                if (hasGuideTarget)
+                {
+                    TargetAngle = (guideTargetCenter - Projectile.Center).ToRotation();
+                }
+                else if (foundZtarget4 >= 0)
                 {
                     TargetAngle = (Main.projectile[foundZtarget4].Center - Projectile.Center).ToRotation();
                 }
@@ -499,7 +512,7 @@ namespace SariaMod.Items.Ruby
 
             // A beam has to finish before its cooldown can advance. This timer is
             // intentionally measured from the end of the last beam, so holding
-            // Ztarget4 cannot immediately fire another beam.
+            // the red charge marker cannot immediately fire another beam.
             if (BeamFired
                 && !hasActiveBeam
                 && !AwaitingBeamConfirmation
@@ -511,7 +524,7 @@ namespace SariaMod.Items.Ruby
             // Start the next charge at 10 seconds minus the charge sequence.
             // The resulting 372-tick delay is also later than the six-second
             // minimum requested after a beam ends.
-            bool manualAttackRequested = foundZtarget4 >= 0 && playerCharging;
+            bool manualAttackRequested = hasGuideTarget || hasChargeTarget;
             bool canBeginNextCharge = isGameplayAuthority
                 && BeamFired
                 && !AwaitingBeamConfirmation
@@ -539,36 +552,38 @@ namespace SariaMod.Items.Ruby
             }
 
             // Auto-fire can only sweep clockwise. Keep its starting angle
-            // counterclockwise of the chosen enemy by exactly the angle the
-            // beam will rotate while its head travels to that distance.
-            if (isGameplayAuthority && NextBeamAutoRotates && !BeamFired && !hasActiveBeam)
+            // counterclockwise of the predicted enemy, allowing the beam to
+            // reach past its hitbox before the sweep crosses it.
+            if (isGameplayAuthority && !BeamFired && !hasActiveBeam)
             {
-                NPC automaticTarget = GetTrackedAutomaticTarget();
-                if (automaticTarget != null)
-                    UpdateAutomaticSweepAim(automaticTarget);
+                if (hasGuideTarget || foundZtarget4 >= 0)
+                {
+                    Vector2 cursorCenter = hasGuideTarget ? guideTargetCenter : Main.projectile[foundZtarget4].Center;
+                    SetManualLaunchAim(cursorCenter);
+                }
+                else if (NextBeamAutoRotates)
+                {
+                    NPC automaticTarget = GetTrackedAutomaticTarget();
+                    if (automaticTarget != null)
+                        UpdateAutomaticSweepAim(automaticTarget);
+                }
             }
 
             // STATE: FIRING (State 0)
-            // Beam fires one second after ChargeFire2 finishes.
+            // Both inner sprite layers settle before the existing charge delay expires.
             if (isGameplayAuthority
                 && ChargeFire2Started
                 && StateTimer > ChargeStartupTicks
                 && !BeamFired
                 && !hasActiveBeam)
             {
-                // A manual target can disappear while the shared startup is
-                // still playing. Decide the fallback here, before the beam is
-                // created, so this changes only the upcoming shot. Losing
-                // Ztarget4 after a beam already exists keeps its established
-                // straight-ahead behavior in RovaBeam.
-                if (foundZtarget4 < 0 && !NextBeamAutoRotates)
+                // Charging commits this shot. Refresh automatic aim if a
+                // reachable enemy remains; otherwise sweep from the last aim
+                // instead of waiting indefinitely for another target.
+                if (!hasGuideTarget && foundZtarget4 < 0)
                 {
-                    NPC automaticTarget = GetTrackedAutomaticTarget();
-                    if (automaticTarget != null)
-                        UpdateAutomaticSweepAim(automaticTarget);
-
+                    TryPrepareAutomaticShot();
                     NextBeamAutoRotates = true;
-                    RovaProjectileLink.SyncState(Projectile);
                 }
 
                 BeamShotSequence =
@@ -602,13 +617,13 @@ namespace SariaMod.Items.Ruby
                 }
             }
 
-            // STATE: MANUAL OVERRIDE - player holds left-click while RovaCenter exists
-            if (foundZtarget4 >= 0 && playerCharging)
+            // Right-hold guidance takes priority; the red marker still aims normally.
+            if (hasGuideTarget || hasChargeTarget)
             {
-                // ztarget4 is present but no charge countdown starts
-                // Instead, RovaCenter aims beam at ztarget4 position
-                Projectile ztarget = Main.projectile[foundZtarget4];
-                Vector2 toTarget = ztarget.Center - Projectile.Center;
+                Vector2 targetCenter = hasGuideTarget
+                    ? guideTargetCenter
+                    : Main.projectile[foundZtarget4].Center;
+                Vector2 toTarget = targetCenter - Projectile.Center;
                 TargetAngle = toTarget.ToRotation();
 
                 // Continuously rotate toward target so next beam starts at correct angle
@@ -620,8 +635,8 @@ namespace SariaMod.Items.Ruby
 
                 // The shared charge sequence fires the beam when it completes.
             }
-            // RIGHT-CLICK TARGETING: aim beam at ztarget (right-click hold target)
-            else if (hasRightClickTarget && !playerCharging)
+            // Preserve the selected-NPC fallback when no guide is in range.
+            else if (hasRightClickTarget && !playerCharging && !NextBeamAutoRotates)
             {
                 NPC targetNpc = Main.npc[player.MinionAttackTargetNPC];
                 if (targetNpc.active)
@@ -799,13 +814,20 @@ namespace SariaMod.Items.Ruby
 
         private NPC FindVisibleAutoTarget()
         {
-            NPC nearestEnemy = null;
-            float nearestDistanceSquared = BeamRange * BeamRange;
+            if (Main.GameUpdateCount < NextAutomaticSearchTick) return null;
+            NextAutomaticSearchTick = Main.GameUpdateCount + 12;
+            return FindReachableAutomaticTarget();
+        }
+
+        private NPC FindReachableAutomaticTarget(int excludedNpc = -1)
+        {
+            Span<(float DistanceSquared, int Index)> candidates = stackalloc (float, int)[Main.maxNPCs];
+            int count = 0;
 
             for (int i = 0; i < Main.maxNPCs; i++)
             {
                 NPC npc = Main.npc[i];
-                if (!npc.active)
+                if (!npc.active || i == excludedNpc)
                     continue;
 
                 bool isTargetDummy = npc.type == NPCID.TargetDummy;
@@ -813,17 +835,39 @@ namespace SariaMod.Items.Ruby
                     continue;
 
                 float distanceSquared = Vector2.DistanceSquared(Projectile.Center, npc.Center);
-                if (distanceSquared >= nearestDistanceSquared)
+                if (distanceSquared >= BeamRange * BeamRange)
                     continue;
-
-                if (!Collision.CanHitLine(Projectile.Center, 1, 1, npc.Center, 1, 1))
-                    continue;
-
-                nearestDistanceSquared = distanceSquared;
-                nearestEnemy = npc;
+                candidates[count++] = (distanceSquared, i);
             }
+            candidates = candidates.Slice(0, count);
+            candidates.Sort();
+            // Check nearest first, so a reachable enemy avoids simulating all
+            // the farther candidates that happened to occupy earlier NPC slots.
+            foreach (var candidate in candidates)
+            {
+                NPC npc = Main.npc[candidate.Index];
+                if (Collision.CanHitLine(Projectile.Center, 1, 1, npc.Center, 1, 1)
+                    && RovaBeam.CanAutomaticallySweepTarget(Projectile.Center, npc)) return npc;
+            }
+            return null;
+        }
 
-            return nearestEnemy;
+        private bool TryPrepareAutomaticShot()
+        {
+            if (Main.GameUpdateCount < NextAutomaticFireCheckTick) return false;
+            NPC target = AutomaticSweepTarget;
+            if (!IsValidAutomaticTarget(target) || !RovaBeam.CanAutomaticallySweepTarget(Projectile.Center, target))
+                target = FindReachableAutomaticTarget(target?.whoAmI ?? -1);
+            if (target == null)
+            {
+                AutoTargetNpcIndex = -1;
+                NextAutomaticFireCheckTick = Main.GameUpdateCount + 12;
+                return false;
+            }
+            AutoTargetNpcIndex = target.whoAmI;
+            UpdateAutomaticSweepAim(target);
+            NextBeamAutoRotates = true;
+            return true;
         }
 
         private NPC GetTrackedAutomaticTarget()
@@ -861,27 +905,30 @@ namespace SariaMod.Items.Ruby
             return Collision.CanHitLine(Projectile.Center, 1, 1, npc.Center, 1, 1);
         }
 
+        internal NPC AutomaticSweepTarget => AutoTargetNpcIndex >= 0 && AutoTargetNpcIndex < Main.maxNPCs
+            && Main.npc[AutoTargetNpcIndex].active ? Main.npc[AutoTargetNpcIndex] : null;
+
+        private void SetManualLaunchAim(Vector2 targetCenter)
+        {
+            Vector2 direction = targetCenter - Projectile.Center;
+            if (direction.LengthSquared() <= 0.0001f) return;
+            bool wasAutomatic = NextBeamAutoRotates;
+            CurrentAngle = TargetAngle = direction.ToRotation();
+            NextBeamAutoRotates = false;
+            AutoTargetNpcIndex = -1;
+            if (wasAutomatic) RovaProjectileLink.SyncState(Projectile);
+        }
+
         private void UpdateAutomaticSweepAim(NPC target)
         {
-            Vector2 predictedPosition = target.Center;
-            float travelTicks = 1f;
-
-            // Two passes are enough to account for the fact that predicting
-            // movement changes the distance, which in turn changes travel time.
-            for (int i = 0; i < 2; i++)
-            {
-                float distance = Vector2.Distance(Projectile.Center, predictedPosition);
-                travelTicks = RovaBeam.GetTravelTicksToDistance(distance);
-                predictedPosition = target.Center + target.velocity * travelTicks;
-            }
-
+            RovaBeam.FindAutomaticIntercept(Projectile.Center, target.Center, target.velocity,
+                Math.Max(target.width, target.height) * 0.5f,
+                out Vector2 predictedPosition, out int interceptTick, out float clockwiseLead);
             Vector2 toPredictedTarget = predictedPosition - Projectile.Center;
-            float predictedDistance = Math.Min(BeamRange, toPredictedTarget.Length());
-            if (predictedDistance <= 0.001f)
+            if (toPredictedTarget.LengthSquared() <= 0.000001f)
                 return;
 
             float enemyAngle = toPredictedTarget.ToRotation();
-            float clockwiseLead = RovaBeam.GetClockwiseAutoLead(predictedDistance);
             CurrentAngle = enemyAngle - clockwiseLead;
             TargetAngle = enemyAngle;
         }
@@ -892,6 +939,7 @@ namespace SariaMod.Items.Ruby
                 return false;
 
             if (player.HeldItem.type != ModContent.ItemType<HealBall>()
+                || player.Fairy().HealBallMouseInputBlocked
                 || player.Fairy().SariaLeftControlDown)
                 return false;
 
@@ -930,8 +978,7 @@ namespace SariaMod.Items.Ruby
             using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.RovaBeamDraw);
 
             RovaBeam beam = FindAttachedBeamVisual();
-            beam?.DrawBodyBehindCore();
-            RovaLavaCoreVisual.Draw(Projectile);
+            RovaLavaCoreVisual.Draw(Projectile, beam);
             beam?.DrawCoreConnectorOverCore();
             beam?.DrawEffectsOverCore();
             return false;
@@ -1157,7 +1204,7 @@ namespace SariaMod.Items.Ruby
         private RovaBeam FindAttachedBeamVisual()
         {
             if (Main.netMode != NetmodeID.SinglePlayer
-                && (ActiveBeamIdentity < 0 || CenterEpoch <= 0))
+                && (ActiveBeamIdentity < 0 || CenterEpoch <= 0 && this is not TestingStaffRovaCenter))
             {
                 ActiveBeamProjectileIndex = -1;
                 return null;
@@ -1257,10 +1304,10 @@ namespace SariaMod.Items.Ruby
             ZtargetProjectileIndex = -1;
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
-                Projectile projectile = Main.projectile[i];
-                if (projectile.active
-                    && projectile.owner == Projectile.owner
-                    && projectile.ModProjectile is Ztarget4)
+                Projectile candidate = Main.projectile[i];
+                if (candidate.active
+                    && candidate.owner == Projectile.owner
+                    && candidate.ModProjectile is Ztarget4)
                 {
                     ZtargetProjectileIndex = i;
                     return i;
@@ -1302,6 +1349,7 @@ namespace SariaMod.Items.Ruby
 
         private void BeginChargeSequence()
         {
+            NextAutomaticSearchTick = NextAutomaticFireCheckTick = 0;
             StateTimer = 0;
             BeamCooldownTimer = 0;
             ChargeFire2Started = false;
@@ -1322,6 +1370,7 @@ namespace SariaMod.Items.Ruby
 
         private void ResetPhaseForFreshAdmission()
         {
+            NextAutomaticSearchTick = NextAutomaticFireCheckTick = 0;
             CenterEpoch = 0;
             StateTimer = 0;
             BeamCooldownTimer = 0;
@@ -1377,6 +1426,9 @@ namespace SariaMod.Items.Ruby
                         Main.projectile[i]);
                 }
             }
+
+            if (this is TestingStaffRovaCenter && TestingStaffUISystem.GetAvailableSpawnCount(1) == 0)
+                return;
 
             int parentHandle = RovaProjectileLink.GetHandle(Projectile);
             int ringIndex = Projectile.NewProjectile(

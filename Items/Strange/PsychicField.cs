@@ -14,10 +14,11 @@ using Terraria.Map;
 using Terraria.ModLoader;
 using Terraria.UI;
 using SariaMod.Netcode;
+using SariaMod.Diagnostics;
 
 namespace SariaMod.Items.Strange
 {
-    public static class PsychicFieldSystem
+    public static partial class PsychicFieldSystem
     {
         /// <summary>
         /// Maximum fields one player can own after Psychic Upg 1.
@@ -66,11 +67,9 @@ namespace SariaMod.Items.Strange
 
         // Reused once-per-update cache shared by gameplay checks and field-link drawing.
         private static readonly List<int> activeFieldIndices = new List<int>();
-        private static readonly List<int> componentFieldIndices = new List<int>();
-        private static readonly Queue<int> fieldSearchQueue = new Queue<int>();
-        private static readonly bool[] visitedFieldIndices = new bool[Main.maxProjectiles];
         private static readonly int[] clusterIdByFieldIndex = new int[Main.maxProjectiles];
         private static readonly int[] clusterSizeByFieldIndex = new int[Main.maxProjectiles];
+        private static readonly int[] cachedTeamByFieldIndex = new int[Main.maxProjectiles];
         private static ulong cachedFieldUpdate = ulong.MaxValue;
         private static ulong refreshedEnemyBuffsUpdate = ulong.MaxValue;
 
@@ -128,8 +127,6 @@ namespace SariaMod.Items.Strange
         {
             Player owner = Main.player[sariaProjectile.owner];
             int maxFields = GetMaxOwnedFields(owner);
-            int ownedFieldCount = CountOwnedFields(owner.whoAmI);
-            bool replacesOwnedField = ownedFieldCount >= maxFields;
 
             // Field limits are owner-scoped. Team size and Saria count do not gate field creation.
             if (maxFields <= 0)
@@ -138,33 +135,7 @@ namespace SariaMod.Items.Strange
                 return false;
             }
 
-            if (replacesOwnedField)
-            {
-                while (CountOwnedFields(owner.whoAmI) >= maxFields)
-                {
-                    RemoveOldestOwnedField(owner.whoAmI);
-                }
-            }
-
-            int fieldType = ModContent.ProjectileType<PsychicFieldProjectile>();
-            int fieldIndex = Projectile.NewProjectile(
-                sariaProjectile.GetSource_FromThis(),
-                fieldPosition,
-                Vector2.Zero,
-                fieldType,
-                sariaProjectile.damage,
-                0f,
-                sariaProjectile.owner,
-                sariaProjectile.whoAmI,
-                chargeProjectile.whoAmI);
-
-            if (Main.projectile.IndexInRange(fieldIndex))
-            {
-                Projectile field = Main.projectile[fieldIndex];
-                field.originalDamage = sariaProjectile.damage;
-                field.localAI[0] = nextFieldSpawnOrder++;
-                field.netUpdate = true;
-            }
+            if (!PsychicFieldAuthority.Issue(sariaProjectile, fieldPosition, maxFields)) return false;
 
             SoundEngine.PlaySound(SoundID.DD2_EtherianPortalSpawnEnemy, fieldPosition);
             chargeProjectile.Kill();
@@ -181,15 +152,14 @@ namespace SariaMod.Items.Strange
             return owner.Fairy().SariaUpgrade4 ? MaxOwnedFields : DefaultOwnedFields;
         }
 
-        private static int CountOwnedFields(int ownerIndex)
+        internal static int CountOwnedFields(int ownerIndex)
         {
-            int fieldType = ModContent.ProjectileType<PsychicFieldProjectile>();
+            EnsureFieldClusterCache();
             int count = 0;
-
-            for (int i = 0; i < Main.maxProjectiles; i++)
+            for (int i = 0; i < activeFieldIndices.Count; i++)
             {
-                Projectile field = Main.projectile[i];
-                if (field.active && field.type == fieldType && field.owner == ownerIndex)
+                Projectile field = Main.projectile[activeFieldIndices[i]];
+                if (IsActiveField(field) && field.owner == ownerIndex && !((PsychicFieldProjectile)field.ModProjectile).Test.IsTest)
                 {
                     count++;
                 }
@@ -257,58 +227,14 @@ namespace SariaMod.Items.Strange
         }
 
         public static void SpawnPelletsForProjectileHit(Projectile sourceProjectile, NPC target)
-        {
-            int sourceDamage = sourceProjectile.damage;
-            int sourceOwner = sourceProjectile.ModProjectile is RovaEmber ember
-                ? ember.SourceOwner
-                : sourceProjectile.owner;
-            if (!CanSourceSpawnPellets(sourceProjectile, sourceOwner, sourceDamage))
-            {
-                return;
-            }
-
-            if (!target.HasBuff(ModContent.BuffType<PsychicFieldDebuff>()))
-            {
-                return;
-            }
-
-            int pelletCount = target.GetGlobalNPC<FairyGlobalNPC>().psychicFieldPelletCount;
-            if (pelletCount <= 0)
-            {
-                return;
-            }
-
-            int pelletDamage = Math.Max(1, (int)Math.Round(sourceDamage * PelletDamageMultiplier));
-            for (int i = 0; i < pelletCount; i++)
-            {
-                Vector2 spawnPosition = target.Center + Main.rand.NextVector2Circular(target.width * 0.3f, target.height * 0.3f);
-                Vector2 outwardDirection = (spawnPosition - target.Center).SafeNormalize(Vector2.Zero);
-                if (outwardDirection == Vector2.Zero)
-                {
-                    outwardDirection = Main.rand.NextVector2CircularEdge(1f, 1f);
-                }
-
-                Vector2 velocity = outwardDirection * PelletLaunchSpeed * (0.8f + 0.4f * Main.rand.NextFloat());
-
-                int pelletIndex = Projectile.NewProjectile(
-                    sourceProjectile.GetSource_FromThis(),
-                    spawnPosition,
-                    velocity,
-                    ModContent.ProjectileType<LocatorPellet>(),
-                    pelletDamage,
-                    0f,
-                    sourceOwner);
-
-                if (Main.projectile.IndexInRange(pelletIndex))
-                {
-                    Main.projectile[pelletIndex].originalDamage = pelletDamage;
-                }
-            }
-        }
+            => PsychicPelletAuthority.RequestHit(sourceProjectile, target);
 
         public static bool IsActiveField(Projectile projectile)
         {
-            return projectile.active && projectile.type == ModContent.ProjectileType<PsychicFieldProjectile>();
+            return projectile.active && projectile.type == ModContent.ProjectileType<PsychicFieldProjectile>()
+                && (Main.netMode != NetmodeID.MultiplayerClient
+                    || projectile.ModProjectile is PsychicFieldProjectile { Acknowledged: true })
+                && (Main.netMode != NetmodeID.Server || PsychicFieldAuthority.IsRegistered(projectile));
         }
 
         /// <summary>
@@ -359,47 +285,21 @@ namespace SariaMod.Items.Strange
 
         private static bool PlayerIsInsideField(Player player)
         {
-            if (!player.active)
-            {
-                return false;
-            }
+            return player.active && IsInsideField(player.Center);
+        }
 
+        internal static bool IsInsideField(Vector2 center)
+        {
             float radiusSquared = FieldRadius * FieldRadius;
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
                 Projectile field = Main.projectile[i];
-                if (IsActiveField(field) && Vector2.DistanceSquared(player.Center, field.Center) <= radiusSquared)
-                {
-                    return true;
-                }
+                if (IsActiveField(field) && Vector2.DistanceSquared(center, field.Center) <= radiusSquared) return true;
             }
-
+            EnsureFieldClusterCache();
+            for (int cluster = 1; cluster <= clusterCount; cluster++)
+                if (gaps[cluster]?.Contains(center) == true) return true;
             return false;
-        }
-
-        private static bool CanSourceSpawnPellets(
-            Projectile sourceProjectile,
-            int sourceOwner,
-            int damage)
-        {
-            if (!sourceProjectile.active || damage <= 0 || !sourceProjectile.friendly || sourceProjectile.hostile)
-            {
-                return false;
-            }
-
-            if (sourceOwner < 0 || sourceOwner >= Main.maxPlayers || Main.myPlayer != sourceOwner)
-            {
-                return false;
-            }
-
-            // Prevent infinite loops: pellets and fields themselves do not trigger pellets
-            if (sourceProjectile.type == ModContent.ProjectileType<LocatorPellet>()
-                || sourceProjectile.type == ModContent.ProjectileType<PsychicFieldProjectile>())
-            {
-                return false;
-            }
-
-            return true;
         }
 
         /// <summary>
@@ -421,10 +321,10 @@ namespace SariaMod.Items.Strange
                 return 0;
             }
 
-            for (int i = 0; i < activeFieldIndices.Count; i++)
+            for (int i = 0; i < clusterCounts[clusterId]; i++)
             {
-                int fieldIndex = activeFieldIndices[i];
-                if (clusterIdByFieldIndex[fieldIndex] == clusterId)
+                int fieldIndex = clusterMembers[clusterId, i];
+                if (CanFieldsFuse(sourceField, Main.projectile[fieldIndex]))
                 {
                     linkedFields.Add(Main.projectile[fieldIndex]);
                 }
@@ -441,128 +341,7 @@ namespace SariaMod.Items.Strange
             }
 
             refreshedEnemyBuffsUpdate = Main.GameUpdateCount;
-            EnsureFieldClusterCache();
-            if (activeFieldIndices.Count == 0)
-            {
-                return;
-            }
-
-            int buffType = ModContent.BuffType<PsychicFieldDebuff>();
-            float radiusSquared = FieldRadius * FieldRadius;
-            for (int i = 0; i < Main.maxNPCs; i++)
-            {
-                NPC npc = Main.npc[i];
-                if (!npc.active || npc.friendly || npc.dontTakeDamage)
-                {
-                    continue;
-                }
-
-                int pelletCount = 0;
-                for (int j = 0; j < activeFieldIndices.Count; j++)
-                {
-                    int fieldIndex = activeFieldIndices[j];
-                    Projectile field = Main.projectile[fieldIndex];
-                    if (Vector2.DistanceSquared(npc.Center, field.Center) <= radiusSquared)
-                    {
-                        pelletCount = Math.Max(pelletCount, clusterSizeByFieldIndex[fieldIndex]);
-                    }
-                }
-
-                if (pelletCount <= 0)
-                {
-                    continue;
-                }
-
-                npc.buffImmune[buffType] = false;
-                // This value remains on the NPC while the refreshed buff lingers outside the fields.
-                npc.GetGlobalNPC<FairyGlobalNPC>().psychicFieldPelletCount = pelletCount;
-                npc.AddBuff(buffType, PsychicFieldDebuff.LingerDuration);
-            }
-        }
-
-        private static void EnsureFieldClusterCache()
-        {
-            if (cachedFieldUpdate == Main.GameUpdateCount)
-            {
-                return;
-            }
-
-            cachedFieldUpdate = Main.GameUpdateCount;
-            activeFieldIndices.Clear();
-            componentFieldIndices.Clear();
-            fieldSearchQueue.Clear();
-            Array.Clear(visitedFieldIndices, 0, visitedFieldIndices.Length);
-            Array.Clear(clusterIdByFieldIndex, 0, clusterIdByFieldIndex.Length);
-            Array.Clear(clusterSizeByFieldIndex, 0, clusterSizeByFieldIndex.Length);
-
-            for (int i = 0; i < Main.maxProjectiles; i++)
-            {
-                Projectile field = Main.projectile[i];
-                if (IsActiveField(field) && TryGetActiveFieldOwner(field, out _))
-                {
-                    activeFieldIndices.Add(i);
-                }
-            }
-
-            float overlapSquared = (FieldRadius * 2f) * (FieldRadius * 2f);
-            int nextClusterId = 1;
-            for (int i = 0; i < activeFieldIndices.Count; i++)
-            {
-                int startIndex = activeFieldIndices[i];
-                if (visitedFieldIndices[startIndex])
-                {
-                    continue;
-                }
-
-                componentFieldIndices.Clear();
-                fieldSearchQueue.Clear();
-                visitedFieldIndices[startIndex] = true;
-                fieldSearchQueue.Enqueue(startIndex);
-
-                while (fieldSearchQueue.Count > 0)
-                {
-                    int currentIndex = fieldSearchQueue.Dequeue();
-                    Projectile currentField = Main.projectile[currentIndex];
-                    if (!IsActiveField(currentField))
-                    {
-                        continue;
-                    }
-
-                    componentFieldIndices.Add(currentIndex);
-
-                    for (int j = 0; j < activeFieldIndices.Count; j++)
-                    {
-                        int candidateIndex = activeFieldIndices[j];
-                        if (visitedFieldIndices[candidateIndex])
-                        {
-                            continue;
-                        }
-
-                        Projectile candidate = Main.projectile[candidateIndex];
-                        if (!IsActiveField(candidate))
-                        {
-                            continue;
-                        }
-
-                        if (Vector2.DistanceSquared(currentField.Center, candidate.Center) <= overlapSquared
-                            && CanFieldsFuse(currentField, candidate))
-                        {
-                            visitedFieldIndices[candidateIndex] = true;
-                            fieldSearchQueue.Enqueue(candidateIndex);
-                        }
-                    }
-                }
-
-                int clusterSize = componentFieldIndices.Count;
-                for (int j = 0; j < componentFieldIndices.Count; j++)
-                {
-                    int fieldIndex = componentFieldIndices[j];
-                    clusterIdByFieldIndex[fieldIndex] = nextClusterId;
-                    clusterSizeByFieldIndex[fieldIndex] = clusterSize;
-                }
-
-                nextClusterId++;
-            }
+            RefreshEnemyMarksCore();
         }
 
         private static bool CanFieldsFuse(Projectile firstField, Projectile secondField)
@@ -573,13 +352,12 @@ namespace SariaMod.Items.Strange
                 return false;
             }
 
-            if (firstField.owner == secondField.owner)
-            {
-                return true;
-            }
-
-            return firstOwner.team > 0 && firstOwner.team == secondOwner.team;
+            return PsychicFieldRules.CanLinkTeams(GetFieldTeam(firstField), GetFieldTeam(secondField));
         }
+
+        internal static int GetFieldTeam(Projectile field)
+            => field.ModProjectile is PsychicFieldProjectile psychic && psychic.Test.IsTest
+                ? psychic.Test.Team : Main.player[field.owner].team;
 
         private static bool TryGetActiveFieldOwner(Projectile field, out Player owner)
         {
@@ -594,9 +372,9 @@ namespace SariaMod.Items.Strange
         }
     }
 
-    public class PsychicFieldProjectile : ModProjectile
+    [SariaSentry("Psychic field", MarkerColor = SariaSentryMarkerColor.Psychic)]
+    public partial class PsychicFieldProjectile : ModProjectile
     {
-        private const int RingSegments = 72;
         private readonly List<Projectile> linkedFields = new List<Projectile>();
         public override string Texture => "SariaMod/Items/Strange/Ztarget2";
 
@@ -604,6 +382,7 @@ namespace SariaMod.Items.Strange
         {
             DisplayName.SetDefault("Psychic Field");
             ProjectileID.Sets.MinionShot[Projectile.type] = false;
+            ProjectileID.Sets.DrawScreenCheckFluff[Projectile.type] = (int)PsychicFieldSystem.FieldRadius * 2 + 96;
         }
 
         public override void SetDefaults()
@@ -623,8 +402,17 @@ namespace SariaMod.Items.Strange
         public override bool? CanHitNPC(NPC target) => false;
         public override bool MinionContactDamage() => false;
 
+        public override void Kill(int timeLeft)
+        {
+            PsychicFieldDrawSystem.CaptureRetirement(this);
+            PsychicFieldSystem.InvalidateFields();
+        }
+
         public override void AI()
         {
+            if (Main.netMode == NetmodeID.Server && !PsychicFieldAuthority.IsRegistered(Projectile))
+            { Projectile.active = false; return; }
+            if ((uint)Projectile.owner >= Main.maxPlayers) { Projectile.Kill(); return; }
             Player owner = Main.player[Projectile.owner];
             if (!owner.active || owner.dead)
             {
@@ -635,6 +423,7 @@ namespace SariaMod.Items.Strange
             Projectile.velocity = Vector2.Zero;
             Projectile.timeLeft = 2;
             Projectile.rotation += 0.015f;
+            UpdateNetworkVisual();
 
             Lighting.AddLight(Projectile.Center, Color.DeepPink.ToVector3() * 0.65f);
             PsychicFieldSystem.RefreshEnemyBuffs();
@@ -643,16 +432,6 @@ namespace SariaMod.Items.Strange
 
         public override bool PreDraw(ref Color lightColor)
         {
-            Texture2D pixel = TextureAssets.MagicPixel.Value;
-            float pulse = 0.5f + 0.5f * (float)Math.Sin(Main.GlobalTimeWrappedHourly * 5f + Projectile.whoAmI);
-            Color outer = Color.Lerp(Color.MediumPurple, Color.DeepPink, pulse) * 0.55f;
-            Color inner = Color.Lerp(Color.Cyan, Color.White, pulse) * 0.35f;
-
-            DrawRing(pixel, PsychicFieldSystem.FieldRadius, outer, 3f);
-            DrawRing(pixel, PsychicFieldSystem.FieldRadius * 0.62f, inner, 2f);
-            DrawCenterHex(pixel);
-            DrawLinks(pixel);
-
             return false;
         }
 
@@ -679,76 +458,14 @@ namespace SariaMod.Items.Strange
             }
         }
 
-        private void DrawLinks(Texture2D pixel)
-        {
-            linkedFields.Clear();
-            PsychicFieldSystem.GetLinkedFieldsTouching(Projectile, linkedFields);
-
-            for (int i = 0; i < linkedFields.Count; i++)
-            {
-                Projectile other = linkedFields[i];
-                if (other.whoAmI == Projectile.whoAmI)
-                {
-                    continue;
-                }
-
-                DrawLine(pixel, Projectile.Center, other.Center, Color.DeepPink * 0.22f, 2f);
-            }
-        }
-
-        private void DrawRing(Texture2D pixel, float radius, Color color, float width)
-        {
-            Vector2 previous = Projectile.Center + new Vector2(radius, 0f).RotatedBy(Projectile.rotation);
-            for (int i = 1; i <= RingSegments; i++)
-            {
-                float angle = Projectile.rotation + MathHelper.TwoPi * i / RingSegments;
-                Vector2 next = Projectile.Center + new Vector2(radius, 0f).RotatedBy(angle);
-                DrawLine(pixel, previous, next, color, width);
-                previous = next;
-            }
-        }
-
-        private void DrawCenterHex(Texture2D pixel)
-        {
-            const int sides = 6;
-            float radius = 34f + 4f * (float)Math.Sin(Main.GlobalTimeWrappedHourly * 6f);
-            Vector2 previous = Projectile.Center + new Vector2(radius, 0f).RotatedBy(Projectile.rotation);
-            for (int i = 1; i <= sides; i++)
-            {
-                float angle = Projectile.rotation + MathHelper.TwoPi * i / sides;
-                Vector2 next = Projectile.Center + new Vector2(radius, 0f).RotatedBy(angle);
-                DrawLine(pixel, previous, next, Color.HotPink * 0.9f, 3f);
-                previous = next;
-            }
-        }
-
-        private void DrawLine(Texture2D pixel, Vector2 start, Vector2 end, Color color, float width)
-        {
-            Vector2 difference = end - start;
-            float length = difference.Length();
-            if (length <= 0.001f)
-            {
-                return;
-            }
-
-            Vector2 drawPosition = (start + end) * 0.5f - Main.screenPosition + new Vector2(0f, Projectile.gfxOffY);
-            Main.spriteBatch.Draw(
-                pixel,
-                drawPosition,
-                new Rectangle(0, 0, 1, 1),
-                Projectile.GetAlpha(color),
-                difference.ToRotation(),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(length, width),
-                SpriteEffects.None,
-                0f);
-        }
     }
 
     public class PsychicFieldMapLayer : ModMapLayer
     {
         public override void Draw(ref MapOverlayDrawContext context, ref string text)
         {
+            // Field areas and heated tiles first, so they sit under the icons.
+            UI.SariaMapAreas.Draw(ref context);
             Texture2D icon = TextureAssets.Extra[98].Value;
 
             for (int i = 0; i < Main.maxProjectiles; i++)
@@ -758,6 +475,9 @@ namespace SariaMod.Items.Strange
                 {
                     continue;
                 }
+
+                if (field.owner == Main.myPlayer && UI.SariaSentryUISystem.ShowMapMarkers)
+                    continue;
 
                 Color iconColor = field.owner == Main.myPlayer ? Color.DeepPink : Color.MediumPurple;
                 var result = context.Draw(
@@ -780,7 +500,8 @@ namespace SariaMod.Items.Strange
 
                     if (field.owner == Main.myPlayer && Main.mouseLeft && Main.mouseLeftRelease)
                     {
-                        field.Kill();
+                        if (field.ModProjectile is PsychicFieldProjectile psychicField)
+                            PsychicFieldNetworking.RequestDismiss(psychicField);
                         Main.mouseLeftRelease = false;
                     }
                 }

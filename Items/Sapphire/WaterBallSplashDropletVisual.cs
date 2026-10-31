@@ -83,6 +83,14 @@ namespace SariaMod.Items.Sapphire
                 ExpirationMotionLeadTicks);
         }
 
+        internal static WaterBallSplashDropletVisual CreateForSurface(Vector2 position, Vector2 normal, int sequence)
+        {
+            float spread = (sequence % 5 - 2) * 0.23f;
+            Vector2 direction = normal.RotatedBy(spread);
+            return new WaterBallSplashDropletVisual(position,
+                direction * (1.6f + sequence % 3 * 0.35f) - new Vector2(0f, 0.6f), 0);
+        }
+
         internal void Update()
         {
             if (splashing)
@@ -129,10 +137,32 @@ namespace SariaMod.Items.Sapphire
 
         internal void Draw(Color lightColor)
         {
-            Draw(lightColor, waterBallBrightness: -1f);
+            Draw(
+                lightColor,
+                waterBallBrightness: -1f,
+                waterBallTint: Color.White);
+        }
+
+        internal void Draw(Color lightColor, Color waterBallTint)
+        {
+            Draw(
+                lightColor,
+                waterBallBrightness: -1f,
+                waterBallTint: waterBallTint);
         }
 
         internal void Draw(Color lightColor, float waterBallBrightness)
+        {
+            Draw(
+                lightColor,
+                waterBallBrightness,
+                waterBallTint: Color.White);
+        }
+
+        internal void Draw(
+            Color lightColor,
+            float waterBallBrightness,
+            Color waterBallTint)
         {
             if (motionLeadTicks > 0)
                 return;
@@ -161,6 +191,8 @@ namespace SariaMod.Items.Sapphire
                 : WaterBall.ApplyWaterBallLighting(
                     InnerColor,
                     lightColor) * fade;
+            outer = WaterBall.ApplyWaterBallTint(outer, waterBallTint);
+            inner = WaterBall.ApplyWaterBallTint(inner, waterBallTint);
             DrawSoftEllipse(
                 pixel,
                 drawPosition,

@@ -1,28 +1,47 @@
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
+using SariaMod.Diagnostics;
 using SariaMod.Dusts;
 using SariaMod.Items.Strange;
+using SariaMod.Netcode;
 using System;
 using System.IO;
 using Terraria;
 using Terraria.Audio;
-using Terraria.GameContent;
+using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
 namespace SariaMod.Items.Sapphire
 {
-    public class WaterSummon : ModProjectile
+    [SariaSentry("Water summon", MarkerColor = SariaSentryMarkerColor.Water)]
+    public partial class WaterSummon : WaterBall
     {
+        private int visualAge;
+        private bool fieldCreated;
+        private uint pulseSequence;
+
+        internal float WaterFieldScale => WaterSummonPulseVisuals.NormalRadius / HitboxRadius;
+
+        internal Vector2 PulseCenter => Projectile.Center + new Vector2(5f, -2f);
+
+        public override string Texture => "SariaMod/Items/Sapphire/WaterBall";
+
+        protected override int ActiveLifetimeTicks => 1600;
+
+        protected override bool UsesStationaryFormation => true;
+
+        protected override int VisualAgeTicks => visualAge;
+
         public override void SetStaticDefaults()
         {
+            base.SetStaticDefaults();
             base.DisplayName.SetDefault("Saria");
-            Main.projFrames[base.Projectile.type] = 1;
             ProjectileID.Sets.MinionShot[base.Projectile.type] = true;
             ProjectileID.Sets.TrailingMode[base.Projectile.type] = 2;
             ProjectileID.Sets.TrailCacheLength[base.Projectile.type] = 30;
         }
         public override void SetDefaults()
         {
+            base.SetDefaults();
             base.Projectile.width = 30;
             base.Projectile.height = 30;
             base.Projectile.netImportant = true;
@@ -36,21 +55,104 @@ namespace SariaMod.Items.Sapphire
             base.Projectile.tileCollide = false;
             base.Projectile.timeLeft = 1600;
             base.Projectile.minion = true;
+            Projectile.scale = 1f;
         }
+
+        public override void OnSpawn(IEntitySource source)
+        {
+            base.OnSpawn(source);
+            UpdateSnowBiome();
+            WaterSummonDiagnostics.RecordCore(Projectile);
+        }
+
+        private void OnPulseCreated(int pulseSlot)
+        {
+            if (pulseSlot < 0 || pulseSlot >= Main.maxProjectiles || !Main.projectile[pulseSlot].active)
+                return;
+
+            pulseSequence++;
+            ReactToPulse();
+            Projectile.netUpdate = true;
+            WaterSummonDiagnostics.RecordPulse(Projectile, pulseSlot, PulseCenter);
+            CreateFieldAfterPulse(pulseSlot);
+        }
+
+        private void ReactToPulse()
+        {
+            if (!Main.dedServ && !IsStarting && !IsExpiring)
+                AddVisualDisturbance(1f);
+        }
+
+        private void CreateFieldAfterPulse(int pulseSlot)
+        {
+            if (fieldCreated || pulseSlot < 0 || pulseSlot >= Main.maxProjectiles
+                || !Main.projectile[pulseSlot].active)
+                return;
+            if (this is TestingStaffWaterSummon && TestingStaffUISystem.GetAvailableSpawnCount(1) == 0)
+                return;
+            int slot = Projectile.NewProjectile(Projectile.GetSource_FromThis(), PulseCenter, Vector2.Zero,
+                ModContent.ProjectileType<WaterSummonField>(), 0, 0f, Projectile.owner,
+                Projectile.identity, WaterFieldScale);
+            fieldCreated = slot >= 0 && slot < Main.maxProjectiles && Main.projectile[slot].active;
+            Projectile.netUpdate = true;
+        }
+
+        internal void BeginUnsummon()
+        {
+            if (IsExpiring)
+                return;
+            Projectile.minion = false;
+            Projectile.extraUpdates = 0;
+            Projectile.velocity = Vector2.Zero;
+            BeginExpiration("Unsummon");
+            RetireFields();
+            WaterSummonNetworking.PublishUnsummon(Projectile);
+            WaterSummonDiagnostics.RecordUnsummon(Projectile);
+        }
+
+        private void RetireFields()
+        {
+            for (int i = 0; i < Main.maxProjectiles; i++)
+            {
+                Projectile field = Main.projectile[i];
+                if (field.active && field.ModProjectile is WaterSummonField waterField
+                    && field.owner == Projectile.owner && field.ai[0] == Projectile.identity)
+                    waterField.BeginUnsummon();
+            }
+        }
+
+        public override bool? CanDamage() => false;
+
         private int ChannelTimer;
         private int ChannelTimer2;
         private int ChannelTimer3;
         public override void SendExtraAI(BinaryWriter writer)
         {
+            base.SendExtraAI(writer);
             writer.Write(ChannelTimer);
             writer.Write(ChannelTimer2);
             writer.Write(ChannelTimer3);
+            writer.Write(fieldCreated);
+            writer.Write(pulseSequence);
         }
         public override void ReceiveExtraAI(BinaryReader reader)
         {
+            base.ReceiveExtraAI(reader);
             ChannelTimer = (int)reader.ReadInt32();
             ChannelTimer2 = (int)reader.ReadInt32();
             ChannelTimer3 = (int)reader.ReadInt32();
+            fieldCreated = reader.ReadBoolean();
+            uint remotePulseSequence = reader.ReadUInt32();
+            if (remotePulseSequence != pulseSequence)
+            {
+                pulseSequence = remotePulseSequence;
+                ReactToPulse();
+            }
+            if (IsExpiring)
+            {
+                Projectile.minion = false;
+                Projectile.extraUpdates = 0;
+            }
         }
         public override bool? CanCutTiles()
         {
@@ -60,19 +162,37 @@ namespace SariaMod.Items.Sapphire
         {
             return false;
         }
-        private const int sphereRadius = 3;
         public override void AI()
         {
             Player player = Main.player[Projectile.owner];
-            FairyPlayer modPlayer = player.Fairy();
-            Projectile.scale = 3.0f;
-            Projectile.rotation += .005f;
+            if (!player.active || player.dead)
+                BeginUnsummon();
+            if (!IsExpiring)
+                UpdateSnowBiome();
+            if (IsStarting || IsExpiring)
+            {
+                if (Projectile.numUpdates == -1)
+                {
+                    base.AI();
+                    if (IsExpiring)
+                        WaterSummonDiagnostics.RecordExpirationTick(this);
+                }
+                return;
+            }
+            if (player.ownedProjectileCounts[ModContent.ProjectileType<Saria>()] > 0)
+                Projectile.timeLeft = 1500;
+            else if (Projectile.timeLeft <= 2)
+            {
+                BeginUnsummon();
+                return;
+            }
+            if (Projectile.numUpdates == -1)
+            {
+                visualAge++;
+                base.AI();
+            }
             Projectile.knockBack = 10;
             Projectile.SariaBaseDamage();
-            if (Projectile.IsUnderThunderCloud())
-            {
-                Projectile.SneezeDust(ModContent.DustType<BubbleDust>(), 10, 530, 50, 0, 0);
-            }
             if (Main.rand.NextBool(18))
             {
                 float radius = (float)Math.Sqrt(Main.rand.Next(50 * 50));
@@ -98,9 +218,10 @@ namespace SariaMod.Items.Sapphire
                 {
                     Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
                     Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<BubbleDust2>(), speed * -7, Scale: 2.7f);
-                    Lighting.AddLight(Projectile.position, Color.DarkBlue.ToVector3() * 6f);
+                    WaterSummonBubbleLight.TryAttach(d, Projectile);
                     d.noGravity = true;
                 }
+                WaterSummonReefColors.EmitCoreLight(Projectile, 6f);
                 ChannelTimer = 0;
             }
             if (ChannelTimer2 >= 400)
@@ -122,43 +243,27 @@ namespace SariaMod.Items.Sapphire
             }
             if (ChannelTimer3 >= 300)
             {
-                if (Projectile.IsUnderThunderCloud() && player.ownedProjectileCounts[ModContent.ProjectileType<WaterBarrier3>()] <= 0f && (Main.myPlayer == Projectile.owner))
+                if ((this is TestingStaffWaterSummon || player.ownedProjectileCounts[ModContent.ProjectileType<WaterBarrier>()] <= 0f)
+                    && Main.myPlayer == Projectile.owner
+                    && (this is not TestingStaffWaterSummon
+                        || TestingStaffUISystem.GetAvailableSpawnCount(fieldCreated ? 1 : 2) >= (fieldCreated ? 1 : 2)))
                 {
-                    Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 20, Projectile.position.Y + 13, 0, 0, ModContent.ProjectileType<WaterBarrier3>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
-                    ChannelTimer3 = 0;
-                }
-                if (!Projectile.IsUnderThunderCloud() && player.ownedProjectileCounts[ModContent.ProjectileType<WaterBarrier>()] <= 0f && (Main.myPlayer == Projectile.owner))
-                {
-                    Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 20, Projectile.position.Y + 13, 0, 0, ModContent.ProjectileType<WaterBarrier>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
+                    int pulseType = this is TestingStaffWaterSummon ? ModContent.ProjectileType<TestingStaffWaterBarrier>() : ModContent.ProjectileType<WaterBarrier>();
+                    int pulse = Projectile.NewProjectile(Projectile.GetSource_FromThis(), PulseCenter.X, PulseCenter.Y, 0, 0, pulseType, (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.identity + 1);
+                    OnPulseCreated(pulse);
                     ChannelTimer3 = 0;
                 }
             }
-            Lighting.AddLight(Projectile.position, Color.DarkBlue.ToVector3() * 3f);
+            WaterSummonReefColors.EmitCoreLight(Projectile, 3f);
             if (Projectile.timeLeft == 1600)
             {
                 SoundEngine.PlaySound(SoundID.DD2_EtherianPortalOpen, base.Projectile.Center);
             }
         }
-        public override bool PreDraw(ref Color lightColor)
+        public override void Kill(int timeLeft)
         {
-            {
-                {
-                    Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<BlueCharge>()].Value;
-                    Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
-                    int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<BlueCharge>()];
-                    int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<BlueCharge>()];
-                    Color drawColor = Color.Lerp(lightColor, Color.LightBlue, 0f);
-                    Lighting.AddLight(Projectile.Center, Color.LightBlue.ToVector3() * 1f);
-                    drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
-                    Rectangle rectangle = texture.Frame(verticalFrames: 8, frameY: (int)Main.GameUpdateCount / 6 % 8);
-                    Vector2 origin = rectangle.Size() / 2f;
-                    float rotation = base.Projectile.rotation;
-                    float scale = base.Projectile.scale;
-                    SpriteEffects spriteEffects = SpriteEffects.None;
-                    Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
-                }
-                return false;
-            }
+            base.Kill(timeLeft);
+            RetireFields();
         }
     }
 }

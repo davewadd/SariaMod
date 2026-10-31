@@ -11,6 +11,9 @@ namespace SariaMod.Items.Strange
 {
     public class Ztarget2 : ModProjectile
     {
+        public override Color? GetAlpha(Color lightColor)
+            => Color.White * MathHelper.Clamp(Projectile.Opacity, 0f, 1f);
+
         public override void SetStaticDefaults()
         {
             base.DisplayName.SetDefault("Saria");
@@ -67,7 +70,6 @@ namespace SariaMod.Items.Strange
             int requiredChargeTicks = PsychicFieldSystem.GetRequiredChargeTicks(player);
             int firstStageTicks = Math.Max(1, requiredChargeTicks / 3);
             int secondStageTicks = Math.Max(firstStageTicks + 1, requiredChargeTicks * 2 / 3);
-            ///Main.NewText(ChannelTimer);
             base.Projectile.rotation += (float)0.07;
             if (Projectile.timeLeft == 2)
             {

@@ -1,0 +1,40 @@
+2026-10-13: Snow climate and chilled contact
+
+WaterSummon checks snow tiles around its own center on spawn and every 1800
+GameUpdateCount ticks afterward. The snow-only scan uses the installed vanilla
+scan dimensions, world clamp, seven snow/ice tile types and SnowTileThreshold.
+It does not export SceneMetrics, inspect the player's or Saria's biome flags,
+or use rain, elevation, night or other cold conditions. Extra projectile updates
+and individual hits do not repeat the tile scan.
+
+WaterBarrier identifies its originating summon by owner and network identity.
+It reads the cached climate through the shared SapphireColdStatus policy and
+can hard-freeze eligible enemies in snow, retaining existing boss exclusions.
+Warm pulses still preserve frozen enemies and remains without starting freeze.
+The summon core remains harmless. Water-form Saria retains chilled on contact;
+solid frozen remains are created only on a lethal contact strike, through the
+existing strike-scoped authoritative death path.
+
+Verification: mod restore and staged build passed, zero errors (127 warnings).
+Water suite: 365 runtime checks, 154 layer-link checks, 200 captured draw checks
+and 19 thundercloud checks passed. Added coverage for the snow threshold, tile
+types, active tiles, locality, world edges, initial scan, 30-second interval,
+tick counter wrap, independent biome state and remote pulse source identity.
+NPC suite: 172995 checks passed, including actual authoritative surviving and
+lethal Saria contact strikes and cold pulse hits. The initial NPC run reached
+an existing zero-allocation assertion in headless connected-body flotation and
+reported 2744 bytes. Rerunning the identical compiled harness and mod passed
+that assertion and the complete suite without code changes. Preserve both logs
+if investigating that intermittent measurement later. No gameplay movement or
+frozen-body physics was changed here.
+
+Logs: Performance/Temporary/Logs/SnowPulse-*.log.
+Staged package and previous-package backup: Performance/Temporary/Builds/SnowPulse/.
+Package assembly matched the tested MVID: 14282c59-4a3c-4e93-be03-a6dc76dd46f1.
+Installed package SHA256:
+EEE69BBC1CF0B3372F51682AE78CB963843E9635EBB34E7C11E51E7A843D7B92
+The installed package matches the verified staged package.
+No manual in-game session was run. Suggested manual check: place a summon in
+snow with the player elsewhere, compare its pulse against a warm-area summon,
+then remove enough snow and wait up to 30 seconds. Water-form Saria should chill
+a surviving enemy and leave frozen remains only when her contact kills it.

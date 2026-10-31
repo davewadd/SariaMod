@@ -1,0 +1,61 @@
+Psychic trail and casting follow-up, October 20, 2026
+
+Pellet trails:
+The user clarified that startup tails must retain the positions where the
+pellets actually traveled. The prior startup implementation translated the
+whole history with the orbit center. Removed that translation in both startup
+stages and kept their world-space samples/depths. Fast orbit-center movement no
+longer clears startup history at the old 160-pixel flight-discontinuity limit.
+The flight handoff retains its existing discontinuity check. Stationary arc
+length, sampling capacity, per-section front/back placement, update cadence,
+and the preceding performance improvements remain in place.
+
+Absorption:
+Reduced only pellet-return scatter from ten particles to five, retaining the
+center flash. Other setup-flash callers keep their default ten scatter particles.
+The user said "let me think on it" about choosing the replacement sound.
+Keep Item86 until they choose; no sound was changed in this update.
+
+Casting visuals:
+The user clarified that the final hand rings should continue outward, follow
+the hand until a release point, then finish at their own world position. They
+now travel 24 local pixels at the arm loops' existing 2.4-pixel speed before
+detaching. The existing cast opacity and fade schedule finish at that fixed
+position. Both facings, scaling, rotation and moving Saria are covered.
+
+The head flash now lasts 48 ticks instead of 36, expands during its final fade,
+and uses the existing traveling-ripple shader during one short pulse. Its
+pink-purple foreground disk covers more of the face and has stronger opacity.
+Native render checks verify actual opaque face pixels receive the tint. The
+old front/back energy ratio assertion described the former subtle overlay and
+was replaced by a direct actual-face overlap check plus unchanged batch limits.
+No new textures, shaders, particles or sound cues were added for the head.
+
+Normal Psychic's post-burst visual clock now spends more of its existing
+28-tick finish on the eruption ripple. The damage/sound cue remains tick 96,
+the final fade remains tick 124, and the visual clock is continuous/monotonic.
+The ripple is visible for at least eleven ticks instead of about eight.
+SlowedPsychic keeps its direct visual clock. Gameplay timers are unchanged.
+
+Source backups and package: Performance/Temporary/Builds/PsychicPelletWorldTrails.
+Verification reports: Performance/Temporary/Reports/PsychicPelletWorldTrails.
+
+Verification:
+- Mod build: zero errors, 116 existing warnings.
+- Psychic runtime: 1108 assertions; Locator/shimmer runtime: 686382 assertions.
+- Full native GPU harness: 2481 rendering and phase checks.
+- Focused orbit harness: 227 checks, including fast movement, unchanged old
+  world positions/depth, eventual cleanup and no steady allocation.
+- 143 stationary/formation captures still match the prior baseline exactly.
+  Frame102 intentionally differs because it follows a moved formation into
+  an atom orbit and must now retain those world-space trail samples.
+- Inspected the actual-art head and arm preview renders. All 18 opaque pixels
+  of the authored face receive a measurable foreground tint at the tested peak.
+- No live in-game session was observed. Absorption sound choice is deferred.
+
+Tested staged package SHA256:
+27234C265A4102FFDF349317104F41D27BA0C31DAA3E593135D1096B1F898C89
+Installed once the game released the file lock. Verified the installed package
+matches the staged SHA256 above; retained BeforeInstalled.tmod in the build folder.
+Removed 245 disposable frame captures after validation, retaining the two cast
+previews, prior editable sprite references and the verification logs.

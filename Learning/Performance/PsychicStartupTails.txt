@@ -1,0 +1,51 @@
+Psychic startup tails, October 20, 2026
+
+The user confirmed both startup stages: the formation circle at the enemy and
+the atom orbit around Saria or the cursor. Tails should cover slightly less
+than half an orbit, remain inexpensive, and retain independent depth sections.
+
+The existing 31-point history is sampled at equal angular intervals instead
+of every extra projectile update. Mature startup tails span 40-42 percent of
+an orbit. Intermediate positions and depths are interpolated from the actual
+pellet path. Repeated unchanged extra updates do not shift history or invalidate
+the cached mesh. The existing front/back renderer still splits at zero depth.
+
+The formation circle registers with the same renderer while preserving its
+original front plane and position calculation. Its ordinary dust update stays
+unchanged. Each startup history moves with its orbit center, preventing long
+streaks when Saria or the cursor moves. Entry into the atom orbit retains the
+older formation sections. Launch replaces the older samples individually and
+retires the startup tail on the existing 42-update schedule. Flight trails,
+projectile movement, sounds, attacks, damage, networking and dust counts were
+not changed. No new mod assets or runtime diagnostic instruments were added.
+
+Validation:
+- Mod build: 0 errors, 116 existing warnings.
+- Psychic gameplay harness: 1078 assertions, including grouping, launch,
+  recovery, damage, cursor movement and network state.
+- Native GPU orbit harness: 213 checks, including both arc limits, independent
+  front/back segments, moving centers, formation-to-atom and launch transitions,
+  offscreen cursor drawing, and zero steady managed allocations.
+- Actual FNA-rendered orbit and formation captures visually inspected.
+- Tail geometry CPU, both depth passes: previous tiny arc 0.00420 ms/pellet;
+  new startup arc 0.01165 ms/pellet. Ten-pellet difference: 0.07448 ms/frame.
+- Six moving heads, tails, dust and fixture sprite submission: 0.5263 ms/frame.
+  The fixture clock uses reflection boxing; the update/draw paths allocate zero.
+These are standalone measurements, not live game FPS or GPU timing claims.
+
+Installed and SHA256 verified:
+1908371327BF3527C24F287522CF5BD27665A4F035643B28659CEEF1D740EED4
+Previous package and source baselines: Performance/Temporary/Builds/PsychicStartupTails.
+Retained logs and three comparison captures in the matching Reports folder.
+Removed 144 raw animation capture frames after verification. No live game
+session was observed in this pass.
+
+October 24 follow-up: shortened waiting tails by about 19 percent, from a
+0.42-orbit maximum to 0.34. Applies to both waiting startup stages. Sampling
+still retains 31 world-space points with independent front/back depth, so
+moving the cursor does not drag old tail sections along with it. Flight,
+return, movement, colors, sounds, dust, and damage were not edited.
+Build: 0 errors, 116 existing warnings. Native pellet-orbit checks: 227 passed.
+Inspected the native rendered waiting-orbit capture. No live game observation.
+Installed SHA256: 6A76E452DA785B5688CC411F5D5B0BCD2F475DBF3CFB00513EBEC5FAE6C5D809.
+Package backup: Performance/Temporary/Builds/ShorterWaitingPelletTails.

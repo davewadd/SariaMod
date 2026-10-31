@@ -14,6 +14,10 @@ namespace SariaMod.Items.Ruby
 {
     public class Explosion3 : CircularHitboxProjectile
     {
+        internal const float EmberEruptionMarker = -2f;
+        internal const float BeamEmberEruptionMarker = EmberEruptionMarker;
+        internal const float BeamImpactEruptionMarker = -3f;
+        private const int EmberVisualTailTicks = 43;
         private const int VisualTailTicks = EruptionSmokeVisuals.LifetimeTicks;
         private const int CoreDiskSpawnInterval = 6;
         private const int CoreDiskSampleCount = 5;
@@ -28,6 +32,7 @@ namespace SariaMod.Items.Ruby
         private bool attackFinished;
         private int visualTailTimeLeft;
         private int smokePatternTick;
+        private FireBlastKnockback blastKnockback;
 
         public override string Texture => "SariaMod/Items/Ruby/Explosion2";
 
@@ -42,8 +47,8 @@ namespace SariaMod.Items.Ruby
 
         public override void SetDefaults()
         {
-            base.Projectile.width = 600;
-            base.Projectile.height = 600;
+            base.Projectile.width = 450;
+            base.Projectile.height = 450;
             base.Projectile.alpha = 300;
             base.Projectile.friendly = true;
             base.Projectile.tileCollide = false;
@@ -66,8 +71,21 @@ namespace SariaMod.Items.Ruby
             return false;
         }
 
+        public override bool? CanHitNPC(NPC target)
+        {
+            // This marker belongs only to the eruption and Rova meteor blasts.
+            // The main eruption, beam-impact explosions and other blasts keep
+            // their existing ability to reach through terrain.
+            if (Projectile.ai[0] == EmberEruptionMarker
+                && !Collision.CanHitLine(Projectile.Center, 1, 1, target.position, target.width, target.height)) return false;
+            return null;
+        }
+
         public override void AI()
         {
+            bool beamEmberEruption = Projectile.ai[0] == BeamEmberEruptionMarker;
+            eruptionSmokeVisuals.Independent = beamEmberEruption;
+            eruptionSmokeVisuals.FadeStep = beamEmberEruption ? 6 : 2;
             eruptionSmokeVisuals.Update();
             if (attackFinished)
             {
@@ -103,11 +121,11 @@ namespace SariaMod.Items.Ruby
             }
 
             Lighting.AddLight(base.Projectile.Center, 20f, 5f, 0f);
-            Projectile.SariaBaseDamage();
-            Projectile.damage /= 5;
-            Projectile.scale *= 1.05f;
-            Projectile.width = 450;
-            Projectile.height = 450;
+            if (Projectile.ai[0] != BeamEmberEruptionMarker)
+            {
+                Projectile.SariaBaseDamage();
+                Projectile.damage /= 5;
+            }
             Vector2 centerthis = Projectile.Center;
             if (!rovaCenterEruption)
             {
@@ -170,7 +188,8 @@ namespace SariaMod.Items.Ruby
             if (smokePatternTick % AccentDustSpawnInterval == 0)
             {
                 Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
-                Dust d = Dust.NewDustPerfect(centerthis, ModContent.DustType<SmokeDust6>(), speed * 6f, Scale: 2.25f);
+                int dustType = beamEmberEruption ? ModContent.DustType<RovaEmberExplosionDust>() : ModContent.DustType<SmokeDust6>();
+                Dust d = Dust.NewDustPerfect(centerthis, dustType, speed * 6f, Scale: 2.25f);
                 d.noGravity = true;
             }
 
@@ -193,7 +212,7 @@ namespace SariaMod.Items.Ruby
                 {
                     base.Projectile.frame = Main.projFrames[base.Projectile.type] - 1;
                     attackFinished = true;
-                    visualTailTimeLeft = VisualTailTicks;
+                    visualTailTimeLeft = beamEmberEruption ? EmberVisualTailTicks : VisualTailTicks;
                     Projectile.friendly = false;
                     Projectile.damage = 0;
                     Projectile.velocity = Vector2.Zero;
@@ -201,8 +220,8 @@ namespace SariaMod.Items.Ruby
             }
             if (Projectile.timeLeft >= 200)
             {
-                PlaySyncedFireSound(FireSoundId.Bomb);
-                PlaySyncedFireSound(FireSoundId.Item116);
+                PlaySyncedFireSound(beamEmberEruption ? FireSoundId.MeteorBomb : FireSoundId.Bomb);
+                PlaySyncedFireSound(beamEmberEruption ? FireSoundId.MeteorImpact : FireSoundId.Item116);
             }
             if (Projectile.timeLeft == 2)
             {
@@ -241,7 +260,9 @@ namespace SariaMod.Items.Ruby
         {
             Player player = Main.player[base.Projectile.owner];
             FairyPlayer modPlayer = player.Fairy();
-            Vector2 direction = target.Center - player.Center;
+            Vector2 direction = Projectile.ai[0] == BeamImpactEruptionMarker
+                ? Projectile.ai[1].ToRotationVector2() : target.Center - Projectile.Center;
+            blastKnockback.Begin(target, direction, ref hitDirection);
             target.buffImmune[BuffID.CursedInferno] = false;
             target.buffImmune[BuffID.Confused] = false;
             target.buffImmune[BuffID.Slow] = false;
@@ -260,17 +281,17 @@ namespace SariaMod.Items.Ruby
             }
         }
 
+        public override void OnHitNPC(NPC target, int damage, float knockback, bool crit)
+            => blastKnockback.Complete(Projectile, target);
+
         private void PlaySyncedFireSound(FireSoundId soundId)
         {
+            // These explosions originate on the owner. Its sound packet is
+            // relayed by the server, so the server AI must not emit a second copy.
+            if (Main.netMode == NetmodeID.Server) return;
             if (Main.netMode == NetmodeID.SinglePlayer)
             {
-                SoundStyle style = soundId switch
-                {
-                    FireSoundId.Bomb => new SoundStyle("SariaMod/Sounds/Bomb"),
-                    FireSoundId.Item116 => SoundID.Item116,
-                    FireSoundId.Dragon => SoundID.DD2_SkyDragonsFuryShot,
-                    _ => default
-                };
+                SoundStyle style = FireSoundSyncMessage.GetSoundStyle(soundId);
 
                 if (style != default)
                     SoundEngine.PlaySound(style, Projectile.Center);
@@ -280,13 +301,7 @@ namespace SariaMod.Items.Ruby
 
             if (Main.myPlayer == Projectile.owner)
             {
-                SoundStyle localStyle = soundId switch
-                {
-                    FireSoundId.Bomb => new SoundStyle("SariaMod/Sounds/Bomb"),
-                    FireSoundId.Item116 => SoundID.Item116,
-                    FireSoundId.Dragon => SoundID.DD2_SkyDragonsFuryShot,
-                    _ => default
-                };
+                SoundStyle localStyle = FireSoundSyncMessage.GetSoundStyle(soundId);
 
                 if (localStyle != default)
                     SoundEngine.PlaySound(localStyle, Projectile.Center);
@@ -303,12 +318,6 @@ namespace SariaMod.Items.Ruby
                 return;
             }
 
-            if (Main.netMode == NetmodeID.Server)
-            {
-                ModPacket packet = Mod.GetPacket();
-                FireSoundSyncMessage.Write(packet, Projectile, soundId);
-                packet.Send();
-            }
         }
     }
 }

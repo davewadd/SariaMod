@@ -10,7 +10,7 @@ namespace SariaMod.Items.zPearls
         public override void SetStaticDefaults()
         {
             DisplayName.SetDefault("Soaring Concoction");
-            Tooltip.SetDefault("Frozen Yogurt mixed with Rare magic!\nheavily increases flight time\n-Don't fly too close to the sun");
+            Tooltip.SetDefault("Frozen Yogurt mixed with Rare Magic!\nHeavily increases flight time\n-Requires the ability to fly");
         }
         public override void SetDefaults()
         {
@@ -18,6 +18,7 @@ namespace SariaMod.Items.zPearls
             Item.height = 32;
             Item.useTime = 36;
             Item.useAnimation = 36;
+            Item.potion = true;
             Item.useStyle = ItemUseStyleID.DrinkLong;
             base.Item.width = 26;
             base.Item.height = 22;

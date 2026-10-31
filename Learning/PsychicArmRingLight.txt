@@ -1,0 +1,16 @@
+Psychic arm-ring light and release motion, October 24, 2026
+
+Request: faint cylindrical light fading from both sides of the arm rings, and a smoother finish when the final hand rings detach.
+
+PsychicSpriteBatch.HandRingLightArc sweeps the existing ring contour along its axis, fading to zero at both ends. It uses the ring palette and existing additive vertex shader, no new images. Arm loops split the light into the same front/back passes as their ring lines. Final hand rings also receive the light. Peak outer light opacity is 0.075, support and small-ring light 0.035. Existing ring lines and motion echoes remain.
+
+The shared fixed vertex buffer increased from 8192 to 16384 entries, letting all final hand rings, echoes, and light draw in one batch. Three active arm rings still share one batch per depth pass. No per-frame managed allocations in the checked draw paths.
+
+Final hand rings still follow the marked hand and detach at the existing 24-pixel outward offset. They retain outgoing velocity at release, then ease to rest over 12 ticks in world space. Existing cast gates, opacity timings, ring counts, and attack gameplay remain. Source movement exceeding eight local pixels in one update uses the ordinary outward velocity instead of inheriting a teleport.
+
+Only Effects/Saria/PsychicSpriteBatch.cs, PsychicVisuals.cs, Saria.PsychicArmVisuals.cs, and Saria.PsychicHandVisuals.cs changed in runtime source. Actual attack/charging arm styling, head/leg effects, sounds, and gameplay were not edited.
+
+Validation: mod build completed with 0 errors and 116 existing warnings. Native D3D11 cast/pellet harness: 304 checks. Psychic runtime harness: 1136 checks. Native captures in Performance/Temporary/Reports/PsychicRingLight and existing PsychicCastSpriteReferences. The initial isolated light test omitted the required identity transform; corrected the test fixture, not game rendering. No live in-game observation performed.
+
+Installed package SHA256: 07EC3631008F6EDDCD072FA051908FC88D862014E547FE276231DD2E3D38DC61.
+Staged package and previous installed backup: Performance/Temporary/Builds/PsychicRingLight/.

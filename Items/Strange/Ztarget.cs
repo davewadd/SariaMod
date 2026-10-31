@@ -7,6 +7,9 @@ namespace SariaMod.Items.Strange
 {
     public class Ztarget : ModProjectile
     {
+        public override Color? GetAlpha(Color lightColor)
+            => Color.White * MathHelper.Clamp(Projectile.Opacity, 0f, 1f);
+
         public override void SetStaticDefaults()
         {
             base.DisplayName.SetDefault("Saria");

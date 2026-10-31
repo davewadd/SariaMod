@@ -1,0 +1,13 @@
+Optional psd-tools package was unavailable from the configured package index.
+Used the self-contained Adobe PSD writer and independent Pillow decoder instead.
+{
+  "documents": 13,
+  "animation_frames": 100,
+  "verified_layers": 113,
+  "source_pngs_unchanged": true,
+  "verification": "Pillow PSD parser, per-channel PackBits decode, merged-image readback, visibility flags, exact source-pixel comparison, ZIP CRC/content readback.",
+  "clip_studio_open_test": false,
+  "archive": "C:\\Users\\david\\.codex\\visualizations\\2026\\10\\05\\01a10d4c-3f8a-7291-ac60-748f2bba3cd9\\RovaCenterSpriteKit\\clip-studio-layers\\RovaClipStudioLayers.zip",
+  "archive_bytes": 55356,
+  "archive_sha256": "bad3e8b20f56af404096ca99e29dfe982de476c2419b01832d1ba1a0cbfadb44"
+}

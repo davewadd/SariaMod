@@ -15,6 +15,45 @@ namespace SariaMod.Items.Sapphire
 {
     public class HealBubble : ModProjectile
     {
+        private const ulong TargetSearchInterval = 15;
+        private ulong nextTargetSearchUpdate;
+        private bool hasHitEnemy;
+        private bool hasSentHitRequest;
+
+        internal bool TrySendOffensiveHitRequest()
+        {
+            if (hasSentHitRequest)
+                return false;
+            hasSentHitRequest = true;
+            return true;
+        }
+
+        internal bool TryConsumeOffensiveHit()
+        {
+            if (hasHitEnemy)
+                return false;
+            hasHitEnemy = true;
+            Projectile.friendly = false;
+            return true;
+        }
+
+        // ai[0] retains the healing payload. ai[1] is synced by the owner:
+        // zero heals, -1 seeks an enemy, and a positive value is NPC slot + 1.
+        internal bool IsOffensiveTarget(NPC target)
+        {
+            return target != null && Projectile.ai[1] == target.whoAmI + 1;
+        }
+
+        public override bool? CanDamage()
+        {
+            return !hasHitEnemy && TryGetTarget(out _) ? null : false;
+        }
+
+        public override bool? CanHitNPC(NPC target)
+        {
+            return !hasHitEnemy && IsOffensiveTarget(target) && IsEligibleTarget(target) ? null : false;
+        }
+
         public override void SetStaticDefaults()
         {
             base.DisplayName.SetDefault("Saria");
@@ -29,9 +68,7 @@ namespace SariaMod.Items.Sapphire
         }
         public override bool MinionContactDamage()
         {
-            {
-                return false;
-            }
+            return !hasHitEnemy && TryGetTarget(out _);
         }
         public override void SetDefaults()
         {
@@ -45,7 +82,7 @@ namespace SariaMod.Items.Sapphire
             Projectile.localNPCHitCooldown = 20;
             Projectile.minionSlots = 0f;
            Projectile.extraUpdates = 1;
-            Projectile.penetrate = 6;
+            Projectile.penetrate = 1;
             Projectile.tileCollide = false;
            Projectile.timeLeft = 10000;
             Projectile.minion = true;
@@ -65,9 +102,9 @@ namespace SariaMod.Items.Sapphire
             target.buffImmune[BuffID.Venom] = false;
             target.buffImmune[BuffID.Electrified] = false;
             modPlayer.AwardSariaXp(1);
-            if (!target.boss)
+            if (!Main.dedServ && !target.boss)
             {
-                int backGoreType = Mod.Find<ModGore>("IceGore3").Type;
+                int backGoreType = ModContent.GoreType<IceGore3>();
                 for (int G = 0; G < 3; G++)
                 {
                     IceGoreTrace.RecordSource(
@@ -82,40 +119,125 @@ namespace SariaMod.Items.Sapphire
                     }
                 }
             }
-            damage = 10;
+            damage = 1;
+            crit = false;
             knockback /= 4;
         }
+
+        public override void OnHitNPC(NPC target, int damage, float knockback, bool crit)
+        {
+            TryConsumeOffensiveHit();
+            Projectile.Kill();
+        }
+
+        private bool IsEligibleTarget(NPC target)
+        {
+            return target != null && !target.boss && target.life > 0
+                && target.CanBeChasedBy(Projectile)
+                && !target.HasBuff(ModContent.BuffType<EnemyFrozen>());
+        }
+
+        private bool TryGetTarget(out NPC target)
+        {
+            int slot = (int)Projectile.ai[1] - 1;
+            target = slot >= 0 && slot < Main.maxNPCs ? Main.npc[slot] : null;
+            return IsEligibleTarget(target);
+        }
+
+        private void UpdateOwnedTarget(Player player)
+        {
+            if (Projectile.owner != Main.myPlayer)
+                return;
+
+            float previousMode = Projectile.ai[1];
+            if (!player.Fairy().SariaUpgrade9 || !HealBubbleSpawnHelper.IsReserveFull(player))
+            {
+                Projectile.ai[1] = 0f;
+            }
+            else
+            {
+                if (Projectile.ai[1] == 0f)
+                {
+                    Projectile.ai[1] = -1f;
+                    nextTargetSearchUpdate = 0;
+                }
+                if (!TryGetTarget(out _))
+                    Projectile.ai[1] = -1f;
+
+                // extraUpdates runs AI twice per tick. The shared game clock
+                // bounds full NPC scans to one search every fifteen real ticks.
+                if (Main.GameUpdateCount >= nextTargetSearchUpdate)
+                {
+                    nextTargetSearchUpdate = Main.GameUpdateCount + TargetSearchInterval;
+                    float nearestDistanceSquared = float.MaxValue;
+                    int nearest = -1;
+                    for (int i = 0; i < Main.maxNPCs; i++)
+                    {
+                        NPC candidate = Main.npc[i];
+                        if (!IsEligibleTarget(candidate))
+                            continue;
+                        float distanceSquared = Vector2.DistanceSquared(Projectile.Center, candidate.Center);
+                        if (distanceSquared < nearestDistanceSquared)
+                        {
+                            nearestDistanceSquared = distanceSquared;
+                            nearest = i;
+                        }
+                    }
+                    Projectile.ai[1] = nearest + 1;
+                    if (nearest < 0)
+                        Projectile.ai[1] = -1f;
+                }
+            }
+
+            if (Projectile.ai[1] != previousMode)
+                Projectile.netUpdate = true;
+        }
+
+        private void MoveToward(Vector2 destination)
+        {
+            Vector2 direction = destination - Projectile.Center;
+            if (direction.LengthSquared() > 0.001f)
+                direction.Normalize();
+            Projectile.velocity = (Projectile.velocity * 17f + direction * 40f) / 22f;
+        }
+
         public override void AI()
         {
+            if (Projectile.owner < 0 || Projectile.owner >= Main.maxPlayers)
+            {
+                Projectile.Kill();
+                return;
+            }
             Player player = Main.player[Projectile.owner];
-            Player player2 = Main.LocalPlayer;
-            FairyPlayer modPlayer = player.Fairy();
+            if (!player.active || player.dead)
+            {
+                if (Main.netMode != NetmodeID.MultiplayerClient || Projectile.owner == Main.myPlayer)
+                    Projectile.Kill();
+                return;
+            }
+            UpdateOwnedTarget(player);
             Projectile.rotation += Projectile.velocity.X * 0.15f;
             if (Projectile.timeLeft >= 400)
             {
                 Projectile.rotation += 0.095f;
             }
-            SariaCursorNetworking.PublishLocalCursor(Projectile);
-            bool hasCursor = SariaCursorNetworking.TryGetCursor(Projectile.owner, out Vector2 mouse);
-            float speed = 40f;
-            mouse.X += -20f;
-            mouse.Y -= 5f;
-            Vector2 idlePosition = player.Center;
-            idlePosition.Y -= 48f; // Go up 48 coordinates (three tiles from the center of the player)
-            // If your minion doesn't aimlessly move around when it's idle, you need to "put" it into the line of other summoned minions
-            // The index is projectile.minionPos
-            float minionPositionOffsetX = (10 + Projectile.minionPos * 40) * -player.direction;
-            idlePosition.X += minionPositionOffsetX; // Go behind the player
-            float between = Vector2.Distance(mouse, Projectile.Center);
-            if (Projectile.timeLeft <= 9900 && hasCursor)
+            if (Projectile.ai[1] != 0f)
             {
-                Vector2 direction2 = mouse - Projectile.Center;
-                direction2.Normalize();
-                direction2 *= speed;
-                Projectile.velocity = (Projectile.velocity * (19 - 2) + direction2) / 22;
-                if (between <= 20 && Main.myPlayer == Projectile.owner)
+                if (TryGetTarget(out NPC target))
+                    MoveToward(target.Center);
+                else
+                    Projectile.velocity *= 0.98f;
+            }
+            else
+            {
+                SariaCursorNetworking.PublishLocalCursor(Projectile);
+                bool hasCursor = SariaCursorNetworking.TryGetCursor(Projectile.owner, out Vector2 mouse);
+                mouse += new Vector2(-20f, -5f);
+                if (Projectile.timeLeft <= 9900 && hasCursor)
                 {
-                    Projectile.Kill();
+                    MoveToward(mouse);
+                    if (Vector2.DistanceSquared(mouse, Projectile.Center) <= 20f * 20f && Main.myPlayer == Projectile.owner)
+                        Projectile.Kill();
                 }
             }
             int frameSpeed = 20; //reduced by half due to framecounter speedup
@@ -166,6 +288,11 @@ namespace SariaMod.Items.Sapphire
         }
         public override void Kill(int timeLeft)
         {
+            if (Projectile.ai[1] != 0f || hasHitEnemy)
+            {
+                HealBubbleSpawnHelper.ShowCursorPop(Projectile.Center);
+                return;
+            }
             int healingValue = Projectile.ai[0] > 0f ? (int)Projectile.ai[0] : HealBubbleSpawnHelper.HealingPerRequest;
             HealBubbleSpawnHelper.PopAndCredit(Projectile.Center, Projectile.owner, healingValue);
         }

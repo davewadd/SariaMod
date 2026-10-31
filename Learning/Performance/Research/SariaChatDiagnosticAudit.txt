@@ -1,0 +1,31 @@
+SariaMod chat diagnostic audit, 2026-10-05
+
+No chat messages were removed in this organization pass.
+
+Automatic technical messages:
+- Items/zTalking/DialogueUIState.cs:327 and :632: missing dialogue-node errors.
+  Explicitly retained at the user's request.
+- NPCs/SariaSpawnSystem.cs:463: SPLIT FAULT exception, message, and stack trace.
+  Triggered by a split-spawn failure, throttled to once per 300 ticks.
+  Uses Performance/Calls/SariaDebug.cs, which only emits chat off dedicated servers.
+  This is an error diagnostic, not a routine Link Cable toggle notice.
+
+Manual tool and command feedback:
+- Items/Strange/FeelingRodUISystem.cs:98: applied mood, duration, and priority.
+- Items/zTalking/DialogueEditorUISystem.cs:165,202,316,337: reset confirmations.
+- SariaCommand.cs:18: /saria_sync level/XP synchronization notice in the server branch.
+- Performance/Commands/SariaPerformanceCommand.cs: command replies about capture,
+  recording, status, log paths, errors, and usage.
+
+Regular gameplay messages:
+- RainOcarina, OasisOcarina, and corresponding SariaMod packet handlers: weather changes.
+- OcarinaOfTime and OcarinaOfTimeNote: time-change feedback.
+- Saria.Sound: floating '*Sigh*' text, not diagnostic chat.
+
+File-only diagnostics:
+- The SpawnRate and split-window SariaDebug.Log calls without a color do not emit chat.
+- SariaDebug.LogSilent callers do not emit chat.
+
+Checked Main.NewText, CombatText.NewText, ChatHelper, command replies, and the
+remaining SariaDebug.Log callers in production source. No other routine Link Cable
+mode-toggle chat notices were found.

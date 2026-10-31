@@ -27,22 +27,32 @@ using System.Linq;
 using SariaMod.Diagnostics;
 using SariaMod.Netcode.SariaSoundSync;
 using ReLogic.Utilities;
+using SariaMod.TileGlow;
+using SariaMod.Performance;
 namespace SariaMod.Items.Strange
 {
     public partial class Saria
     {
         public override void AI()
         {
+            // Test Sarias (Saria.TestSpawn.cs) use the same movement pause as the
+            // Training Dimension: no steering, teleports, probes or manual control.
+            bool trainingMovementPaused = IsPinnedTestSaria || SubWorlds.TrainingDimensionSession.PauseActor(this);
+            _nativeWallBlockedDirection = 0;
+            using var entityTiming = PerformanceProfiler.Measure(PerformanceCategory.SariaAI);
             {
                 BeginFollowDiagnosticTick();
                 Player player = Main.player[Projectile.owner];
+                Player followPlayer = GetFollowTargetPlayer(player);
                 Player player2 = Main.LocalPlayer;
                 FairyPlayer modPlayer = player.Fairy();
                 FairyProjectile modprojectile = Projectile.Fairy();
+                float walkingStartupPreviousVelocityX = Projectile.velocity.X;
                 bool isOwnerAuthority = Main.netMode == NetmodeID.SinglePlayer
                     || (Main.netMode == NetmodeID.MultiplayerClient
                         && Main.myPlayer == Projectile.owner);
                 TickUniversalDirectionFlipCooldown();
+                UpdateSummonCapacity(player, isOwnerAuthority);
                 UpdateOwnerMovementHealthBand(player, isOwnerAuthority);
                 UpdateRemoteFollowSimulation();
 
@@ -150,6 +160,14 @@ namespace SariaMod.Items.Strange
                         Projectile.netUpdate = true;
                     }
                 }
+                else
+                {
+                    // Native Projectile.Update recalculates minion damage from
+                    // originalDamage before every AI tick. The owner restores
+                    // contact damage above; remote peers must also restore the
+                    // synchronized value, not keep the native zero/stale result.
+                    Projectile.damage = Math.Max(1, CurrentDamageScaleValue / 2);
+                }
                 Projectile.SariaBiomeEffectivness((int)BiomeTime, (int)Transform);
                 UpdateForm2PassiveHealingGlow();
 
@@ -160,32 +178,29 @@ namespace SariaMod.Items.Strange
                     Projectile.SneezeDust(ModContent.DustType<Dusts.SmokeDust3>(), 20, 6, -10, 3, -12);
                     if (SoundTimer2 <= 0)
                     {
-                        SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/mist"), Projectile.Center);
+                        SariaExtinguishSoundSystem.TryPlayImpact(Projectile.Center);
                         SoundTimer2 += 200;
                     }
                 }
                 Projectile.SariaBubbleFaceSpawner((bool)Sleep, (int)CanMove, (bool)Cursed, (int)Mood);
                 Projectile.knockBack = 10;
-                if (isOwnerAuthority)
-                {
-                    bool newXpTimer = player.HasBuff(ModContent.BuffType<XPBuff>());
-                    if (XpTimer != newXpTimer)
-                    {
-                        XpTimer = newXpTimer;
-                        Projectile.netUpdate = true;
-                    }
-                }
                 ///Channeling
+                if (isOwnerAuthority && modPlayer.HealBallMouseInputBlocked)
+                    CancelHealBallUseForUI();
                 bool NotActive = Eating <= 0 && !IsPlayerAsleep && !Sleep;
                 bool HoldingHealBall = player.HeldItem.type == ModContent.ItemType<HealBall>();
                 bool HoldingHealBallInInventory = player.HasItem(ModContent.ItemType<HealBall>());
                 bool notActive = Eating <= 0 && !IsPlayerAsleep && !Sleep && !SariaTalking;
                 bool holdingHealBall = player.HeldItem.type == ModContent.ItemType<HealBall>();
-                bool canChanneltoBeginWith = (ChannelTime > ShortChannelThreshold && notActive);
+                bool canChanneltoBeginWith = !IsSummonWeakened && ChannelTime > ShortChannelThreshold && notActive;
+                // Test Sarias ignore the owner's HealBall clicks: no charging,
+                // form wheel or charge markers alongside the owner's real Saria.
                 bool sariaLeftControlDown =
-                    isOwnerAuthority && modPlayer.SariaLeftControlDown;
+                    isOwnerAuthority && !IsTestSaria && modPlayer.SariaLeftControlDown;
                 bool ownerRightMouseDown =
-                    isOwnerAuthority && modPlayer.SariaRightControlDown;
+                    isOwnerAuthority && !IsTestSaria && modPlayer.SariaRightControlDown;
+                bool rightMouseBlocksCharge = ownerRightMouseDown
+                    && Transform != 0 && Transform != 1;
 
                 // A left click made while the form wheel is open belongs to
                 // that UI. Keep it from becoming a fresh short HealBall
@@ -206,7 +221,7 @@ namespace SariaMod.Items.Strange
                     && holdingHealBall
                     && ChangeForm <= 0
                     && !SariaTalking
-                    && !ownerRightMouseDown
+                    && !rightMouseBlocksCharge
                     && (!player.noItems || modPlayer.LinkCableControlActive);
                 // 1. Handle Channeling and Time Progression
                 if (playerIsChanneling)
@@ -265,15 +280,12 @@ namespace SariaMod.Items.Strange
                     InteractionManager.UpdateProximityChecks(Projectile);
                 }
 
-                /// ChangeForm stuff
-                ///
-                if (ChangeForm >= 1 && !SariaTalking && player.ownedProjectileCounts[ModContent.ProjectileType<FormChangeOverlay>()] <= 0f)
-                {
-                    if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 0, Projectile.position.Y + -24, 0, 0, ModContent.ProjectileType<FormChangeOverlay>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
-                }
-                if (player.HeldItem.type != ModContent.ItemType<HealBall>()
+                // ChangeForm >= 1 opens the form change wheel. It is drawn and
+                // driven on the owner's game by UI/SariaFormChangeUISystem.
+                if (!modPlayer.LinkCable && player.HeldItem.type != ModContent.ItemType<HealBall>()
                     && Transform != 1
-                    && CantAttackTimer < 100)
+                    && CantAttackTimer < 100
+                    && !TestSariaAttacksFreely)
                 {
                     CantAttackTimer = 100;
                 }
@@ -283,13 +295,13 @@ namespace SariaMod.Items.Strange
                 {
                     int previousChannelState = ChannelState;
                     int previousIsCharging = IsCharging;
-                    if (ChannelTime > 20
+                    if (!IsSummonWeakened && ChannelTime > 20
                         && NotActive
                         && sariaLeftControlDown
                         && HoldingHealBall
                         && !player.HasBuff(
                             ModContent.BuffType<HealpulseBuff>())
-                        && !ownerRightMouseDown
+                        && !rightMouseBlocksCharge
                         && !IsTransforming)
                     {
                         ChannelState++;
@@ -411,366 +423,16 @@ namespace SariaMod.Items.Strange
                     Cursed = newCursed;
                     Projectile.netUpdate = true;
                 }
-                Follow = Cursed;
+                Follow = Cursed || RelaxedFollowing;
+                if (!trainingMovementPaused) UpdateLinkCableManualControl(modPlayer, isOwnerAuthority);
+                if (_linkCableManual && isOwnerAuthority)
+                    SetFollowPlatformDrop(-1);
 
-                // LinkCable follow: active when cable is on, Saria is not cursed, and a marker is placed.
-                // Owner-only computation; synced to all clients via SendExtraAI so they enter the correct movement branch.
-                if (Main.myPlayer == Projectile.owner)
-                {
-                    bool prevLinkCableFollow = _linkCableFollow;
-                    _linkCableFollow = modPlayer.LinkCable && !Cursed && modPlayer.LinkCableTarget != Vector2.Zero;
-                    if (_linkCableFollow != prevLinkCableFollow)
-                        Projectile.netUpdate = true;
-                    if (_linkCableFollow)
-                    {
-                        // Inject the cable marker directly as the marked position.
-                        Vector2 prevMarked = _followMarkedPosition;
-                        _followMarkedPosition = modPlayer.LinkCableTarget;
-                        _followMarkedNumber   = int.MaxValue - 1; // distinct sentinel; not a trail dot
-                        if (Vector2.DistanceSquared(prevMarked, _followMarkedPosition) > (8f * 8f))
-                            Projectile.netUpdate = true;
-                    }
-                    else if (!Follow && _followMarkedPosition != Vector2.Zero && _followMarkedNumber == int.MaxValue - 1)
-                    {
-                        // Cable was just turned off — clear the injected marker.
-                        _followMarkedPosition = Vector2.Zero;
-                        _followMarkedNumber   = -1;
-                        Projectile.netUpdate  = true;
-                    }
-                }
+                UpdateLinkCableFollowTarget(modPlayer, isOwnerAuthority);
 
                 // Follow trail: track the player's path when they are out of Saria's sight.
-                // Owner-only; dots are purely local draw-side data.
-                if (Main.myPlayer == Projectile.owner)
-                {
-                    if (!Follow && !_linkCableFollow)
-                    {
-                        // Clear trail when Follow is inactive; reset everything for next session.
-                        if (_followTrailDots.Count > 0)
-                        {
-                            _followTrailDots.Clear();
-                            _followTrailDistAccum = 0f;
-                        }
-                        _followTrailNextNumber = 1;
-                        _playerVisibleToSaria  = false;
-                        _followTrailLastPos    = player.Center;
-                        if (_followMarkedPosition != Vector2.Zero)
-                        {
-                            _followMarkedPosition = Vector2.Zero;
-                            _followMarkedNumber   = -1;
-                            Projectile.netUpdate  = true;
-                        }
-                        if (_followPath.Count > 0)
-                        {
-                            _followPath.Clear();
-                            _followPathLastGoal = Vector2.Zero;
-                            Projectile.netUpdate = true;
-                        }
-                    }
-                    else if (Follow)
-                    {
-                        // Sight check: player within 500 world units AND clear line to Saria.
-                        bool currentlyVisible =
-                            Vector2.Distance(player.Center, Projectile.Center) <= 500f &&
-                            Collision.CanHitLine(player.Center, 1, 1, Projectile.Center, 1, 1);
-
-                        if (currentlyVisible)
-                        {
-                            // Player is visible — no trail needed; wipe any existing dots.
-                            if (_followTrailDots.Count > 0)
-                            {
-                                _followTrailDots.Clear();
-                                _followTrailDistAccum = 0f;
-                                _followTrailNextNumber = 1;
-                            }
-                            _followTrailLastPos = player.Center;
-                        }
-                        else
-                        {
-                            // Falling edge (visible → not visible): reset and immediately drop dot #1.
-                            if (_playerVisibleToSaria)
-                            {
-                                _followTrailDots.Clear();
-                                _followTrailDistAccum  = 0f;
-                                _followTrailNextNumber = 1;
-                                _followTrailDots.Add((player.Center, _followTrailNextNumber++));
-                                _followTrailLastPos = player.Center;
-                            }
-
-                            // Regular distance accumulation and dot placement while out of sight.
-                            if (_followTrailLastPos == Vector2.Zero)
-                                _followTrailLastPos = player.Center;
-
-                            float moved = Vector2.Distance(player.Center, _followTrailLastPos);
-                            _followTrailLastPos    = player.Center;
-                            _followTrailDistAccum += moved;
-
-                            if (_followTrailDistAccum >= FollowTrailInterval)
-                            {
-                                // Use % to drain the full backlog in one step — prevents a fast
-                                // jump from building up a remainder that fires a cluster of
-                                // delayed dots over the following ticks.
-                                _followTrailDistAccum %= FollowTrailInterval;
-                                _followTrailDots.Add((player.Center, _followTrailNextNumber++));
-                                if (_followTrailDots.Count > FollowTrailMaxDots)
-                                    _followTrailDots.RemoveAt(0);
-                            }
-                        }
-
-                        _playerVisibleToSaria = currentlyVisible;
-
-                        // Marked location selection.
-                        // When player is within FollowMarkerRange with clear LoS, path directly to them.
-                        // Otherwise target the highest-numbered visible trail dot.
-                        bool playerNearAndVisible =
-                            Vector2.Distance(player.Center, Projectile.Center) <= FollowMarkerRange &&
-                            Collision.CanHitLine(player.Center, 1, 1, Projectile.Center, 1, 1);
-
-                        Vector2 newMarked       = Vector2.Zero;
-                        int     newMarkedNumber = -1;
-                        if (playerNearAndVisible)
-                        {
-                            // Direct sight to player — path straight to them for the final approach.
-                            newMarked       = player.Center;
-                            newMarkedNumber = int.MaxValue;
-                        }
-                        else if (_followTrailDots.Count == 0)
-                        {
-                            // No dots and player not visible — place one at player's position immediately.
-                            int newNum = _followTrailNextNumber++;
-                            _followTrailDots.Add((player.Center, newNum));
-                            newMarked       = player.Center;
-                            newMarkedNumber = newNum;
-                            Projectile.netUpdate = true;
-                        }
-                        else if (_followTrailDots.Count > 0)
-                        {
-                            // Prefer highest-numbered dot within FollowMarkerRange with clear LoS from Saria.
-                            int     bestNumber = -1;
-                            Vector2 bestPos    = Vector2.Zero;
-                            for (int di = 0; di < _followTrailDots.Count; di++)
-                            {
-                                var dot = _followTrailDots[di];
-                                if (Vector2.Distance(Projectile.Center, dot.Position) <= FollowMarkerRange &&
-                                    Collision.CanHitLine(Projectile.Center, 1, 1, dot.Position, 1, 1) &&
-                                    dot.Number > bestNumber)
-                                {
-                                    bestNumber = dot.Number;
-                                    bestPos    = dot.Position;
-                                }
-                            }
-                            // Fall back to oldest dot if none are visible within range.
-                            if (bestPos != Vector2.Zero)
-                            {
-                                newMarked       = bestPos;
-                                newMarkedNumber = bestNumber;
-                            }
-                            else
-                            {
-                                newMarked       = _followTrailDots[0].Position;
-                                newMarkedNumber = _followTrailDots[0].Number;
-                            }
-
-                            // Shortcut: scan within FollowShortcutRange for a higher-numbered dot
-                            // with clear LoS. If found, skip ahead to it and prune all dots below it.
-                            int     shortcutBestNumber = newMarkedNumber;
-                            Vector2 shortcutBestPos    = Vector2.Zero;
-                            for (int di = 0; di < _followTrailDots.Count; di++)
-                            {
-                                var dot = _followTrailDots[di];
-                                if (dot.Number > shortcutBestNumber &&
-                                    Vector2.Distance(Projectile.Center, dot.Position) <= FollowShortcutRange &&
-                                    Collision.CanHitLine(Projectile.Center, 1, 1, dot.Position, 1, 1))
-                                {
-                                    shortcutBestNumber = dot.Number;
-                                    shortcutBestPos    = dot.Position;
-                                }
-                            }
-                            if (shortcutBestPos != Vector2.Zero)
-                            {
-                                // Prune all dots with a number lower than the shortcut target.
-                                for (int di = _followTrailDots.Count - 1; di >= 0; di--)
-                                {
-                                    if (_followTrailDots[di].Number < shortcutBestNumber)
-                                        _followTrailDots.RemoveAt(di);
-                                }
-                                newMarked       = shortcutBestPos;
-                                newMarkedNumber = shortcutBestNumber;
-                            }
-                        }
-
-                        bool markMoved   = Vector2.DistanceSquared(_followMarkedPosition, newMarked) > (8f * 8f);
-                        bool numberShift = _followMarkedNumber != newMarkedNumber;
-                        _followMarkedPosition = newMarked;
-                        _followMarkedNumber   = newMarkedNumber;
-                        if (markMoved || numberShift)
-                            Projectile.netUpdate = true;
-
-                        // A* path planning to the marked location (owner-only).
-                        // Runs only when a marked dot exists; recomputes on goal change
-                        // or on the FollowPathRecalcTicks throttle. The resulting tile
-                        // trail is synced to all clients (path change => netUpdate).
-                        if (_followMarkedPosition != Vector2.Zero)
-                        {
-                            if (_followPathTimer > 0)
-                                _followPathTimer--;
-
-                            bool goalChanged = Vector2.DistanceSquared(_followPathLastGoal, _followMarkedPosition) > (8f * 8f);
-                            // Only run the periodic timer replan when she has no active path
-                            // (empty or already at the last node) — avoids resetting mid-traversal.
-                            bool pathActive = _followPath.Count > 0 &&
-                                              _followPathIndex < _followPath.Count - 1;
-                            // Wall-block exception: if a wall is blocking her direction toward the
-                            // current waypoint while mid-path, allow an immediate replan so she can
-                            // route around newly placed tiles.
-                            bool wallBlockingPath = false;
-                            if (pathActive && _followPathIndex < _followPath.Count)
-                            {
-                                Vector2 toNext = _followPath[_followPathIndex] - SariaNavRef;
-                                if ((_wallPausedLeft  && toNext.X < 0f) ||
-                                    (_wallPausedRight && toNext.X > 0f))
-                                    wallBlockingPath = true;
-                            }
-                            if (goalChanged || wallBlockingPath || (!pathActive && _followPathTimer <= 0))
-                            {
-                                _followPathTimer    = FollowPathRecalcTicks;
-                                _followPathLastGoal = _followMarkedPosition;
-
-                                float pathAllowance = _followMarkedNumber == int.MaxValue
-                                    ? FollowPathPlayerAllowance
-                                    : FollowPathAllowance;
-                                var newPath = SariaPathfinder.FindPath(
-                                    SariaNavRef, _followMarkedPosition,
-                                    FollowPathFootprintWidth, FollowPathFootprintHeight,
-                                    pathAllowance, Transform == 1);
-
-                                if (!FollowPathsEqual(_followPath, newPath))
-                                {
-                                    _followPath.Clear();
-                                    if (newPath != null)
-                                        _followPath.AddRange(newPath);
-                                    _followPathIndex = 0;
-                                    Projectile.netUpdate = true;
-                                }
-
-                                // A* failed — path is null or empty and we have no existing path.
-                                // Trigger the path-blocked teleport if not already running.
-                                bool pathFailed = (_followPath.Count == 0) && _pathTeleportTimer <= 0
-                                                  && _inWallTeleportTimer <= 0;
-                                if (pathFailed && _followMarkedPosition != Vector2.Zero)
-                                {
-                                    float distToGoal = Vector2.Distance(SariaNavRef, _followMarkedPosition);
-                                    const float directThresholdPx = PathTeleportDirectTiles * 16f;
-
-                                    if (distToGoal > directThresholdPx)
-                                    {
-                                        // Too far — teleport directly on top of the dot.
-                                        _pathTeleportTarget = _followMarkedPosition;
-                                    }
-                                    else
-                                    {
-                                        // Nearby — run reverse A* from dot toward Saria for
-                                        // the closest reachable landing spot.
-                                        var reversePath = SariaPathfinder.FindPath(
-                                            _followMarkedPosition, SariaNavRef,
-                                            FollowPathFootprintWidth, FollowPathFootprintHeight,
-                                            FollowPathAllowance, Transform == 1);
-                                        _pathTeleportTarget = (reversePath != null && reversePath.Count > 0)
-                                            ? reversePath[0]
-                                            : _followMarkedPosition;
-                                    }
-
-                                    // Lock destination and start 5-second wind-up.
-                                    _pathTeleportTimer = PathTeleportDuration;
-                                    StartTeleportWindUp(_pathTeleportTarget, PathTeleportDuration);
-                                }
-                            }
-                        }
-                        else if (_followPath.Count > 0)
-                        {
-                            // Marked location cleared while following — drop the path.
-                            _followPath.Clear();
-                            _followPathLastGoal = Vector2.Zero;
-                            Projectile.netUpdate = true;
-                        }
-                    }
-                    else if (_linkCableFollow)
-                    {
-                        // LinkCable A* planning: same path machinery as Follow but no trail dots.
-                        // _followMarkedPosition is already set to LinkCableTarget above.
-                        if (_followMarkedPosition != Vector2.Zero)
-                        {
-                            if (_followPathTimer > 0)
-                                _followPathTimer--;
-
-                            bool goalChanged = Vector2.DistanceSquared(_followPathLastGoal, _followMarkedPosition) > (8f * 8f);
-                            bool pathActive  = _followPath.Count > 0 && _followPathIndex < _followPath.Count - 1;
-                            // Arrival deadzone: if she's resting near the marker with no active
-                            // path, don't re-path. This lets the ground probes nudge her for
-                            // clearance without A* yanking her back to the exact tile every tick.
-                            bool restingAtMarker = !pathActive
-                                && Vector2.Distance(SariaNavRef, _followMarkedPosition) <= LinkCableArrivalDeadzone;
-                            bool wallBlockingPath = false;
-                            if (pathActive && _followPathIndex < _followPath.Count)
-                            {
-                                Vector2 toNext = _followPath[_followPathIndex] - SariaNavRef;
-                                if ((_wallPausedLeft  && toNext.X < 0f) ||
-                                    (_wallPausedRight && toNext.X > 0f))
-                                    wallBlockingPath = true;
-                            }
-                            if (!restingAtMarker && (goalChanged || wallBlockingPath || (!pathActive && _followPathTimer <= 0)))
-                            {
-                                _followPathTimer    = FollowPathRecalcTicks;
-                                _followPathLastGoal = _followMarkedPosition;
-
-                                var newPath = SariaPathfinder.FindPath(
-                                    SariaNavRef, _followMarkedPosition,
-                                    FollowPathFootprintWidth, FollowPathFootprintHeight,
-                                    FollowPathPlayerAllowance, Transform == 1);
-
-                                if (!FollowPathsEqual(_followPath, newPath))
-                                {
-                                    _followPath.Clear();
-                                    if (newPath != null)
-                                        _followPath.AddRange(newPath);
-                                    _followPathIndex = 0;
-                                    Projectile.netUpdate = true;
-                                }
-
-                                // Teleport fallback if A* fails.
-                                bool pathFailed = (_followPath.Count == 0) && _pathTeleportTimer <= 0
-                                                  && _inWallTeleportTimer <= 0;
-                                if (pathFailed)
-                                {
-                                    float distToGoal = Vector2.Distance(SariaNavRef, _followMarkedPosition);
-                                    const float directThresholdPx = PathTeleportDirectTiles * 16f;
-                                    if (distToGoal > directThresholdPx)
-                                    {
-                                        _pathTeleportTarget = _followMarkedPosition;
-                                    }
-                                    else
-                                    {
-                                        var reversePath = SariaPathfinder.FindPath(
-                                            _followMarkedPosition, SariaNavRef,
-                                            FollowPathFootprintWidth, FollowPathFootprintHeight,
-                                            FollowPathPlayerAllowance, Transform == 1);
-                                        _pathTeleportTarget = (reversePath != null && reversePath.Count > 0)
-                                            ? reversePath[0]
-                                            : _followMarkedPosition;
-                                    }
-                                    _pathTeleportTimer = PathTeleportDuration;
-                                    StartTeleportWindUp(_pathTeleportTarget, PathTeleportDuration);
-                                }
-                            }
-                        }
-                        else if (_followPath.Count > 0)
-                        {
-                            _followPath.Clear();
-                            _followPathLastGoal = Vector2.Zero;
-                            Projectile.netUpdate = true;
-                        }
-                    }
-                }
+                Follow = Cursed || RelaxedFollowing;
+                UpdateFollowTrail(IsPinnedTestSaria ? testAnchor : followPlayer.Center);
                 if (player.HasBuff(ModContent.BuffType<Soothing>()) && player.HasBuff(ModContent.BuffType<Sickness>()))
                 {
                     player.ClearBuff(ModContent.BuffType<Sickness>());
@@ -851,10 +513,7 @@ namespace SariaMod.Items.Strange
                     Projectile.SneezeDust(ModContent.DustType<ShadowFlameDust>(), 60, 2, -10, 3, -12);
                     Lighting.AddLight(Projectile.Center, new Vector3(0.25f, 0f, 0.3f));
                 }
-                if (Projectile.frame == 22 && (Eating % 5 == 0) && (!Sleep) && !BloodSneeze && (!player.HasBuff(ModContent.BuffType<StatLower>()) && !player.HasBuff(ModContent.BuffType<Sickness>()) && !player.HasBuff(ModContent.BuffType<BloodmoonBuff>()) && !player.HasBuff(ModContent.BuffType<EclipseBuff>())))
-                {
-                    Projectile.SneezeDust(ModContent.DustType<Sneeze>(), 1, 1, -10, 3, -12);
-                }
+                UpdateNormalSneezeVisuals(Projectile.frame == 22 && (Eating % 5 == 0) && (!Sleep) && !BloodSneeze && (!player.HasBuff(ModContent.BuffType<StatLower>()) && !player.HasBuff(ModContent.BuffType<Sickness>()) && !player.HasBuff(ModContent.BuffType<BloodmoonBuff>()) && !player.HasBuff(ModContent.BuffType<EclipseBuff>())));
                 if (Projectile.frame == 22 && (Eating % 5 == 0) && (!Sleep) && (BloodSneeze || player.HasBuff(ModContent.BuffType<StatLower>()) || player.HasBuff(ModContent.BuffType<Sickness>()) || player.HasBuff(ModContent.BuffType<BloodmoonBuff>()) || player.HasBuff(ModContent.BuffType<EclipseBuff>())))
                 {
                     Projectile.SneezeDust(ModContent.DustType<Blood>(), 1, 1, -10, 3, -12);
@@ -866,11 +525,12 @@ namespace SariaMod.Items.Strange
                     Projectile.SneezeDust(ModContent.DustType<Blood>(), 30, 1, -10, 3, -12);
                     Projectile.SneezeDust(ModContent.DustType<BlackSmoke>(), 20, 6, -10, 3, -12);
                 }
-                Projectile.SneezeDust(ModContent.DustType<Psychic2>(), (int)dustspeed, 6, 34, 3, -12);
+                if (FlashCooldownTimer > 0)
+                    Projectile.SneezeDust(ModContent.DustType<Psychic2>(), (int)dustspeed, 3, -14, 3, -12);
 
-                // Fog breath - only when NOT underwater, using Saria's own synced zone flags
+                // Fog breath uses Saria's own position in frost and her synced natural zones.
                 bool isUnderwater = Projectile.IsTopHalfMostlyInNonLavaLiquid();
-                if (!isUnderwater && (((SariaZoneSnow) && !(SariaExtensions1.IsLineSegmentPartiallyWalled(new Vector2(Projectile.Center.X, Projectile.position.Y), Projectile.Center, 0.75f) && SariaHasCampfire)) || (SariaZoneSpace) && !(SariaExtensions1.IsLineSegmentPartiallyWalled(new Vector2(Projectile.Center.X, Projectile.position.Y), Projectile.Center, 0.75f) && SariaHasCampfire) || (SariaZoneDesert && !Main.dayTime) && !(SariaExtensions1.IsLineSegmentPartiallyWalled(new Vector2(Projectile.Center.X, Projectile.position.Y), Projectile.Center, 0.75f) && SariaHasCampfire) || (SariaZoneRain && !SariaZoneJungle && !(SariaZoneDesert && Main.dayTime)) && !(SariaExtensions1.IsLineSegmentPartiallyWalled(new Vector2(Projectile.Center.X, Projectile.position.Y), Projectile.Center, 0.75f) && SariaHasCampfire)))
+                if (!isUnderwater && (TileGlowManager.HasNearbyFrost(Projectile.Center) || (((SariaZoneSnow) && !(SariaExtensions1.IsLineSegmentPartiallyWalled(new Vector2(Projectile.Center.X, Projectile.position.Y), Projectile.Center, 0.75f) && SariaHasCampfire)) || (SariaZoneSpace) && !(SariaExtensions1.IsLineSegmentPartiallyWalled(new Vector2(Projectile.Center.X, Projectile.position.Y), Projectile.Center, 0.75f) && SariaHasCampfire) || (SariaZoneDesert && !Main.dayTime) && !(SariaExtensions1.IsLineSegmentPartiallyWalled(new Vector2(Projectile.Center.X, Projectile.position.Y), Projectile.Center, 0.75f) && SariaHasCampfire) || (SariaZoneRain && !SariaZoneJungle && !(SariaZoneDesert && Main.dayTime)) && !(SariaExtensions1.IsLineSegmentPartiallyWalled(new Vector2(Projectile.Center.X, Projectile.position.Y), Projectile.Center, 0.75f) && SariaHasCampfire))))
                 {
                     if (Math.Abs(Projectile.velocity.X) <= 1)
                     {
@@ -889,7 +549,7 @@ namespace SariaMod.Items.Strange
                     {
                         if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 0, Projectile.position.Y + -24, 0, 0, ModContent.ProjectileType<PowerUp>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
                         if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 0, Projectile.position.Y + -24, 0, 0, ModContent.ProjectileType<Ztarget>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
-                        if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 0, Projectile.position.Y + -24, 0, 0, ModContent.ProjectileType<HealCursor>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
+                        if (Main.myPlayer == Projectile.owner && !IsTestSaria) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 0, Projectile.position.Y + -24, 0, 0, ModContent.ProjectileType<HealCursor>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
                         CantAttackTimer = 120;
                     }
                     Projectile.localAI[0] = 1f;
@@ -905,17 +565,17 @@ namespace SariaMod.Items.Strange
                 {
                     modPlayer.SariaXp /= 2;
                 }
-                bool hasSariaBuff = player.HasBuff(ModContent.BuffType<SariaBuff>());
-                bool hasHealBall = HoldingHealBallInInventory || HoldingHealBall;
+                // Test Sarias live until "Remove all" or the owner leaves.
+                bool hasSariaBuff = IsTestSaria || player.HasBuff(ModContent.BuffType<SariaBuff>());
                 bool lifetimeAuthority = Main.netMode == NetmodeID.SinglePlayer
                     || (Main.netMode == NetmodeID.MultiplayerClient
                         && Main.myPlayer == Projectile.owner);
                 if (lifetimeAuthority)
                 {
                     // Single-player and the owning client have authoritative
-                    // item and held-item state. Give buff/projectile sync a
+                    // buff state. Give buff/projectile sync a
                     // short grace period, then let that authority unsummon.
-                    if (!hasSariaBuff || !hasHealBall)
+                    if (!hasSariaBuff)
                     {
                         if (NaturalUnsummonMissingTimer++ >= NaturalUnsummonGraceTicks)
                         {
@@ -944,6 +604,8 @@ namespace SariaMod.Items.Strange
                 Vector2 targetCenter = Projectile.position;
                 bool foundTarget = false;
                 bool CanSee = false;
+                bool hasZtargetReal = false;
+                AutomaticWaterAim = false;
 
                 // --- PRIORITY: ZtargetReal projectile (owned by same player) ---
                 int ztargetRealType = ModContent.ProjectileType<ZtargetReal>();
@@ -971,6 +633,7 @@ namespace SariaMod.Items.Strange
                     bestZtargetDist = between;
                     targetCenter = p.Center;
                     foundTarget = true;
+                    hasZtargetReal = true;
                     CanSee = true;
                 }
 
@@ -995,67 +658,37 @@ namespace SariaMod.Items.Strange
 
                 if (!foundTarget && Main.myPlayer == Projectile.owner)
                 {
-                    Vector2 bestFrozenTarget = Vector2.Zero;
-                    float bestFrozenDistance = -1f;
-                    bool bestFrozenCanSee = false;
-
-                    for (int i = 0; i < Main.maxNPCs; i++)
+                    if (Transform == 1)
                     {
-                        NPC npc = Main.npc[i];
-                        if (!npc.CanBeChasedBy())
-                            continue;
-
-                        float between = _linkCableFollow
-                            ? Vector2.Distance(npc.Center, Projectile.Center)
-                            : Vector2.Distance(npc.Center, player.Center);
-                        bool closeThroughWall = between < 800f;
-                        bool canSeeit = Collision.CanHitLine(Projectile.Center, 1, 1, npc.position, npc.width, npc.height);
-                        if (!closeThroughWall)
-                            continue;
-
-                        if (Transform == 1)
+                        AutomaticWaterAim = true;
+                        foundTarget = TrySelectWaterShot(out targetCenter);
+                        CanSee = foundTarget;
+                    }
+                    else if (Transform != 2)
+                    {
+                        for (int i = 0; i < Main.maxNPCs; i++)
                         {
-                            int frozenBuffId = ModContent.BuffType<EnemyFrozen>();
-                            bool isFrozen = npc.HasBuff(frozenBuffId);
+                            NPC npc = Main.npc[i];
+                            if (!npc.CanBeChasedBy())
+                                continue;
 
-                            if (!isFrozen)
-                            {
-                                if (!foundTarget || Vector2.Distance(player.Center, targetCenter) > between)
-                                {
-                                    targetCenter = npc.Center;
-                                    foundTarget = true;
-                                    CanSee = canSeeit;
-                                }
-                            }
-                            else
-                            {
-                                if (bestFrozenDistance == -1f || bestFrozenDistance > between)
-                                {
-                                    bestFrozenTarget = npc.Center;
-                                    bestFrozenDistance = between;
-                                    bestFrozenCanSee = canSeeit;
-                                }
-                            }
-                        }
-                        else
-                        {
-                            bool closest = Vector2.Distance(player.Center, targetCenter) > between;
+                            float between = _linkCableFollow || IsPinnedTestSaria
+                                ? Vector2.Distance(npc.Center, Projectile.Center)
+                                : Vector2.Distance(npc.Center, followPlayer.Center);
+                            if (between >= 800f)
+                                continue;
+                            bool closest = Vector2.Distance(_linkCableFollow || IsPinnedTestSaria ? Projectile.Center : followPlayer.Center, targetCenter) > between;
                             if (closest || !foundTarget)
                             {
                                 targetCenter = npc.Center;
                                 foundTarget = true;
-                                CanSee = canSeeit;
+                                CanSee = Collision.CanHitLine(Projectile.Center, 1, 1, npc.position, npc.width, npc.height);
                             }
                         }
                     }
-
-                    if (Transform == 1 && !foundTarget && bestFrozenDistance != -1f)
-                    {
-                        targetCenter = bestFrozenTarget;
-                        foundTarget = true;
-                        CanSee = bestFrozenCanSee;
-                    }
                 }
+                SelectFireSeekerTarget(hasZtargetReal, ref foundTarget, ref targetCenter, ref CanSee);
+                SelectPsychicBaseTarget(hasZtargetReal, ref foundTarget, ref targetCenter, ref CanSee);
                 // Biome weakness forced sneeze — suppress targeting so she can't
                 // start new attacks while the sneeze is pending or playing.
                 // Current attacks finish naturally, but no new ones begin.
@@ -1069,7 +702,16 @@ namespace SariaMod.Items.Strange
                 {
                     foundTarget = false;
                 }
-                Projectile.SariaAI((int)Transform, (int)ChannelTime, (bool)NotActive, (bool)foundTarget, (bool)Sleep, (bool)HoldingHealBall, (int)CantAttackTimer, (int)ChannelState, (int)Eating, (bool)CanSee);
+                if (IsTestSaria && TestMode == TestSariaMode.Stand)
+                    foundTarget = false;
+                HasEnemyAttackTarget = foundTarget && !hasZtargetReal;
+                if (foundTarget && hasZtargetReal)
+                    foreach (NPC npc in Main.npc)
+                        if (npc.active && npc.CanBeChasedBy() && npc.Hitbox.Contains(targetCenter.ToPoint()))
+                        { HasEnemyAttackTarget = true; break; }
+                // Sentry-mode test Sarias start attacks as if the owner held HealBall.
+                bool attackHeldBall = TestSariaAttacksFreely ? !modPlayer.LinkCable : HoldingHealBall;
+                Projectile.SariaAI((int)Transform, (int)ChannelTime, (bool)NotActive, (bool)foundTarget, (bool)Sleep, attackHeldBall, (int)CantAttackTimer, (int)ChannelState, (int)Eating, (bool)CanSee, hasZtargetReal);
 
                 if (isOwnerAuthority)
                 {
@@ -1088,7 +730,7 @@ namespace SariaMod.Items.Strange
                 }
                 /////end
                 bool playerThreatNearby = false;
-                bool playerIsStationary = player.velocity.Length() < 1f;
+                bool playerIsStationary = followPlayer.velocity.Length() < 1f;
                 NPC closestThreatNpc = null;
                 float closestThreatNpcDistance = float.MaxValue;
                 for (int i = 0; i < Main.maxProjectiles; i++)
@@ -1097,11 +739,10 @@ namespace SariaMod.Items.Strange
                     if (!nearbyProjectile.active || i == Projectile.whoAmI)
                         continue;
 
-                    bool isHarmfulProjectile = ((!nearbyProjectile.friendly && nearbyProjectile.hostile)
-                        || nearbyProjectile.trap)
+                    bool isHarmfulProjectile = FlashBarrier.IsThreat(nearbyProjectile)
                         && nearbyProjectile.damage > 0;
                     if (isHarmfulProjectile
-                        && Vector2.Distance(nearbyProjectile.Center, player.Center) <= PlayerThreatRadius)
+                        && Vector2.Distance(nearbyProjectile.Center, followPlayer.Center) <= PlayerThreatRadius)
                     {
                         playerThreatNearby = true;
                         break;
@@ -1119,7 +760,7 @@ namespace SariaMod.Items.Strange
                         continue;
                     }
 
-                    float nearbyNpcDistance = Vector2.Distance(nearbyNpc.Center, player.Center);
+                    float nearbyNpcDistance = Vector2.Distance(nearbyNpc.Center, followPlayer.Center);
                     if (nearbyNpcDistance <= PlayerThreatRadius)
                     {
                         playerThreatNearby = true;
@@ -1132,36 +773,7 @@ namespace SariaMod.Items.Strange
                 }
 
                 //Flashupdate stuff
-                for (int i = 0; i < Main.maxProjectiles; i++)
-                {
-                    float between = Vector2.Distance(Main.projectile[i].Center, player.Center);
-                    if (between <= 100)
-                    {
-                        if (Main.projectile[i].active && i != Projectile.whoAmI && ((!Main.projectile[i].friendly && Main.projectile[i].hostile) || (Main.projectile[i].trap)) && Main.myPlayer == Projectile.owner)
-                        {
-                            if ((!player.HasBuff(ModContent.BuffType<Sickness>()) && (!player.HasBuff(ModContent.BuffType<BloodmoonBuff>()) && (!player.HasBuff(ModContent.BuffType<EclipseBuff>()) && FlashCooldownTimer <= 0))) && Main.myPlayer == Projectile.owner)
-                            {
-                                Projectile.TriggerFlash();
-                                Projectile.NewProjectile(Projectile.GetSource_FromThis(),
-                                    player.Center.X, player.Center.Y, 0, 0,
-                                    ModContent.ProjectileType<FlashBarrier>(),
-                                    (int)Projectile.damage, 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
-                                FlashCooldownTimer = 1800;
-                                SoundEngine.PlaySound(SoundID.Item76, Projectile.Center);
-                                for (int o = 0; o < 50; o++)
-                                {
-                                    Vector2 speed2 = Main.rand.NextVector2CircularEdge(1.1f, 1.1f);
-                                    Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<PsychicRingDust>(), speed2 * 15, Scale: 4f);
-                                    d.noGravity = true;
-                                }
-                            }
-                        }
-                    }
-                }
-                if (FlashCooldownTimer > 0)
-                {
-                    Projectile.SneezeDust(ModContent.DustType<Psychic>(), 20, 6, -10, 3, -12);
-                }
+                UpdateInitialFlashBarrier(player, modPlayer, isOwnerAuthority);
                 if (CantAttackTimer > 0)
                 {
                     CantAttack = true;
@@ -1182,7 +794,7 @@ namespace SariaMod.Items.Strange
                 {
                     Projectile.AttackDust(ModContent.DustType<ShadowFlameDust>(), 1, 34);
                 }
-                Vector2 idlePosition = player.Center;
+                Vector2 idlePosition = followPlayer.Center;
                 float speed = 2;
                 float Close = 60;
                 if (Eating <= 0 && !Sleep)
@@ -1219,22 +831,22 @@ namespace SariaMod.Items.Strange
                         || player.ownedProjectileCounts[ModContent.ProjectileType<Emeraldspike2>()] > 0f
                         || player.ownedProjectileCounts[ModContent.ProjectileType<Emeraldspike3>()] > 0f;
 
-                    _closeTracker.Update(Projectile, player, Close, spikeActive);
+                    _closeTracker.Update(Projectile, followPlayer, Close, spikeActive);
                 }
-                float SariaOffsetX = _closeTracker.GetOffsetX(Projectile, player, Close);
+                float SariaOffsetX = _closeTracker.GetOffsetX(Projectile, followPlayer, Close);
                 idlePosition.Y -= 15f;
                 idlePosition.X += SariaOffsetX;
                 _debugIdlePosition = idlePosition;
                 Vector2 vectorToIdlePosition = idlePosition - Projectile.Center;
                 float distanceToIdlePosition = vectorToIdlePosition.Length();
                 bool _oneWallGreen = _detectorResults[2].Green ^ _detectorResults[3].Green;
-                if (_oneWallGreen && Vector2.Distance(Projectile.Center, player.Center) <= 19f && player.velocity.Length() < 1f && !Sleep && Eating <= 0)
+                if (!_linkCableManual && _oneWallGreen && Vector2.Distance(Projectile.Center, followPlayer.Center) <= 19f && followPlayer.velocity.Length() < 1f && !Sleep && Eating <= 0)
                 {
                     if (!_followSight)
                         _lockedIdlePosition = idlePosition; // snapshot position on rising edge
                     _followSight = true;
                 }
-                else if (Vector2.Distance(Projectile.Center, player.Center) > 20 || Sleep || Eating > 0)
+                else if (_linkCableManual || Vector2.Distance(Projectile.Center, followPlayer.Center) > 20 || Sleep || Eating > 0)
                 {
                     _followSight = false;
                 }
@@ -1243,12 +855,13 @@ namespace SariaMod.Items.Strange
                 // Also mirror the player's facing direction continuously while latched.
                 if (_followSight)
                 {
-                    TrySetSariaDirection(player.direction);
+                    TrySetSariaDirection(followPlayer.direction);
                     idlePosition = _lockedIdlePosition;
                     vectorToIdlePosition = idlePosition - Projectile.Center;
                     distanceToIdlePosition = vectorToIdlePosition.Length();
                     _debugIdlePosition = idlePosition;
                 }
+                bool movingToThreatSide = false;
                 if (closestThreatNpc != null
                     && playerIsStationary
                     && !Sleep
@@ -1257,16 +870,16 @@ namespace SariaMod.Items.Strange
                     && Eating <= 0
                     && ChannelState <= 0
                     && !IsTransforming
-                    && !SariaTalking
                     && !_followSight
                     && !Follow
                     && !_linkCableFollow)
                 {
                     float idleSideOffset = Math.Abs(SariaOffsetX);
-                    float enemySide = closestThreatNpc.Center.X - player.Center.X;
+                    float enemySide = closestThreatNpc.Center.X - followPlayer.Center.X;
                     if (idleSideOffset > 0f && Math.Abs(enemySide) > 0.01f)
                     {
-                        idlePosition.X = player.Center.X + Math.Sign(enemySide) * idleSideOffset;
+                        movingToThreatSide = true;
+                        idlePosition.X = followPlayer.Center.X + Math.Sign(enemySide) * idleSideOffset;
                         vectorToIdlePosition = idlePosition - Projectile.Center;
                         distanceToIdlePosition = vectorToIdlePosition.Length();
                         _debugIdlePosition = idlePosition;
@@ -1277,9 +890,32 @@ namespace SariaMod.Items.Strange
                     player.AddBuff(ModContent.BuffType<Veil>(), 8800);
                 }
 
+                if (IsPinnedTestSaria)
+                {
+                    // A pinned test Saria is always home at her anchor: idle animations,
+                    // no far teleport toward the owner.
+                    idlePosition = testAnchor;
+                    vectorToIdlePosition = Vector2.Zero;
+                    distanceToIdlePosition = 0f;
+                    _debugIdlePosition = idlePosition;
+                }
+                else if (IsTestSaria)
+                {
+                    // Follow test Saria: the normal idle spot, moved back along the
+                    // owner's line by her place in it.
+                    idlePosition.X -= followPlayer.direction * TestFollowSpacing * (testFollowSlot + 1);
+                    vectorToIdlePosition = idlePosition - Projectile.Center;
+                    distanceToIdlePosition = vectorToIdlePosition.Length();
+                    _debugIdlePosition = idlePosition;
+                }
                 Vector2 direction = idlePosition - Projectile.Center;
 
-                if (Follow || _linkCableFollow)
+                if (_linkCableManual)
+                {
+                    // Manual hover has no idle target or automatic return route.
+                    direction = Vector2.Zero;
+                }
+                else if (Follow || _linkCableFollow)
                 {
                     // LinkCable mode: redirect idle position to the placed marker so all
                     // subsequent checks (LoS, direction, distance) operate on the cable target.
@@ -1310,92 +946,7 @@ namespace SariaMod.Items.Strange
                     }
                     else if (_followPath.Count > 0)
                     {
-                        // Path exists — steer toward the current waypoint, bypassing
-                        // the separation halt so she keeps walking even when far away.
-                        // Clamp index in case the path shrank since last tick.
-                        if (_followPathIndex >= _followPath.Count)
-                            _followPathIndex = _followPath.Count - 1;
-
-                        bool atLastNode = _followPathIndex == _followPath.Count - 1;
-
-                        // Advance intermediate waypoints when close enough.
-                        // Owner-only: each client's SariaNavRef drifts slightly between syncs,
-                        // so letting all clients advance independently causes them to target
-                        // different waypoints and produce opposing velocity vectors → jitter.
-                        // The owner advances and immediately syncs the new index via netUpdate
-                        // so clients converge to the same waypoint within a frame or two.
-                        if (Main.myPlayer == Projectile.owner)
-                        {
-                            bool didAdvance = false;
-                            while (!atLastNode &&
-                                   Vector2.Distance(SariaNavRef, _followPath[_followPathIndex]) <= 28f)
-                            {
-                                _followPathIndex++;
-                                atLastNode = _followPathIndex == _followPath.Count - 1;
-                                didAdvance = true;
-                            }
-                            if (didAdvance)
-                                Projectile.netUpdate = true;
-                        }
-
-                        Vector2 toWaypoint = _followPath[_followPathIndex] - SariaNavRef;
-                        float dist = toWaypoint.Length();
-
-                        if (atLastNode)
-                        {
-                            // Final node: arrived.
-                            if (dist <= 16f)
-                            {
-                                // State mutations are owner-only so non-owner clients never
-                                // clear the path prematurely on their locally extrapolated position.
-                                if (Main.myPlayer == Projectile.owner)
-                                {
-                                    if (Follow)
-                                    {
-                                        // Cursed mode: consume the trail dot and clear the mark so
-                                        // the next evaluation can pick the next dot.
-                                        for (int di = _followTrailDots.Count - 1; di >= 0; di--)
-                                        {
-                                            if (_followTrailDots[di].Position == _followMarkedPosition)
-                                            {
-                                                _followTrailDots.RemoveAt(di);
-                                                break;
-                                            }
-                                        }
-                                        _followPath.Clear();
-                                        _followPathLastGoal   = Vector2.Zero;
-                                        _followMarkedPosition = Vector2.Zero;
-                                        _followMarkedNumber   = -1;
-                                        Projectile.netUpdate  = true;
-                                    }
-                                    else
-                                    {
-                                        // LinkCable mode: arrived at marker — hold position, clear path
-                                        // but keep _followMarkedPosition so she stays put.
-                                        _followPath.Clear();
-                                        _followPathLastGoal = Vector2.Zero;
-                                        Projectile.netUpdate = true;
-                                    }
-                                }
-                                direction = Vector2.Zero;
-                            }
-                            else
-                            {
-                                // Approaching final node: scale force by distance so she
-                                // decelerates smoothly rather than oscillating.
-                                float scale = Math.Min(dist, 100f);
-                                direction = dist > 0.01f ? toWaypoint / dist * scale : Vector2.Zero;
-                            }
-                        }
-                        else
-                        {
-                            // Intermediate node: full saturated force.
-                            direction = dist > 0.01f ? toWaypoint / dist * 100f : Vector2.Zero;
-                        }
-
-                        // Keep speed-scale at 1 while following path (no bleed-off).
-                        _cursedSpeedScale   = Math.Min(_cursedSpeedScale + 0.04f, 1f);
-                        _cursedSeparated    = false;
+                        direction = GetFollowPathDirection();
                     }
                     else
                     {
@@ -1466,7 +1017,7 @@ namespace SariaMod.Items.Strange
                     if (_idleTeleportTimer > 0)
                         direction = Vector2.Zero;
                 }
-                if (foundTarget)
+                if (foundTarget && !_linkCableManual)
                 {
                 {
                         speed = 2;
@@ -1477,12 +1028,14 @@ namespace SariaMod.Items.Strange
                         if (_wallPausedLeft  && gatedDirection.X < 0f) gatedDirection.X = 0f;
                         if (_wallPausedRight && gatedDirection.X > 0f) gatedDirection.X = 0f;
                         // Owner-authoritative while following: see note on the main integration below.
-                        if (Main.myPlayer == Projectile.owner || !(Follow || _linkCableFollow))
+                        if (isOwnerAuthority || !OwnerDrivenMovement)
                             Projectile.velocity = (((Projectile.velocity * (13 - speed) + gatedDirection) / 20) * CanMove);
                     }
                 }
                 int newCanMove;
-                if (Sleep || Eating == 3 || Eating == 4 || Eating == 5 || Sneezing || (ChannelState > 0 && (IsCharging <= 0 || Projectile.frame <= 8)))// if you want Saria to not move when charging, copy---- || ChannelState > 0  ----- and put it behind Eating == 4
+                if ((_linkCableManual) ? IsLinkCableMovementStateBlocked()
+                    : Sleep || Eating == 3 || Eating == 4 || Eating == 5 || Sneezing
+                        || (ChannelState > 0 && (IsCharging <= 0 || Projectile.frame <= 8)))
                 {
                     newCanMove = 0;
                 }
@@ -1527,6 +1080,12 @@ namespace SariaMod.Items.Strange
                 {
                     MoveTimer = 0;
                 }
+                if (trainingMovementPaused)
+                {
+                    Projectile.velocity = Vector2.Zero;
+                    _pathTeleportTimer = _idleTeleportTimer = _inWallTeleportTimer = 0;
+                }
+                else if (!_linkCableManual)
                 {
                     Vector2 gatedDir = direction;
                     if (_followPath.Count == 0)
@@ -1539,12 +1098,16 @@ namespace SariaMod.Items.Strange
                     // so re-running this formula makes it compute full speed toward the marker
                     // while the owner decelerates — then netUpdate snaps it back, causing jitter.
                     // Non-owners coast on the synced velocity and let position updates land.
-                    if (Main.myPlayer == Projectile.owner || !(Follow || _linkCableFollow))
+                    if (isOwnerAuthority || !OwnerDrivenMovement)
                         Projectile.velocity = ((Projectile.velocity * (13 - speed) + gatedDir) / 20) * CanMove;
+                }
+                else
+                {
+                    ApplyLinkCableManualMovement(player, modPlayer, isOwnerAuthority);
                 }
                 // Follow / LinkCable mode: cap speed on both axes, scaled by _cursedSpeedScale.
                 // Decays to 0 when separated (natural halt), ramps up when rejoining player.
-                if (Follow || _linkCableFollow)
+                if (!trainingMovementPaused && !_linkCableManual && (Follow || _linkCableFollow))
                 {
                     float maxSpeedX = (2.25f + 0.30f * MathF.Sin(Main.GameUpdateCount * (MathF.PI * 2f / 300f))) * _cursedSpeedScale;
                     float maxSpeedY = 4.5f * _cursedSpeedScale;
@@ -1587,6 +1150,7 @@ namespace SariaMod.Items.Strange
                 //   If ground line is clear but tile is close, and she's not sleeping → settle down.
                 // Platforms, half-tiles, and slopes are included via acceptTopSurfaces=true.
                 // X velocity is never touched. Settle-down is skipped while sleeping.
+                if (!trainingMovementPaused && !_linkCableManual)
                 {
                     // Ground-probe corrections only apply when Saria is within TileCollisionRadius
                     // of the player (non-Follow modes). Outside that range she floats freely.
@@ -1594,7 +1158,7 @@ namespace SariaMod.Items.Strange
                     // TileCollisionRadius + TileProbeHysteresis to prevent boundary jitter.
                     if (!Follow && !_cursedSeparated && !(_linkCableFollow && _followPath.Count > 0))
                     {
-                        float distToPlayer = Vector2.Distance(Projectile.Center, player.Center);
+                        float distToPlayer = Vector2.Distance(Projectile.Center, followPlayer.Center);
                         // Fix 3: out-of-bounds recovery — disable probes immediately if Saria leaves the
                         // playable world, and only re-enable them once she has returned AND reached her
                         // idle position. This prevents her from re-entering the world still clipped into tiles.
@@ -1642,202 +1206,24 @@ namespace SariaMod.Items.Strange
                     }
                     bool applyProbes = ProbesActive;
 
-                    // InWall detection — uses the body-fit box and orange box to detect solid tile coverage.
-                    {
-                        Vector2 iwSpritePos = new Vector2(
-                            (float)Math.Round(Projectile.position.X),
-                            (float)Math.Round(Projectile.position.Y));
+                    UpdateFollowRecovery(followPlayer);
 
-                        SariaDetector.GetFacingDir(_detectorConfigs[0].RotationDegrees, out int iw0x, out int iw0y);
-                        SariaDetector.GetFacingDir(_detectorConfigs[2].RotationDegrees, out int iw2x, out int iw2y);
-                        SariaDetector.GetFacingDir(_detectorConfigs[3].RotationDegrees, out int iw3x, out int iw3y);
-
-                        SariaDetector.GetProbeRects(in _detectorConfigs[0], iwSpritePos, iw0x, iw0y,
-                            out _, out Rectangle iwFeet, out _,
-                            Projectile.width, Projectile.spriteDirection);
-                        SariaDetector.GetProbeRects(in _detectorConfigs[2], iwSpritePos, iw2x, iw2y,
-                            out Rectangle iwWallLPink, out Rectangle iwWallL, out _);
-                        SariaDetector.GetProbeRects(in _detectorConfigs[3], iwSpritePos, iw3x, iw3y,
-                            out Rectangle iwWallRPink, out Rectangle iwWallR, out _);
-
-                        // Body-fit box scan (inner green faces + feet bottom).
-                        // bBottom stops one pixel above the feet green bottom so the ground
-                        // tile itself is never counted — prevents false positives when moving fast.
-                        int bLeft   = iwWallL.Right;
-                        int bRight  = iwWallR.Left - 2;
-                        int bTop    = Math.Min(iwWallL.Y, iwWallR.Y);
-                        int bBottom = iwFeet.Bottom - 2 - 3;
-
-                        int tLeft   = bLeft  / 16;
-                        int tRight  = (bRight  - 1) / 16;
-                        int tTop    = bTop    / 16;
-                        int tBottom = (bBottom - 1) / 16;
-
-                        int total = 0, solid = 0;
-                        for (int tx = tLeft; tx <= tRight; tx++)
-                        {
-                            for (int ty = tTop; ty <= tBottom; ty++)
-                            {
-                                total++;
-                                if (tx < 0 || ty < 0 || tx >= Main.maxTilesX || ty >= Main.maxTilesY)
-                                { solid++; continue; }
-                                Tile t = Main.tile[tx, ty];
-                                if (t.HasTile && Main.tileSolid[t.TileType]
-                                    && !Main.tileSolidTop[t.TileType] && !t.IsActuated
-                                    && t.Slope == SlopeType.Solid && !t.IsHalfBlock)
-                                    solid++;
-                            }
-                        }
-                        bool overallCoverage = total > 0 && (float)solid / total >= 0.25f;
-
-                        int tCenterX = (bLeft + bRight) / 2 / 16;
-                        bool spineSolid = true;
-                        for (int ty = tTop; ty <= tBottom; ty++)
-                        {
-                            if (tCenterX < 0 || ty < 0 || tCenterX >= Main.maxTilesX || ty >= Main.maxTilesY)
-                                continue;
-                            Tile t = Main.tile[tCenterX, ty];
-                            if (!(t.HasTile && Main.tileSolid[t.TileType]
-                                  && !Main.tileSolidTop[t.TileType] && !t.IsActuated))
-                            { spineSolid = false; break; }
-                        }
-                        if (tTop > tBottom) spineSolid = false;
-
-                        // Orange box scan (wall probe pink rects) — 40% coverage triggers inwall.
-                        int obLeft   = iwWallLPink.Left;
-                        int obRight  = iwWallRPink.Right - 2;
-                        int obTop    = Math.Min(iwWallLPink.Top,    iwWallRPink.Top);
-                        int obBottom = Math.Max(iwWallLPink.Bottom, iwWallRPink.Bottom);
-
-                        int obTLeft   = obLeft  / 16;
-                        int obTRight  = (obRight  - 1) / 16;
-                        int obTTop    = obTop    / 16;
-                        int obTBottom = (obBottom - 1) / 16;
-
-                        int obTotal = 0, obSolid = 0;
-                        for (int tx = obTLeft; tx <= obTRight; tx++)
-                        {
-                            for (int ty = obTTop; ty <= obTBottom; ty++)
-                            {
-                                obTotal++;
-                                if (tx < 0 || ty < 0 || tx >= Main.maxTilesX || ty >= Main.maxTilesY)
-                                { obSolid++; continue; }
-                                Tile t = Main.tile[tx, ty];
-                                if (t.HasTile && Main.tileSolid[t.TileType]
-                                    && !Main.tileSolidTop[t.TileType] && !t.IsActuated)
-                                    obSolid++;
-                            }
-                        }
-                        bool orangeCoverage = obTotal > 0 && (float)obSolid / obTotal >= 0.25f;
-
-                        _inWall = overallCoverage || spineSolid || orangeCoverage;
-                        _dbgOverallCoverage = total > 0 ? (float)solid / total : 0f;
-                        _dbgOrangeCoverage  = obTotal > 0 ? (float)obSolid / obTotal : 0f;
-                    }
-
-                    // Escape-target search and teleport state machine — owner-only.
-                    // Phase 1: _inWall true → _inWallStuckTimer counts up to InWallStuckThreshold.
-                    // Phase 2: threshold reached → _inWallTeleportTimer set to InWallTeleportDuration;
-                    //          target locked, cannot be changed, stuck timer halted.
-                    // Phase 3: teleport timer reaches 0 → teleport executed, everything reset.
-                    if (Main.myPlayer == Projectile.owner)
-                    {
-                        if (_inWallTeleportTimer > 0)
-                        {
-                            // ── Teleport phase: target is locked, count down ──
-                            _inWallTeleportTimer--;
-
-                            if (_inWallTeleportTimer == 0)
-                            {
-                                // Execute teleport.
-                                if (_inWallEscapeTarget != Vector2.Zero)
-                                {
-                                    // Align body-fit box bottom (spritePos.Y + 76) with the footprint bottom.
-                                    const float bBottomOffset     = 76f;
-                                    float footprintHalfPx = FollowPathFootprintHeight * 8f; // 3 * 8 = 24
-                                    Projectile.position = new Vector2(
-                                        _inWallEscapeTarget.X - Projectile.width  * 0.5f,
-                                        _inWallEscapeTarget.Y + footprintHalfPx - bBottomOffset);
-                                    Projectile.velocity  = Vector2.Zero;
-                                    Projectile.netUpdate = true;
-                                }
-                                // Reset all in-wall escape state.
-                                bool wasInWallEscape = _pathTeleportTimer <= 0 && _idleTeleportTimer <= 0;
-                                _inWallEscapeTarget = Vector2.Zero;
-                                _inWallStuckTimer   = 0;
-                                _tpActiveDuration   = 0;
-
-                                // Re-enable probes after a pure in-wall escape teleport so she
-                                // snaps back to normal collision handling at the new position.
-                                if (wasInWallEscape)
-                                    ProbesActive = true;
-
-                                // If this was a path-teleport, clear the path so she replans from
-                                // the new position rather than resuming the old broken path.
-                                if (_pathTeleportTimer > 0)
-                                {
-                                    _pathTeleportTimer    = 0;
-                                    _pathTeleportTarget   = Vector2.Zero;
-                                    _followPath.Clear();
-                                    _followPathLastGoal   = Vector2.Zero;
-                                    Projectile.netUpdate  = true;
-                                }
-
-                                // If this was an idle far-teleport, clear its state.
-                                if (_idleTeleportTimer > 0)
-                                {
-                                    _idleTeleportTimer  = 0;
-                                    _idleTeleportTarget = Vector2.Zero;
-                                }
-                            }
-                        }
-                        else if (_inWall)
-                        {
-                            // ── Phase 1: accumulate stuck time ──
-                            _inWallStuckTimer++;
-
-                            // Search for escape target every tick while stuck so it stays fresh.
-                            // Priority target depends on separation state:
-                            //   _cursedSeparated true  → bias toward player (she wants to get back)
-                            //   _cursedSeparated false → bias toward marked location (continue the path)
-                            int iwOriginX = (int)Math.Floor(Projectile.Center.X / 16f) - FollowPathFootprintWidth  / 2;
-                            int iwOriginY = (int)Math.Floor(Projectile.Center.Y / 16f) - FollowPathFootprintHeight / 2;
-                            var iwOrigin = new Microsoft.Xna.Framework.Point(iwOriginX, iwOriginY);
-
-                            Vector2 iwPriority = _cursedSeparated
-                                ? (_followMarkedPosition != Vector2.Zero ? _followMarkedPosition : player.Center)
-                                : player.Center;
-
-                            var iwCandidate = SariaPathfinder.NudgeTowardTarget(
-                                iwOrigin, FollowPathFootprintWidth, FollowPathFootprintHeight, iwPriority);
-
-                            _inWallEscapeTarget = iwCandidate.X != int.MinValue
-                                ? new Vector2(
-                                    (iwCandidate.X + FollowPathFootprintWidth  * 0.5f) * 16f,
-                                    (iwCandidate.Y + FollowPathFootprintHeight * 0.5f) * 16f)
-                                : Vector2.Zero;
-
-                            // Threshold reached → lock target and enter teleport phase.
-                            if (_inWallStuckTimer >= InWallStuckThreshold && _inWallEscapeTarget != Vector2.Zero)
-                            {
-                                // Target is now frozen for the entire teleport wind-up.
-                                StartTeleportWindUp(_inWallEscapeTarget, InWallTeleportDuration);
-                            }
-                        }
-                        else
-                        {
-                            // Not stuck — reset both timers and clear target.
-                            _inWallStuckTimer   = 0;
-                            _inWallEscapeTarget = Vector2.Zero;
-                            // Note: _inWallTeleportTimer is NOT reset here; once teleport is
-                            // committed it runs to completion even if _inWall briefly clears.
-                        }
-                    }
-
-                    SariaDetector.Apply(_detectorConfigs, _detectorResults, Projectile.position,
+                    Vector2 detectorVelocityBefore = Projectile.velocity;
+                    int platformDropRow = UpdateFollowPlatformDrop(idlePosition, applyProbes, isOwnerAuthority, movingToThreatSide);
+                    StopDescendingFollowWallApproach(idlePosition, applyProbes, platformDropRow);
+                    SariaDetector.ApplyFollowing(_detectorConfigs, _detectorResults, Projectile.position,
                         applyProbes, Sleep, ref Projectile.position, ref Projectile.velocity,
                         Projectile.width, Projectile.spriteDirection,
-                        out _lastProbeApplyDiagnostics);
+                        out _lastProbeApplyDiagnostics, platformDropRow);
+                    if (applyProbes)
+                    {
+                        StopWetFollowWallContact();
+                        RecordNativeWallCorrection(detectorVelocityBefore, Projectile.velocity);
+                        if (Projectile.velocity.X == 0f
+                            && ((walkingStartupPreviousVelocityX < 0f && _detectorResults[2].GreenPaused)
+                                || (walkingStartupPreviousVelocityX > 0f && _detectorResults[3].GreenPaused)))
+                            RecordNativeWallCorrection(new Vector2(walkingStartupPreviousVelocityX, 0f), Projectile.velocity);
+                    }
 
                     // Cache results for debug draw.
                     _dbgHitboxInTile   = _detectorResults[0].Pink;
@@ -1848,179 +1234,74 @@ namespace SariaMod.Items.Strange
                     _wallPausedLeft    = _detectorResults[2].GreenPaused;
                     _wallPausedRight   = _detectorResults[3].GreenPaused;
 
-                    // Pressure plate trigger — owner only.
-                    // Scans the bottom pixel row of Saria's hitbox for any tile that
-                    // vanilla marks as a player pressure plate. Fires HitSwitch once on
-                    // the rising edge (first tick she overlaps it) and resets when she
-                    // fully leaves, matching how vanilla handles player stepping on plates.
-                    if (Main.myPlayer == Projectile.owner)
-                    {
-                        int ppTileY     = (int)((Projectile.position.Y + Projectile.height + -16) / 16f);
-                        int ppTileXLeft = (int)(Projectile.position.X / 16f);
-                        int ppTileXRight= (int)((Projectile.position.X + Projectile.width - 1) / 16f);
-
-                        bool onPlateNow = false;
-                        for (int tx = ppTileXLeft; tx <= ppTileXRight; tx++)
-                        {
-                            if (tx < 0 || ppTileY < 0 || tx >= Main.maxTilesX || ppTileY >= Main.maxTilesY)
-                                continue;
-                            Tile t = Main.tile[tx, ppTileY];
-                            if (!t.HasTile) continue;
-                            // All player-triggerable pressure plate tile types (vanilla IDs).
-                            int tt = t.TileType;
-                            bool isPlayerPlate = tt == 135  // Red
-                                              || tt == 137  // Green
-                                              || tt == 138  // Gray
-                                              || tt == 262  // Lihzahrd
-                                              || tt == 420; // Brown
-                            if (!isPlayerPlate) continue;
-
-                            onPlateNow = true;
-                                if (!_wasOnPressurePlateLastFrame)
-                                {
-                                    if (Main.netMode == NetmodeID.MultiplayerClient)
-                                        NetMessage.SendData(MessageID.HitSwitch, -1, -1, null, tx, ppTileY);
-                                    else
-                                        Wiring.HitSwitch(tx, ppTileY);
-                                }
-                        }
-                        _wasOnPressurePlateLastFrame = onPlateNow;
-                    }
                     _wasGroundedLastFrame = _dbgGroundTouching;
 
                     // Fix 2: if the physics detector confirms a wall on Saria's idle side,
                     // reinforce the hold timer so CachedClose doesn't ease outward into the tile.
-                    float _distToPlayerForWall = Vector2.Distance(Projectile.Center, player.Center);
-                    _closeTracker.ReinforceFromWall(_dbgWallLeft, _dbgWallRight, player.direction, _distToPlayerForWall);
+                    float _distToPlayerForWall = Vector2.Distance(Projectile.Center, followPlayer.Center);
+                    _closeTracker.ReinforceFromWall(_dbgWallLeft, _dbgWallRight, followPlayer.direction, _distToPlayerForWall);
 
                     // Fix 3: zero out X velocity toward the wall so Saria waits instead of jittering.
                     // Skipped while following A* path so walls on the route don't block her.
-                    bool wallOnIdleSide = (player.direction > 0 && _dbgWallRight) || (player.direction < 0 && _dbgWallLeft);
+                    bool wallOnIdleSide = (followPlayer.direction > 0 && _dbgWallRight) || (followPlayer.direction < 0 && _dbgWallLeft);
                     if (wallOnIdleSide && _followPath.Count == 0)
                     {
-                        float towardWall = player.direction; // +1 right, -1 left
+                        float towardWall = followPlayer.direction; // +1 right, -1 left
                         if (Math.Sign(Projectile.velocity.X) == (int)towardWall)
+                        {
                             Projectile.velocity.X = 0f;
+                            _nativeWallBlockedDirection = (int)towardWall;
+                        }
                     }
                 }
 
-                // Door auto-open/close — only while she is actively traversing an A* trail.
-                if (Main.myPlayer == Projectile.owner && _followPath.Count > 0)
+
+                if (_linkCableManual)
                 {
-                    // Use the orange hitbox — the bounding rect of the two pink wall-probe
-                    // rectangles (configs [2] left and [3] right), exactly as drawn by the
-                    // debug overlay. This is the narrow center-body box, not the full hitbox.
-                    Vector2 spritePos = new Vector2(
-                        (float)Math.Round(Projectile.position.X),
-                        (float)Math.Round(Projectile.position.Y));
-
-                    SariaDetector.GetFacingDir(_detectorConfigs[2].RotationDegrees, out int owlx, out int owly);
-                    SariaDetector.GetFacingDir(_detectorConfigs[3].RotationDegrees, out int owrx, out int owry);
-                    SariaDetector.GetProbeRects(in _detectorConfigs[2], spritePos, owlx, owly,
-                        out Rectangle orangeWallL, out _, out _);
-                    SariaDetector.GetProbeRects(in _detectorConfigs[3], spritePos, owrx, owry,
-                        out Rectangle orangeWallR, out _, out _);
-
-                    // Bounding rect of both pink probes (matches the orange box in the debug overlay).
-                    int orangeLeft   = orangeWallL.Left;
-                    int orangeRight  = orangeWallR.Right;
-                    int orangeTop    = Math.Min(orangeWallL.Top,    orangeWallR.Top);
-                    int orangeBottom = Math.Max(orangeWallL.Bottom, orangeWallR.Bottom);
-
-                    // Convert pixel rect to tile range, extended 1 tile out on each side in X.
-                    int fpLeft   = (int)Math.Floor((float)orangeLeft  / 16f) - 1;
-                    int fpRight  = (int)Math.Floor((float)orangeRight / 16f) + 1;
-                    int fpTop    = (int)Math.Floor((float)orangeTop    / 16f);
-                    int fpBottom = (int)Math.Floor((float)orangeBottom / 16f);
-
-                    var touchingDoors = new System.Collections.Generic.HashSet<Point>();
-
-                    for (int tx = fpLeft; tx <= fpRight; tx++)
-                    {
-                        for (int ty = fpTop; ty <= fpBottom; ty++)
-                        {
-                            if (tx < 0 || ty < 0 || tx >= Main.maxTilesX || ty >= Main.maxTilesY)
-                                continue;
-                            Tile t = Main.tile[tx, ty];
-                            if (!t.HasTile) continue;
-
-                            if (t.TileType == TileID.ClosedDoor || t.TileType == TileID.TallGateClosed)
-                            {
-                                // Normalize ty to the TOP tile of this door column so the stored key
-                                // is the same no matter which tile in the 3-tall multi-tile the scan
-                                // happens to hit. Without this, a single-pixel shift in Saria's
-                                // vertical position changes fpTop/fpBottom, dropping the stored ty
-                                // out of the scan range — the open-door tiles then add a different
-                                // (tx, otherTy) to touchingDoors, the key isn't found, and the door
-                                // is spuriously closed then immediately re-opened on the next tick.
-                                int closedTopTy = ty;
-                                while (closedTopTy > 0
-                                       && Main.tile[tx, closedTopTy - 1].HasTile
-                                       && Main.tile[tx, closedTopTy - 1].TileType == t.TileType)
-                                    closedTopTy--;
-
-                                // Try spriteDirection first; if blocked try the other side.
-                                int dir     = Projectile.spriteDirection;
-                                int usedDir = dir;
-                                bool opened = WorldGen.OpenDoor(tx, ty, dir);
-                                if (!opened)
-                                {
-                                    usedDir = -dir;
-                                    opened  = WorldGen.OpenDoor(tx, ty, -dir);
-                                }
-
-                                if (opened)
-                                {
-                                    // Key is the HINGE column (original tx) at the normalized top tile.
-                                    // After opening, the hinge tile keeps TileID.OpenDoor so the scan
-                                    // always finds it at the same position, making the key stable.
-                                    // Using the panel column (tx+usedDir) was wrong because the panel
-                                    // often falls outside the narrow wall-probe scan range, so the key
-                                    // was never matched → spurious close+reopen every tick.
-                                    var openKey = new Point(tx, closedTopTy);
-                                    _sariaOpenedDoors.Add(openKey);
-                                    touchingDoors.Add(openKey);
-                                    // Broadcast the open so all clients + server update. The owner is
-                                    // usually a client, so gating on Server alone never synced. Action 0 = open.
-                                    if (Main.netMode != NetmodeID.SinglePlayer)
-                                        NetMessage.SendData(MessageID.ToggleDoorState, -1, -1, null, 0, tx, ty, usedDir);
-                                }
-                            }
-
-                            if (t.TileType == TileID.OpenDoor || t.TileType == TileID.TallGateOpen)
-                            {
-                                // Normalize to the top tile of this open door column so the key here
-                                // matches the key stored in _sariaOpenedDoors on the open tick.
-                                int openTopTy = ty;
-                                while (openTopTy > 0
-                                       && Main.tile[tx, openTopTy - 1].HasTile
-                                       && Main.tile[tx, openTopTy - 1].TileType == t.TileType)
-                                    openTopTy--;
-                                touchingDoors.Add(new Point(tx, openTopTy));
-                            }
-                        }
-                    }
-
-                    // Close doors she opened that she's no longer touching.
-                    var toClose = new System.Collections.Generic.List<Point>();
-                    foreach (Point dp in _sariaOpenedDoors)
-                    {
-                        if (!touchingDoors.Contains(dp))
-                            toClose.Add(dp);
-                    }
-                    foreach (Point dp in toClose)
-                    {
-                        _sariaOpenedDoors.Remove(dp);
-                        if (dp.X >= 0 && dp.Y >= 0 && dp.X < Main.maxTilesX && dp.Y < Main.maxTilesY)
-                        {
-                            bool closed = WorldGen.CloseDoor(dp.X, dp.Y, false);
-                            // Broadcast the close so all clients + server update. Action 1 = close.
-                            if (closed && Main.netMode != NetmodeID.SinglePlayer)
-                                NetMessage.SendData(MessageID.ToggleDoorState, -1, -1, null, 1, dp.X, dp.Y, 0);
-                        }
-                    }
+                    RefreshLinkCableProbeContacts();
                 }
-                if (isOwnerAuthority && Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<FrozenYogurtSignal>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
+
+                // Pressure plate trigger — owner only.
+                // Scans the bottom pixel row of Saria's hitbox for any tile that
+                // vanilla marks as a player pressure plate. Fires HitSwitch once on
+                // the rising edge (first tick she overlaps it) and resets when she
+                // fully leaves, matching how vanilla handles player stepping on plates.
+                if (Main.myPlayer == Projectile.owner)
+                {
+                    int ppTileY     = (int)((Projectile.position.Y + Projectile.height + -16) / 16f);
+                    int ppTileXLeft = (int)(Projectile.position.X / 16f);
+                    int ppTileXRight= (int)((Projectile.position.X + Projectile.width - 1) / 16f);
+
+                    bool onPlateNow = false;
+                    for (int tx = ppTileXLeft; tx <= ppTileXRight; tx++)
+                    {
+                        if (tx < 0 || ppTileY < 0 || tx >= Main.maxTilesX || ppTileY >= Main.maxTilesY)
+                            continue;
+                        Tile t = Main.tile[tx, ppTileY];
+                        if (!t.HasTile) continue;
+                        // All player-triggerable pressure plate tile types (vanilla IDs).
+                        int tt = t.TileType;
+                        bool isPlayerPlate = tt == 135  // Red
+                                          || tt == 137  // Green
+                                          || tt == 138  // Gray
+                                          || tt == 262  // Lihzahrd
+                                          || tt == 420; // Brown
+                        if (!isPlayerPlate) continue;
+
+                        onPlateNow = true;
+                            if (!_wasOnPressurePlateLastFrame)
+                            {
+                                if (Main.netMode == NetmodeID.MultiplayerClient)
+                                    NetMessage.SendData(MessageID.HitSwitch, -1, -1, null, tx, ppTileY);
+                                else
+                                    Wiring.HitSwitch(tx, ppTileY);
+                            }
+                    }
+                    _wasOnPressurePlateLastFrame = onPlateNow;
+                }
+
+                UpdateTraversalDoors();
+                if (isOwnerAuthority && !IsTestSaria && Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<FrozenYogurtSignal>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
                 {
                     SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Healpulse"), player.Center);
                     player.AddBuff(ModContent.BuffType<Soothing>(), 18000);
@@ -2028,7 +1309,7 @@ namespace SariaMod.Items.Strange
                     Eating = 3;
                     Projectile.frame = 0;
                 }
-                if (isOwnerAuthority && Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<Competitivetime>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
+                if (isOwnerAuthority && !IsTestSaria && Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<Competitivetime>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
                 {
                     player.AddBuff(ModContent.BuffType<Overcharged>(), 45000);
                     SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/StatRaise"), Projectile.Center);
@@ -2079,6 +1360,7 @@ namespace SariaMod.Items.Strange
                     Projectile.SneezeDust(ModContent.DustType<Z>(), 40, 1, -10, 3, -12);
                 }
                 ///Sleep Ai
+                bool preventUnderwaterSleep = !Sleep && !CanFallAsleepInCurrentLiquid();
                 if ((Math.Abs(Projectile.velocity.X) >= 0.5f) || (Math.Abs(Projectile.velocity.Y) >= 0.5f))
                 {
                     MoveTimer = 0;
@@ -2101,6 +1383,10 @@ namespace SariaMod.Items.Strange
                     {
                         MoveTimer = 276;
                     }
+                }
+                if (preventUnderwaterSleep && MoveTimer >= 5000)
+                {
+                    MoveTimer = 4999;
                 }
                 if (MoveTimer == 0)
                 {
@@ -2144,7 +1430,7 @@ namespace SariaMod.Items.Strange
                         Projectile.netUpdate = true;
                     }
                 }
-                if (player.sleeping.isSleeping && Eating <= 0)
+                if (player.sleeping.isSleeping && Eating <= 0 && !_linkCableManual && !_linkCableWakeRequested && !preventUnderwaterSleep)
                 {
                     if (MoveTimer <= 6000)
                     {
@@ -2163,7 +1449,7 @@ namespace SariaMod.Items.Strange
                         IsPlayerAsleep = true;
                     }
                 }
-                if (!player.sleeping.isSleeping)
+                if (!player.sleeping.isSleeping || _linkCableManual || _linkCableWakeRequested || preventUnderwaterSleep)
                 {
                     IsPlayerAsleep = false;
                 }
@@ -2190,9 +1476,10 @@ namespace SariaMod.Items.Strange
                 }
 
                 ///end of sleep ai
-                // Update psychic eye overlay opacity (fade-in during charge/attack/flash cooldown, ~2s fade-out after)
-                bool flashCooldownActive = FlashCooldownTimer > 0;
-                SariaPsychicEyes.UpdateOpacity(Projectile, ChannelState, Transform, flashCooldownActive);
+                // Keep the existing psychic eyes throughout recharge as well as
+                // the brief core/expanded-barrier setup visual.
+                bool flashBarrierSetupActive = FlashCooldownTimer > 0 || FlashBarrier.IsSettingUpFor(Projectile);
+                SariaPsychicEyes.UpdateOpacity(Projectile, ChannelState, Transform, flashBarrierSetupActive);
                 // Visual-only eye-tracking tick — runs on EVERY client so remote
                 // observers see Saria's eyes follow her owner just like the owner does.
                 // Reads only synced state (_eyeFreeMode, _eyeLookingBack, projectile.owner)
@@ -2335,13 +1622,17 @@ namespace SariaMod.Items.Strange
                     Projectile.frameCounter += 2;
                     if (Projectile.frameCounter >= frameSpeed)
                     {
+                        psychicAnimationFrameStep++;
                         Projectile.frameCounter = 0;
+                        AdvanceMovementHoverSound((Projectile.ai[0] == 0 || Projectile.ai[0] == 3 || Projectile.ai[0] == 4)
+                            && (Projectile.velocity.Y < -1f
+                                || Projectile.velocity.Y < 4f && Math.Abs(Projectile.velocity.X) >= 4f));
                         if (Projectile.frame >= Main.projFrames[ModContent.ProjectileType<Saria>()]) //error here! you had the wrong projectile id, so the animation did not use the right frames
                         {
                             Projectile.frame = 0;
                         }
 
-                        if (Projectile.ai[0] == 0 || Projectile.ai[0] == 3 || Projectile.ai[0] == 4) //only run these animations if not attacking! no longer overrides
+                        if (Projectile.ai[0] == 0 || Projectile.ai[0] == 3 || Projectile.ai[0] == 4)
                         {
                             if ((Projectile.velocity.Y) > -1f && (Projectile.velocity.Y) < 1f && Math.Abs(Projectile.velocity.X) <= .25) //Idle animation, notice how I have (
                                                                                                                                          //
@@ -2425,7 +1716,8 @@ namespace SariaMod.Items.Strange
                                     BloodSneeze = false;
                                 }
                                 ////this is the random heal timer for when player is standng still. this one will need to be reworked to be on a seperate timer during idle animation.
-                                if (!SariaZoneSnow && Projectile.frame == 18 && player.statLife < ((player.statLifeMax2) - (player.statLifeMax2 / 4)) && !player.HasBuff(ModContent.BuffType<Healpulse2Buff>()))
+                                // Test Sarias idle far from their owner, so they skip this idle heal.
+                                if (!SariaZoneSnow && !IsTestSaria && Projectile.frame == 18 && player.statLife < ((player.statLifeMax2) - (player.statLifeMax2 / 4)) && !player.HasBuff(ModContent.BuffType<Healpulse2Buff>()))
                                                 {
                                                     SetMoodFor(MoodState.Sad, 420, priority: 1);
                                                     player.statLife += 500;
@@ -2439,8 +1731,10 @@ namespace SariaMod.Items.Strange
                                             player.AddBuff(ModContent.BuffType<Healpulse2Buff>(), 3000);
                                 }
                             }
+
                             if ((Projectile.velocity.Y) < 4f && Math.Abs(Projectile.velocity.X) > 0.25f && Math.Abs(Projectile.velocity.X) < 4f) //walking animation and such
                             {
+                                int previousWalkingFrame = Projectile.frame;
                                 Projectile.frame++;
                                 Projectile.frameCounter += 3;
                                 if (Projectile.frame <= 40)
@@ -2455,8 +1749,12 @@ namespace SariaMod.Items.Strange
                                 {
                                     Projectile.frame = 36;
                                 }
+                                ApplySubmergedWalkingFrame(previousWalkingFrame);
                             }
-                            if ((Projectile.velocity.Y) < 4f && Math.Abs(Projectile.velocity.X) >= 4f)//running or (floating) animation
+                            // One chain: when walking/running and rising overlap (rising while
+                            // moving sideways), walking/running wins. Separate ifs let both step
+                            // the frame each update and froze her on frame 40.
+                            else if ((Projectile.velocity.Y) < 4f && Math.Abs(Projectile.velocity.X) >= 4f)//running or (floating) animation
                             {
                                 Projectile.frame++;
                                 if (Projectile.frameCounter < 43)
@@ -2466,14 +1764,13 @@ namespace SariaMod.Items.Strange
                                 if (Projectile.frame >= 43)
                                 {
                                     Projectile.frame = 40;
-                                    PlaySyncedSariaSound(SariaSoundId.Hover);
                                 }
                                 if (Projectile.frame < 40)
                                 {
                                     Projectile.frame = 40;
                                 }
                             }
-                            if ((Projectile.velocity.Y) < -1f) //rising animation
+                            else if ((Projectile.velocity.Y) < -1f) //rising animation
                             {
                                 Projectile.frame++;
                                 if (Projectile.frameCounter < 43)
@@ -2508,41 +1805,9 @@ namespace SariaMod.Items.Strange
                             }
                         }
                         Projectile.SariaAttacks((int)Transform, (int)CantAttackTimer, (int)ChannelAttack, (bool)foundTarget, (Vector2)targetCenter);
-                        bool isAttackFacingPhase = Projectile.ai[0] == 1 || Projectile.ai[0] == 2;
-                        bool canUseAttackFacing = playerIsStationary
-                            && !Sleep
-                            && !IsPlayerAsleep
-                            && !Sneezing
-                            && Eating <= 0
-                            && ChannelState <= 0
-                            && !IsTransforming
-                            && !SariaTalking
-                            && HoldingHealBall
-                            && foundTarget
-                            && isAttackFacingPhase;
-                        if (!canUseAttackFacing)
-                        {
-                            AttackFacingLockTimer = 0;
-                        }
-                        else if (AttackFacingLockTimer > 0)
-                        {
-                            Projectile.spriteDirection = AttackFacingLockedDirection;
-                            AttackFacingLockTimer--;
-                        }
-                        else if (AttackFacingLastSequenceId != AttackSequenceId)
-                        {
-                            int attackTargetDirection = targetCenter.X < Projectile.Center.X ? -1 : 1;
-                            if (Projectile.spriteDirection == attackTargetDirection)
-                            {
-                                AttackFacingLastSequenceId = AttackSequenceId;
-                            }
-                            else if (TrySetSariaDirection(attackTargetDirection))
-                            {
-                                AttackFacingLastSequenceId = AttackSequenceId;
-                                AttackFacingLockedDirection = attackTargetDirection;
-                                AttackFacingLockTimer = AttackFacingLockTicks;
-                            }
-                        }
+                        // Pinned test Sarias are always stationary; Sentry mode faces targets without HealBall.
+                        UpdateAttackFacing(modPlayer, playerIsStationary || IsPinnedTestSaria,
+                            IsTestSaria ? attackHeldBall : HoldingHealBall, foundTarget, targetCenter);
                     }
                     // --- Sneeze Timer (ticks constantly, not just during idle) ---
                     // Biome rates with indoor/outdoor distinction
@@ -2655,7 +1920,7 @@ namespace SariaMod.Items.Strange
                     else if (IdleAnimator.IsActive)
                     {
                         // Normal idle interrupted (movement, etc.) — timer keeps ticking naturally
-                        IdleAnimator.Interrupt();
+                        IdleAnimator.Interrupt(this);
                     }
                     // Note: Sneezing is protected by CanMove=0, so isIdleForAnimator stays true
                     // and we never reach this branch during frames 12-35.
@@ -2681,14 +1946,37 @@ namespace SariaMod.Items.Strange
                             IdleAnimator.Deactivate();
                     }
                     // --- End Forced Sneeze ---
+                    UpdateWalkingStartupVisual(walkingStartupPreviousVelocityX, direction.X);
+                    UpdateJumpPeakVisual();
+                    ClearSneezeStateOutsideAnimation();
                 }
 
             }
+            UpdateLinkCableDestinationMarker();
+            UpdateChargingArmVisual();
             UpdatePsychicMovementWaves();
+            UpdatePsychicHandVisual();
+            UpdatePsychicArmVisual();
+            UpdatePsychicLegVisual();
+            UpdatePsychicPelletOrbitVisuals();
+            UpdatePsychicHeadVisual();
             // Tick teleport phase every AI tick so it advances even when Saria is off-screen.
             if (Main.netMode != NetmodeID.Server)
                 TickTeleportPhase();
             FinalizeRemoteFollowSimulation();
+            SariaNativeMovementDiagnostics.RecordAiEnd(
+                this,
+                Projectile.position,
+                Projectile.velocity,
+                _followSight,
+                _inWall,
+                _debugIdlePosition,
+                _inWallEscapeTarget,
+                _inWallTeleportTimer,
+                _pathTeleportTimer,
+                _idleTeleportTimer,
+                _nativeWallBlockedDirection,
+                _lastProbeApplyDiagnostics);
             RecordFollowDiagnosticTick(
                 Main.player[Projectile.owner],
                 Main.netMode == NetmodeID.SinglePlayer

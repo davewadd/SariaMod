@@ -463,7 +463,7 @@ namespace SariaMod.Items.Strange
         public void DrawFeetPass(Projectile projectile, Color lightColor)
         {
             int localFrame = projectile.frame % FramesPerState;
-            int legFrame = GetAbsoluteFrame(CurrentLegState, localFrame);
+            int legFrame = GetLegDrawFrame(projectile, localFrame);
             DrawFeetIdleOverlay(projectile, FeetIdlePath, legFrame, true, lightColor, 4f);
         }
 
@@ -476,7 +476,7 @@ namespace SariaMod.Items.Strange
                 return;
 
             int localFrame = projectile.frame % FramesPerState;
-            int legFrame = GetAbsoluteFrame(CurrentLegState, localFrame);
+            int legFrame = GetLegDrawFrame(projectile, localFrame);
             bool form5Glow = transform == 4;
             float form2GlowStrength = transform == 1 && projectile.ModProjectile is Saria saria
                 ? saria.Form2PassiveHealingGlowStrength
@@ -544,7 +544,7 @@ namespace SariaMod.Items.Strange
                 return;
 
             int localFrame = projectile.frame % FramesPerState;
-            int armFrame = GetAbsoluteFrame(CurrentArmState, localFrame);
+            int armFrame = GetIdleArmFrame(projectile, localFrame);
             bool form5Glow = transform == 4;
             float form2GlowStrength = transform == 1 && projectile.ModProjectile is Saria saria
                 ? saria.Form2PassiveHealingGlowStrength
@@ -687,9 +687,8 @@ namespace SariaMod.Items.Strange
 
         /// <summary>
         /// Call when normal idle is interrupted (movement, state change).
-        /// Does NOT modify the sneeze timer — timer ticks naturally at all times.
-        /// Only frames 12-35 (sneeze animation) need protection from interruption;
-        /// that is handled in Saria.cs via CanMove freeze.
+        /// Ordinary idle interruptions preserve the countdown. Supplying Saria
+        /// also permits an owner-authoritative normal sneeze cancellation.
         /// </summary>
         public void Interrupt()
         {
@@ -723,6 +722,16 @@ namespace SariaMod.Items.Strange
             _armWarmedUp = false;
             _sneezeTimerDoubled = false;
             IsActive = false;
+        }
+
+        public void Interrupt(Saria saria)
+        {
+            if (saria == null || !saria.TryInterruptNormalSneeze(out bool interruptedSneeze))
+                return;
+
+            Interrupt();
+            if (interruptedSneeze)
+                OnSneezeStart(); // Half cooldown, clear the queue and dust bookkeeping.
         }
 
         /// <summary>
@@ -867,6 +876,9 @@ namespace SariaMod.Items.Strange
         // =====================================================================
         //  ARMS CYCLE COMPLETE
         // =====================================================================
+
+        private int GetIdleArmFrame(Projectile projectile, int localFrame) => GetAbsoluteFrame(
+            projectile.ModProjectile is Saria saria && saria.UseSwimmingIdleArms ? ArmState.Down : CurrentArmState, localFrame);
 
         /// <summary>
         /// Called when the base Projectile.frame completes a 4-frame cycle (wraps 3→0).
@@ -1188,6 +1200,15 @@ namespace SariaMod.Items.Strange
         /// Converts a state enum value + local frame (0-3) into an absolute frame index
         /// on the 16-frame overlay sheet.
         /// </summary>
+        private int GetLegDrawFrame(Projectile projectile, int localFrame)
+        {
+            // Select the swimming pose without changing the leg state that
+            // idle transitions, sneeze readiness and synchronization depend on.
+            LegState state = projectile.ModProjectile is Saria saria && saria.UseFormalSwimmingFeet
+                ? LegState.Proper : CurrentLegState;
+            return GetAbsoluteFrame(state, localFrame);
+        }
+
         private static int GetAbsoluteFrame(Enum state, int localFrame)
         {
             int stateIndex = Convert.ToInt32(state);
@@ -1262,6 +1283,7 @@ namespace SariaMod.Items.Strange
                         Color trailColor = Color.Lerp(drawColor, Color.DeepPink, completionRatio);
                         trailColor = Color.Lerp(trailColor, Color.Transparent, completionRatio);
                         trailColor = Color.Lerp(Color.Transparent, trailColor, trailFadeFactor);
+                        trailColor = Saria.ResolvePsychicFeetColor(projectile, trailColor);
 
                         Main.spriteBatch.Draw(texture, trailPos, sourceRect,
                             projectile.GetAlpha(trailColor), rotation, origin,
@@ -1275,6 +1297,7 @@ namespace SariaMod.Items.Strange
                 _feetTrailDecayTimers.Remove(projectile.whoAmI);
 
             // Draw main sprite on top of trail
+            drawColor = Saria.ResolvePsychicFeetColor(projectile, drawColor);
             Main.spriteBatch.Draw(texture, drawPos, sourceRect,
                 projectile.GetAlpha(drawColor), rotation, origin,
                 scale, effects, 0f);
@@ -1471,7 +1494,7 @@ namespace SariaMod.Items.Strange
             Player player = Main.player[projectile.owner];
             bool isHappy = _displayedMood == (int)MoodState.Happy;
             bool isSad = _displayedMood == (int)MoodState.Sad
-                         || player.HasBuff(ModContent.BuffType<Buffs.Extinguished>());
+                         || projectile.HasEnvironmentalSadFace(player, transform);
             bool isAngry = _displayedMood == (int)MoodState.Angry;
             if (!isHappy && !isSad && !isAngry) return;
 
@@ -1508,7 +1531,7 @@ namespace SariaMod.Items.Strange
             Player player = Main.player[projectile.owner];
             bool isHappy = _displayedMood == (int)MoodState.Happy;
             bool isSad = _displayedMood == (int)MoodState.Sad
-                          || player.HasBuff(ModContent.BuffType<Buffs.Extinguished>());
+                          || projectile.HasEnvironmentalSadFace(player, transform);
             bool isAngry = _displayedMood == (int)MoodState.Angry;
             if (isHappy || isSad || isAngry) return;
 
@@ -1605,6 +1628,7 @@ namespace SariaMod.Items.Strange
         public void DrawHappyIdleEyes(Projectile projectile, int transform, int mood, bool cursed, Color lightColor)
         {
             if (cursed) return;
+            if (projectile.ModProjectile is Saria weakSaria && weakSaria.IsSummonWeakened) return;
 
             // Forms 0-6 (includes Form 6 insect and Form 7 ghost)
             if (transform < 0 || transform > 6) return;
@@ -1707,7 +1731,7 @@ namespace SariaMod.Items.Strange
             // Only sad mood
             Player player = Main.player[projectile.owner];
             bool isSad = _displayedMood == (int)MoodState.Sad
-                         || player.HasBuff(ModContent.BuffType<Buffs.Extinguished>());
+                         || projectile.HasEnvironmentalSadFace(player, transform);
             if (!isSad) return;
 
             int localFrame = projectile.frame % FramesPerState;
@@ -1795,6 +1819,7 @@ namespace SariaMod.Items.Strange
         public void DrawAngryIdleUnderlay(Projectile projectile, int transform, int mood, bool cursed, Color lightColor)
         {
             if (cursed) return;
+            if (projectile.ModProjectile is Saria weakSaria && weakSaria.IsSummonWeakened) return;
             if (transform < 0 || transform > 4) return;
 
             Player player = Main.player[projectile.owner];
@@ -1824,6 +1849,7 @@ namespace SariaMod.Items.Strange
         public void DrawAngryIdleEyes(Projectile projectile, int transform, int mood, bool cursed, Color lightColor)
         {
             if (cursed) return;
+            if (projectile.ModProjectile is Saria weakSaria && weakSaria.IsSummonWeakened) return;
 
             Player player = Main.player[projectile.owner];
             bool isAngry = _displayedMood == (int)MoodState.Angry;

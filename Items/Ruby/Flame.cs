@@ -2,6 +2,8 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Buffs;
 using SariaMod.Dusts;
+using SariaMod.Items.Sapphire;
+using SariaMod.Netcode;
 using SariaMod.TileGlow;
 using SariaMod.Performance;
 using System;
@@ -31,7 +33,7 @@ namespace SariaMod.Items.Ruby
         // 128-pixel visual diameter, about one tile wider than the old effect.
         private const int FootprintRadiusTiles = 3;
         private const int MaximumFlamePlacements = 19;
-        private const int MovingFlameTextureDraws = 19;
+        internal const int MovingFlameTextureDraws = 19;
         private const int SurfaceHitboxClearancePixels = 12;
         private const int WallSideDamageReachPixels = 12;
         private const float SurfaceVisualInsetPixels = 3.25f;
@@ -39,6 +41,32 @@ namespace SariaMod.Items.Ruby
         internal const int SparsePopulationThreshold = 15;
         private const int NormalLifetimeUpdates = 1500;
         private const int SparseLifetimeUpdates = 2250;
+        internal const float MeteorLifetimeMarker = -1f;
+        private const int MeteorLifetimeUpdates = 480;
+
+        internal static void LeaveMeteorRemnant(Projectile source)
+        {
+            int flameType = ModContent.ProjectileType<Flame>();
+            if (!EruptionProjectileLimitGlobal.CanSpawn(source.owner, flameType)) return;
+            Vector2 position = source.Center;
+            if (Collision.SolidCollision(position - new Vector2(10f), 20, 20))
+            {
+                // The beam ember's body is smaller than a Flame. Clear the
+                // contacted surface by a few pixels without moving its blast.
+                bool clear = false;
+                for (int side = 0; side < 8; side++)
+                {
+                    Vector2 candidate = source.Center - Vector2.UnitY.RotatedBy(side * MathHelper.PiOver4) * 6f;
+                    if (Collision.SolidCollision(candidate - new Vector2(10f), 20, 20)) continue;
+                    position = candidate;
+                    clear = true;
+                    break;
+                }
+                if (!clear) return;
+            }
+            Projectile.NewProjectile(source.GetSource_FromThis(), position, new Vector2(0f, 2f),
+                flameType, source.damage, 0f, source.owner, source.owner, MeteorLifetimeMarker);
+        }
         private const int BurningDurationTicks = 600;
         private const float FlameContactKnockback = 2f;
         private const int DayDurationTicks = 54000;
@@ -59,6 +87,8 @@ namespace SariaMod.Items.Ruby
         private Rectangle cachedPlacementDamageBounds;
         private bool placementCollisionCacheReady;
         private ulong placementCollisionCacheUpdate = ulong.MaxValue;
+        private ulong extinguishedPlacementsLow;
+        private ulong extinguishedPlacementsHigh;
 
         private readonly struct PlacementCollisionCacheEntry
         {
@@ -82,9 +112,10 @@ namespace SariaMod.Items.Ruby
             public readonly int FrameSpeed;
             public readonly int FrameOffset;
             public readonly bool FlipHorizontally;
+            public readonly int WaterSlot;
 
             public FlamePlacement(Point tileCoordinates, float offsetX, float offsetY, float scale,
-                float rotation, int frameSpeed, int frameOffset, bool flipHorizontally)
+                float rotation, int frameSpeed, int frameOffset, bool flipHorizontally, int waterSlot)
             {
                 TileCoordinates = tileCoordinates;
                 OffsetX = offsetX;
@@ -94,6 +125,7 @@ namespace SariaMod.Items.Ruby
                 FrameSpeed = frameSpeed;
                 FrameOffset = frameOffset;
                 FlipHorizontally = flipHorizontally;
+                WaterSlot = waterSlot;
             }
         }
 
@@ -114,15 +146,19 @@ namespace SariaMod.Items.Ruby
             writer.Write(Startup);
             writer.Write(Projectile.timeLeft);
             writer.Write(Timedown);
+            writer.Write(extinguishedPlacementsLow);
+            writer.Write(extinguishedPlacementsHigh);
         }
         public override void ReceiveExtraAI(BinaryReader reader)
         {
-            // Match SendExtraAI's existing wire order. This corrects the old
-            // decoder without adding or changing any synchronized fields.
             int previousTimedown = Timedown;
             Startup = reader.ReadInt32();
             Projectile.timeLeft = reader.ReadInt32();
             Timedown = reader.ReadInt32();
+            // Extinguished sections stay out even if an older update arrives.
+            extinguishedPlacementsLow |= reader.ReadUInt64();
+            extinguishedPlacementsHigh |= reader.ReadUInt64();
+            InvalidatePlacementCollisionCache();
             awaitingImpactSync = false;
 
             if (previousTimedown <= 0 && Timedown > 0)
@@ -381,14 +417,14 @@ namespace SariaMod.Items.Ruby
             PrioritizeCenterCandidate(buriedCandidates, centerTile);
 
             int placementIndex = 0;
-            AddCandidatePlacements(literalAirCandidates, ref placementIndex);
-            AddCandidatePlacements(surfaceCandidates, ref placementIndex);
+            AddCandidatePlacements(literalAirCandidates, ref placementIndex, 0);
+            AddCandidatePlacements(surfaceCandidates, ref placementIndex, 0);
 
             // Give exposed tiles a second randomized flame before filling buried
             // tiles. This makes the preference visible, not just an ordering rule.
-            AddCandidatePlacements(literalAirCandidates, ref placementIndex);
-            AddCandidatePlacements(surfaceCandidates, ref placementIndex);
-            AddCandidatePlacements(buriedCandidates, ref placementIndex);
+            AddCandidatePlacements(literalAirCandidates, ref placementIndex, 1);
+            AddCandidatePlacements(surfaceCandidates, ref placementIndex, 1);
+            AddCandidatePlacements(buriedCandidates, ref placementIndex, 0);
 
             RebuildPlacementCollisionCache();
         }
@@ -410,15 +446,15 @@ namespace SariaMod.Items.Ruby
             }
         }
 
-        private void AddCandidatePlacements(List<FlameTileCandidate> candidates, ref int placementIndex)
+        private void AddCandidatePlacements(List<FlameTileCandidate> candidates, ref int placementIndex, int layer)
         {
             for (int i = 0; i < candidates.Count && flamePlacements.Count < MaximumFlamePlacements; i++)
             {
-                AddFlamePlacement(candidates[i], placementIndex++);
+                AddFlamePlacement(candidates[i], placementIndex++, layer);
             }
         }
 
-        private void AddFlamePlacement(FlameTileCandidate candidate, int placementIndex)
+        private void AddFlamePlacement(FlameTileCandidate candidate, int placementIndex, int layer)
         {
             uint style = MixHash(candidate.SortKey ^ unchecked((uint)(placementIndex + 1)) * 0x9E3779B9u);
 
@@ -444,6 +480,11 @@ namespace SariaMod.Items.Ruby
             style = MixHash(style + 0x9E3779B9u);
             bool flipHorizontally = (style & 1u) != 0u;
 
+            // Two slots per tile keep wet sections identifiable even if liquid
+            // changes the candidate ordering when another client builds the patch.
+            int diameter = FootprintRadiusTiles * 2 + 1;
+            int tileSlot = (candidate.TileCoordinates.Y - footprintCenterTile.Y + FootprintRadiusTiles) * diameter
+                + candidate.TileCoordinates.X - footprintCenterTile.X + FootprintRadiusTiles;
             flamePlacements.Add(new FlamePlacement(
                 candidate.TileCoordinates,
                 offsetX,
@@ -452,7 +493,8 @@ namespace SariaMod.Items.Ruby
                 rotation,
                 frameSpeed,
                 frameOffset,
-                flipHorizontally));
+                flipHorizontally,
+                tileSlot * 2 + layer));
         }
 
         private static float GetTileSurfaceY(int tileX, int tileY, float localX)
@@ -500,7 +542,7 @@ namespace SariaMod.Items.Ruby
             out float localX, out bool hasOpenSpaceAbove, out float surfaceY)
         {
             tileCoordinates = placement.TileCoordinates;
-            if (!IsFlameBackingTile(tileCoordinates.X, tileCoordinates.Y))
+            if (IsPlacementExtinguished(placement) || !IsFlameBackingTile(tileCoordinates.X, tileCoordinates.Y))
             {
                 localX = 0f;
                 hasOpenSpaceAbove = false;
@@ -685,26 +727,79 @@ namespace SariaMod.Items.Ruby
             placementCollisionCacheUpdate = Main.GameUpdateCount;
         }
 
-        private bool FootprintTouchesWater()
+        private bool IsPlacementExtinguished(FlamePlacement placement)
         {
-            if (Timedown <= 0)
-            {
-                return Collision.WetCollision(Projectile.position, Projectile.width, Projectile.height);
-            }
+            ulong mask = placement.WaterSlot < 64 ? extinguishedPlacementsLow : extinguishedPlacementsHigh;
+            return (mask & (1UL << (placement.WaterSlot % 64))) != 0;
+        }
 
-            EnsureFlameFootprint();
+        private bool ExtinguishWetPlacements()
+        {
             using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.FlameTileCollision);
-            EnsurePlacementCollisionCache();
-            for (int i = 0; i < cachedPlacementHitboxCount; i++)
+            int remaining = 0;
+            int removed = 0;
+            Vector2 extinguishPosition = Vector2.Zero;
+            for (int i = 0; i < flamePlacements.Count; i++)
             {
-                Rectangle hitbox = cachedPlacementHitboxes[i].CollisionHitbox;
-                if (Collision.WetCollision(new Vector2(hitbox.X, hitbox.Y), hitbox.Width, hitbox.Height))
+                FlamePlacement placement = flamePlacements[i];
+                if (IsPlacementExtinguished(placement))
                 {
-                    return true;
+                    continue;
                 }
+
+                bool wet = false;
+                Rectangle hitbox = Rectangle.Empty;
+                if (TryGetPlacementHitbox(placement, out hitbox))
+                {
+                    ExtendPlacementDamageHitbox(placement, ref hitbox);
+                    wet = WaterBallLiquidSystem.IntersectsExtinguishingLiquid(
+                        hitbox.TopLeft(), hitbox.BottomRight());
+                }
+
+                if (!wet)
+                {
+                    remaining++;
+                    continue;
+                }
+
+                ulong bit = 1UL << (placement.WaterSlot % 64);
+                if (placement.WaterSlot < 64)
+                    extinguishedPlacementsLow |= bit;
+                else
+                    extinguishedPlacementsHigh |= bit;
+                extinguishPosition += hitbox.Center.ToVector2();
+                removed++;
             }
 
-            return false;
+            if (removed > 0)
+            {
+                InvalidatePlacementCollisionCache();
+                if (Main.netMode != NetmodeID.MultiplayerClient || Main.myPlayer == Projectile.owner)
+                    Projectile.netUpdate = true;
+                PlayExtinguishEffects(extinguishPosition / removed);
+            }
+
+            return flamePlacements.Count > 0 && remaining == 0;
+        }
+
+        internal static void PlayExtinguishEffects(Vector2 position)
+        {
+            if (Main.dedServ)
+                return;
+
+            for (int i = 0; i < 5; i++)
+            {
+                Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
+                Dust d = Dust.NewDustPerfect(position, ModContent.DustType<SmokeDust6>(), speed * 13, Scale: 3.5f);
+                d.noGravity = true;
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
+                Dust d = Dust.NewDustPerfect(position, ModContent.DustType<BubbleDust2>(), speed * 13, Scale: 3.5f);
+                d.noGravity = true;
+            }
+            SariaExtinguishSoundSystem.TryPlayImpact(position);
         }
 
         public override bool OnTileCollide(Vector2 oldVelocity)
@@ -808,9 +903,9 @@ namespace SariaMod.Items.Ruby
         // Flame never used the old parent-projectile index stored in this slot.
         private bool UsesSparseLifetime => Projectile.ai[1] >= 0.5f;
 
-        private int ConfiguredLifetimeUpdates => UsesSparseLifetime
-            ? SparseLifetimeUpdates
-            : NormalLifetimeUpdates;
+        private int ConfiguredLifetimeUpdates => Projectile.ai[1] == MeteorLifetimeMarker
+            ? MeteorLifetimeUpdates
+            : UsesSparseLifetime ? SparseLifetimeUpdates : NormalLifetimeUpdates;
 
         private void ConfigureLifetime()
         {
@@ -834,6 +929,7 @@ namespace SariaMod.Items.Ruby
             Projectile.SariaBaseDamage();
             Projectile.damage /= 15;
             Projectile.knockBack = FlameContactKnockback;
+            bool extinguished;
             if (Timedown == 0)
             {
                 Projectile.tileCollide = !awaitingImpactSync;
@@ -843,26 +939,25 @@ namespace SariaMod.Items.Ruby
                 Projectile.velocity.Y = 0f;
                 Projectile.velocity.X = 0f;
                 EnsureFlameFootprint();
-                SpawnGroundedFlameDust();
+                extinguished = ExtinguishWetPlacements();
+                if (!extinguished)
+                    SpawnGroundedFlameDust();
                 Projectile.tileCollide = false;
             }
-            bool hasRemovalAuthority = Main.netMode != NetmodeID.MultiplayerClient || Main.myPlayer == Projectile.owner;
-            if (hasRemovalAuthority && FootprintTouchesWater())
+            else
             {
-                for (int i = 0; i < 5; i++)
-                {
-                    Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
-                    Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<SmokeDust6>(), speed * 13, Scale: 3.5f);
-                    d.noGravity = true;
-                }
-                for (int i = 0; i < 5; i++)
-                {
-                    Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
-                    Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<BubbleDust2>(), speed * 13, Scale: 3.5f);
-                    d.noGravity = true;
-                }
-                SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/mist"), Projectile.Center);
-                Projectile.Kill();
+                extinguished = WaterBallLiquidSystem.IntersectsExtinguishingLiquid(
+                    Projectile.position, Projectile.position + Projectile.Size);
+                if (extinguished)
+                    PlayExtinguishEffects(Projectile.Center);
+            }
+            if (extinguished)
+            {
+                if (Main.netMode == NetmodeID.MultiplayerClient && Main.myPlayer != Projectile.owner)
+                    ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(Projectile);
+                else
+                    Projectile.Kill();
+                return;
             }
             if (Math.Abs(Projectile.velocity.X) > 0f && Math.Abs(Projectile.velocity.Y) > 0f)
             {
@@ -1004,349 +1099,373 @@ namespace SariaMod.Items.Ruby
                 return;
             }
 
-            Lighting.AddLight(Projectile.Center, Color.HotPink.ToVector3() * 0.78f);
+            DrawMovingFlameLayers(Projectile, lightColor);
+        }
+
+        internal static void DrawMovingFlameLayers(Projectile projectile, Color lightColor, float visualScale = 1f)
+        {
+            Lighting.AddLight(projectile.Center, Color.HotPink.ToVector3() * 0.78f);
+            Vector2 visualCenter = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
 
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 7 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale * 1.9f;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale * 1.9f;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 18;
                     startPos.X += 13;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 8 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 16;
                     startPos.X -= 32;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 6 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 16;
                     startPos.X += 32;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 4 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale * 1.3f;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale * 1.3f;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 22;
                     startPos.X -= +27;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 5 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale * 1.8f;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale * 1.8f;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 11;
                     startPos.X -= +26;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 7 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 10;
                     startPos.X -= +22;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 6 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 10;
                     startPos.X += +22;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 5 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 6;
                     startPos.X -= +3;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 6 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 20;
                     startPos.X -= +5;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 5 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 14;
                     startPos.X -= +22;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 7 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 2;
                     startPos.X -= +16;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 7 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 2;
                     startPos.X += +16;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 5 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 7;
                     startPos.X += +17;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 6 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 7;
                     startPos.X -= +17;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 6 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 14;
                     startPos.X += +17;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 5 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 24;
                     startPos.X += +19;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 7 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 12;
                     startPos.X += +23;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
             {
                 Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<Flame>()].Value;
-                Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
+                Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
                 int frameHeight = texture.Height / Main.projFrames[ModContent.ProjectileType<Flame>()];
                 int frameY = frameHeight * Main.projFrames[ModContent.ProjectileType<Flame>()];
                 Color drawColor = Color.Lerp(lightColor, Color.Pink, 20f);
                 drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
                 Rectangle rectangle = texture.Frame(verticalFrames: 6, frameY: (int)Main.GameUpdateCount / 5 % 6);
                 Vector2 origin = rectangle.Size() / 2f;
-                float rotation = base.Projectile.rotation;
-                float scale = base.Projectile.scale * 1.2f;
+                float rotation = projectile.rotation;
+                float scale = projectile.scale * 1.2f;
                 SpriteEffects spriteEffects = SpriteEffects.None;
-                if (base.Projectile.spriteDirection == 1)
+                if (projectile.spriteDirection == 1)
                 {
                     startPos.Y -= 12;
                     startPos.X -= +40;
                 }
-                Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
+                Main.spriteBatch.Draw(texture, visualCenter + (startPos - visualCenter) * visualScale, rectangle,
+                    projectile.GetAlpha(drawColor), rotation, origin, scale * visualScale, spriteEffects, 0f);
             }
         }
     }

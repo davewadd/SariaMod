@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ModLoader;
+using SariaMod.Items.Sapphire;
 namespace SariaMod.Dusts
 {
     public class BubbleDust2 : ModDust
@@ -19,12 +20,22 @@ namespace SariaMod.Dusts
         }
         public override bool MidUpdate(Dust dust)
         {
+            if (dust.customData is WaterSummonChargeRing ring)
+            {
+                ring.Update(dust);
+                return false;
+            }
             if (!dust.noGravity)
             {
                 dust.velocity.Y += 0.05f;
             }
             if (dust.noLight)
             {
+                return false;
+            }
+            if (dust.customData is WaterSummonBubbleLight light)
+            {
+                light.Update(dust);
                 return false;
             }
             float strength = dust.scale * 1.4f;
@@ -36,6 +47,8 @@ namespace SariaMod.Dusts
             return false;
         }
         public override Color? GetAlpha(Dust dust, Color lightColor)
-            => new Color(lightColor.R, lightColor.G, lightColor.B, 2);
+            => dust.customData is WaterSummonBubbleLight light ? light.GetColor(lightColor)
+                : dust.customData is WaterSummonChargeRing ring ? new Color(lightColor.R, lightColor.G, lightColor.B, 2) * ring.Opacity
+                : new Color(lightColor.R, lightColor.G, lightColor.B, 2);
     }
 }

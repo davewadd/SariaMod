@@ -10,7 +10,7 @@ using SariaMod.Items.Strange;
 
 namespace SariaMod.Items.Ruby
 {
-    public class RubyPsychicSeeker : ModProjectile
+    public partial class RubyPsychicSeeker : ModProjectile
     {
         private bool spawnedExplosion;
 
@@ -23,13 +23,13 @@ namespace SariaMod.Items.Ruby
         }
         public override void SetDefaults()
         {
-            base.Projectile.width = 30;
-            base.Projectile.height = 30;
+            base.Projectile.width = BodySize;
+            base.Projectile.height = BodySize;
             base.Projectile.alpha = 100;
             base.Projectile.friendly = true;
-            base.Projectile.tileCollide = false;
+            base.Projectile.tileCollide = true;
             Projectile.penetrate = 1;
-            base.Projectile.timeLeft = 200;
+            base.Projectile.timeLeft = LifetimeTicks;
             base.Projectile.ignoreWater = true;
             base.Projectile.usesLocalNPCImmunity = true;
             base.Projectile.localNPCHitCooldown = 4;
@@ -62,76 +62,9 @@ namespace SariaMod.Items.Ruby
             Projectile.damage = 1;
 
 
-            float distanceFromTarget = 10f;
-            Vector2 targetCenter = Projectile.position;
-            bool foundTarget = false;
-
-            // PRIORITY: ZtargetReal (owned by same player), ignores LOS
-            if (Projectile.TryGetOwnedZtargetRealTarget(2000f, out Vector2 zTargetCenter))
-            {
-                targetCenter = zTargetCenter;
-                foundTarget = true;
-                distanceFromTarget = Vector2.Distance(targetCenter, Projectile.Center);
-            }
-
-            // This code is required if your minion weapon has the targeting feature
-            if (!foundTarget && player.HasMinionAttackTargetNPC)
-            {
-                NPC npc = Main.npc[player.MinionAttackTargetNPC];
-                float between = Vector2.Distance(npc.Center, Projectile.Center);
-                // Reasonable distance away so it doesn't target across multiple screens
-                if (between < 2000f)
-                {
-                    distanceFromTarget = between;
-                    targetCenter = npc.Center;
-                    foundTarget = true;
-                }
-            }
-            if (!foundTarget)
-            {
-                // This code is required either way, used for finding a target
-                for (int i = 0; i < Main.maxNPCs; i++)
-                {
-                    NPC npc = Main.npc[i];
-                    if (npc.CanBeChasedBy())
-                    {
-                        float between = Vector2.Distance(npc.Center, player.Center);
-                        bool closest = Vector2.Distance(Projectile.Center, targetCenter) > between;
-                        bool inRange = between < distanceFromTarget;
-                        // Additional check for this specific minion behavior, otherwise it will stop attacking once it dashed through an enemy while flying though tiles afterwards
-                        // The number depends on various parameters seen in the movement code below. Test different ones out until it works alright
-                        bool closeThroughWall = between < 1000f;
-                        if (((closest && inRange) || !foundTarget) && (closeThroughWall))
-                        {
-                            distanceFromTarget = between;
-                            targetCenter = npc.Center;
-                            foundTarget = true;
-                        }
-                    }
-                }
-            }
+            UpdateDirectedMovement(player);
+            if (!Projectile.active) return;
             Lighting.AddLight(Projectile.Center, Color.DarkRed.ToVector3() * 0.78f);
-            // Default movement parameters (here for attacking)
-            float speed = 8f;
-            float nah = 20;
-            float inertia = 20f;
-
-            if (distanceFromTarget > 40f && Projectile.timeLeft <= 400)
-            {
-                if (player.HasBuff(ModContent.BuffType<StatRaise>()))
-                {
-                    speed = 10f;
-                }
-                if (player.HasBuff(ModContent.BuffType<StatLower>()))
-                {
-                    speed = 5;
-                }
-                // The immediate range around the target (so it doesn't latch onto it when close)
-                Vector2 direction = targetCenter - Projectile.Center;
-                direction.Normalize();
-                direction *= speed;
-                Projectile.velocity = (Projectile.velocity * (inertia - 2) + direction) / inertia;
-            }
             base.Projectile.frameCounter++;
             if (base.Projectile.frameCounter > 6)
             {
@@ -187,16 +120,21 @@ namespace SariaMod.Items.Ruby
                 return;
             }
 
-            Projectile.NewProjectile(
+            int index = Projectile.NewProjectile(
                 Projectile.GetSource_FromThis(),
                 Projectile.Center,
-                Projectile.velocity * 0.5f,
+                Vector2.Zero,
                 explosionType,
                 Projectile.damage,
                 0f,
                 Projectile.owner,
                 player.whoAmI,
                 modPlayer.HasEruptionClusterUpgrade ? 1f : 0f);
+            if (index >= 0 && index < Main.maxProjectiles && Main.projectile[index].ModProjectile is Explosion explosion)
+            {
+                explosion.StationarySeekerBlast = true;
+                Main.projectile[index].netUpdate = true;
+            }
         }
     }
 }

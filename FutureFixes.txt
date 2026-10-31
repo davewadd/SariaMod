@@ -1,0 +1,279 @@
+FutureFixes
+Outstanding SariaMod notes
+Compiled from this chat on October 30, 2026
+
+This document records the remaining requests and ideas discussed in this chat.
+It is a record of intended work, not a fresh verification of the current code.
+Numbering follows the existing 18-topic list. Tentative ideas and details that
+the conversation did not establish are identified where they matter.
+
+1. Cursed Saria: passing through platforms during direct travel
+
+Reported problem: In her cursed state, Saria cannot pass through platforms when
+traveling directly toward the player without using a path.
+
+The intended fix is to allow that direct movement through platforms. The
+original wording was: "cannot pass through platforms when going
+directly to player without using a path there."
+
+The scope described here is the cursed state and direct travel to the player.
+The note does not establish changes to other forms or other kinds of collision.
+
+2. Cape behavior while the hookshot is held
+
+The player already has a special cape interaction involving its state and
+animation when using an item and swinging an arm. The same interaction needs to
+work while the hookshot is held.
+
+The aim is to carry over the existing cape behavior to that situation. The note
+does not specify a new cape animation or a new hookshot attack. The existing
+item-use behavior is the reference to inspect when this is addressed.
+
+3. Boss freezing
+
+Continue working on how bosses are handled when freezing.
+
+No specific policy was decided in the conversation. Boss immunity, duration,
+movement restrictions, and special cases should not be treated as settled
+requirements based on this note.
+
+4. Saria's party hat
+
+Saria should wear a party hat when the NPCs throw a party. The user clarified
+that she should participate by wearing a hat too; the condition is an NPC party,
+not Saria throwing a party herself.
+
+5. Dialogue distance and talking sound placement
+
+Certain dialogue should not occur when the player is not near Saria. This is a
+request about particular dialogue, not a blanket restriction on every line.
+The affected dialogue and exact distance were not identified in this chat.
+
+The talking sound effect should be associated with the actual dialogue UI,
+instead of only being heard near the player in the game world. The intended
+result is for the audible talking to accompany the displayed conversation.
+Exact sound settings were not specified.
+
+6. Potion pouch swapping using the cursor
+
+Allow a potion held in the player's cursor to be swapped with a potion in the
+potion pouch. The stated condition is that an available potion is in the cursor.
+
+This is a request for swapping. Stack quantities, handling of incompatible
+potions, and other inventory edge cases were not defined in the note.
+
+7. Potion pouch UI blocking controls beneath it
+
+Interacting with the potion pouch UI should not also activate underlying UI.
+The settings button was given as an example of a control that can be activated
+through the pouch.
+
+The intended result is that the player's interaction with the pouch stays with
+that UI, without a second action occurring underneath it.
+
+8. Saria's cold protection and freezing conditions
+
+Saria should not receive the cold effect in cold biomes while in her second
+form when she is in conditions that prevent the normal fog-breath effect.
+
+The example given was a place with walls while also close enough to a campfire
+or another source of warmth. Preserve that combination of shelter and warmth;
+the note does not say that any wall alone or any campfire alone is sufficient.
+
+Saria should also receive warmth or cold protection from fire-related sources.
+The user specifically named Flame, heated tiles, Rova Center, and Rova Beam,
+along with similar fire effects. The exact ranges and durations were not given.
+
+The original proposal mentioned freezing in cold conditions, including water
+form, and described other forms freezing outside in a blizzard under the normal
+fog-breath rules. The later clarification was: "freezing can happen in all cases
+where the player character can currently freeze."
+
+Use that later clarification as the intended scope: Saria's eligibility should
+cover all situations in which the player can currently freeze. Preserve the
+requested warmth protection and the explicit fire-form exception described in
+topic 9. Do not narrow the whole request back to blizzards alone.
+
+9. Frozen Saria and player visuals, behavior, and remains
+
+Use the existing frozen template used for enemies for Saria and the player.
+The player can receive the frozen buff, and the player's normal frozen visual
+should be replaced with this enemy-style frozen treatment.
+
+Saria while frozen:
+- Stop her on the animation frame she was displaying when freezing occurred.
+- Keep gravity affecting her while frozen.
+- Make her unable to attack or react.
+- Do not leave frozen remains for Saria, because she cannot die.
+- Do not allow her to freeze in fire form.
+- If she is changed into fire form while frozen, have her break free with the
+  normal ice gores flying off.
+
+The requested inability to react is broad; a complete list of affected actions
+was not provided. The change into fire form must remain possible for the
+explicitly described escape to work.
+
+Player frozen remains:
+- If the player dies while frozen, leave frozen remains behind.
+- Save the frozen appearance as a tile.
+- Match the player's appearance and size, including modded character designs.
+- Do not have the player's remains react to other effects breaking or
+  shattering them.
+
+The chat did not specify ordinary tile removal, persistence duration, or the
+technical method of saving the appearance. Do not interpret the special
+protection from breaking effects as a settled rule that the tile can never
+be removed.
+
+The animation lock, gravity, inability to attack or react, and fire-form escape
+were explicitly described for Saria. This note does not add new player-control
+rules beyond the player's frozen buff and requested visual treatment.
+
+10. Consider preparing registered NPC ice and fire visuals ahead of time
+
+Update or consider updating the ice and fire visual systems so every NPC in the
+mod has its registered visual treatment prepared ahead of time.
+
+This remains a consideration, not a finalized technical design. The exact
+preparation method and timing were not settled.
+
+11. Mini menu for Saria's extra summons and sentries
+
+Add a mini menu covering all extra summons and sentry content that Saria summons.
+
+The note establishes the menu's scope. Its layout, available controls, and exact
+actions have not been specified, so no additional management features are being
+assigned to it here.
+
+12. Dialogue-node debugging UI
+
+Create a debugging UI for browsing already-created dialogue options and nodes.
+It should let the developer select a node, go to it, and test it directly.
+
+Connect this feature to the Test Item Recipes developer content so that removing
+the associated folder also removes this feature's functionality. The exact folder
+and removal mechanism were not identified in the conversation. Do not assume
+that deleting TestItemRecipes.cs alone is the specified removal method.
+
+The requested capability is browsing and testing existing dialogue. A new
+dialogue-authoring or editing feature was not specified.
+
+13. Visible conversation/cutscene trigger timers and requirements
+
+Make cutscene trigger timers visible and show the requirements needed for those
+triggers in separate lists.
+
+Many of Saria's important conversations are one-time opportunities with a limited
+window. The reason for the timing is narrative credibility: a conversation about
+a form feeling strange should not first appear late in the game after she has
+used it hundreds of times.
+
+The user gave this example: Saria transforms for the first time, then there is
+an hour in which to interact with that conversation. This is the example for a
+first-transformation conversation, not a universal one-hour timer for all content.
+
+The chat did not settle whether these visible timers and lists belong only in
+the debugging UI or also in the normal player interface. It also did not define
+whether the hour uses active play time or another clock.
+
+14. Interrupted conversation recovery through a "Remember" interaction
+
+Status: A rough design being considered, not a finalized system.
+
+Purpose and context:
+Most important cutscenes are one-on-one conversations with Saria, although there
+will also be some staged scenes. These exchanges carry emotional weight. Terraria
+can interrupt them through player death or a boss spawning even when the player
+has deliberately set aside time for the conversation.
+
+The player needs a way to return to a forcibly interrupted moment. The transition
+should help both Saria and the player return to its emotional context. The user
+wants to preserve tension and avoid Saria abruptly jumping back into a dramatic
+or upset state in a way that seems goofy.
+
+Some ways of exiting conversations permanently remove options for other things.
+The recovery design must account for those consequences and the one-time,
+time-limited nature of many conversations. The user did not define every exit
+category or which category should qualify for recovery.
+
+The proposed interaction:
+- The player uses a special "Remember" option to return to the interrupted
+  conversation.
+- Saria asks the player to help remind her where the conversation had reached.
+- Present the options from the last relevant node the player did. The user's
+  more specific suggestion was "the last three options of the node they did last
+  in that cutscene."
+- The player selects the option they originally chose.
+- If correct, route through a shared transition node for the mood that the next
+  conversation node should put Saria in.
+- Change her expression to that mood and give a short acknowledgment before
+  continuing. For a sad moment, the example was a sad face and "Yes, I remember..."
+- If the player picks an option they did not originally choose, Saria says
+  something like "No, I'm not sure that was it..." and returns them to the
+  starter menu.
+
+Repeating the earlier choice is intentional. This is a recall interaction using
+a previously answered choice, not merely an unanswered choice that was left on
+screen. The user's stated purposes include making Saria appear to remember the
+exchange and testing whether the player was paying attention.
+
+The shared mood-transition proposal is intended to avoid rewriting alternatives
+for many dialogue nodes or creating a custom recovery sequence for every
+conversation. Sadness was the concrete example; the complete set of emotions
+was not specified.
+
+This design needs to know the earlier selection, where the conversation should
+continue, and the intended mood of the next node. A complete technical storage
+design was not established in the chat.
+
+Unsettled details:
+- The exact point at which to resume after the recall interaction.
+- Handling a conversation interrupted before the player makes any choice.
+- Handling repeated interruptions and nodes with a different number of options.
+- The relationship between the original availability timer and an already
+  started conversation's recovery window.
+- The exact exit conditions that permit recovery versus those that preserve
+  permanent consequences.
+
+15. Electric Saria and water inside Waterball
+
+Reported problem: Electric Saria does not respond to the water inside Waterball.
+
+The task is to address that missing response. The user did not describe the
+specific electrical effect, animation, damage behavior, or other response in
+this chat. Those details must come from the intended existing water interaction
+or a later clarification, rather than being invented from the form's name.
+
+16. Warden accessory and visual cuts
+
+Reported issue: Visual cuts involving the Warden accessory, including when
+frozen and in similar states.
+
+The original brief note was: "not visuals cuts with the warden accessory like
+when frozen and stuff like that." It appears to describe visual cutting or
+clipping, but the exact symptom and affected layers were not explained here.
+No cause or specific rendering-layer behavior has been established.
+
+Keep this as a visual issue to investigate using the frozen state as the stated
+example. The chat does not identify the other affected states.
+
+17. WaterSummon freezing and environmental enemy thawing
+
+WaterSummon should freeze enemies it hits when in a cold biome.
+
+Frozen enemies should thaw in the Underworld and when they fall into lava.
+This thawing request applies to frozen enemies generally; it was not limited
+to enemies frozen by WaterSummon.
+
+The note does not define which locations count as cold, which entity's location
+controls that check, freeze duration, or whether thawing is immediate or takes
+time. It also does not add these thaw conditions to the player's frozen-remains
+tiles or to other subjects beyond the enemies named in the request.
+
+18. Z-target appearance and animation
+
+Change how the Z-targets animate and how they look.
+
+The note requests a visual and animation update. It does not yet specify the
+new appearance, timing, motion, or differences between target variants.
+

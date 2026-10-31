@@ -6,7 +6,7 @@ using Terraria.ModLoader;
 
 namespace SariaMod.Items.Sapphire
 {
-    public class WaterBallFrontOverlay : ModProjectile
+    public class WaterBallFrontOverlay : WaterBallVisualLayer
     {
         public override string Texture => "SariaMod/Items/Sapphire/WaterBall";
 
@@ -51,40 +51,23 @@ namespace SariaMod.Items.Sapphire
 
         public override void AI()
         {
-            int parentIndex = (int)Projectile.ai[0];
-            if (!Main.projectile.IndexInRange(parentIndex))
-            {
-                Projectile.Kill();
-                return;
-            }
+            if (TryGetParent(out Projectile parent))
+                SynchronizeWithParent(parent);
+        }
 
-            Projectile parent = Main.projectile[parentIndex];
-            if (!parent.active || !WaterBall.IsWaterBallProjectile(parent))
-            {
-                Projectile.Kill();
-                return;
-            }
-
-            Projectile.position = parent.position;
-            Projectile.velocity = parent.velocity;
-            Projectile.rotation = parent.rotation;
-            Projectile.scale = parent.scale;
-            Projectile.gfxOffY = parent.gfxOffY;
+        protected override void ApplyParentAppearance(Projectile parent)
+        {
             Projectile.frame = parent.frame;
-            Projectile.timeLeft = parent.timeLeft;
 
-            Color pulseColor = WaterBall.GetFullyLitWaterBallColor(
+            float pulseBrightness = WaterBall.GetWaterBallPulseBrightness(
                 parent,
                 0.8f);
-            float pulseBrightness = pulseColor.R / 255f;
             float opacity = MathHelper.Clamp(
                 0.5f * pulseBrightness,
                 0f,
                 1f);
             Projectile.alpha = 255 - (int)(opacity * 255f);
         }
-
-        public override bool ShouldUpdatePosition() => false;
 
         public override bool PreDraw(ref Color lightColor)
         {

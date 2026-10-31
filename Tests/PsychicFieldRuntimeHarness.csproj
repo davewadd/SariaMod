@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net6.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems><NuGetAudit>false</NuGetAudit>
+    <TmlInstall>C:/Program Files (x86)/Steam/steamapps/common/tModLoader</TmlInstall>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="PsychicFieldRuntimeTests.cs" />
+    <Compile Include="PsychicFieldClusterRuntimeTests.cs" />
+    <Compile Include="PsychicFieldGapRuntimeTests.cs" />
+    <Compile Include="PsychicFieldTileRuntimeTests.cs" />
+    <Compile Include="PsychicFieldEnemyRuntimeTests.cs" />
+    <Compile Include="PsychicFieldEnemyVisualTests.cs" />
+    <Compile Include="PsychicPelletRuntimeTests.cs" />
+    <Compile Include="PsychicReserveRuntimeTests.cs" />
+    <Compile Include="PsychicReserveHeadRuntimeTests.cs" />
+    <Compile Include="PsychicFieldCrossingRuntimeTests.cs" />
+    <Compile Include="PsychicFieldVisualRuntimeTests.cs" />
+    <Compile Include="PsychicSpriteStreamRuntimeTests.cs" />
+    <Compile Include="PsychicTileUndergroundRuntimeTests.cs" />
+    <Compile Include="TileMaterialGpuRuntimeTests.cs" />
+    <Compile Include="PsychicFieldLifecycleRuntimeTests.cs" />
+    <Compile Include="PsychicFieldStressRuntimeTests.cs" />
+    <Compile Include="PsychicFieldMotionRuntimeTests.cs" />
+    <Compile Include="PsychicFieldStaffRuntimeTests.cs" />
+    <Compile Include="TestingStaffSceneRuntimeTests.cs" />
+    <Compile Include="LocatorHitVisualReference.cs" />
+    <Compile Include="LocatorHitVisualRuntimeTests.cs" />
+    <Reference Include="../obj/Debug/net6.0/SariaMod.dll" />
+    <Reference Include="$(TmlInstall)/tModLoader.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/FNA/1.0.0/FNA.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/ReLogic/1.0.0/ReLogic.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/mono.cecil/0.11.4/lib/netstandard2.0/Mono.Cecil.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/monomod.runtimedetour/22.5.31.2/lib/net5.0/MonoMod.RuntimeDetour.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/monomod.utils/22.5.31.2/lib/net5.0/MonoMod.Utils.dll" Private="false" />
+  </ItemGroup>
+</Project>

@@ -24,6 +24,7 @@ namespace SariaMod.Items.Ruby
         private bool attackFinished;
         private int visualTailTimeLeft;
         private int smokePatternTick;
+        private FireBlastKnockback blastKnockback;
 
         public override void SetStaticDefaults()
         {
@@ -35,8 +36,8 @@ namespace SariaMod.Items.Ruby
         }
         public override void SetDefaults()
         {
-            base.Projectile.width = 600;
-            base.Projectile.height = 600;
+            base.Projectile.width = 450;
+            base.Projectile.height = 450;
             base.Projectile.alpha = 300;
             base.Projectile.friendly = true;
             base.Projectile.tileCollide = false;
@@ -107,9 +108,6 @@ namespace SariaMod.Items.Ruby
                     Projectile.netUpdate = true;
                 }
             }
-            Projectile.scale *= 1.05f;
-            Projectile.width = 450;
-            Projectile.height = 450;
             Vector2 centerthis = Projectile.Center;
             if (!rovaCenterEruption)
             {
@@ -234,7 +232,7 @@ namespace SariaMod.Items.Ruby
         {
             Player player = Main.player[base.Projectile.owner];
             FairyPlayer modPlayer = player.Fairy();
-            Vector2 direction = target.Center - player.Center;
+            blastKnockback.Begin(target, target.Center - Projectile.Center, ref hitDirection);
             target.buffImmune[BuffID.CursedInferno] = false;
             target.buffImmune[BuffID.Confused] = false;
             target.buffImmune[BuffID.Slow] = false;
@@ -252,17 +250,16 @@ namespace SariaMod.Items.Ruby
                 damage *= 4;
             }
         }
+        public override void OnHitNPC(NPC target, int damage, float knockback, bool crit)
+            => blastKnockback.Complete(Projectile, target);
+
         private void PlaySyncedFireSound(FireSoundId soundId)
         {
+            // The owner emits this sound; its packet is relayed by the server.
+            if (Main.netMode == NetmodeID.Server) return;
             if (Main.netMode == NetmodeID.SinglePlayer)
             {
-                SoundStyle style = soundId switch
-                {
-                    FireSoundId.Bomb => new SoundStyle("SariaMod/Sounds/Bomb"),
-                    FireSoundId.Item116 => SoundID.Item116,
-                    FireSoundId.Dragon => SoundID.DD2_SkyDragonsFuryShot,
-                    _ => default
-                };
+                SoundStyle style = FireSoundSyncMessage.GetSoundStyle(soundId);
 
                 if (style != default)
                     SoundEngine.PlaySound(style, Projectile.Center);
@@ -273,13 +270,7 @@ namespace SariaMod.Items.Ruby
             // In multiplayer, always let the local client hear the sound if this is their projectile.
             if (Main.myPlayer == Projectile.owner)
             {
-                SoundStyle localStyle = soundId switch
-                {
-                    FireSoundId.Bomb => new SoundStyle("SariaMod/Sounds/Bomb"),
-                    FireSoundId.Item116 => SoundID.Item116,
-                    FireSoundId.Dragon => SoundID.DD2_SkyDragonsFuryShot,
-                    _ => default
-                };
+                SoundStyle localStyle = FireSoundSyncMessage.GetSoundStyle(soundId);
 
                 if (localStyle != default)
                     SoundEngine.PlaySound(localStyle, Projectile.Center);
@@ -297,13 +288,6 @@ namespace SariaMod.Items.Ruby
                 return;
             }
 
-            // Dedicated server: broadcast directly.
-            if (Main.netMode == NetmodeID.Server)
-            {
-                ModPacket packet = Mod.GetPacket();
-                FireSoundSyncMessage.Write(packet, Projectile, soundId);
-                packet.Send();
-            }
         }
     }
 }

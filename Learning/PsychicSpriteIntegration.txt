@@ -1,0 +1,91 @@
+Psychic sprite integration, October 17, 2026
+
+The user approved the corrected PsychicCirclesPreview and requested the same animation in the game, with inexpensive rendering. The large side circles enter yellow, tint through red into reddish purple, hollow, and fade near the center. The separate image-11 rings start small and expand. The first three retire before the eruption. Colored shell edges precede the deep purple interior. Rounded 9/10 half-rings and the tapered image-8 curves disperse without rectangular cuts.
+
+Effects/Saria/PsychicVisuals.cs supplies both normal Psychic and SlowedPsychic. Normal Psychic retains its existing 12 formation, 45 hold, 12 implosion, and 20 fade ticks. Preview time 5.05 maps to the existing damage tick 69, and preview time 9.6 maps to tick 89. Damage, target handling, lift, sound, pellets, stored power and upgrades were not changed. SlowedPsychic plays the 9.6-second visual timeline without damage, movement effects, buffs, sounds, pellets or tile cutting. Testing Staff selection 17, displayed immediately after Psychic, spawns it at the cursor and follows a nearby eligible enemy when present. Existing saved selection indices remain intact.
+
+NPCs/PsychicTargetVisuals.cs draws the enclosing background before the target and applies its transient red-purple tint; the projectile draws the foreground. PsychicVisualSystem keeps fixed NPC/projectile lookup arrays to avoid scanning every projectile for every NPC. The reference and valid-owner checks reject removed or reused projectile slots. Offscreen effects are culled. World and mod unloading clear caches and release rendering resources.
+
+PsychicSpriteBatch prepares a single 448x560 atlas in memory from the existing sprites, then reuses a fixed vertex buffer. Shader masks, ring color blends, and halos travel in vertex data. There are no per-ring textures, render targets, shader uniform changes or SpriteBatch restarts. Combined rendering takes two submissions, or three total when separated around the NPC. The shader is Effects/PsychicSprites.fx with a compiled XNB; Tools/Assets/BuildPsychicSprites.ps1 rebuilds it. All source PNG hashes remain unchanged. No new image assets were added. The in-memory atlas is not an asset file.
+
+The user subsequently replaced the blue absorption dust with the exact small Locator triangles, requested purple Locator lightning from the center, and a modest outgoing triangle burst. LocatorLightShapeVisuals now exposes the existing nine-point type-267 triangle allocation and the original lightning chain. The Locator calls the same lightning helper with its original settings. Psychic uses green, cyan and purple triangles, seven short center lightning chains across the attack including the eruption, and six outgoing triangles. Outgoing triangles decelerate for ten normal ticks, stop for four, then release to ordinary native dust behavior. Inward triangles maintain their shape and fade into the center. SlowedPsychic slows the guided movement too. No new dust textures or projectile types are used for those particles.
+
+PsychicDustVisuals maintains a fixed pool of triangle groups and follows only its own live particles. It does not allocate controllers per particle or scan the entire dust array in its motion updates. Emission respects the existing shared dust limiter. Reused dust slots are checked through customData ownership. Removal of an owner releases its guided particles safely. Normal native particle exits may outlive the main attack fade, as requested.
+
+Archived original visuals: Learning/PsychicVisualsBeforeSpriteAnimation.txt contains the prior PsychicVisuals, LocatorShimmerVisuals and PsychicShimmerDust source with hashes. Shared shimmer behavior was retained; only the Locator lightning implementation was extracted into a shared helper without changing its settings.
+
+Verification:
+- Mod build succeeded with zero errors and 116 existing warnings, staged under Performance/Temporary/Builds/PsychicSprites.
+- 846 Psychic runtime assertions passed, including actual damage timing and native Dust.NewDust/Dust.UpdateDust behavior. The six outgoing triangles remained intact, stopped, released, and completed native exit in 36 further fixture ticks.
+- 686380 Locator, shared shimmer, and Testing Staff assertions passed.
+- 31 native FNA/D3D11 GPU and animation-phase checks passed. The actual packaged XNB loaded through ContentManager, the caller's SpriteBatch was restored, NPC back/front drawing worked, and no tint remained after cleanup.
+- The final rendering fixture submitted a maximum of 92 sprites in two combined batches. CPU submission measured approximately 0.112 ms/frame with zero steady managed allocations. This measures the fixture's rendering submission, not complete live-game frame time or GPU execution time.
+- Six pooled triangle groups incurred zero managed allocations over 120 guidance updates. Native dust allocation/update behavior was exercised separately.
+- All thirteen original PNG hashes matched the approved preview manifest.
+
+The first native particle test lacked a Lighting.Initialize call in its headless fixture. Its captured exception identified that setup error; initialization fixed it and the actual native dust tests passed. Direct FNA PNG reads also use straight alpha while tML normally supplies premultiplied data. Atlas initialization detects and normalizes that once to avoid brighter translucent borders. No per-frame texture readback occurs.
+
+No live gameplay capture or FPS comparison was performed for this change. Review normal Psychic at its original speed, then right-click Testing Staff and choose SlowedPsychic to inspect the same layers and particle paths slowly. Test an empty cast and target loss as well as a target that survives the eruption.
+
+Installation completed in tModLoader-1.4.3/Mods/SariaMod.tmod. Installed and staged SHA256 both equal F39FF6B7118056B42CD1BCE05012BC7746107ABB6739AC7E5F5DB22866FF0E55 (46,386,494 bytes). The prior installed package is preserved in Performance/Temporary/Builds/PsychicSprites/Previous-SariaMod.tmod.
+
+Follow-up: colored attack arms, ribbon flashes, and fixed volleys
+
+The user requested the Locator tail's softer edges on Saria's colored attack arms and explicitly chose to keep each form's original colors. SariaAttackArmVisuals prepares compact, padded in-memory frame atlases from the existing six colored arm pairs. It softly blends each original color ramp and uses additive edges like the Locator tail. Empty frames remain empty, sprite centers stay aligned, and both existing attack-arm draw locations use the same prepared frames and original motion trails. Ordinary arms and the seventh form's solid brown attack arm retain their existing rendering. Source images were not edited or added. The one-time cache is prepared at content setup and disposed on unload, with no texture reads, filtering, or allocations during warmed drawing.
+
+Psychic now has five brief curved ribbon-only flashes around the eruption. These use the Locator renderer's exact shared band colors and strengths, taper at the ends, fade in and out, and have no head or rings. They share Psychic's fixed mesh and existing blend batches. SlowedPsychic uses the same ribbons on its slower timeline. Normal Psychic's formation, damage, and fade timings remain unchanged. No sounds changed.
+
+PsychicPelletGroup snapshots the membership and interval when a volley begins. Newly arriving members append behind that snapshot and cannot fire until a separate volley begins. A return from the current volley stays harmless near the group until all of its original shots have been released, then completes the ordinary storage fade exactly once. Starting another attack while a volley is firing is rejected. Three pellets retain seven-tick spacing; five use five ticks; ten use three ticks, with the final shot at tick 27 instead of tick 63. Repeated BeginVolley calls cannot reset the current volley or its cooldown. Existing tests that forced a resume with this call were updated to advance the retained cooldown; no duplicate volley is created. Volley identity, remaining membership, and interval are synchronized with the existing extra-AI data.
+
+Verification for this follow-up:
+- Mod build: zero errors, 116 existing warnings. Staged under Performance/Temporary/Builds/PsychicArms.
+- 947 Psychic runtime assertions passed, including mid-volley arrivals, early returns, exact 3/5/10-pellet cadences, manual/automatic modes, putting away the Heal Ball, damage, storage limits, and synchronization.
+- 686381 Locator, shared shimmer, and Testing Staff assertions passed.
+- 1292 native FNA/D3D11 graphics checks passed, including all 99 frames in both directions of all six colored forms, empty-frame handling, preserved hue and alignment, source-edge softening, and the actual packaged shader.
+- The burst ribbon phase stayed within the existing two combined submissions. Warmed arm lookup and both measured Psychic rendering phases allocated zero managed bytes. This is fixture verification, not a live-game FPS measurement.
+- Diagnostic comparisons are under Performance/Temporary/Reports/PsychicArms, with original arms on the left and softened versions on the right. They are not mod assets.
+
+Installed the tested follow-up package. Installed and staged SHA256 both equal 960F9A5C5E59560923D7426E1388DFF1A551DE07FE4943B86223525A4598CE3F (46,391,390 bytes). The immediately preceding installed package is preserved in Performance/Temporary/Builds/PsychicArms/Previous-SariaMod.tmod. No live in-game visual or FPS observation was performed. Review attack arms in each colored form, the normal and SlowedPsychic eruption, and a ten-pellet manual volley with a nearby cursor and a new incoming batch.
+
+Follow-up: horizontal hand rings, Psychic audio, and shorter arm trails
+
+The final hand effect follows the user's revised request for smaller horizontal versions of the foot rings. It starts at extended-hand frame 50, follows the authored hand points through frame 52, retains that final point through casting frame 56, and fades after the cast. Two small support rings surround three orbiting inner rings. All five use soft pink foot-ring colors with gently rippling edges. Their geometry shares the existing Psychic mesh and shader in one submission, with no image assets, extra projectiles, or warmed drawing allocations.
+
+The colored attack arms retain the approved color gradients and softened edges. Their movement trail now draws only two faint echoes (12% and 5%), with offsets capped at three and six pixels times Saria's scale. Teleport-size history is skipped. Other trails retain their prior path.
+
+Psychic1 plays once from the enclosing attack's start, at original pitch. Its measured explosion transient is about 1.578 seconds into decoded audio. The normal attack's hold changes from 45 to 72 ticks so the actual explosion at tick 96 aligns within one update of that transient. Formation and implosion each remain 12 ticks. The final fade grows from 20 to 28 ticks. Empty casts fade their sound within eight ticks, avoiding the recorded explosion after a cancelled attack. Successful casts allow the recording's reverberation to finish. SlowedPsychic retains its silent visual-review timeline.
+
+The new Psychic sound plays once when a pellet volley starts, using the synchronized volley serial for local and observing clients. It replaces the old repeated launch cue only for Psychic Locator pellets. Snapshot membership, shot spacing, damage, storage and recovery remain unchanged. Both sound assets are prepared during content setup.
+
+Verification:
+- Final mod build succeeded with zero errors and 116 existing warnings. Staged under Performance/Temporary/Builds/PsychicCast.
+- 1011 Psychic runtime assertions passed, including sound count, recorded-explosion alignment, cancellation audio fade, volley synchronization, hand-marker attachment in both directions, late-frame gating, and smooth cleanup.
+- 1299 native FNA/D3D11 rendering and phase checks passed. These cover the packaged shader, horizontal five-ring hand geometry, one hand submission, shortened arm trails during movement, rejected teleport history, complete fade, and preserved body draw ordering.
+- Warmed hand drawing allocates zero managed bytes. These are fixture checks, not live gameplay or FPS observations.
+- Current diagnostic renders are HandRings.png, ArmStill.png and ArmShortTrail.png under Performance/Temporary/Reports/PsychicCast. Superseded hand-orb and audio-analysis scratch files were removed. No source image or audio assets were created or edited for these changes.
+
+Installed the final tested package after confirming tModLoader's file lock was released. Staged and installed SHA256 both equal 6F9EA0D78B0AD063D7747162E412D18365FA222077615963BC9CF46A8597A6E8 (46,583,966 bytes). The immediately preceding installed package is backed up as Performance/Temporary/Builds/PsychicCast/Previous-SariaMod.tmod (SHA256 A8F8ABB3F597AC3C9E9498EAEDF9B5A26F3290D9AC9609427942CA141D85B5CA).
+
+In-game review still needed: cast Psychic in both facing directions to inspect the small horizontal hand rings after hand extension, move while attacking to review the restrained arm echoes, listen for Psychic1's explosion matching the damage burst, then release a full pellet volley to hear Psychic once without per-pellet overlap.
+
+Follow-up: miss-only Psychup, target loss, restrained idle spacing, and upright hand rings
+
+Psychic selects Psychup only when its initial cast has no enemy. A cast with a valid enemy keeps Psychic1. If that enemy dies or becomes invalid before eruption, the cast detaches from the NPC slot and finishes at its last position and size on its normal timeline. Detachment synchronizes and prevents reacquiring a reused NPC slot. Empty-cast refill and fade behavior remain intact.
+
+The user corrected an overbroad pellet edit before installation. Do not interpret a request to spread idle triangles slightly outward as permission to shorten or dim trails, reduce particle emission, or change incoming and returning movement. All those extra edits were removed. The only remaining pellet change is the settled waiting-circle radius, 44 to 52 pixels. Incoming formation, return motion, orbit speed, shot behavior, trail geometry/brightness/history, and particle frequency are restored to their previous implementations. The rejected staged version was never installed and its staged package was overwritten by the corrected build.
+
+The hand rings now stand upright just ahead of the authored hand point, with a four-pixel offset scaled and mirrored with Saria. They retain their late-frame activation and three inner rotating rings. Edge ripple amplitude falls from a combined 0.8 to 0.14 times the line width, leaving a subtle ripple rather than strongly wobbly edges.
+
+Verification: final build passed with zero errors and 116 existing warnings. 1015 Psychic runtime assertions and 1299 native GPU/rendering checks passed. Target-death completion and synchronization, exact miss/normal sound selection, idle radius, unchanged launch/return and volley behavior, upright hand rendering, and hand attachment in both directions are covered. The updated diagnostic HandRings.png remains under Performance/Temporary/Reports/PsychicCast and is not a mod asset. No live-game observation was performed.
+
+Installed and staged package SHA256: 7879A46444E3257FD3DD36C89251EF1BCB2F41C8ED211668D127EEA0929807FB, 46,685,381 bytes. Final build and test logs plus the prior installed package are under Performance/Temporary/Builds/PsychicMissOrbit.
+
+Correction: restore only the individual Psychic pellet launch sound
+
+The user explicitly requested restoring the individual pellet sound and preserving all other details. Optional changes must be proposed for approval and must not be implemented without an answer. Adding a group launch cue did not authorize removing the individual pellet cue.
+
+Inspected the original PsychicArms package's compiled LocatorPellet.PlayLaunch implementation in memory. Restored that exact behavior: DD2_SkyDragonsFuryShot with its original SoundStyle settings and a per-pellet playedLaunch guard, called from LaunchPsychic and the flying-phase update for observing clients. Psychic's group launch cue, Psychup behavior, visuals, movement, cadence, and damage were not changed in this correction. The only production source edited was Items/Strange/LocatorPellet.Psychic.cs.
+
+Build passed with zero errors and 116 existing warnings. 1016 Psychic runtime assertions passed, including ten distinct original pellet cues in a ten-pellet volley alongside the group cue, and one cue for a synchronized pellet despite repeated updates and snapshots. No live audio playback was evaluated in-game. Removed the temporary source comparison copy after confirming the narrow diff.
+
+Installed and staged SHA256 both equal A1D065ECE1CB496A5A18DDCF723DA2163B4C0B9E42820050A0A5596B699AC5A2 (46,685,455 bytes). Build/test logs and the preceding installed-package backup are in Performance/Temporary/Builds/PelletLaunchSound.

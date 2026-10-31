@@ -76,7 +76,7 @@ The known-good instruction path is:
 - `LiveCapture\Capture-SariaClients.ps1` captures the current desktop into numbered image frames. It is capped at 600 seconds, 9,000 frames, and 384 MiB per output directory, and each run uses a new directory.
 - The in-game `/sariaperf` command controls the SariaMod performance dashboard and telemetry capture.
 - The in-game `PERF` button opens the same performance dashboard. It shows frame and update timing, counters, subsystem timing, and capture paths.
-- `SariaMod\Diagnostics\SariaDebug.cs` writes the mod's bounded diagnostic log to the active tModLoader save folder.
+- `Performance\Calls\SariaDebug.cs` writes the mod's bounded diagnostic log to the active tModLoader save folder.
 
 The live capture is a desktop view. It proves that the capture helper is working as soon as a fresh frame is inspected, but it is proof that Terraria is visible only after an inspected frame visibly contains Terraria or tModLoader.
 
@@ -95,7 +95,7 @@ Use a short, bounded capture first. The helper also enforces its 600-second, 9,0
 
 ```powershell
 $sariaModRoot = (Get-Location).Path
-$captureOutput = Join-Path $sariaModRoot 'Performance\LiveCapture\ai-session'
+$captureOutput = Join-Path $sariaModRoot 'Performance\Temporary\LiveCapture\SariaSession'
 $captureScript = Join-Path $sariaModRoot 'Performance\LiveCapture\Capture-SariaClients.ps1'
 & $captureScript `
     -OutputDirectory $captureOutput `
@@ -137,7 +137,7 @@ When a previous attempt did not solve the issue:
 2. Add only bounded diagnostics, such as one initialization line or one log per distinct failure, never a per-frame spam loop.
 3. Rebuild and record compiler warnings, compiler errors, packaging errors, and remaining concerns.
 4. Validate the loaded mod version before interpreting a runtime result. A running old tModLoader process can still show behavior from an older `.tmod`.
-5. Keep screenshots and logs separate from source changes. Temporary capture output belongs under a clearly named temporary directory and should be cleaned up after the investigation.
+5. Keep screenshots and logs separate from source changes. Temporary capture output belongs under `Performance/Temporary/LiveCapture/`, with a new named directory for each session, and should be cleaned up after the investigation.
 
 ## What the AI must report
 

@@ -1,0 +1,9 @@
+dotnet restore SariaMod.csproj --ignore-failed-sources: passed.
+dotnet build SariaMod.csproj --no-restore -v:minimal with staged tModLoader save directory: passed.
+Build: 127 existing warnings, 0 errors. DLL compilation and tModLoader packaging succeeded.
+Staged package: C:\Users\david\OneDrive\Documents\My Games\Terraria\tModLoader\ModSources\SariaMod\Performance\Temporary\Builds\SariaDiagnosticLayout\Mods\SariaMod.tmod
+Package manifest checked: 892 entries; no temporary records, reports, staged builds, or captures.
+All nine moved files retain their pre-move SHA-256 hashes, and no old copies remain.
+Temporary output folders are ignored by Git. Diagnostic C# helpers and temporary frozen/chilled instrument are not ignored.
+No gameplay code, image assets, chat messages, or diagnostic behavior changed.
+In-game behavior was not retested for this file-organization change.

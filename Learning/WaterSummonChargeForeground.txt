@@ -1,0 +1,21 @@
+2026-10-13: Foreground copy while forming
+
+WaterSummonChargeCore shares its existing body renderer between the behind-tile
+pass at full strength and the foreground pass at half opacity. Both use the
+same PNG frame, droplet silhouette, scale, position and release fade. Incoming
+droplets draw after the foreground copy. No new assets or projectiles were added.
+
+Restore and mod build passed with zero errors and 127 warnings. The existing
+water harness passed 365 runtime, 154 layer-link, 200 draw and 19 thundercloud
+checks. Updated charge draw expectations verify matching geometry and half
+color/alpha at all three stages for Ztarget3 and Ztarget6; release cleanup passes.
+No manual in-game visual check was performed.
+
+Logs: Performance/Temporary/Logs/ChargeLayer-*.log.
+Verified stage: Performance/Temporary/Builds/ChargeLayer/Mods/SariaMod.tmod.
+Tested and packaged MVID: 713db02a-639b-464e-8630-a238d5a85e4b.
+Previous package backup: Performance/Temporary/Builds/ChargeLayer/SariaMod-before-ChargeLayer.tmod.
+Initial install attempt was blocked by tModLoader holding the installed package
+open. After the user closed it, installation succeeded and the installed file
+matched the verified staged package by SHA256:
+71B81A7C0E3BF48506BF74CCF2BC27B6B937221D8456913CC3E7F569EA808226

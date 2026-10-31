@@ -5,6 +5,8 @@ using System;
 using Terraria;
 using Terraria.ModLoader;
 using SariaMod.Performance;
+using SariaMod.Items.Sapphire;
+using SariaMod.Diagnostics;
 namespace SariaMod.Buffs
 {
     /*
@@ -37,6 +39,13 @@ namespace SariaMod.Buffs
         {
             using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.BurningUpdate);
 
+            if (WaterBallLiquidSystem.IsCoolingLiquid(player))
+            {
+                WaterBallLiquidDiagnostics.ObserveHeatProtection(player, false);
+                player.DelBuff(buffIndex--);
+                return;
+            }
+
             player.GetModPlayer<FairyPlayer>().Burning2 = true;
             Lighting.AddLight(player.Center, new Vector3(1f, 0.32f, 0.04f) * 0.65f);
             // Keep the yellow motes as an accent. The red-orange smoke mote now
@@ -58,6 +67,13 @@ namespace SariaMod.Buffs
         public override void Update(NPC npc, ref int buffIndex)
         {
             using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.BurningUpdate);
+
+            if (WaterBallLiquidSystem.IsCoolingLiquid(npc))
+            {
+                WaterBallLiquidDiagnostics.ObserveHeatProtection(npc, false);
+                npc.DelBuff(buffIndex--);
+                return;
+            }
 
             {
                 npc.GetGlobalNPC<FairyGlobalNPC>().Burning2 = true;

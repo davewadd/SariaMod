@@ -1,0 +1,2049 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Terraria.Audio;
+using Terraria.GameContent;
+using Terraria.GameInput;
+using Terraria.Localization;
+using Terraria.ModLoader;
+using Terraria.ModLoader.UI;
+using Terraria.Social;
+using Terraria.Social.Steam;
+using Terraria.UI;
+using Terraria.UI.Gamepad;
+
+namespace Terraria
+{
+	public static class IngameOptions
+	{
+		public const int width = 670;
+
+		public const int height = 480;
+
+		public static float[] leftScale = new float[11]
+		{
+			0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f,
+			0.7f
+		};
+
+		public static float[] rightScale = new float[16]
+		{
+			0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f,
+			0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f
+		};
+
+		private static Dictionary<int, int> _leftSideCategoryMapping = new Dictionary<int, int>
+		{
+			{ 0, 0 },
+			{ 1, 1 },
+			{ 2, 2 },
+			{ 3, 3 }
+		};
+
+		public static bool[] skipRightSlot = new bool[20];
+
+		public static int leftHover = -1;
+
+		public static int rightHover = -1;
+
+		public static int oldLeftHover = -1;
+
+		public static int oldRightHover = -1;
+
+		public static int rightLock = -1;
+
+		public static bool inBar;
+
+		public static bool notBar;
+
+		public static bool noSound;
+
+		private static Rectangle _GUIHover;
+
+		public static int category;
+
+		public static Vector2 valuePosition = Vector2.get_Zero();
+
+		private static string _mouseOverText;
+
+		private static bool _canConsumeHover;
+
+		public static void Open()
+		{
+			Main.ClosePlayerChat();
+			Main.chatText = "";
+			Main.playerInventory = false;
+			Main.editChest = false;
+			Main.npcChatText = "";
+			SoundEngine.PlaySound(10);
+			Main.ingameOptionsWindow = true;
+			category = 0;
+			for (int i = 0; i < leftScale.Length; i++)
+			{
+				leftScale[i] = 0f;
+			}
+			for (int j = 0; j < rightScale.Length; j++)
+			{
+				rightScale[j] = 0f;
+			}
+			leftHover = -1;
+			rightHover = -1;
+			oldLeftHover = -1;
+			oldRightHover = -1;
+			rightLock = -1;
+			inBar = false;
+			notBar = false;
+			noSound = false;
+		}
+
+		public static void Close()
+		{
+			if (Main.setKey == -1)
+			{
+				Main.ingameOptionsWindow = false;
+				SoundEngine.PlaySound(11);
+				Recipe.FindRecipes();
+				Main.playerInventory = true;
+				Main.SaveSettings();
+			}
+		}
+
+		public static void Draw(Main mainInstance, SpriteBatch sb)
+		{
+			//IL_00c9: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00ec: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0107: Unknown result type (might be due to invalid IL or missing references)
+			//IL_010c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0113: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0118: Unknown result type (might be due to invalid IL or missing references)
+			//IL_011d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0123: Unknown result type (might be due to invalid IL or missing references)
+			//IL_012f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_013b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0149: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0157: Unknown result type (might be due to invalid IL or missing references)
+			//IL_015c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0162: Unknown result type (might be due to invalid IL or missing references)
+			//IL_016d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0178: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0185: Unknown result type (might be due to invalid IL or missing references)
+			//IL_019d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_01a7: Unknown result type (might be due to invalid IL or missing references)
+			//IL_01b1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_01bc: Unknown result type (might be due to invalid IL or missing references)
+			//IL_01c7: Unknown result type (might be due to invalid IL or missing references)
+			//IL_01d4: Unknown result type (might be due to invalid IL or missing references)
+			//IL_01e1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_01e6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_01f4: Unknown result type (might be due to invalid IL or missing references)
+			//IL_021c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_021e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_022a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_022f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0234: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0239: Unknown result type (might be due to invalid IL or missing references)
+			//IL_024e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_025b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0268: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0277: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0288: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0297: Unknown result type (might be due to invalid IL or missing references)
+			//IL_029d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_02a5: Unknown result type (might be due to invalid IL or missing references)
+			//IL_02ac: Unknown result type (might be due to invalid IL or missing references)
+			//IL_02be: Unknown result type (might be due to invalid IL or missing references)
+			//IL_02cd: Unknown result type (might be due to invalid IL or missing references)
+			//IL_02e8: Unknown result type (might be due to invalid IL or missing references)
+			//IL_02f7: Unknown result type (might be due to invalid IL or missing references)
+			//IL_02fd: Unknown result type (might be due to invalid IL or missing references)
+			//IL_030a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0317: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0326: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0337: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0346: Unknown result type (might be due to invalid IL or missing references)
+			//IL_034c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0354: Unknown result type (might be due to invalid IL or missing references)
+			//IL_035b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_036d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_037c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0391: Unknown result type (might be due to invalid IL or missing references)
+			//IL_03a0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_03a6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_04a4: Unknown result type (might be due to invalid IL or missing references)
+			//IL_04ab: Unknown result type (might be due to invalid IL or missing references)
+			//IL_04b9: Unknown result type (might be due to invalid IL or missing references)
+			//IL_04d2: Unknown result type (might be due to invalid IL or missing references)
+			//IL_04df: Unknown result type (might be due to invalid IL or missing references)
+			//IL_04e9: Unknown result type (might be due to invalid IL or missing references)
+			//IL_04ee: Unknown result type (might be due to invalid IL or missing references)
+			//IL_05bf: Unknown result type (might be due to invalid IL or missing references)
+			//IL_05c1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_061d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_061f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0678: Unknown result type (might be due to invalid IL or missing references)
+			//IL_067a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_06d6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_06d8: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0731: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0733: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0778: Unknown result type (might be due to invalid IL or missing references)
+			//IL_077a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_07f4: Unknown result type (might be due to invalid IL or missing references)
+			//IL_07f6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0852: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0854: Unknown result type (might be due to invalid IL or missing references)
+			//IL_089c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_089e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_08e1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_08e3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0a58: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0a5f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0a73: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0a8c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0a99: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0aa3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0aa8: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0acc: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0ad7: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0ade: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0bbd: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0bbf: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0bd0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0bd6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0c34: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0c36: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0c53: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0c59: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0c82: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0c89: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0d01: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0d08: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0dcd: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0dcf: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0dec: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0df2: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0e15: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0e1c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0e9a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0ea1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0f66: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0f68: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0f85: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0f8b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0fae: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0fb5: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1033: Unknown result type (might be due to invalid IL or missing references)
+			//IL_103a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_10dc: Unknown result type (might be due to invalid IL or missing references)
+			//IL_10de: Unknown result type (might be due to invalid IL or missing references)
+			//IL_10ef: Unknown result type (might be due to invalid IL or missing references)
+			//IL_10f5: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1119: Unknown result type (might be due to invalid IL or missing references)
+			//IL_111b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_112c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1132: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1177: Unknown result type (might be due to invalid IL or missing references)
+			//IL_11c1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_11c3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_11e6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_11ec: Unknown result type (might be due to invalid IL or missing references)
+			//IL_120f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1216: Unknown result type (might be due to invalid IL or missing references)
+			//IL_129a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_12a1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_13a7: Unknown result type (might be due to invalid IL or missing references)
+			//IL_13a9: Unknown result type (might be due to invalid IL or missing references)
+			//IL_13cc: Unknown result type (might be due to invalid IL or missing references)
+			//IL_13d2: Unknown result type (might be due to invalid IL or missing references)
+			//IL_13f5: Unknown result type (might be due to invalid IL or missing references)
+			//IL_13fc: Unknown result type (might be due to invalid IL or missing references)
+			//IL_14e3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_14ea: Unknown result type (might be due to invalid IL or missing references)
+			//IL_158d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_158f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_15a0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_15a6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_15ca: Unknown result type (might be due to invalid IL or missing references)
+			//IL_15cc: Unknown result type (might be due to invalid IL or missing references)
+			//IL_15dd: Unknown result type (might be due to invalid IL or missing references)
+			//IL_15e3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1620: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1622: Unknown result type (might be due to invalid IL or missing references)
+			//IL_163f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1645: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1692: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1694: Unknown result type (might be due to invalid IL or missing references)
+			//IL_16b1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_16b7: Unknown result type (might be due to invalid IL or missing references)
+			//IL_170a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_170c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1729: Unknown result type (might be due to invalid IL or missing references)
+			//IL_172f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1794: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1796: Unknown result type (might be due to invalid IL or missing references)
+			//IL_17b3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_17b9: Unknown result type (might be due to invalid IL or missing references)
+			//IL_17fe: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1800: Unknown result type (might be due to invalid IL or missing references)
+			//IL_181d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1823: Unknown result type (might be due to invalid IL or missing references)
+			//IL_184a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_184c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_185d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1863: Unknown result type (might be due to invalid IL or missing references)
+			//IL_18ae: Unknown result type (might be due to invalid IL or missing references)
+			//IL_18b0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_18cd: Unknown result type (might be due to invalid IL or missing references)
+			//IL_18d3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_192e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1930: Unknown result type (might be due to invalid IL or missing references)
+			//IL_194d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1953: Unknown result type (might be due to invalid IL or missing references)
+			//IL_19b3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_19b5: Unknown result type (might be due to invalid IL or missing references)
+			//IL_19d2: Unknown result type (might be due to invalid IL or missing references)
+			//IL_19d8: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1a25: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1a27: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1a44: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1a4a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1a9d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1a9f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1abc: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1ac2: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1b15: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1b17: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1b34: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1b3a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1b6f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1b71: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1b8e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1b94: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1bdf: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1be1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1bfe: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1c04: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1c80: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1c82: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1ca5: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1cab: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1cce: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1cd5: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1d65: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1d6c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1e35: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1e37: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1e54: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1e5a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1e9e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1ea0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1ebd: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1ec3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1f23: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1f25: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1f42: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1f48: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1faf: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1fb1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1fce: Unknown result type (might be due to invalid IL or missing references)
+			//IL_1fd4: Unknown result type (might be due to invalid IL or missing references)
+			//IL_20b4: Unknown result type (might be due to invalid IL or missing references)
+			//IL_20b6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_20d3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_20d9: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2102: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2109: Unknown result type (might be due to invalid IL or missing references)
+			//IL_21a6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_21ad: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2260: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2262: Unknown result type (might be due to invalid IL or missing references)
+			//IL_227f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2285: Unknown result type (might be due to invalid IL or missing references)
+			//IL_22ca: Unknown result type (might be due to invalid IL or missing references)
+			//IL_22cc: Unknown result type (might be due to invalid IL or missing references)
+			//IL_22e9: Unknown result type (might be due to invalid IL or missing references)
+			//IL_22ef: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2324: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2326: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2343: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2349: Unknown result type (might be due to invalid IL or missing references)
+			//IL_23a3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_23a5: Unknown result type (might be due to invalid IL or missing references)
+			//IL_23c2: Unknown result type (might be due to invalid IL or missing references)
+			//IL_23c8: Unknown result type (might be due to invalid IL or missing references)
+			//IL_241b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_241d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_243a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2440: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2491: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2493: Unknown result type (might be due to invalid IL or missing references)
+			//IL_24b0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_24b6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2507: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2509: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2526: Unknown result type (might be due to invalid IL or missing references)
+			//IL_252c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_25b6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_25b8: Unknown result type (might be due to invalid IL or missing references)
+			//IL_25d5: Unknown result type (might be due to invalid IL or missing references)
+			//IL_25db: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2628: Unknown result type (might be due to invalid IL or missing references)
+			//IL_262a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2647: Unknown result type (might be due to invalid IL or missing references)
+			//IL_264d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2696: Unknown result type (might be due to invalid IL or missing references)
+			//IL_269b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_26b7: Unknown result type (might be due to invalid IL or missing references)
+			//IL_26b9: Unknown result type (might be due to invalid IL or missing references)
+			//IL_26ca: Unknown result type (might be due to invalid IL or missing references)
+			//IL_26d0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_26fc: Unknown result type (might be due to invalid IL or missing references)
+			//IL_26fe: Unknown result type (might be due to invalid IL or missing references)
+			//IL_271b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2721: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2744: Unknown result type (might be due to invalid IL or missing references)
+			//IL_274b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2787: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2789: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2791: Unknown result type (might be due to invalid IL or missing references)
+			//IL_27ef: Unknown result type (might be due to invalid IL or missing references)
+			//IL_27f6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2891: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2893: Unknown result type (might be due to invalid IL or missing references)
+			//IL_28b0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_28b6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_28d9: Unknown result type (might be due to invalid IL or missing references)
+			//IL_28e0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_291c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_291e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2926: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2984: Unknown result type (might be due to invalid IL or missing references)
+			//IL_298b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2a26: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2a28: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2a45: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2a4b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2a6e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2a75: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2ab1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2ab3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2b4c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2b53: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2be6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2c05: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2c11: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2c16: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2c30: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2c32: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2c43: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2c49: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2c65: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2c6a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2c98: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2c9a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2cab: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2cb1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2cdd: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2cdf: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2cfc: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2d02: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2d25: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2d2c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2d68: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2d6a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2d72: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2dd0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2dd7: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2e75: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2e77: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2e94: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2e9a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2ebd: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2ec4: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2f00: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2f02: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2f0a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2f68: Unknown result type (might be due to invalid IL or missing references)
+			//IL_2f6f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_300d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_300f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_302c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3032: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3055: Unknown result type (might be due to invalid IL or missing references)
+			//IL_305c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3098: Unknown result type (might be due to invalid IL or missing references)
+			//IL_309a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_30a2: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3100: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3107: Unknown result type (might be due to invalid IL or missing references)
+			//IL_31a5: Unknown result type (might be due to invalid IL or missing references)
+			//IL_31a7: Unknown result type (might be due to invalid IL or missing references)
+			//IL_31c4: Unknown result type (might be due to invalid IL or missing references)
+			//IL_31ca: Unknown result type (might be due to invalid IL or missing references)
+			//IL_31ed: Unknown result type (might be due to invalid IL or missing references)
+			//IL_31f4: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3230: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3232: Unknown result type (might be due to invalid IL or missing references)
+			//IL_329a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_32a1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_333c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3354: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3359: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3373: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3375: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3386: Unknown result type (might be due to invalid IL or missing references)
+			//IL_338c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3405: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3407: Unknown result type (might be due to invalid IL or missing references)
+			//IL_342a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3430: Unknown result type (might be due to invalid IL or missing references)
+			//IL_347b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_347d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_34a0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_34a6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_34f3: Unknown result type (might be due to invalid IL or missing references)
+			//IL_34f5: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3512: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3518: Unknown result type (might be due to invalid IL or missing references)
+			//IL_356b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_356d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3590: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3596: Unknown result type (might be due to invalid IL or missing references)
+			//IL_35e4: Unknown result type (might be due to invalid IL or missing references)
+			//IL_35e6: Unknown result type (might be due to invalid IL or missing references)
+			//IL_35ed: Unknown result type (might be due to invalid IL or missing references)
+			//IL_35f2: Unknown result type (might be due to invalid IL or missing references)
+			//IL_360a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_360f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3637: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3639: Unknown result type (might be due to invalid IL or missing references)
+			//IL_363b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3640: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3647: Unknown result type (might be due to invalid IL or missing references)
+			//IL_364c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_3694: Unknown result type (might be due to invalid IL or missing references)
+			_canConsumeHover = true;
+			for (int i = 0; i < skipRightSlot.Length; i++)
+			{
+				skipRightSlot[i] = false;
+			}
+			bool flag = GameCulture.FromCultureName(GameCulture.CultureName.Russian).IsActive || GameCulture.FromCultureName(GameCulture.CultureName.Portuguese).IsActive || GameCulture.FromCultureName(GameCulture.CultureName.Polish).IsActive || GameCulture.FromCultureName(GameCulture.CultureName.French).IsActive;
+			bool isActive = GameCulture.FromCultureName(GameCulture.CultureName.Polish).IsActive;
+			bool isActive2 = GameCulture.FromCultureName(GameCulture.CultureName.German).IsActive;
+			bool flag2 = GameCulture.FromCultureName(GameCulture.CultureName.Italian).IsActive || GameCulture.FromCultureName(GameCulture.CultureName.Spanish).IsActive;
+			bool flag3 = false;
+			int num = 70;
+			float scale = 0.75f;
+			float num2 = 60f;
+			float num3 = 300f;
+			if (flag)
+			{
+				flag3 = true;
+			}
+			if (isActive)
+			{
+				num3 = 200f;
+			}
+			new Vector2((float)Main.mouseX, (float)Main.mouseY);
+			bool flag4 = Main.mouseLeft && Main.mouseLeftRelease;
+			Vector2 val = new Vector2((float)Main.screenWidth, (float)Main.screenHeight);
+			Vector2 val2 = default(Vector2);
+			((Vector2)(ref val2))..ctor(670f, 480f);
+			Vector2 val3 = val / 2f - val2 / 2f;
+			int num4 = 20;
+			_GUIHover = new Rectangle((int)(val3.X - (float)num4), (int)(val3.Y - (float)num4), (int)(val2.X + (float)(num4 * 2)), (int)(val2.Y + (float)(num4 * 2)));
+			Utils.DrawInvBG(sb, val3.X - (float)num4, val3.Y - (float)num4, val2.X + (float)(num4 * 2), val2.Y + (float)(num4 * 2), new Color(33, 15, 91, 255) * 0.685f);
+			Rectangle val4 = new Rectangle((int)val3.X - num4, (int)val3.Y - num4, (int)val2.X + num4 * 2, (int)val2.Y + num4 * 2);
+			if (((Rectangle)(ref val4)).Contains(new Point(Main.mouseX, Main.mouseY)))
+			{
+				Main.player[Main.myPlayer].mouseInterface = true;
+			}
+			Utils.DrawBorderString(sb, Language.GetTextValue("GameUI.SettingsMenu"), val3 + val2 * new Vector2(0.5f, 0f), Color.get_White(), 1f, 0.5f);
+			if (flag)
+			{
+				Utils.DrawInvBG(sb, val3.X + (float)(num4 / 2), val3.Y + (float)(num4 * 5 / 2), val2.X / 3f - (float)num4, val2.Y - (float)(num4 * 3));
+				Utils.DrawInvBG(sb, val3.X + val2.X / 3f + (float)num4, val3.Y + (float)(num4 * 5 / 2), val2.X * 2f / 3f - (float)(num4 * 3 / 2), val2.Y - (float)(num4 * 3));
+			}
+			else
+			{
+				Utils.DrawInvBG(sb, val3.X + (float)(num4 / 2), val3.Y + (float)(num4 * 5 / 2), val2.X / 2f - (float)num4, val2.Y - (float)(num4 * 3));
+				Utils.DrawInvBG(sb, val3.X + val2.X / 2f + (float)num4, val3.Y + (float)(num4 * 5 / 2), val2.X / 2f - (float)(num4 * 3 / 2), val2.Y - (float)(num4 * 3));
+			}
+			float num5 = 0.7f;
+			float num6 = 0.8f;
+			float num7 = 0.01f;
+			if (flag)
+			{
+				num5 = 0.4f;
+				num6 = 0.44f;
+			}
+			if (isActive2)
+			{
+				num5 = 0.55f;
+				num6 = 0.6f;
+			}
+			if (oldLeftHover != leftHover && leftHover != -1)
+			{
+				SoundEngine.PlaySound(12);
+			}
+			if (oldRightHover != rightHover && rightHover != -1)
+			{
+				SoundEngine.PlaySound(12);
+			}
+			if (flag4 && rightHover != -1 && !noSound)
+			{
+				SoundEngine.PlaySound(12);
+			}
+			oldLeftHover = leftHover;
+			oldRightHover = rightHover;
+			noSound = false;
+			bool flag5 = SocialAPI.Network != null && SocialAPI.Network.CanInvite();
+			int num8 = (flag5 ? 1 : 0);
+			int num9 = 5 + num8 + 2 + 1;
+			Vector2 val5 = default(Vector2);
+			((Vector2)(ref val5))..ctor(val3.X + val2.X / 4f, val3.Y + (float)(num4 * 5 / 2));
+			Vector2 val6 = new Vector2(0f, val2.Y - (float)(num4 * 5)) / (float)(num9 + 1);
+			if (flag)
+			{
+				val5.X -= 55f;
+			}
+			UILinkPointNavigator.Shortcuts.INGAMEOPTIONS_BUTTONS_LEFT = num9 + 1;
+			for (int j = 0; j <= num9; j++)
+			{
+				bool flag6 = false;
+				if (_leftSideCategoryMapping.TryGetValue(j, out var value))
+				{
+					flag6 = category == value;
+				}
+				if (leftHover == j || flag6)
+				{
+					leftScale[j] += num7;
+				}
+				else
+				{
+					leftScale[j] -= num7;
+				}
+				if (leftScale[j] < num5)
+				{
+					leftScale[j] = num5;
+				}
+				if (leftScale[j] > num6)
+				{
+					leftScale[j] = num6;
+				}
+			}
+			leftHover = -1;
+			int num10 = category;
+			int num11 = 0;
+			if (DrawLeftSide(sb, Lang.menu[114].Value, num11, val5, val6, leftScale))
+			{
+				leftHover = num11;
+				if (flag4)
+				{
+					category = 0;
+					SoundEngine.PlaySound(10);
+				}
+			}
+			num11++;
+			if (DrawLeftSide(sb, Lang.menu[210].Value, num11, val5, val6, leftScale))
+			{
+				leftHover = num11;
+				if (flag4)
+				{
+					category = 1;
+					SoundEngine.PlaySound(10);
+				}
+			}
+			num11++;
+			if (DrawLeftSide(sb, Lang.menu[63].Value, num11, val5, val6, leftScale))
+			{
+				leftHover = num11;
+				if (flag4)
+				{
+					category = 2;
+					SoundEngine.PlaySound(10);
+				}
+			}
+			num11++;
+			if (DrawLeftSide(sb, Lang.menu[218].Value, num11, val5, val6, leftScale))
+			{
+				leftHover = num11;
+				if (flag4)
+				{
+					category = 3;
+					SoundEngine.PlaySound(10);
+				}
+			}
+			num11++;
+			if (DrawLeftSide(sb, Lang.menu[66].Value, num11, val5, val6, leftScale))
+			{
+				leftHover = num11;
+				if (flag4)
+				{
+					Close();
+					IngameFancyUI.OpenKeybinds();
+				}
+			}
+			num11++;
+			if (DrawLeftSide(sb, Language.GetTextValue("tModLoader.ModConfiguration"), num11, val5, val6, leftScale))
+			{
+				leftHover = num11;
+				if (flag4)
+				{
+					Close();
+					IngameFancyUI.CoverNextFrame();
+					Main.playerInventory = false;
+					Main.editChest = false;
+					Main.npcChatText = "";
+					Main.inFancyUI = true;
+					Main.InGameUI.SetState(Interface.modConfigList);
+				}
+			}
+			num11++;
+			if (flag5 && DrawLeftSide(sb, Lang.menu[147].Value, num11, val5, val6, leftScale))
+			{
+				leftHover = num11;
+				if (flag4)
+				{
+					Close();
+					SocialAPI.Network.OpenInviteInterface();
+				}
+			}
+			if (flag5)
+			{
+				num11++;
+			}
+			if (SocialAPI.Mode != SocialMode.Steam)
+			{
+				if (DrawLeftSide(sb, Lang.menu[131].Value, num11, val5, val6, leftScale))
+				{
+					leftHover = num11;
+					if (flag4)
+					{
+						Close();
+						IngameFancyUI.OpenAchievements();
+					}
+				}
+				num11++;
+			}
+			if (DrawLeftSide(sb, Lang.menu[118].Value, num11, val5, val6, leftScale))
+			{
+				leftHover = num11;
+				if (flag4)
+				{
+					Close();
+				}
+			}
+			num11++;
+			if (DrawLeftSide(sb, Lang.inter[35].Value, num11, val5, val6, leftScale))
+			{
+				leftHover = num11;
+				if (flag4)
+				{
+					SteamedWraps.StopPlaytimeTracking();
+					SystemLoader.PreSaveAndQuit();
+					Close();
+					Main.menuMode = 10;
+					Main.gameMenu = true;
+					WorldGen.SaveAndQuit();
+				}
+			}
+			num11++;
+			if (num10 != category)
+			{
+				for (int k = 0; k < rightScale.Length; k++)
+				{
+					rightScale[k] = 0f;
+				}
+			}
+			int num12 = 0;
+			int num13 = 0;
+			switch (category)
+			{
+			case 0:
+				num13 = 15;
+				num5 = 1f;
+				num6 = 1.001f;
+				num7 = 0.001f;
+				break;
+			case 1:
+				num13 = 10;
+				num13++;
+				num5 = 1f;
+				num6 = 1.001f;
+				num7 = 0.001f;
+				break;
+			case 2:
+				num13 = 12;
+				num5 = 1f;
+				num6 = 1.001f;
+				num7 = 0.001f;
+				break;
+			case 3:
+				num13 = 15;
+				num5 = 1f;
+				num6 = 1.001f;
+				num7 = 0.001f;
+				break;
+			}
+			if (flag)
+			{
+				num5 -= 0.1f;
+				num6 -= 0.1f;
+			}
+			if (isActive2 && category == 3)
+			{
+				num5 -= 0.15f;
+				num6 -= 0.15f;
+			}
+			if (flag2 && (category == 0 || category == 3))
+			{
+				num5 -= 0.2f;
+				num6 -= 0.2f;
+			}
+			UILinkPointNavigator.Shortcuts.INGAMEOPTIONS_BUTTONS_RIGHT = num13;
+			Vector2 val7 = default(Vector2);
+			((Vector2)(ref val7))..ctor(val3.X + val2.X * 3f / 4f, val3.Y + (float)(num4 * 5 / 2));
+			Vector2 val8 = new Vector2(0f, val2.Y - (float)(num4 * 3)) / (float)(num13 + 1);
+			if (category == 2)
+			{
+				val8.Y -= 2f;
+			}
+			new Vector2(8f, 0f);
+			if (flag)
+			{
+				val7.X = val3.X + val2.X * 2f / 3f;
+			}
+			for (int l = 0; l < rightScale.Length; l++)
+			{
+				if (rightLock == l || (rightHover == l && rightLock == -1))
+				{
+					rightScale[l] += num7;
+				}
+				else
+				{
+					rightScale[l] -= num7;
+				}
+				if (rightScale[l] < num5)
+				{
+					rightScale[l] = num5;
+				}
+				if (rightScale[l] > num6)
+				{
+					rightScale[l] = num6;
+				}
+			}
+			inBar = false;
+			rightHover = -1;
+			if (!Main.mouseLeft)
+			{
+				rightLock = -1;
+			}
+			if (rightLock == -1)
+			{
+				notBar = false;
+			}
+			if (category == 0)
+			{
+				int num14 = 0;
+				DrawRightSide(sb, Lang.menu[65].Value, num14, val7, val8, rightScale[num14], 1f);
+				skipRightSlot[num14] = true;
+				num14++;
+				val7.X -= num;
+				if (DrawRightSide(sb, Lang.menu[99].Value + " " + Math.Round(Main.musicVolume * 100f) + "%", num14, val7, val8, rightScale[num14], (rightScale[num14] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					noSound = true;
+					rightHover = num14;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				float musicVolume = DrawValueBar(sb, scale, Main.musicVolume);
+				if ((inBar || rightLock == num14) && !notBar)
+				{
+					rightHover = num14;
+					if (Main.mouseLeft && rightLock == num14)
+					{
+						Main.musicVolume = musicVolume;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num14;
+				}
+				if (rightHover == num14)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 2;
+				}
+				num14++;
+				if (DrawRightSide(sb, Lang.menu[98].Value + " " + Math.Round(Main.soundVolume * 100f) + "%", num14, val7, val8, rightScale[num14], (rightScale[num14] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num14;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				float soundVolume = DrawValueBar(sb, scale, Main.soundVolume);
+				if ((inBar || rightLock == num14) && !notBar)
+				{
+					rightHover = num14;
+					if (Main.mouseLeft && rightLock == num14)
+					{
+						Main.soundVolume = soundVolume;
+						noSound = true;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num14;
+				}
+				if (rightHover == num14)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 3;
+				}
+				num14++;
+				if (DrawRightSide(sb, Lang.menu[119].Value + " " + Math.Round(Main.ambientVolume * 100f) + "%", num14, val7, val8, rightScale[num14], (rightScale[num14] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num14;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				float ambientVolume = DrawValueBar(sb, scale, Main.ambientVolume);
+				if ((inBar || rightLock == num14) && !notBar)
+				{
+					rightHover = num14;
+					if (Main.mouseLeft && rightLock == num14)
+					{
+						Main.ambientVolume = ambientVolume;
+						noSound = true;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num14;
+				}
+				if (rightHover == num14)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 4;
+				}
+				num14++;
+				val7.X += num;
+				DrawRightSide(sb, "", num14, val7, val8, rightScale[num14], 1f);
+				skipRightSlot[num14] = true;
+				num14++;
+				DrawRightSide(sb, Language.GetTextValue("GameUI.ZoomCategory"), num14, val7, val8, rightScale[num14], 1f);
+				skipRightSlot[num14] = true;
+				num14++;
+				val7.X -= num;
+				string text = Language.GetTextValue("GameUI.GameZoom", Math.Round(Main.GameZoomTarget * 100f), Math.Round(Main.GameViewMatrix.Zoom.X * 100f));
+				if (flag3)
+				{
+					text = FontAssets.ItemStack.get_Value().CreateWrappedText(text, num3, Language.ActiveCulture.CultureInfo);
+				}
+				if (DrawRightSide(sb, text, num14, val7, val8, rightScale[num14] * 0.85f, (rightScale[num14] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num14;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				float num15 = DrawValueBar(sb, scale, Main.GameZoomTarget - 1f);
+				if ((inBar || rightLock == num14) && !notBar)
+				{
+					rightHover = num14;
+					if (Main.mouseLeft && rightLock == num14)
+					{
+						Main.GameZoomTarget = num15 + 1f;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num14;
+				}
+				if (rightHover == num14)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 10;
+				}
+				num14++;
+				bool flag7 = false;
+				if (Main.temporaryGUIScaleSlider == -1f)
+				{
+					Main.temporaryGUIScaleSlider = Main.UIScaleWanted;
+				}
+				string text2 = Language.GetTextValue("GameUI.UIScale", Math.Round(Main.temporaryGUIScaleSlider * 100f), Math.Round(Main.UIScale * 100f));
+				if (flag3)
+				{
+					text2 = FontAssets.ItemStack.get_Value().CreateWrappedText(text2, num3, Language.ActiveCulture.CultureInfo);
+				}
+				if (DrawRightSide(sb, text2, num14, val7, val8, rightScale[num14] * 0.75f, (rightScale[num14] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num14;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				float num16 = DrawValueBar(sb, scale, MathHelper.Clamp((Main.temporaryGUIScaleSlider - 0.5f) / 1.5f, 0f, 1f));
+				if ((inBar || rightLock == num14) && !notBar)
+				{
+					rightHover = num14;
+					if (Main.mouseLeft && rightLock == num14)
+					{
+						Main.temporaryGUIScaleSlider = num16 * 1.5f + 0.5f;
+						Main.temporaryGUIScaleSlider = (float)(int)(Main.temporaryGUIScaleSlider * 100f) / 100f;
+						Main.temporaryGUIScaleSliderUpdate = true;
+						flag7 = true;
+					}
+				}
+				if (!flag7 && Main.temporaryGUIScaleSliderUpdate && Main.temporaryGUIScaleSlider != -1f)
+				{
+					Main.UIScale = Main.temporaryGUIScaleSlider;
+					Main.temporaryGUIScaleSliderUpdate = false;
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num14;
+				}
+				if (rightHover == num14)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 11;
+				}
+				num14++;
+				val7.X += num;
+				DrawRightSide(sb, "", num14, val7, val8, rightScale[num14], 1f);
+				skipRightSlot[num14] = true;
+				num14++;
+				DrawRightSide(sb, Language.GetTextValue("GameUI.Gameplay"), num14, val7, val8, rightScale[num14], 1f);
+				skipRightSlot[num14] = true;
+				num14++;
+				if (DrawRightSide(sb, Main.autoSave ? Lang.menu[67].Value : Lang.menu[68].Value, num14, val7, val8, rightScale[num14], (rightScale[num14] - num5) / (num6 - num5)))
+				{
+					rightHover = num14;
+					if (flag4)
+					{
+						Main.autoSave = !Main.autoSave;
+					}
+				}
+				num14++;
+				if (DrawRightSide(sb, Main.autoPause ? Lang.menu[69].Value : Lang.menu[70].Value, num14, val7, val8, rightScale[num14], (rightScale[num14] - num5) / (num6 - num5)))
+				{
+					rightHover = num14;
+					if (flag4)
+					{
+						Main.autoPause = !Main.autoPause;
+					}
+				}
+				num14++;
+				if (DrawRightSide(sb, Main.ReversedUpDownArmorSetBonuses ? Lang.menu[220].Value : Lang.menu[221].Value, num14, val7, val8, rightScale[num14], (rightScale[num14] - num5) / (num6 - num5)))
+				{
+					rightHover = num14;
+					if (flag4)
+					{
+						Main.ReversedUpDownArmorSetBonuses = !Main.ReversedUpDownArmorSetBonuses;
+					}
+				}
+				num14++;
+				if (DrawRightSide(sb, DoorOpeningHelper.PreferenceSettings switch
+				{
+					DoorOpeningHelper.DoorAutoOpeningPreference.EnabledForEverything => Language.GetTextValue("UI.SmartDoorsEnabled"), 
+					DoorOpeningHelper.DoorAutoOpeningPreference.EnabledForGamepadOnly => Language.GetTextValue("UI.SmartDoorsGamepad"), 
+					_ => Language.GetTextValue("UI.SmartDoorsDisabled"), 
+				}, num14, val7, val8, rightScale[num14], (rightScale[num14] - num5) / (num6 - num5)))
+				{
+					rightHover = num14;
+					if (flag4)
+					{
+						DoorOpeningHelper.CyclePreferences();
+					}
+				}
+				num14++;
+				string txt = ((Player.Settings.HoverControl == Player.Settings.HoverControlMode.Hold) ? Language.GetTextValue("UI.HoverControlSettingIsHold") : Language.GetTextValue("UI.HoverControlSettingIsClick"));
+				if (DrawRightSide(sb, txt, num14, val7, val8, rightScale[num14], (rightScale[num14] - num5) / (num6 - num5)))
+				{
+					rightHover = num14;
+					if (flag4)
+					{
+						Player.Settings.CycleHoverControl();
+					}
+				}
+				num14++;
+				DrawRightSide(sb, "", num14, val7, val8, rightScale[num14], 1f);
+				skipRightSlot[num14] = true;
+				num14++;
+			}
+			if (category == 1)
+			{
+				int num17 = 0;
+				if (DrawRightSide(sb, Main.showItemText ? Lang.menu[71].Value : Lang.menu[72].Value, num17, val7, val8, rightScale[num17], (rightScale[num17] - num5) / (num6 - num5)))
+				{
+					rightHover = num17;
+					if (flag4)
+					{
+						Main.showItemText = !Main.showItemText;
+					}
+				}
+				num17++;
+				if (DrawRightSide(sb, Lang.menu[123].Value + " " + Lang.menu[124 + Main.invasionProgressMode], num17, val7, val8, rightScale[num17], (rightScale[num17] - num5) / (num6 - num5)))
+				{
+					rightHover = num17;
+					if (flag4)
+					{
+						Main.invasionProgressMode++;
+						if (Main.invasionProgressMode >= 3)
+						{
+							Main.invasionProgressMode = 0;
+						}
+					}
+				}
+				num17++;
+				if (DrawRightSide(sb, Main.placementPreview ? Lang.menu[128].Value : Lang.menu[129].Value, num17, val7, val8, rightScale[num17], (rightScale[num17] - num5) / (num6 - num5)))
+				{
+					rightHover = num17;
+					if (flag4)
+					{
+						Main.placementPreview = !Main.placementPreview;
+					}
+				}
+				num17++;
+				if (DrawRightSide(sb, ItemSlot.Options.HighlightNewItems ? Lang.inter[117].Value : Lang.inter[116].Value, num17, val7, val8, rightScale[num17], (rightScale[num17] - num5) / (num6 - num5)))
+				{
+					rightHover = num17;
+					if (flag4)
+					{
+						ItemSlot.Options.HighlightNewItems = !ItemSlot.Options.HighlightNewItems;
+					}
+				}
+				num17++;
+				if (DrawRightSide(sb, Main.MouseShowBuildingGrid ? Lang.menu[229].Value : Lang.menu[230].Value, num17, val7, val8, rightScale[num17], (rightScale[num17] - num5) / (num6 - num5)))
+				{
+					rightHover = num17;
+					if (flag4)
+					{
+						Main.MouseShowBuildingGrid = !Main.MouseShowBuildingGrid;
+					}
+				}
+				num17++;
+				if (DrawRightSide(sb, Main.GamepadDisableInstructionsDisplay ? Lang.menu[241].Value : Lang.menu[242].Value, num17, val7, val8, rightScale[num17], (rightScale[num17] - num5) / (num6 - num5)))
+				{
+					rightHover = num17;
+					if (flag4)
+					{
+						Main.GamepadDisableInstructionsDisplay = !Main.GamepadDisableInstructionsDisplay;
+					}
+				}
+				num17++;
+				Action onClick;
+				string txt2 = BossBarLoader.InsertMenu(out onClick);
+				if (DrawRightSide(sb, txt2, num17, val7, val8, rightScale[num17], (rightScale[num17] - num5) / (num6 - num5)))
+				{
+					rightHover = num17;
+					if (flag4)
+					{
+						onClick();
+					}
+				}
+				num17++;
+				string textValue = Language.GetTextValue("UI.MinimapFrame_" + Main.MinimapFrameManagerInstance.ActiveSelectionKeyName);
+				if (DrawRightSide(sb, Language.GetTextValue("UI.SelectMapBorder", textValue), num17, val7, val8, rightScale[num17], (rightScale[num17] - num5) / (num6 - num5)))
+				{
+					rightHover = num17;
+					if (flag4)
+					{
+						Main.MinimapFrameManagerInstance.CycleSelection();
+					}
+				}
+				num17++;
+				val7.X -= num;
+				string text3 = Language.GetTextValue("GameUI.MapScale", Math.Round(Main.MapScale * 100f));
+				if (flag3)
+				{
+					text3 = FontAssets.ItemStack.get_Value().CreateWrappedText(text3, num3, Language.ActiveCulture.CultureInfo);
+				}
+				if (DrawRightSide(sb, text3, num17, val7, val8, rightScale[num17] * 0.85f, (rightScale[num17] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num17;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				float num18 = DrawValueBar(sb, scale, (Main.MapScale - 0.5f) / 0.5f);
+				if ((inBar || rightLock == num17) && !notBar)
+				{
+					rightHover = num17;
+					if (Main.mouseLeft && rightLock == num17)
+					{
+						Main.MapScale = num18 * 0.5f + 0.5f;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num17;
+				}
+				if (rightHover == num17)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 12;
+				}
+				num17++;
+				val7.X += num;
+				string activeSetKeyName = Main.ResourceSetsManager.ActiveSetKeyName;
+				string textValue2 = Language.GetTextValue("UI.HealthManaStyle_" + activeSetKeyName);
+				if (DrawRightSide(sb, Language.GetTextValue("UI.SelectHealthStyle", textValue2), num17, val7, val8, rightScale[num17], (rightScale[num17] - num5) / (num6 - num5)))
+				{
+					rightHover = num17;
+					if (flag4)
+					{
+						Main.ResourceSetsManager.CycleResourceSet();
+					}
+				}
+				num17++;
+				if (DrawRightSide(sb, Main.SettingsEnabled_OpaqueBoxBehindTooltips ? Language.GetTextValue("GameUI.HoverTextBoxesOn") : Language.GetTextValue("GameUI.HoverTextBoxesOff"), num17, val7, val8, rightScale[num17], (rightScale[num17] - num5) / (num6 - num5)))
+				{
+					rightHover = num17;
+					if (flag4)
+					{
+						Main.SettingsEnabled_OpaqueBoxBehindTooltips = !Main.SettingsEnabled_OpaqueBoxBehindTooltips;
+					}
+				}
+				num17++;
+			}
+			if (category == 2)
+			{
+				int num19 = 0;
+				if (DrawRightSide(sb, Main.graphics.get_IsFullScreen() ? Lang.menu[49].Value : Lang.menu[50].Value, num19, val7, val8, rightScale[num19], (rightScale[num19] - num5) / (num6 - num5)))
+				{
+					rightHover = num19;
+					if (flag4)
+					{
+						Main.ToggleFullScreen();
+					}
+				}
+				num19++;
+				if (DrawRightSide(sb, Lang.menu[51].Value + ": " + Main.PendingResolutionWidth + "x" + Main.PendingResolutionHeight, num19, val7, val8, rightScale[num19], (rightScale[num19] - num5) / (num6 - num5)))
+				{
+					rightHover = num19;
+					if (flag4 || (Main.mouseRight && Main.mouseRightRelease))
+					{
+						int num20 = 0;
+						for (int m = 0; m < Main.numDisplayModes; m++)
+						{
+							if (Main.displayWidth[m] == Main.PendingResolutionWidth && Main.displayHeight[m] == Main.PendingResolutionHeight)
+							{
+								num20 = m;
+								break;
+							}
+						}
+						num20 = Utils.Repeat(num20 + (flag4 ? 1 : (-1)), Main.numDisplayModes);
+						Main.PendingResolutionWidth = Main.displayWidth[num20];
+						Main.PendingResolutionHeight = Main.displayHeight[num20];
+						Main.SetResolution(Main.PendingResolutionWidth, Main.PendingResolutionHeight);
+					}
+				}
+				num19++;
+				val7.X -= num;
+				if (DrawRightSide(sb, Lang.menu[52].Value + ": " + Main.bgScroll + "%", num19, val7, val8, rightScale[num19], (rightScale[num19] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					noSound = true;
+					rightHover = num19;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				float num21 = DrawValueBar(sb, scale, (float)Main.bgScroll / 100f);
+				if ((inBar || rightLock == num19) && !notBar)
+				{
+					rightHover = num19;
+					if (Main.mouseLeft && rightLock == num19)
+					{
+						Main.bgScroll = (int)(num21 * 100f);
+						Main.caveParallax = 1f - (float)Main.bgScroll / 500f;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num19;
+				}
+				if (rightHover == num19)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 1;
+				}
+				num19++;
+				val7.X += num;
+				if (DrawRightSide(sb, Lang.menu[(int)(247 + Main.FrameSkipMode)].Value, num19, val7, val8, rightScale[num19], (rightScale[num19] - num5) / (num6 - num5)))
+				{
+					rightHover = num19;
+					if (flag4)
+					{
+						Main.CycleFrameSkipMode();
+					}
+				}
+				num19++;
+				if (DrawRightSide(sb, Language.GetTextValue("UI.LightMode_" + Lighting.Mode), num19, val7, val8, rightScale[num19], (rightScale[num19] - num5) / (num6 - num5)))
+				{
+					rightHover = num19;
+					if (flag4)
+					{
+						Lighting.NextLightMode();
+					}
+				}
+				num19++;
+				if (DrawRightSide(sb, Lang.menu[59 + Main.qaStyle].Value, num19, val7, val8, rightScale[num19], (rightScale[num19] - num5) / (num6 - num5)))
+				{
+					rightHover = num19;
+					if (flag4)
+					{
+						Main.qaStyle++;
+						if (Main.qaStyle > 3)
+						{
+							Main.qaStyle = 0;
+						}
+					}
+				}
+				num19++;
+				if (DrawRightSide(sb, Main.BackgroundEnabled ? Lang.menu[100].Value : Lang.menu[101].Value, num19, val7, val8, rightScale[num19], (rightScale[num19] - num5) / (num6 - num5)))
+				{
+					rightHover = num19;
+					if (flag4)
+					{
+						Main.BackgroundEnabled = !Main.BackgroundEnabled;
+					}
+				}
+				num19++;
+				if (DrawRightSide(sb, ChildSafety.Disabled ? Lang.menu[132].Value : Lang.menu[133].Value, num19, val7, val8, rightScale[num19], (rightScale[num19] - num5) / (num6 - num5)))
+				{
+					rightHover = num19;
+					if (flag4)
+					{
+						ChildSafety.Disabled = !ChildSafety.Disabled;
+					}
+				}
+				num19++;
+				if (DrawRightSide(sb, Language.GetTextValue("GameUI.HeatDistortion", Main.UseHeatDistortion ? Language.GetTextValue("GameUI.Enabled") : Language.GetTextValue("GameUI.Disabled")), num19, val7, val8, rightScale[num19], (rightScale[num19] - num5) / (num6 - num5)))
+				{
+					rightHover = num19;
+					if (flag4)
+					{
+						Main.UseHeatDistortion = !Main.UseHeatDistortion;
+					}
+				}
+				num19++;
+				if (DrawRightSide(sb, Language.GetTextValue("GameUI.StormEffects", Main.UseStormEffects ? Language.GetTextValue("GameUI.Enabled") : Language.GetTextValue("GameUI.Disabled")), num19, val7, val8, rightScale[num19], (rightScale[num19] - num5) / (num6 - num5)))
+				{
+					rightHover = num19;
+					if (flag4)
+					{
+						Main.UseStormEffects = !Main.UseStormEffects;
+					}
+				}
+				num19++;
+				if (DrawRightSide(sb, Language.GetTextValue("GameUI.WaveQuality", Main.WaveQuality switch
+				{
+					1 => Language.GetTextValue("GameUI.QualityLow"), 
+					2 => Language.GetTextValue("GameUI.QualityMedium"), 
+					3 => Language.GetTextValue("GameUI.QualityHigh"), 
+					_ => Language.GetTextValue("GameUI.QualityOff"), 
+				}), num19, val7, val8, rightScale[num19], (rightScale[num19] - num5) / (num6 - num5)))
+				{
+					rightHover = num19;
+					if (flag4)
+					{
+						Main.WaveQuality = (Main.WaveQuality + 1) % 4;
+					}
+				}
+				num19++;
+				if (DrawRightSide(sb, Language.GetTextValue("UI.TilesSwayInWind" + (Main.SettingsEnabled_TilesSwayInWind ? "On" : "Off")), num19, val7, val8, rightScale[num19], (rightScale[num19] - num5) / (num6 - num5)))
+				{
+					rightHover = num19;
+					if (flag4)
+					{
+						Main.SettingsEnabled_TilesSwayInWind = !Main.SettingsEnabled_TilesSwayInWind;
+					}
+				}
+				num19++;
+			}
+			if (category == 3)
+			{
+				int num22 = 0;
+				float num23 = num;
+				if (flag)
+				{
+					num2 = 126f;
+				}
+				Vector3 hSLVector = Main.mouseColorSlider.GetHSLVector();
+				Main.mouseColorSlider.ApplyToMainLegacyBars();
+				DrawRightSide(sb, Lang.menu[64].Value, num22, val7, val8, rightScale[num22], 1f);
+				skipRightSlot[num22] = true;
+				num22++;
+				val7.X -= num23;
+				if (DrawRightSide(sb, "", num22, val7, val8, rightScale[num22], (rightScale[num22] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				valuePosition.X -= num2;
+				DelegateMethods.v3_1 = hSLVector;
+				float x = DrawValueBar(sb, scale, hSLVector.X, 0, DelegateMethods.ColorLerp_HSL_H);
+				if ((inBar || rightLock == num22) && !notBar)
+				{
+					rightHover = num22;
+					if (Main.mouseLeft && rightLock == num22)
+					{
+						hSLVector.X = x;
+						noSound = true;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				if (rightHover == num22)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 5;
+					Main.menuMode = 25;
+				}
+				num22++;
+				if (DrawRightSide(sb, "", num22, val7, val8, rightScale[num22], (rightScale[num22] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				valuePosition.X -= num2;
+				DelegateMethods.v3_1 = hSLVector;
+				x = DrawValueBar(sb, scale, hSLVector.Y, 0, DelegateMethods.ColorLerp_HSL_S);
+				if ((inBar || rightLock == num22) && !notBar)
+				{
+					rightHover = num22;
+					if (Main.mouseLeft && rightLock == num22)
+					{
+						hSLVector.Y = x;
+						noSound = true;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				if (rightHover == num22)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 6;
+					Main.menuMode = 25;
+				}
+				num22++;
+				if (DrawRightSide(sb, "", num22, val7, val8, rightScale[num22], (rightScale[num22] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				valuePosition.X -= num2;
+				DelegateMethods.v3_1 = hSLVector;
+				DelegateMethods.v3_1.Z = Utils.GetLerpValue(0.15f, 1f, DelegateMethods.v3_1.Z, clamped: true);
+				x = DrawValueBar(sb, scale, DelegateMethods.v3_1.Z, 0, DelegateMethods.ColorLerp_HSL_L);
+				if ((inBar || rightLock == num22) && !notBar)
+				{
+					rightHover = num22;
+					if (Main.mouseLeft && rightLock == num22)
+					{
+						hSLVector.Z = x * 0.85f + 0.15f;
+						noSound = true;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				if (rightHover == num22)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 7;
+					Main.menuMode = 25;
+				}
+				num22++;
+				if (hSLVector.Z < 0.15f)
+				{
+					hSLVector.Z = 0.15f;
+				}
+				Main.mouseColorSlider.SetHSL(hSLVector);
+				Main.mouseColor = Main.mouseColorSlider.GetColor();
+				val7.X += num23;
+				DrawRightSide(sb, "", num22, val7, val8, rightScale[num22], 1f);
+				skipRightSlot[num22] = true;
+				num22++;
+				hSLVector = Main.mouseBorderColorSlider.GetHSLVector();
+				if (PlayerInput.UsingGamepad && rightHover == -1)
+				{
+					Main.mouseBorderColorSlider.ApplyToMainLegacyBars();
+				}
+				DrawRightSide(sb, Lang.menu[217].Value, num22, val7, val8, rightScale[num22], 1f);
+				skipRightSlot[num22] = true;
+				num22++;
+				val7.X -= num23;
+				if (DrawRightSide(sb, "", num22, val7, val8, rightScale[num22], (rightScale[num22] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				valuePosition.X -= num2;
+				DelegateMethods.v3_1 = hSLVector;
+				x = DrawValueBar(sb, scale, hSLVector.X, 0, DelegateMethods.ColorLerp_HSL_H);
+				if ((inBar || rightLock == num22) && !notBar)
+				{
+					rightHover = num22;
+					if (Main.mouseLeft && rightLock == num22)
+					{
+						hSLVector.X = x;
+						noSound = true;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				if (rightHover == num22)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 5;
+					Main.menuMode = 252;
+				}
+				num22++;
+				if (DrawRightSide(sb, "", num22, val7, val8, rightScale[num22], (rightScale[num22] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				valuePosition.X -= num2;
+				DelegateMethods.v3_1 = hSLVector;
+				x = DrawValueBar(sb, scale, hSLVector.Y, 0, DelegateMethods.ColorLerp_HSL_S);
+				if ((inBar || rightLock == num22) && !notBar)
+				{
+					rightHover = num22;
+					if (Main.mouseLeft && rightLock == num22)
+					{
+						hSLVector.Y = x;
+						noSound = true;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				if (rightHover == num22)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 6;
+					Main.menuMode = 252;
+				}
+				num22++;
+				if (DrawRightSide(sb, "", num22, val7, val8, rightScale[num22], (rightScale[num22] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				valuePosition.X -= num2;
+				DelegateMethods.v3_1 = hSLVector;
+				x = DrawValueBar(sb, scale, hSLVector.Z, 0, DelegateMethods.ColorLerp_HSL_L);
+				if ((inBar || rightLock == num22) && !notBar)
+				{
+					rightHover = num22;
+					if (Main.mouseLeft && rightLock == num22)
+					{
+						hSLVector.Z = x;
+						noSound = true;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				if (rightHover == num22)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 7;
+					Main.menuMode = 252;
+				}
+				num22++;
+				if (DrawRightSide(sb, "", num22, val7, val8, rightScale[num22], (rightScale[num22] - num5) / (num6 - num5)))
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				valuePosition.X = val3.X + val2.X - (float)(num4 / 2) - 20f;
+				valuePosition.Y -= 3f;
+				valuePosition.X -= num2;
+				DelegateMethods.v3_1 = hSLVector;
+				float num24 = Main.mouseBorderColorSlider.Alpha;
+				x = DrawValueBar(sb, scale, num24, 0, DelegateMethods.ColorLerp_HSL_O);
+				if ((inBar || rightLock == num22) && !notBar)
+				{
+					rightHover = num22;
+					if (Main.mouseLeft && rightLock == num22)
+					{
+						num24 = x;
+						noSound = true;
+					}
+				}
+				if ((float)Main.mouseX > val3.X + val2.X * 2f / 3f + (float)num4 && (float)Main.mouseX < valuePosition.X + 3.75f && (float)Main.mouseY > valuePosition.Y - 10f && (float)Main.mouseY <= valuePosition.Y + 10f)
+				{
+					if (rightLock == -1)
+					{
+						notBar = true;
+					}
+					rightHover = num22;
+				}
+				if (rightHover == num22)
+				{
+					UILinkPointNavigator.Shortcuts.OPTIONS_BUTTON_SPECIALFEATURE = 8;
+					Main.menuMode = 252;
+				}
+				num22++;
+				Main.mouseBorderColorSlider.SetHSL(hSLVector);
+				Main.mouseBorderColorSlider.Alpha = num24;
+				Main.MouseBorderColor = Main.mouseBorderColorSlider.GetColor();
+				val7.X += num23;
+				DrawRightSide(sb, "", num22, val7, val8, rightScale[num22], 1f);
+				skipRightSlot[num22] = true;
+				num22++;
+				string txt3 = "";
+				switch (LockOnHelper.UseMode)
+				{
+				case LockOnHelper.LockOnMode.FocusTarget:
+					txt3 = Lang.menu[232].Value;
+					break;
+				case LockOnHelper.LockOnMode.TargetClosest:
+					txt3 = Lang.menu[233].Value;
+					break;
+				case LockOnHelper.LockOnMode.ThreeDS:
+					txt3 = Lang.menu[234].Value;
+					break;
+				}
+				if (DrawRightSide(sb, txt3, num22, val7, val8, rightScale[num22] * 0.9f, (rightScale[num22] - num5) / (num6 - num5)))
+				{
+					rightHover = num22;
+					if (flag4)
+					{
+						LockOnHelper.CycleUseModes();
+					}
+				}
+				num22++;
+				if (DrawRightSide(sb, Player.SmartCursorSettings.SmartBlocksEnabled ? Lang.menu[215].Value : Lang.menu[216].Value, num22, val7, val8, rightScale[num22] * 0.9f, (rightScale[num22] - num5) / (num6 - num5)))
+				{
+					rightHover = num22;
+					if (flag4)
+					{
+						Player.SmartCursorSettings.SmartBlocksEnabled = !Player.SmartCursorSettings.SmartBlocksEnabled;
+					}
+				}
+				num22++;
+				if (DrawRightSide(sb, Main.cSmartCursorModeIsToggleAndNotHold ? Lang.menu[121].Value : Lang.menu[122].Value, num22, val7, val8, rightScale[num22], (rightScale[num22] - num5) / (num6 - num5)))
+				{
+					rightHover = num22;
+					if (flag4)
+					{
+						Main.cSmartCursorModeIsToggleAndNotHold = !Main.cSmartCursorModeIsToggleAndNotHold;
+					}
+				}
+				num22++;
+				if (DrawRightSide(sb, Player.SmartCursorSettings.SmartAxeAfterPickaxe ? Lang.menu[214].Value : Lang.menu[213].Value, num22, val7, val8, rightScale[num22] * 0.9f, (rightScale[num22] - num5) / (num6 - num5)))
+				{
+					rightHover = num22;
+					if (flag4)
+					{
+						Player.SmartCursorSettings.SmartAxeAfterPickaxe = !Player.SmartCursorSettings.SmartAxeAfterPickaxe;
+					}
+				}
+				num22++;
+			}
+			if (rightHover != -1 && rightLock == -1)
+			{
+				rightLock = rightHover;
+			}
+			for (int n = 0; n < num9 + 1; n++)
+			{
+				UILinkPointNavigator.SetPosition(2900 + n, val5 + val6 * (float)(n + 1));
+			}
+			Vector2 zero = Vector2.get_Zero();
+			if (flag)
+			{
+				zero.X = -40f;
+			}
+			for (int num25 = 0; num25 < num13; num25++)
+			{
+				if (!skipRightSlot[num25])
+				{
+					UILinkPointNavigator.SetPosition(2930 + num12, val7 + zero + val8 * (float)(num25 + 1));
+					num12++;
+				}
+			}
+			UILinkPointNavigator.Shortcuts.INGAMEOPTIONS_BUTTONS_RIGHT = num12;
+			Main.DrawInterface_29_SettingsButton();
+			Main.DrawGamepadInstructions();
+			Main.mouseText = false;
+			Main.instance.GUIBarsDraw();
+			Main.instance.DrawMouseOver();
+			Main.DrawCursor(Main.DrawThickCursor());
+		}
+
+		public static void MouseOver()
+		{
+			//IL_000c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0011: Unknown result type (might be due to invalid IL or missing references)
+			if (Main.ingameOptionsWindow)
+			{
+				if (((Rectangle)(ref _GUIHover)).Contains(Main.MouseScreen.ToPoint()))
+				{
+					Main.mouseText = true;
+				}
+				if (_mouseOverText != null)
+				{
+					Main.instance.MouseText(_mouseOverText, 0, 0);
+				}
+				_mouseOverText = null;
+			}
+		}
+
+		public static bool DrawLeftSide(SpriteBatch sb, string txt, int i, Vector2 anchor, Vector2 offset, float[] scales, float minscale = 0.7f, float maxscale = 0.8f, float scalespeed = 0.01f)
+		{
+			//IL_001a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_001f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0031: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0036: Unknown result type (might be due to invalid IL or missing references)
+			//IL_003a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_003f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0042: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0043: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0049: Unknown result type (might be due to invalid IL or missing references)
+			//IL_004e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0053: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0063: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0068: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0069: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0070: Unknown result type (might be due to invalid IL or missing references)
+			//IL_007a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0081: Unknown result type (might be due to invalid IL or missing references)
+			//IL_008f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0099: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00a0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00a7: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00ac: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00ba: Unknown result type (might be due to invalid IL or missing references)
+			bool flag = false;
+			if (_leftSideCategoryMapping.TryGetValue(i, out var value))
+			{
+				flag = category == value;
+			}
+			Color color = Color.Lerp(Color.get_Gray(), Color.get_White(), (scales[i] - minscale) / (maxscale - minscale));
+			if (flag)
+			{
+				color = Color.get_Gold();
+			}
+			Vector2 val = Utils.DrawBorderStringBig(sb, txt, anchor + offset * (float)(1 + i), color, scales[i], 0.5f, 0.5f);
+			Rectangle val2 = new Rectangle((int)anchor.X - (int)val.X / 2, (int)anchor.Y + (int)(offset.Y * (float)(1 + i)) - (int)val.Y / 2, (int)val.X, (int)val.Y);
+			bool flag2 = ((Rectangle)(ref val2)).Contains(new Point(Main.mouseX, Main.mouseY));
+			if (!_canConsumeHover)
+			{
+				return false;
+			}
+			if (flag2)
+			{
+				_canConsumeHover = false;
+				return true;
+			}
+			return false;
+		}
+
+		public static bool DrawRightSide(SpriteBatch sb, string txt, int i, Vector2 anchor, Vector2 offset, float scale, float colorScale, Color over = default(Color))
+		{
+			//IL_0000: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0005: Unknown result type (might be due to invalid IL or missing references)
+			//IL_000c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0011: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0012: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0016: Unknown result type (might be due to invalid IL or missing references)
+			//IL_001c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0024: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0026: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0029: Unknown result type (might be due to invalid IL or missing references)
+			//IL_002a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0030: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0035: Unknown result type (might be due to invalid IL or missing references)
+			//IL_003a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0048: Unknown result type (might be due to invalid IL or missing references)
+			//IL_004d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_004e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_004f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0055: Unknown result type (might be due to invalid IL or missing references)
+			//IL_005a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_005f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_006a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_006f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0074: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0079: Unknown result type (might be due to invalid IL or missing references)
+			//IL_007e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0085: Unknown result type (might be due to invalid IL or missing references)
+			//IL_008f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0096: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00a4: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00ae: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00b5: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00bc: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00c1: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00cf: Unknown result type (might be due to invalid IL or missing references)
+			Color color = Color.Lerp(Color.get_Gray(), Color.get_White(), colorScale);
+			if (over != default(Color))
+			{
+				color = over;
+			}
+			Vector2 val = Utils.DrawBorderString(sb, txt, anchor + offset * (float)(1 + i), color, scale, 0.5f, 0.5f);
+			valuePosition = anchor + offset * (float)(1 + i) + val * new Vector2(0.5f, 0f);
+			Rectangle val2 = new Rectangle((int)anchor.X - (int)val.X / 2, (int)anchor.Y + (int)(offset.Y * (float)(1 + i)) - (int)val.Y / 2, (int)val.X, (int)val.Y);
+			bool flag = ((Rectangle)(ref val2)).Contains(new Point(Main.mouseX, Main.mouseY));
+			if (!_canConsumeHover)
+			{
+				return false;
+			}
+			if (flag)
+			{
+				_canConsumeHover = false;
+				return true;
+			}
+			return false;
+		}
+
+		public static Rectangle GetExpectedRectangleForNotification(int itemIndex, Vector2 anchor, Vector2 offset, int areaWidth)
+		{
+			//IL_0000: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0001: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0006: Unknown result type (might be due to invalid IL or missing references)
+			//IL_000b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0012: Unknown result type (might be due to invalid IL or missing references)
+			//IL_001e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0023: Unknown result type (might be due to invalid IL or missing references)
+			return Utils.CenteredRectangle(anchor + offset * (float)(1 + itemIndex), new Vector2((float)areaWidth, offset.Y - 4f));
+		}
+
+		public static bool DrawValue(SpriteBatch sb, string txt, int i, float scale, Color over = default(Color))
+		{
+			//IL_0000: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0005: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0011: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0017: Unknown result type (might be due to invalid IL or missing references)
+			//IL_001c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0033: Unknown result type (might be due to invalid IL or missing references)
+			//IL_003d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0044: Unknown result type (might be due to invalid IL or missing references)
+			//IL_004b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0050: Unknown result type (might be due to invalid IL or missing references)
+			//IL_005d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_006b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0070: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0071: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0075: Unknown result type (might be due to invalid IL or missing references)
+			//IL_007b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0084: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0086: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0089: Unknown result type (might be due to invalid IL or missing references)
+			//IL_008e: Unknown result type (might be due to invalid IL or missing references)
+			//IL_009b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00ad: Unknown result type (might be due to invalid IL or missing references)
+			Color color = Color.get_Gray();
+			Vector2 val = FontAssets.MouseText.get_Value().MeasureString(txt) * scale;
+			Rectangle val2 = new Rectangle((int)valuePosition.X, (int)valuePosition.Y - (int)val.Y / 2, (int)val.X, (int)val.Y);
+			bool flag = ((Rectangle)(ref val2)).Contains(new Point(Main.mouseX, Main.mouseY));
+			if (flag)
+			{
+				color = Color.get_White();
+			}
+			if (over != default(Color))
+			{
+				color = over;
+			}
+			Utils.DrawBorderString(sb, txt, valuePosition, color, scale, 0f, 0.5f);
+			valuePosition.X += val.X;
+			if (!_canConsumeHover)
+			{
+				return false;
+			}
+			if (flag)
+			{
+				_canConsumeHover = false;
+				return true;
+			}
+			return false;
+		}
+
+		public static float DrawValueBar(SpriteBatch sb, float scale, float perc, int lockState = 0, Utils.ColorLerpMethod colorMethod = null)
+		{
+			//IL_002b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0031: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0036: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0043: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0065: Unknown result type (might be due to invalid IL or missing references)
+			//IL_006f: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0076: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0082: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0083: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0086: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0087: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0098: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00a9: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00df: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00f2: Unknown result type (might be due to invalid IL or missing references)
+			//IL_00fc: Unknown result type (might be due to invalid IL or missing references)
+			//IL_013a: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0160: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0161: Unknown result type (might be due to invalid IL or missing references)
+			//IL_018c: Unknown result type (might be due to invalid IL or missing references)
+			//IL_019b: Unknown result type (might be due to invalid IL or missing references)
+			//IL_01c7: Unknown result type (might be due to invalid IL or missing references)
+			//IL_01dd: Unknown result type (might be due to invalid IL or missing references)
+			//IL_01ea: Unknown result type (might be due to invalid IL or missing references)
+			//IL_01f0: Unknown result type (might be due to invalid IL or missing references)
+			//IL_0205: Unknown result type (might be due to invalid IL or missing references)
+			//IL_020d: Unknown result type (might be due to invalid IL or missing references)
+			//IL_021c: Unknown result type (might be due to invalid IL or missing references)
+			if (colorMethod == null)
+			{
+				colorMethod = Utils.ColorLerp_BlackToWhite;
+			}
+			Texture2D value = TextureAssets.ColorBar.get_Value();
+			Vector2 val = new Vector2((float)value.get_Width(), (float)value.get_Height()) * scale;
+			valuePosition.X -= (int)val.X;
+			Rectangle val2 = default(Rectangle);
+			((Rectangle)(ref val2))..ctor((int)valuePosition.X, (int)valuePosition.Y - (int)val.Y / 2, (int)val.X, (int)val.Y);
+			Rectangle val3 = val2;
+			sb.Draw(value, val2, Color.get_White());
+			int num = 167;
+			float num2 = (float)val2.X + 5f * scale;
+			float num3 = (float)val2.Y + 4f * scale;
+			for (float num4 = 0f; num4 < (float)num; num4 += 1f)
+			{
+				float percent = num4 / (float)num;
+				sb.Draw(TextureAssets.ColorBlip.get_Value(), new Vector2(num2 + num4 * scale, num3), (Rectangle?)null, colorMethod(percent), 0f, Vector2.get_Zero(), scale, (SpriteEffects)0, 0f);
+			}
+			((Rectangle)(ref val2)).Inflate((int)(-5f * scale), 0);
+			bool flag = ((Rectangle)(ref val2)).Contains(new Point(Main.mouseX, Main.mouseY));
+			if (lockState == 2)
+			{
+				flag = false;
+			}
+			if (flag || lockState == 1)
+			{
+				sb.Draw(TextureAssets.ColorHighlight.get_Value(), val3, Main.OurFavoriteColor);
+			}
+			sb.Draw(TextureAssets.ColorSlider.get_Value(), new Vector2(num2 + 167f * scale * perc, num3 + 4f * scale), (Rectangle?)null, Color.get_White(), 0f, new Vector2(0.5f * (float)TextureAssets.ColorSlider.Width(), 0.5f * (float)TextureAssets.ColorSlider.Height()), scale, (SpriteEffects)0, 0f);
+			if (Main.mouseX >= val2.X && Main.mouseX <= val2.X + val2.Width)
+			{
+				inBar = flag;
+				return (float)(Main.mouseX - val2.X) / (float)val2.Width;
+			}
+			inBar = false;
+			if (val2.X >= Main.mouseX)
+			{
+				return 0f;
+			}
+			return 1f;
+		}
+	}
+}
+

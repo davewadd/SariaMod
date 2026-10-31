@@ -26,13 +26,25 @@ namespace SariaMod
         public float spawnedPlayerMinionDamageValue = 1f;
         public int spawnedPlayerMinionProjectileDamageValue;
         public int TestingStaffDamageOverride = -1;
+        internal int FlashBarrierTrailTicks;
+        internal PsychicShimmerDust.TrailHandle FlashBarrierTrail;
+        internal bool FlashBarrierReflected;
         public bool overridesMinionDamagePrevention;
         public bool SariaisThinking;
         public int UITextCounter;
         public override bool InstancePerEntity => true;
+        public override bool? CanHitNPC(Projectile projectile, NPC target)
+        {
+            if (projectile?.ModProjectile is LocatorPellet && projectile.type >= ProjectileID.Count) return null;
+            return NpcFrozenController.IsCorpse(target) && SapphireColdStatus.PreservesFrozenRemains(projectile) ? false : null;
+        }
+
         public override void OnSpawn(Projectile projectile, IEntitySource source)
         {
             TestingStaffDamageOverride = -1;
+            FlashBarrierTrailTicks = 0;
+            FlashBarrierTrail = null;
+            FlashBarrierReflected = false;
 
             if (source is EntitySource_ItemUse itemUseSource
                 && itemUseSource.Item.ModItem is TestingStaff)
@@ -60,6 +72,11 @@ namespace SariaMod
 
         public override void PostAI(Projectile projectile)
         {
+            if (FlashBarrierReflected)
+            {
+                projectile.friendly = true;
+                projectile.hostile = false;
+            }
             if (TestingStaffDamageOverride >= 0)
                 projectile.damage = TestingStaffDamageOverride;
 
@@ -77,6 +94,14 @@ namespace SariaMod
             bitWriter.WriteBit(hasTestingStaffDamage);
             if (hasTestingStaffDamage)
                 binaryWriter.Write(TestingStaffDamageOverride);
+            bitWriter.WriteBit(FlashBarrierTrailTicks > 0);
+            if (FlashBarrierTrailTicks > 0) binaryWriter.Write((byte)FlashBarrierTrailTicks);
+            bitWriter.WriteBit(FlashBarrierReflected);
+            if (FlashBarrierReflected)
+            {
+                binaryWriter.Write(projectile.tileCollide);
+                binaryWriter.Write(projectile.timeLeft);
+            }
         }
 
         public override void ReceiveExtraAI(
@@ -87,6 +112,15 @@ namespace SariaMod
             TestingStaffDamageOverride = bitReader.ReadBit()
                 ? binaryReader.ReadInt32()
                 : -1;
+            FlashBarrierTrailTicks = bitReader.ReadBit() ? binaryReader.ReadByte() : 0;
+            FlashBarrierReflected = bitReader.ReadBit();
+            if (FlashBarrierReflected)
+            {
+                projectile.friendly = true;
+                projectile.hostile = false;
+                projectile.tileCollide = binaryReader.ReadBoolean();
+                projectile.timeLeft = Math.Clamp(binaryReader.ReadInt32(), 1, 36000);
+            }
         }
 
         private static bool SupportsTestingStaffDamage(int projectileType)
@@ -114,6 +148,18 @@ namespace SariaMod
         public override void AI(Projectile projectile)
         {
             using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.GlobalProjectileAI);
+
+            // Projectile.Update decrements before calling AI, so the final
+            // sub-update is -1, including shots with no extra updates.
+            if (FlashBarrierTrailTicks > 0 && projectile.numUpdates < 0)
+            {
+                if (!Main.dedServ
+                    && Main.netMode != NetmodeID.Server)
+                {
+                    FlashBarrier.SpawnReflectionTrail(projectile, this);
+                }
+                FlashBarrierTrailTicks--;
+            }
 
             Player player = Main.player[projectile.owner];
             if (projectile.ModProjectile is Saria modProjectile)
@@ -216,7 +262,12 @@ namespace SariaMod
             {
                 SariaisThinking = false;
             }
-            // First, find an active reflection shield projectile
+            bool flashThreat = Main.netMode != NetmodeID.MultiplayerClient && FlashBarrier.IsThreat(projectile);
+            bool dinnerThreat = projectile.active && !projectile.friendly && projectile.hostile;
+            if ((!flashThreat && !dinnerThreat) || projectile.minion || projectile.sentry) return;
+            int flashType = ModContent.ProjectileType<FlashBarrier>();
+            int dinnerType = ModContent.ProjectileType<ReflectingProjectile>();
+            // Only projectiles which a shield can reflect need a shield scan.
             int projectileSlotsScanned = 0;
             using (PerformanceProfiler.Measure(PerformanceCategory.ProjectileReflectionScan))
             {
@@ -225,17 +276,30 @@ namespace SariaMod
                     projectileSlotsScanned++;
                     Projectile shield = Main.projectile[i];
                     // Check if the projectile is a "HoveringArea" and is active
-                    if (shield.active && (shield.type == ModContent.ProjectileType<ReflectingProjectile>() || shield.type == ModContent.ProjectileType<FlashBarrier>()) )
+                    if (shield.active && (shield.type == dinnerType || shield.type == flashType))
                     {
                         // Check for collision between the shield and another projectile
-                        if (projectile.active && !projectile.friendly && !projectile.minion && !projectile.sentry && i != projectile.whoAmI && projectile.hostile)
+                        bool isFlashBarrier = shield.type == flashType;
+                        bool canReflect = isFlashBarrier ? flashThreat : dinnerThreat;
+                        if (canReflect && i != projectile.whoAmI)
                         {
                             // Check if the other projectile is within the shield's hitbox
-                            if (shield.Hitbox.Intersects(projectile.Hitbox))
+                            bool intersects = isFlashBarrier
+                                ? FlashBarrier.Intersects(shield, projectile.Hitbox)
+                                : shield.Hitbox.Intersects(projectile.Hitbox);
+                            if (intersects)
                             {
+                                int previousOwner = projectile.owner;
+                                int previousIdentity = projectile.identity;
+                                // Capture the incoming side before homing/reflection
+                                // changes velocity, ownership or the barrier's size.
+                                if (isFlashBarrier && shield.ModProjectile is FlashBarrier hitBarrier)
+                                    hitBarrier.OnProjectileReflection(projectile.Center, projectile.velocity);
                                 // A projectile has collided, so reflect it
-                                NPC target = projectile.Center.MinionHoming(500f, player);
-                                if (target != null && shield.type == ModContent.ProjectileType<FlashBarrier>())
+                                Player shieldOwner = shield.owner >= 0 && shield.owner < Main.maxPlayers
+                                    ? Main.player[shield.owner] : null;
+                                NPC target = projectile.Center.MinionHoming(500f, isFlashBarrier ? shieldOwner : player);
+                                if (target != null && isFlashBarrier)
                                 {
                                     projectile.tileCollide = false;
                                     projectile.timeLeft = 200;
@@ -250,10 +314,18 @@ namespace SariaMod
                                 projectile.hostile = false;
                                 projectile.damage *= 2;
                                 projectile.owner = shield.owner;
+                                if (Main.netMode != NetmodeID.MultiplayerClient && (!isFlashBarrier || Main.netMode == NetmodeID.SinglePlayer))
+                                    Netcode.PsychicPelletSources.Reassign(projectile);
                                 // Prevent the same projectile from being reflected again immediately
                                 projectile.netUpdate = true;
-                                // Optional: Make it deal bonus damage
-                                // projectile.damage = (int)(projectile.damage * 1.5);
+                                if (isFlashBarrier)
+                                {
+                                    FlashBarrierReflected = true;
+                                    FlashBarrier.PlayReflectionFeedback(projectile, this);
+                                    Netcode.FlashBarrierReflectionNetworking.Publish(projectile, previousOwner, previousIdentity);
+                                }
+                                // Reflection clears hostility, so later shields cannot act.
+                                break;
                             }
                         }
                     }

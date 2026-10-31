@@ -62,10 +62,6 @@ namespace SariaMod.Items.Sapphire
         private int sphereRadius2 = 1;
         private float sphereRadius = .05f;
         
-        // Tile glow tracking
-        private int lastGlowTick = 0;
-        private const int GlowUpdateInterval = 10; // Update glow every 10 ticks
-        
         public override void ModifyHitNPC(NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)
         {
             Player player = Main.player[Projectile.owner];
@@ -107,16 +103,7 @@ namespace SariaMod.Items.Sapphire
                 double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
                 Dust.NewDust(new Vector2(Projectile.Center.X + radius * (float)Math.Cos(angle), Projectile.Center.Y + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Water>(), 0f, 0f, 0, default(Color), 1.5f);
             }//end of dust stuff
-            if (Main.myPlayer == Projectile.owner)
-            {
-                HealBubbleSpawnHelper.SpawnOrOverflow(
-                    Projectile.GetSource_FromThis(),
-                    Projectile.Center + Utils.RandomVector2(Main.rand, -24f, 24f),
-                    Vector2.One.RotatedByRandom(6.2831854820251465) * 4f,
-                    Projectile.damage,
-                    Projectile.knockBack,
-                    player.whoAmI);
-            }
+            HealBubbleSpawnHelper.SpawnFromHit(Projectile);
             knockback /= 100;
         }
 
@@ -138,9 +125,6 @@ namespace SariaMod.Items.Sapphire
             sphereRadius3 += .06f;
             Projectile.SariaBaseDamage();
             Projectile.damage = 1;
-            
-            // Apply tile glow effect
-            ApplyTileGlow();
             
             if (Main.rand.NextBool(12) && VisualDustLimiter.TryReserveColdDustSlot())
             {
@@ -173,32 +157,6 @@ namespace SariaMod.Items.Sapphire
             }
             Projectile.friendly = true;
             Lighting.AddLight(Projectile.Center, new Color(0, 0, Main.DiscoB).ToVector3() * 2f);
-        }
-        
-        /// <summary>
-        /// Apply tile glow effect to tiles within the projectile's radius
-        /// </summary>
-        private void ApplyTileGlow()
-        {
-            int currentTick = (int)Main.GameUpdateCount;
-            
-            // Only update glow periodically to reduce performance impact
-            if (currentTick - lastGlowTick < GlowUpdateInterval)
-                return;
-            
-            lastGlowTick = currentTick;
-            
-            // Calculate the current radius (half of width/height since projectile grows)
-            float currentRadius = Math.Max(Projectile.width, Projectile.height) / 2f;
-            
-            // Apply glow locally for visual effect (all clients do this)
-            TileGlowManager.ApplyGlowInRadius(Projectile.Center, currentRadius, TileGlowManager.DefaultGlowDuration);
-            
-            // Tile glow packet send commented out — cosmetic only, was causing per-owner spam every 5 frames
-            // if (Main.netMode != NetmodeID.SinglePlayer && Projectile.owner == Main.myPlayer)
-            // {
-            //     TileGlowNetworking.SendRadiusGlowPacket(Projectile.Center, currentRadius, TileGlowManager.DefaultGlowDuration);
-            // }
         }
     }
 }

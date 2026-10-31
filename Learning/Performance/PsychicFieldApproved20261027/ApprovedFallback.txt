@@ -1,0 +1,73 @@
+PSYCHIC FIELD VISUALS: APPROVED FALLBACK
+Approved by David on October 27, 2026.
+
+Approval: "this is looking much much better. stamp this and put it in the
+learning folder as something to fall back on because there are some things
+i would like to alter here."
+
+Keep this checkpoint unchanged. Future visual revisions should be compared
+with it, and new approved checkpoints should use a new folder.
+
+CONTENTS
+PsychicFieldSource.zip contains 76 current source, existing artwork, shader,
+build and relevant regression files with their original relative paths.
+SourceManifest.csv records each entry's SHA256 and byte count. Every ZIP entry
+was reopened and hashed against its recorded source hash after creation.
+Existing artwork was copied for preservation. No new artwork was generated.
+
+Approved.SariaMod.tmod is a byte-for-byte copy of the installed package at the
+time of the stamp. It contains the same compiled DLL as the previously tested
+psychic-field update. Its outer package hash differs from the October 26 copy,
+but the contained DLL was verified to match exactly. This does not establish
+which version was loaded in an already running game session.
+
+PRESERVED APPEARANCE
+Small native Psychic effects that open, change color, split and ripple.
+Smooth dark background for both daylight and night.
+Inward-moving, bending interior ribbons.
+Two long, overlapping native pellet tails forming the continuous waving edge.
+Local-area crossing ripples and existing sound for players, Saria and enemies.
+Stored-power spirits that group into streams, hiding heads covered by tails
+while keeping exposed tips and separate spirits visible.
+The oldpsychic Testing Staff preview, with its source retained in Learning.
+
+RESTORING VISUALS
+Extract the ZIP into a temporary comparison directory first. Do not extract
+over the current repository as a blanket rollback. The main visual files are
+Effects/Saria/PsychicFieldDrawSystem.cs, PsychicFieldCrossingVisuals.cs,
+PsychicFieldReserveVisuals and its partial files, and PsychicSpriteBatch and
+its partial files. Shared trail, dust, Psychic artwork and shader files are
+included for an exact comparison if a later edit changes a dependency.
+
+Gameplay integration files, netcode, staff files and build metadata are saved
+as reference context. Restore only the changes required for the requested
+visual rollback, preserving later unrelated work. Preserve the two explicit
+Learning/OldPsychic compilation includes if restoring that preview. Build and
+run the relevant visual/runtime checks after a source restoration.
+
+The full .tmod is an alternative complete-mod fallback. Installing it restores
+all features in that package, including unrelated features from this date.
+Do not substitute it for a selective visual rollback without checking intent.
+Close tModLoader before replacing its installed mod file. Never replace saves.
+
+VERIFICATION AND LIMITS
+The saved compiled update passed 911 field/runtime/native-renderer checks and
+13 focused oldpsychic staff checks. Nine fields plus 210 reserve visuals took
+about 4.2ms median CPU drawing time with no warmed allocation in the fixture.
+This is not a live multiplayer or clean whole-game GPU performance guarantee.
+An older broad locator test still expects the retired per-ring Particles
+field. That old test was not presented as passing. Detailed lessons and
+measurement limits remain in Learning/Performance/PsychicFieldRedesign.txt.
+
+The build setup in the source snapshot includes the October 27 NuGet fix:
+tModLoader.CodeAssist is pinned to the locally available version 0.1.5.
+The snapshot ZIP and package are under Learning, which build.txt excludes
+from the mod package. Nothing in this checkpoint is newly compiled content.
+
+SHA256
+Source ZIP:
+2A4843986632F0E626DBCC7BFF5A7B87014AA6182B106AD07E2CF9801E043E46
+Approved package:
+CF4D2DAB9DD19DADF3A39A0B52895669177721E8F345752FCA25A19778C4E2B0
+DLL inside the package:
+73ECDC4714A363BDEB4AA8CF9E9027E10AB4F5532E2F84B834FD8F931CF66D1E

@@ -10,6 +10,8 @@ namespace SariaMod.Items.Sapphire
 {
     public class WaterBarrier3 : CircularHitboxProjectile
     {
+        internal const int Diameter = 1000;
+
         public override void SetStaticDefaults()
         {
             base.DisplayName.SetDefault("Saria");
@@ -23,8 +25,8 @@ namespace SariaMod.Items.Sapphire
         }
         public override void SetDefaults()
         {
-            base.Projectile.width = 1000;
-            base.Projectile.height = 1000;
+            base.Projectile.width = Diameter;
+            base.Projectile.height = Diameter;
             base.Projectile.alpha = 300;
             base.Projectile.friendly = true;
             base.Projectile.tileCollide = false;
@@ -75,7 +77,7 @@ namespace SariaMod.Items.Sapphire
                 for (int i = 0; i < 70; i++)
                 {
                     Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
-                    Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<BubbleDust2>(), speed * -44, Scale: 5.1f);
+                    Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<BubbleDust2>(), speed * -WaterSummonPulseVisuals.CloudSpeed, Scale: WaterSummonPulseVisuals.CloudScale);
                     d.noGravity = true;
                 }
                 SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Water1"), Projectile.Center);

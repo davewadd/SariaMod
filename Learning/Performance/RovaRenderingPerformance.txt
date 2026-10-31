@@ -1,0 +1,62 @@
+Rova rendering performance, October 16, 2026
+
+Request: smooth intermittent Rova combat stalls without changing visuals, sounds,
+particle counts, timings, targeting, collision, damage, or meteor behavior.
+
+Evidence from the five performance-spikes-20261016-202005-343-SP-11464 JSONL
+parts (427 captures, overlapping windows):
+- Frame 8739: RovaBeamDraw 15.880 ms, RovaCenter draw 15.888 ms,
+  approximately 1.51 MB main-thread allocations and one generation-0 collection.
+- Frame 8969: RovaBeamDraw 29.019 ms, RovaCenter draw 29.026 ms,
+  whole frame 44.061 ms, update only 1.478 ms.
+- Frame 10235: RovaBeamAI 11.373 ms, tile scan 0.006 ms. The recording does
+  not subdivide this AI spike enough to assign it to an individual operation.
+- The largest focused stall included FlashBarrier update at 131.053 ms.
+  It must not be attributed to Rova or reported as fixed by this change.
+- Presentation and detailed asset-transfer timings were unavailable. These
+  records establish elapsed costs, not a definitive CPU/GPU/wait breakdown.
+
+Changes:
+- RovaVisualAssetSystem prepares the existing layer and beam textures, 13
+  shimmer masks, softened outer rings, glow dust textures, soft-glob atlas,
+  both shader assets, and SpriteBatch accessors during content loading on
+  the main thread. The existing RovaFire and RovaBeamLoop sounds are loaded
+  into the same asset cache, without creating or playing sound instances.
+  Dedicated servers skip this work. Lazy repair still handles disposed masks.
+- Layer 1's backdrop/outgoing/incoming sprites share one shader batch with
+  their existing order, poses, blend state, sampler, and shader parameters.
+- The core heat grid computes 441 unique corner colors instead of 1,600
+  repeated colors, reuses its buffer, and precomputes fixed angle/radius terms.
+  Cell order, positions, interpolation, palette, pulse, and opacity are identical.
+- Beam shader shimmer parameter names are reused instead of building strings
+  for each draw. No shaders, sprite assets, sound assets, or gameplay were edited.
+
+Verification:
+- Isolated baseline and final mod builds succeeded. Final: 0 errors, 115 warnings.
+- Final packaged DLL was compared with the exact assembly exercised by tests.
+- 398 core/beam/render/package checks, 153 targeting checks, 60 seeker checks.
+- All 11 full GPU captures exactly matched baseline RGBA pixels.
+- 72,765 heat vertex colors matched the original formula exactly.
+- Grouped rings matched old separate draws pixel-for-pixel through 66 startup
+  and handoff states. Batch endings fell from 368 to 132 across those states.
+- Heat glow matched old GPU output across 12 age/scale cases with a zoom transform.
+- Heat preparation allocated zero bytes over 1,000 frames.
+- Optimized harness reference calculation benchmark: 189.690 microseconds per
+  frame for the old repeated formula, 9.537 for cached preparation (median of
+  nine 500-frame trials). This measures only the color preparation work against
+  a retained reference formula, not a whole-game FPS or live spike reduction.
+- No post-install in-game capture has been collected. First-use GPU driver
+  compilation and unrelated stalls may still contribute; do not promise that
+  every recorded spike is eliminated without another actual play recording.
+
+Final logs: Performance/Temporary/Logs/RovaPerformance-{Build,Core,Target,Seeker}.log
+Final build: Performance/Temporary/Builds/RovaPerformance/
+Previous installed package backed up there as InstalledBeforeRovaPerformance.tmod.
+Superseded baseline build/captures and prior RovaManualLaunch staged diagnostics
+were removed after comparisons passed. Current automatic spike records remain
+available for this ongoing performance investigation.
+
+Installed package SHA256:
+59B24DA7EA1A3F0A641A11AC2D32E43202D00F08C5014B2124AC623F091D4D46
+Tested assembly SHA256:
+6382A649B792D3CAE1819CD84884B2D9629BBB19ECEA740898D3D5A95BB1ACAB

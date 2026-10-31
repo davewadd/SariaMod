@@ -4,6 +4,8 @@ using SariaMod.Buffs;
 using SariaMod.Dusts;
 using System;
 using System.Collections.Generic;
+using SariaMod.Diagnostics;
+using SariaMod.Performance;
 using Terraria;
 using Terraria.Audio;
 using Terraria.GameContent;
@@ -11,7 +13,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 namespace SariaMod.Items.Strange
 {
-    public class LocatorPellet : ModProjectile
+    public partial class LocatorPellet : ModProjectile
     {
         private const int PelletLifetime = 600;
         private const int StartupDuration = 100;
@@ -64,6 +66,13 @@ namespace SariaMod.Items.Strange
         private const int sphereRadius = 3;
         public override void ModifyHitNPC(NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)
         {
+            MarkExtraHit();
+            if (IsPsychicPellet)
+            {
+                HitPsychic(target);
+                knockback /= 4;
+                return;
+            }
             Player player = Main.player[Projectile.owner];
             target.buffImmune[BuffID.CursedInferno] = false;
             target.buffImmune[BuffID.Confused] = false;
@@ -78,7 +87,8 @@ namespace SariaMod.Items.Strange
             target.AddBuff(BuffID.Slow, 300);
             target.AddBuff(ModContent.BuffType<SariaCurse2>(), 50);
 
-            SoundEngine.PlaySound(SoundID.DD2_WitherBeastDeath, base.Projectile.Center);
+            if (LocatorPelletFastPath.AdmitSound(LocatorPelletFastPath.HitSound))
+                SoundEngine.PlaySound(SoundID.DD2_WitherBeastDeath, base.Projectile.Center);
             FairyPlayer modPlayer = player.Fairy();
             modPlayer.AwardSariaXp(1);
             for (int j = 0; j < 1; j++)
@@ -93,12 +103,23 @@ namespace SariaMod.Items.Strange
                 }
             }
             knockback /= 4;
+            // A swarm stand-in (LocatorPellet.Swarm.cs) is not a real projectile:
+            // its record ends instead. Projectile.Kill would also clear the
+            // identity map entry of whichever real projectile shares its identity.
+            if (SwarmStandIn) { EndSwarmStandInHit(); return; }
             Projectile.Kill();
         }
         public override void AI()
         {
+            using var timing = PsychicAttackDiagnostics.MeasurePellet();
+            if (UpdateFieldExtra()) return;
+            if (IsPsychicPellet) { UpdatePsychic(); return; }
+            tailVisuals.EmitOriginalEffects = false;
+            tailVisuals.Update(Projectile);
             Projectile.scale = .5f;
             Projectile.knockBack = 10;
+            // Off-screen pellets skip their triangles and bolts.
+            bool emitEffects = LocatorPelletFastPath.NearView(Projectile, LocatorPelletFastPath.EmissionMargin);
 
             // Calculate projectile speed for spawn rate scaling
             float speed = Projectile.velocity.Length();
@@ -107,7 +128,7 @@ namespace SariaMod.Items.Strange
             triangleSpawnTimer++;
             int spawnThreshold = speed < 20f ? 8 : 5; // Slower = less frequent
             
-            if (triangleSpawnTimer >= spawnThreshold && Projectile.oldPos.Length > 0)
+            if (emitEffects && triangleSpawnTimer >= spawnThreshold && Projectile.oldPos.Length > 0)
             {
                 triangleSpawnTimer = 0;
                 
@@ -121,10 +142,10 @@ namespace SariaMod.Items.Strange
                     float randomRotation = Main.rand.NextFloat(0f, MathHelper.TwoPi);
                     
                     // Randomly cycle between green, cyan, and purple
-                    Color[] colors = { Color.LimeGreen, Color.Cyan, new Color(200, 100, 255) }; // purple
-                    Color triangleColor = colors[Main.rand.Next(colors.Length)];
+                    int color = Main.rand.Next(3);
+                    Color triangleColor = color == 0 ? Color.LimeGreen : color == 1 ? Color.Cyan : new Color(200, 100, 255);
 
-                    LocatorLightShapeVisuals.SpawnSmallDustTriangle(
+                    LocatorLightShapeVisuals.SpawnPelletTriangle(Projectile,
                         trailPos,
                         Projectile.velocity * 0.15f,
                         randomRotation,
@@ -134,50 +155,13 @@ namespace SariaMod.Items.Strange
             }
 
             // Spawn Locator-style lightning dust only after the startup phase.
-            if (Projectile.timeLeft <= StartupEndTimeLeft && Main.rand.NextBool(12))
+            if (emitEffects && Projectile.timeLeft <= StartupEndTimeLeft && Main.rand.NextBool(12))
             {
                 float lightningSize = Main.rand.NextFloat(4f, 9f);
                 Vector2 startPos = Projectile.Center + Main.rand.NextVector2Circular(6f, 6f);
-                Vector2 currentPos = startPos;
-                
                 int segments = Main.rand.Next(4, 8);
-                for (int seg = 0; seg < segments; seg++)
-                {
-                    float angle = Projectile.velocity.ToRotation() + Main.rand.NextFloat(-0.8f, 0.8f);
-                    Vector2 nextPos = currentPos + new Vector2(
-                        (float)Math.Cos(angle) * lightningSize,
-                        (float)Math.Sin(angle) * lightningSize
-                    );
-                    
-                    int points = 3;
-                    for (int p = 0; p <= points; p++)
-                    {
-                        float t = p / (float)points;
-                        Vector2 boltPos = Vector2.Lerp(currentPos, nextPos, t);
-                        
-                        float fade = 1f - (seg / (float)segments);
-                        Color purpleColor = Color.Lerp(Color.DarkViolet, Color.MediumPurple, t);
-
-                        if (!VisualDustLimiter.TryReserveHalfCapacitySlot())
-                        {
-                            continue;
-                        }
-
-                        Dust lightning = Dust.NewDustPerfect(
-                            boltPos,
-                            267,
-                            Projectile.velocity * 0.25f,
-                            0,
-                            purpleColor,
-                            Main.rand.NextFloat(1.0f, 1.6f)
-                        );
-                        lightning.noGravity = true;
-                        lightning.fadeIn = 1.5f;
-                        lightning.color = purpleColor * fade;
-                    }
-                    
-                    currentPos = nextPos;
-                }
+                LocatorLightShapeVisuals.SpawnPelletLightning(Projectile, startPos, Projectile.velocity * .25f,
+                    Projectile.velocity.ToRotation(), lightningSize, segments, true);
             }
 
             bool startupComplete = Projectile.timeLeft <= StartupEndTimeLeft;
@@ -187,20 +171,39 @@ namespace SariaMod.Items.Strange
             }
 
             float overlapVelocity = 0.04f;
-            for (int i = 0; i < Main.maxProjectiles; i++)
+            Vector2 position = Projectile.position;
+            int owner = Projectile.owner, width = Projectile.width, index = Projectile.whoAmI;
+            LocatorVisualDiagnostics.Count(PerformanceCounter.LocatorPelletSeparationSearches);
+            using (LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorPelletSeparation))
             {
-                Projectile other = Main.projectile[i];
-                if (i != Projectile.whoAmI && other.active && other.owner == Projectile.owner && Math.Abs(Projectile.position.X - other.position.X) + Math.Abs(Projectile.position.Y - other.position.Y) < Projectile.width)
+                Vector2 separationVelocity = Projectile.velocity;
+                try
                 {
-                    if (Projectile.position.X < other.position.X) Projectile.velocity.X -= overlapVelocity;
-                    else Projectile.velocity.X += overlapVelocity;
-                    if (Projectile.position.Y < other.position.Y) Projectile.velocity.Y -= overlapVelocity;
-                    else Projectile.velocity.Y += overlapVelocity;
+                    // Nearby grid cells only; the full scan remains for sizes the grid cannot hold.
+                    if (!LocatorPelletFastPath.TrySeparate(Projectile, overlapVelocity, ref separationVelocity))
+                    for (int i = 0; i < Main.maxProjectiles; i++)
+                    {
+                        Projectile other = Main.projectile[i];
+                        if (i == index) continue;
+                        float horizontalDistance = Math.Abs(position.X - other.position.X);
+                        if (horizontalDistance < width
+                            && horizontalDistance + Math.Abs(position.Y - other.position.Y) < width
+                            && other.active && other.owner == owner)
+                        {
+                            if (position.X < other.position.X) separationVelocity.X -= overlapVelocity;
+                            else separationVelocity.X += overlapVelocity;
+                            if (position.Y < other.position.Y) separationVelocity.Y -= overlapVelocity;
+                            else separationVelocity.Y += overlapVelocity;
+                        }
+                    }
                 }
+                finally { Projectile.velocity = separationVelocity; }
             }
 
-            if (Projectile.timeLeft == PelletLifetime)
+            if (Projectile.timeLeft == PelletLifetime && LocatorPelletFastPath.AdmitSound(LocatorPelletFastPath.LaunchSound))
             {
+                using var soundTiming = LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorPelletStartupSound);
+                using var playback = LocatorPelletSoundPlayback.Begin();
                 SoundEngine.PlaySound(SoundID.DD2_SkyDragonsFuryShot, base.Projectile.Center);
             }
 
@@ -211,8 +214,12 @@ namespace SariaMod.Items.Strange
                 return;
             }
 
-            NPC target = Projectile.Center.ClosestNPCAt(1000f);
+            NPC target;
+            LocatorVisualDiagnostics.Count(PerformanceCounter.LocatorPelletTargetSearches);
+            using (LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorPelletTargeting))
+                target = LocatorPelletFastPath.ChaseTarget(Projectile, ref fastTarget, 1000f);
             Projectile.friendly = target != null;
+            if (TryRecallFieldExtra(target == null)) return;
             if (target == null)
             {
                 Projectile closestField = FindClosestField();
@@ -238,26 +245,9 @@ namespace SariaMod.Items.Strange
 
         private Projectile FindClosestField()
         {
-            Projectile closestField = null;
-            float closestDistanceSquared = float.MaxValue;
-
-            for (int i = 0; i < Main.maxProjectiles; i++)
-            {
-                Projectile field = Main.projectile[i];
-                if (!PsychicFieldSystem.IsActiveField(field))
-                {
-                    continue;
-                }
-
-                float distanceSquared = Vector2.DistanceSquared(Projectile.Center, field.Center);
-                if (distanceSquared < closestDistanceSquared)
-                {
-                    closestDistanceSquared = distanceSquared;
-                    closestField = field;
-                }
-            }
-
-            return closestField;
+            using var timing = LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorPelletFieldSearch);
+            LocatorVisualDiagnostics.Count(PerformanceCounter.LocatorPelletFieldSearches);
+            return LocatorPelletFastPath.FindClosestField(Projectile.Center, ModContent.ProjectileType<PsychicFieldProjectile>());
         }
 
         private void OrbitFieldClockwise(Projectile field)
@@ -287,104 +277,13 @@ namespace SariaMod.Items.Strange
         
         public override bool PreDraw(ref Color lightColor)
         {
-            Texture2D trailTexture = TextureAssets.MagicPixel.Value;
-            Vector2 centerOffset = Projectile.Size * 0.5f;
-
-            if (Projectile.timeLeft >= PelletLifetime - 5)
-            {
-                DrawHexagonHeadWithSparks();
+            if (HasOrbitVisual) return false;
+            // Nothing of an off-screen pellet can be seen or lit.
+            if (!LocatorPelletFastPath.NearView(Projectile, LocatorPelletFastPath.DrawMargin))
                 return false;
-            }
-
-            // Draw trail
-            for (int i = 1; i < Projectile.oldPos.Length; i++)
-            {
-                Vector2 p0 = Projectile.oldPos[i - 1];
-                Vector2 p1 = Projectile.oldPos[i];
-
-                if (p0 == Vector2.Zero || p1 == Vector2.Zero)
-                {
-                    break;
-                }
-
-                float distFromCurrent = Vector2.Distance(p0 + centerOffset, Projectile.Center);
-                if (distFromCurrent > 5000f)
-                {
-                    break;
-                }
-
-                p0 += centerOffset;
-                p1 += centerOffset;
-
-                Vector2 diff = p0 - p1;
-                float len = diff.Length();
-                if (len <= 0.001f)
-                {
-                    continue;
-                }
-
-                float t = i / (float)Projectile.oldPos.Length;
-                float inverseLerp = 1f - t;
-                float frontFlatten = (float)Math.Pow(inverseLerp, 2.5);
-
-                float width = MathHelper.Lerp(6f, 1f, t) * Projectile.scale;
-                width *= MathHelper.Lerp(frontFlatten, 1f, t * 0.15f);
-
-                float alpha = MathHelper.Lerp(0.9f, 0f, t);
-
-                Color c = Color.Lerp(Color.DeepPink, Color.HotPink, t * 0.5f);
-                c = Color.Lerp(c, Color.LightPink, t);
-                c = Color.Lerp(c, Color.Transparent, t);
-                c *= alpha;
-
-                float rotation = diff.ToRotation();
-                Vector2 drawPos = (p1 + p0) * 0.5f - Main.screenPosition + new Vector2(0f, Projectile.gfxOffY);
-                Vector2 scale = new Vector2(len, width);
-
-                Main.spriteBatch.Draw(
-                    trailTexture,
-                    drawPos,
-                    new Rectangle(0, 0, 1, 1),
-                    Projectile.GetAlpha(c),
-                    rotation,
-                    new Vector2(0.5f, 0.5f),
-                    scale,
-                    SpriteEffects.None,
-                    0f);
-
-                Lighting.AddLight((p1 + p0) * 0.5f, Color.DeepPink.ToVector3() * (0.4f * alpha));
-
-                // Draw connecting segments to smooth out heavy rotation
-                if (i > 1)
-                {
-                    Vector2 p_prev = Projectile.oldPos[i - 2] + centerOffset;
-                    Vector2 connector = p1 - p_prev;
-                    float connLen = connector.Length();
-                    
-                    if (connLen > 0.1f && connLen < 200f)
-                    {
-                        Vector2 connMid = (p_prev + p1) * 0.5f - Main.screenPosition + new Vector2(0f, Projectile.gfxOffY);
-                        float connRot = connector.ToRotation();
-                        float connWidth = width * 0.6f;
-                        Color connColor = c * 0.7f;
-                        
-                        Main.spriteBatch.Draw(
-                            trailTexture,
-                            connMid,
-                            new Rectangle(0, 0, 1, 1),
-                            Projectile.GetAlpha(connColor),
-                            connRot,
-                            new Vector2(0.5f, 0.5f),
-                            new Vector2(connLen, connWidth),
-                            SpriteEffects.None,
-                            0f);
-                    }
-                }
-            }
-
-            // Draw hexagon head with electric sparks
+            if (LocatorTrailRenderer.TryDrawFlightPellet(this, tailVisuals)) return false;
+            tailVisuals.Draw(Projectile);
             DrawHexagonHeadWithSparks();
-
             return false;
         }
 
@@ -437,6 +336,10 @@ namespace SariaMod.Items.Strange
 
         private void DrawHexagonHeadWithSparks()
         {
+            using var timing = LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorHeadDraw);
+            LocatorVisualDiagnostics.Count(PerformanceCounter.LocatorHeadDraws);
+            // Aggressive mode: the same head from pre-drawn pieces (LocatorPelletHeadAtlas).
+            if (PsychicPelletFastMode.Enabled && DrawAtlasHead()) return;
             Texture2D trailTexture = TextureAssets.MagicPixel.Value;
             float t = Main.GlobalTimeWrappedHourly;
 
@@ -462,24 +365,21 @@ namespace SariaMod.Items.Strange
                 DrawLightLine(hexCenter, pts[i], filledColor * 0.5f, lineWidth * 2f, trailTexture);
             }
 
-            for (int i = 0; i < sides; i++)
-            {
-                Vector2 a = pts[i];
-                Vector2 b = pts[(i + 1) % sides];
-                DrawLightLine(a, b, hexColor, lineWidth, trailTexture);
-            }
-
             Color innerColor = Color.Lerp(hexColor, Color.White, 0.5f) * 0.9f;
-            for (int i = 0; i < sides; i++)
-            {
-                Vector2 a = pts[i];
-                Vector2 b = pts[(i + 1) % sides];
-                DrawLightLine(a, b, innerColor, lineWidth * 0.45f, trailTexture);
-            }
+            DrawOutlinedPolygon(pts, hexColor, innerColor, lineWidth, lineWidth * .45f, trailTexture);
 
             Lighting.AddLight(hexCenter, hexColor.ToVector3() * 0.65f);
 
             DrawExpandingHexagon(hexCenter, hexRadius, polyRotation, sides, trailTexture, lineWidth);
+        }
+
+        internal void DrawFlightHead() => DrawHexagonHeadWithSparks();
+
+        private static void DrawHeadLine(Texture2D texture, Vector2 position, Color color, float rotation, Vector2 scale)
+        {
+            if (LocatorTrailRenderer.TryDrawFlightHeadLine(position, color, rotation, scale)) return;
+            Main.spriteBatch.Draw(texture, position, new Rectangle(0, 0, 1, 1), color, rotation,
+                new Vector2(.5f), scale, SpriteEffects.None, 0f);
         }
 
         private void DrawExpandingHexagon(Vector2 center, float baseRadius, float rotation, int sides, Texture2D texture, float baseLineWidth)
@@ -514,22 +414,35 @@ namespace SariaMod.Items.Strange
                 expandPts[i] = center + new Vector2(expandingRadius, 0f).RotatedBy(a);
             }
 
-            for (int i = 0; i < sides; i++)
-            {
-                Vector2 a = expandPts[i];
-                Vector2 b = expandPts[(i + 1) % sides];
-                DrawLightLine(a, b, expandingColor, baseLineWidth * 0.8f, texture);
-            }
-
             Color innerExpanding = Color.Lerp(expandingColor, Color.White, 0.4f) * (expandingAlpha * 0.6f);
-            for (int i = 0; i < sides; i++)
-            {
-                Vector2 a = expandPts[i];
-                Vector2 b = expandPts[(i + 1) % sides];
-                DrawLightLine(a, b, innerExpanding, baseLineWidth * 0.3f, texture);
-            }
+            DrawOutlinedPolygon(expandPts, expandingColor, innerExpanding,
+                baseLineWidth * .8f, baseLineWidth * .3f, texture);
 
             Lighting.AddLight(center, expandingColor.ToVector3() * expandingAlpha * 0.4f);
+        }
+
+        private void DrawOutlinedPolygon(ReadOnlySpan<Vector2> points, Color outer, Color inner,
+            float outerWidth, float innerWidth, Texture2D texture)
+        {
+            Span<Vector4> lines = stackalloc Vector4[points.Length];
+            for (int i = 0; i < points.Length; i++)
+            {
+                Vector2 a = points[i], b = points[(i + 1) % points.Length];
+                Vector2 difference = b - a;
+                float length = difference.Length();
+                Vector2 mid = (a + b) * .5f - Main.screenPosition + new Vector2(0f, Projectile.gfxOffY);
+                lines[i] = new Vector4(mid.X, mid.Y, difference.ToRotation(), length);
+                if (length <= .001f) continue;
+                DrawHeadLine(texture, mid, LocatorTrailRenderer.ApplyAlpha(Projectile, outer), lines[i].Z, new Vector2(length, outerWidth));
+            }
+            // Draw every outer edge first, as before. The inner edges reuse the
+            // same positions and angles without recalculating each line.
+            foreach (Vector4 line in lines)
+            {
+                if (line.W <= .001f) continue;
+                DrawHeadLine(texture, new Vector2(line.X, line.Y), LocatorTrailRenderer.ApplyAlpha(Projectile, inner), line.Z,
+                    new Vector2(line.W, innerWidth));
+            }
         }
 
         private void DrawLightLine(Vector2 a, Vector2 b, Color color, float width, Texture2D texture)
@@ -542,16 +455,7 @@ namespace SariaMod.Items.Strange
             float rot = diff.ToRotation();
             Vector2 mid = (a + b) * 0.5f - Main.screenPosition + new Vector2(0f, Projectile.gfxOffY);
 
-            Main.spriteBatch.Draw(
-                texture,
-                mid,
-                new Rectangle(0, 0, 1, 1),
-                Projectile.GetAlpha(color),
-                rot,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(len, width),
-                SpriteEffects.None,
-                0f);
+            DrawHeadLine(texture, mid, LocatorTrailRenderer.ApplyAlpha(Projectile, color), rot, new Vector2(len, width));
         }
     }
 }

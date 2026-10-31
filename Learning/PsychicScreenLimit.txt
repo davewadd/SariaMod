@@ -1,0 +1,14 @@
+Psychic activation screen limit, 2026-10-24
+
+Requested scope: Saria may start Psychic and launch its pellets only within the fully zoomed-out screen area around the owning player's camera. Projectile movement, collision, lifetime, damage, sounds and visuals remain unchanged.
+
+Verified the installed tModLoader assembly with Mono.Cecil. Main.DoDraw sets game zoom to ForcedMinimumZoom multiplied by GameZoomTarget (clamped to 1 through 2). The targeting rectangle preserves the camera center and uses screen dimensions divided by ForcedMinimumZoom, independent of the adjustable zoom factor.
+
+Psychic.FindTarget filters enemy hitboxes against this rectangle, including enemies partially inside an edge. Saria checks eligibility before starting the base attack and again before creating Psychic. Manual marker/cursor locations use the same boundary. PsychicPelletGroup checks eligibility before beginning a volley and before each shot. In-progress Psychic tracking and pellet flight remain unrestricted. Remote observers do not apply their own camera to another player's target decisions.
+
+Validation: staged mod build succeeded with 116 existing warnings and zero errors. All 1169 Psychic runtime assertions passed, including zoom changes, 4K forced zoom, four screen boundaries, partially visible enemies, explicit targets, manual markers/cursor, targets leaving during windup or a volley, multiplayer ownership, continued offscreen Psychic tracking and unchanged pellet flight. Existing long-flight regression tests now exercise launched pellets directly, separately from activation eligibility.
+
+First new-test run failed because an earlier visual-preview fixture had replaced NPC slot zero. Restored the intended enemy to that slot and added a live/eligible fixture assertion. No gameplay change was required for that test setup correction. The rerun passed.
+
+Installed the tested package after an unlocked-file check. Previous installed package and source snapshots are in Performance/Temporary/Builds/PsychicScreenLimit. Installed SHA256: 9A5A050204F983538F2763834C203FDBC57E23A1B6F2A8D8E896443AB7B13F55.
+No new images were created. No live in-game visual session was run for this targeting-only change.

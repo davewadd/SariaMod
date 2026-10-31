@@ -30,7 +30,6 @@ using Terraria.Audio;
 using Terraria.UI;
 using SariaMod;
 using Terraria.GameContent.UI.Elements;
-using ReLogic.Content;
 using Terraria.DataStructures;
 
 namespace SariaMod.Items.Strange
@@ -133,12 +132,6 @@ namespace SariaMod.Items.Strange
         }
 
 
-        public enum InterfaceType
-        {
-            XPBar,
-            NextBoss
-        }
-
         public static void SendPacket(this Player player, ModPacket packet, bool server)
         {
             // Client: Send the packet only to the host.
@@ -161,75 +154,12 @@ namespace SariaMod.Items.Strange
             TileObjectData.addTile(mt.Type);
             mt.AddToArray(ref TileID.Sets.RoomNeeds.CountsAsTorch);
         }
-        private static Asset<Texture2D> GetXPBarTexture(FairyPlayer modPlayer)
-        {
-            return modPlayer.XPBarLevel switch
-            {
-                1 => ModContent.Request<Texture2D>("SariaMod/Items/Strange/SariaXpBar/SariaXPBar2"),
-                2 => ModContent.Request<Texture2D>("SariaMod/Items/Strange/SariaXpBar/SariaXPBar3"),
-                3 => ModContent.Request<Texture2D>("SariaMod/Items/Strange/SariaXpBar/SariaXPBar4"),
-                4 => ModContent.Request<Texture2D>("SariaMod/Items/Strange/SariaXpBar/SariaXPBar5"),
-                5 => ModContent.Request<Texture2D>("SariaMod/Items/Strange/SariaXpBar/SariaXPBar6"),
-                6 => ModContent.Request<Texture2D>("SariaMod/Items/Strange/SariaXpBar/SariaXPBar7"),
-                7 => ModContent.Request<Texture2D>("SariaMod/Items/Strange/SariaXpBar/SariaXPBar8"),
-                8 => ModContent.Request<Texture2D>("SariaMod/Items/Strange/SariaXpBar/SariaXPBar9"),
-                _ => ModContent.Request<Texture2D>("SariaMod/Items/Strange/SariaXpBar/SariaXPBar1")
-            };
-        }
-
-        private static Asset<Texture2D> GetNextBossTexture(FairyPlayer modPlayer)
-        {
-            return modPlayer.Sarialevel switch
-            {
-                1 => ModContent.Request<Texture2D>("SariaMod/Items/Bands/QueenBee"),
-                2 => ModContent.Request<Texture2D>("SariaMod/Items/Bands/WallOfFlesh"),
-                3 => ModContent.Request<Texture2D>("SariaMod/Items/Bands/Retinazer"),
-                4 => ModContent.Request<Texture2D>("SariaMod/Items/Bands/Plantera"),
-                5 => ModContent.Request<Texture2D>("SariaMod/Items/Bands/TheDuke"),
-                6 => ModContent.Request<Texture2D>("SariaMod/Items/zTalking/Blank"),
-                _ => ModContent.Request<Texture2D>("SariaMod/Items/Bands/KingSlime")
-            };
-        }
-        public static void SariaDrawInterface(this Projectile projectile, Color lightColor, InterfaceType type)
-        {
-            Player player = Main.player[projectile.owner];
-            FairyPlayer modPlayer = player.Fairy();
-
-            if (Main.myPlayer != projectile.owner)
-            {
-                return;
-            }
-
-            // Fix: Access the .Value property to get the Texture2D from the Asset<Texture2D>
-            Texture2D texture = type switch
-            {
-                InterfaceType.XPBar => GetXPBarTexture(modPlayer).Value,
-                InterfaceType.NextBoss => GetNextBossTexture(modPlayer).Value,
-                _ => ModContent.Request<Texture2D>("SariaMod/Items/zTalking/Blank").Value // Default/fallback
-            };
-
-            Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
-            Vector2 offset = type switch
-            {
-                InterfaceType.XPBar => new Vector2(0f, 60f),
-                InterfaceType.NextBoss => new Vector2(43f, 60f),
-                _ => Vector2.Zero
-            };
-
-            Color drawColor = Color.Lerp(lightColor, Color.LightPink, 20f);
-            drawColor = Color.Lerp(drawColor, Color.DarkViolet, 0);
-
-            Rectangle rectangle = new Rectangle(0, 0, texture.Width, texture.Height);
-            Vector2 origin = rectangle.Size() / 2f;
-
-            Main.spriteBatch.Draw(texture, startPos + offset, null, projectile.GetAlpha(drawColor), projectile.rotation, origin, projectile.scale, SpriteEffects.None, 0f);
-        }
         public static void SariaChargingAnimation(this Projectile projectile, int Transform, bool Sleep, int Eating, int isCharging, bool Cursed, int ChannelState, int Mood, Color lightColor)
         {
             Player player = Main.player[projectile.owner];
             bool isRight = (projectile.spriteDirection == 1);
 
-            if (!Sleep && Eating <= 0 && ChannelState > 0 && (projectile.frame < 20 || isCharging >= 1))
+            if (!Sleep && Eating <= 0 && SariaAttackArmVisuals.IsChargingArmVisible(projectile, ChannelState, isCharging))
             {
                 int formNumber = Transform + 1;
                 string dirSuffix = isRight ? "Right" : "Left";
@@ -241,8 +171,12 @@ namespace SariaMod.Items.Strange
                     projectile.SariaMaindraw(ModContent.Request<Texture2D>(baseTexturePath).Value, true, false, false, 1, 1, lightColor);
                 }
 
-                projectile.SariaSmallChargeSetup(Transform, isRight, lightColor);
-                projectile.SariaMaindraw(ModContent.Request<Texture2D>($"{baseTexturePath}Mask1").Value, true, false, false, 1, 1, lightColor);
+                SariaAttackArmVisuals.DrawCharging(projectile,
+                    ModContent.Request<Texture2D>($"{baseTexturePath}Mask1").Value, Transform, lightColor);
+                if (ChannelState > 0)
+                    projectile.SariaSmallChargeSetup(Transform, isRight, lightColor);
+                else
+                    SariaCombatExtensions.DrawChargeElectricity(projectile, Transform, isRight, lightColor);
 
                 // Charging eye overlay (forms 5+ have these)
                 string chargingEyesPath = $"SariaMod/Items/Strange/{formNumber}SariaAnimations/{formNumber}SariaChargingEyes";
@@ -259,7 +193,7 @@ namespace SariaMod.Items.Strange
             bool IsEating = (Eating == 3 || Eating == 4) && projectile.frame <= 60;
             bool ThistoRight = (projectile.spriteDirection == 1 && !IsEating);
             bool ThistoLeft = (projectile.spriteDirection == -1 && !IsEating);
-            bool isChargingActive = ChannelState > 0 && (projectile.frame < 20 || isCharging >= 1);
+            bool isChargingActive = SariaAttackArmVisuals.IsChargingArmVisible(projectile, ChannelState, isCharging);
             bool idleArms = projectile.frame <= SariaIdleAnimator.IdleFrameMax && Eating <= 0;
 
             switch (Transform)
@@ -270,7 +204,7 @@ namespace SariaMod.Items.Strange
                         if (IsEating)
                             projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/1SariaAnimations/1SariaEat").Value, false, false, false, 1, 1, lightColor);
                         if (ThistoRight || ThistoLeft)
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/1SariaAnimations/1SariaBody").Value, false, true, false, 1, 1, lightColor);
+                            SariaAttackArmVisuals.DrawBody(projectile, ModContent.Request<Texture2D>("SariaMod/Items/Strange/1SariaAnimations/1SariaBody").Value, Transform, isChargingActive, lightColor);
                     }
                     if (armsOnly)
                     {
@@ -293,7 +227,7 @@ namespace SariaMod.Items.Strange
                         }
                         if (ThistoRight || ThistoLeft)
                         {
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaBody").Value, form2Glow, true, false, 1, 1, lightColor, glowStrength: form2GlowStrength);
+                            SariaAttackArmVisuals.DrawBody(projectile, ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaBody").Value, Transform, isChargingActive, lightColor, form2Glow, form2GlowStrength);
                         }
                     }
                     if (armsOnly)
@@ -327,7 +261,7 @@ namespace SariaMod.Items.Strange
                         if (IsEating)
                             projectile.SariaMaindraw(ModContent.Request<Texture2D>($"{baseDir}SariaEat").Value, form5Glow, false, false, 1, 1, lightColor);
                         if ((ThistoRight || ThistoLeft) && ModContent.HasAsset(bodyPath))
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>(bodyPath).Value, form5Glow, true, false, 1, 1, lightColor);
+                            SariaAttackArmVisuals.DrawBody(projectile, ModContent.Request<Texture2D>(bodyPath).Value, Transform, isChargingActive, lightColor, form5Glow);
 
                         // Form 4 body mask (over body, under arms)
                         if (Transform == 3 && (ThistoRight || ThistoLeft) && ModContent.HasAsset(bodyPath))
@@ -654,11 +588,12 @@ namespace SariaMod.Items.Strange
 
             // Feet drawing logic
             string feetTexturePath = (eating <= 2 || eating == 5) ? "SariaMod/Items/Strange/GlobalSariaAnimations/SariaFeet" : "SariaMod/Items/Strange/GlobalSariaAnimations/SariaFeetEating";
-            projectile.SariaMaindraw(ModContent.Request<Texture2D>(feetTexturePath).Value, true, true, true, 4, 25, lightColor);
+            SariaDrawingExtensions.DrawPsychicFeet(projectile, ModContent.Request<Texture2D>(feetTexturePath).Value, lightColor);
 
             // Default stump glow drawing logic (universal across all forms)
             string armTexturePath = $"SariaMod/Items/Strange/GlobalSariaAnimations/SariaArm{dirSuffix}";
-            float psychicAlpha = SariaPsychicEyes.GetOpacity(projectile.whoAmI);
+            float psychicAlpha = projectile.ModProjectile is Saria armSaria
+                ? armSaria.PsychicArmGlowOpacity : SariaPsychicEyes.GetOpacity(projectile.whoAmI);
             if (psychicAlpha > 0f)
                 projectile.SariaMaindraw(ModContent.Request<Texture2D>(armTexturePath).Value, true, false, true, 1, 30, lightColor, alphaScale: psychicAlpha);
 
@@ -673,7 +608,7 @@ namespace SariaMod.Items.Strange
                 case 5:
                 case 6:
                     string attackArmTexturePath = $"SariaMod/Items/Strange/{Transform + 1}SariaAnimations/{Transform + 1}SariaAttackArm{dirSuffix}";
-                    projectile.SariaMaindraw(ModContent.Request<Texture2D>(attackArmTexturePath).Value, true, false, true, 1, 3, lightColor);
+                    SariaAttackArmVisuals.Draw(projectile, ModContent.Request<Texture2D>(attackArmTexturePath).Value, Transform, lightColor);
                     break;
             }
         }
@@ -689,6 +624,15 @@ namespace SariaMod.Items.Strange
                 projectile.SariaEyesGlowandFadedraw(glowTex, lightColor, Color.White);
             }
         }
+        internal static bool HasEnvironmentalSadFace(this Projectile projectile, Player owner, int transform)
+        {
+            // Share the existing extinguished expression across the face and
+            // idle overlays. The water form reacts to Saria's own snow biome.
+            return owner.HasBuff(ModContent.BuffType<Extinguished>())
+                || (projectile.ModProjectile is Saria saria
+                    && (saria.IsSummonWeakened || (transform == 1 && saria.SariaZoneSnow)));
+        }
+
         public static void SariaSmallFacesOrWhencursed(this Projectile projectile, int Transform, bool Sleep, int Eating, int isCharging, bool Cursed, int ChannelState, int Mood, Color lightColor, SariaIdleAnimator idleAnimator = null)
         {
             Player player = Main.player[projectile.owner];
@@ -705,14 +649,15 @@ namespace SariaMod.Items.Strange
                     string form7FaceTextureName = null;
 
                     // Logic to determine face based on Mood
-                    if (Mood == (int)MoodState.Happy)
+                    if (Mood == (int)MoodState.Happy
+                        && !(projectile.ModProjectile is Saria weakSaria && weakSaria.IsSummonWeakened))
                     {
                         faceTextureName = "SariaHappy";
                         form5FaceTextureName = "5SariaHappy";
                         form6FaceTextureName = "6SariaHappy";
                         form7FaceTextureName = "7SariaHappy";
                     }
-                    else if (Mood == (int)MoodState.Sad || player.HasBuff(ModContent.BuffType<Extinguished>()))
+                    else if (Mood == (int)MoodState.Sad || projectile.HasEnvironmentalSadFace(player, Transform))
                     {
                         faceTextureName = "SariaSad";
                         form5FaceTextureName = "5SariaSad";
@@ -792,13 +737,6 @@ namespace SariaMod.Items.Strange
             if (Main.netMode == NetmodeID.Server)
                 return false;
 
-            if (WaterBall.IsInsideAnyWaterBall(projectile.Hitbox))
-            {
-                int waterBallTick = (int)(Main.GameUpdateCount & int.MaxValue);
-                _liquidCheckCache[projectile.whoAmI] = (waterBallTick, true);
-                return true;
-            }
-
             // Quick rejects to avoid sampling when obviously not submerged.
             if (!projectile.wet || projectile.lavaWet)
             {
@@ -844,15 +782,6 @@ namespace SariaMod.Items.Strange
         }
         public static bool IsTopHalfMostlyInNonLavaLiquid(this Projectile projectile)
         {
-            Rectangle topHalf = projectile.Hitbox;
-            topHalf.Height = Math.Max(1, topHalf.Height / 2);
-            if (WaterBall.IsInsideAnyWaterBall(topHalf))
-            {
-                int waterBallTick = (int)(Main.GameUpdateCount & int.MaxValue);
-                _liquidTopHalfCache[projectile.whoAmI] = (waterBallTick, true);
-                return true;
-            }
-
             // Quick reject if completely lava
             if (projectile.lavaWet)
             {
@@ -905,13 +834,13 @@ namespace SariaMod.Items.Strange
             if (Sleep || Cursed) return;
             bool isEating = (Eating == 3 || Eating == 4) && projectile.frame <= 60;
             if (isEating || Eating > 2 && Eating != 5) return;
-            bool isChargingActive = ChannelState > 0 && (projectile.frame < 20 || isCharging >= 1);
+            bool isChargingActive = SariaAttackArmVisuals.IsChargingArmVisible(projectile, ChannelState, isCharging);
             if (isChargingActive) return;
 
             bool isRight = projectile.spriteDirection == 1;
             string dirSuffix = isRight ? "Right" : "Left";
             string attackArmTexturePath = $"SariaMod/Items/Strange/{Transform + 1}SariaAnimations/{Transform + 1}SariaAttackArm{dirSuffix}";
-            projectile.SariaMaindraw(ModContent.Request<Texture2D>(attackArmTexturePath).Value, true, false, true, 1, 3, lightColor);
+            SariaAttackArmVisuals.Draw(projectile, ModContent.Request<Texture2D>(attackArmTexturePath).Value, Transform, lightColor);
         }
 
         public static bool TryGetOwnedZtargetRealTarget(this Projectile projectile, float maxRange, out Vector2 targetCenter)

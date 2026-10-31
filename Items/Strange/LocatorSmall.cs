@@ -9,6 +9,8 @@ using Terraria.Audio;
 using Terraria.GameContent;
 using Terraria.ID;
 using Terraria.ModLoader;
+using SariaMod.Diagnostics;
+using SariaMod.Performance;
 namespace SariaMod.Items.Strange
 {
     public class LocatorSmall : ModProjectile
@@ -23,7 +25,6 @@ namespace SariaMod.Items.Strange
         }
 
         private List<GreenLightTriangle> greenTriangles = new List<GreenLightTriangle>();
-        private readonly LocatorLightShapeVisuals lightShapes = new LocatorLightShapeVisuals();
         private int triangleSpawnTimer;
 
         public override void SetStaticDefaults()
@@ -97,6 +98,7 @@ namespace SariaMod.Items.Strange
         }
         public override void AI()
         {
+            using var timing = LocatorVisualDiagnostics.Measure(PerformanceCategory.PsychicHitVisualUpdate);
             Player player = Main.player[Projectile.owner];
             FairyPlayer modPlayer = player.Fairy();
             Projectile.scale = .5f;
@@ -124,8 +126,8 @@ namespace SariaMod.Items.Strange
                     float randomRotation = Main.rand.NextFloat(0f, MathHelper.TwoPi);
                     
                     // Randomly cycle between green, cyan, and purple
-                    Color[] colors = { Color.LimeGreen, Color.Cyan, new Color(200, 100, 255) }; // purple
-                    Color triangleColor = colors[Main.rand.Next(colors.Length)];
+                    int color = Main.rand.Next(3);
+                    Color triangleColor = color == 0 ? Color.LimeGreen : color == 1 ? Color.Cyan : new Color(200, 100, 255);
 
                     LocatorLightShapeVisuals.SpawnSmallDustTriangle(
                         trailPos,
@@ -136,72 +138,14 @@ namespace SariaMod.Items.Strange
                 }
             }
 
-            lightShapes.Update();
-
-            // Spawn Locator light shapes only after attack phase (timeLeft <= 400)
-            if (Projectile.timeLeft <= 400 && Main.rand.NextBool(8))
-            {
-                float randomSize = Main.rand.NextFloat(5f, 12.5f);
-                float randomRotation = Main.rand.NextFloat(0f, MathHelper.TwoPi);
-                Vector2 randomOffset = Main.rand.NextVector2Circular(7.5f, 7.5f);
-                
-                bool useCyan = Main.rand.NextBool(3);
-                if (useCyan)
-                {
-                    lightShapes.SpawnTriangle(
-                        Projectile.Center + randomOffset,
-                        Projectile.velocity * 0.3f,
-                        randomRotation,
-                        randomSize,
-                        Color.Cyan);
-                }
-            }
-
             // Spawn Locator-style lightning dust only after attack phase (timeLeft <= 400)
             if (Projectile.timeLeft <= 400 && Main.rand.NextBool(12))
             {
                 float lightningSize = Main.rand.NextFloat(4f, 9f);
                 Vector2 startPos = Projectile.Center + Main.rand.NextVector2Circular(6f, 6f);
-                Vector2 currentPos = startPos;
-                
                 int segments = Main.rand.Next(4, 8);
-                for (int seg = 0; seg < segments; seg++)
-                {
-                    float angle = Projectile.velocity.ToRotation() + Main.rand.NextFloat(-0.8f, 0.8f);
-                    Vector2 nextPos = currentPos + new Vector2(
-                        (float)Math.Cos(angle) * lightningSize,
-                        (float)Math.Sin(angle) * lightningSize
-                    );
-                    
-                    int points = 3;
-                    for (int p = 0; p <= points; p++)
-                    {
-                        float t = p / (float)points;
-                        Vector2 boltPos = Vector2.Lerp(currentPos, nextPos, t);
-                        
-                        float fade = 1f - (seg / (float)segments);
-                        Color purpleColor = Color.Lerp(Color.DarkViolet, Color.MediumPurple, t);
-
-                        if (!VisualDustLimiter.TryReserveHalfCapacitySlot())
-                        {
-                            continue;
-                        }
-
-                        Dust lightning = Dust.NewDustPerfect(
-                            boltPos,
-                            267,
-                            Projectile.velocity * 0.25f,
-                            0,
-                            purpleColor,
-                            Main.rand.NextFloat(1.0f, 1.6f)
-                        );
-                        lightning.noGravity = true;
-                        lightning.fadeIn = 1.5f;
-                        lightning.color = purpleColor * fade;
-                    }
-                    
-                    currentPos = nextPos;
-                }
+                LocatorLightShapeVisuals.SpawnLightningDust(startPos, Projectile.velocity * .25f,
+                    Projectile.velocity.ToRotation(), lightningSize, segments, true);
             }
 
             Projectile.SariaBaseDamage();
@@ -319,6 +263,7 @@ namespace SariaMod.Items.Strange
         
         public override bool PreDraw(ref Color lightColor)
         {
+            using var timing = LocatorVisualDiagnostics.Measure(PerformanceCategory.PsychicHitVisualDraw);
             Texture2D trailTexture = TextureAssets.MagicPixel.Value;
             Vector2 centerOffset = Projectile.Size * 0.5f;
 
@@ -414,7 +359,6 @@ namespace SariaMod.Items.Strange
                 }
             }
 
-            lightShapes.Draw(Projectile, trailTexture);
 
             // Draw hexagon head with electric sparks
             DrawHexagonHeadWithSparks();

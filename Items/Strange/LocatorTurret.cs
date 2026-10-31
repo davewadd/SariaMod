@@ -56,7 +56,6 @@ namespace SariaMod.Items.Strange
         public override void ReceiveExtraAI(BinaryReader reader) { count2 = (int)reader.ReadInt32(); count3 = (int)reader.ReadInt32(); count = (int)reader.ReadInt32(); Value = (int)reader.ReadInt32(); }
         public override void AI()
         {
-            //Main.NewText(count);
             Player player = Main.player[Projectile.owner];
             FairyPlayer modPlayer = player.Fairy();
             Projectile.scale = 1.5f;

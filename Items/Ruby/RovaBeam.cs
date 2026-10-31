@@ -21,16 +21,16 @@ namespace SariaMod.Items.Ruby
 {
     /// <summary>
     /// RovaBeam: the fire beam projectile fired from RovaCenter.
-    /// Fixed length (one screen width), direction follows cursor slowly.
+    /// Fixed length (one screen width), with optional right-hold target guidance.
     /// Collides with tiles, applies heavy damage/knockback, and heats tiles.
     /// </summary>
-    public class RovaBeam : ModProjectile
+    public partial class RovaBeam : ModProjectile
     {
         private const float MaxBeamLength = 2000f; // ~1 screen width
-        private const float BeamCollisionWidth = 14f;
+        private const float BeamCollisionWidth = 26f * SpriteScale;
         private const float BeamGlobStartDistance = 29f;
         private const float BeamStartupTravelSpeed = 12f; // roughly standard Terraria bullet velocity
-        private const float BeamEstablishedTravelSpeed = 100f;
+        private const float BeamEstablishedTravelSpeed = 32f;
         private const int BeamStartupDurationTicks = 120; // 2 seconds at 60 FPS
         private const float ManualTurnSpeed = 0.026f; // Moon Lord death beam style sluggish turn
         private const float AutoSweepTotalAngle = 6.8067847f; // 390 degrees: one full turn plus 30 degrees
@@ -39,9 +39,9 @@ namespace SariaMod.Items.Ruby
         private const float AutoInitialTurnScale = 0.3f;
         private const int AutoAccelerationTicks = 180;
         private const int AutoSweepDurationTicks = 584;
-        private const int BeamFadeOutTicks = 24;
+        internal const int BeamFadeOutTicks = 24;
         private const int ServerTopologyMismatchGraceTicks = 2;
-        private const int BeamDrawScreenFluff = 4800;
+        internal const int BeamDrawScreenFluff = 4800;
         internal const int MaximumActiveBeamTicks = 600; // 10 seconds at 60 FPS; shared by every aim mode.
         private const float ImpactGlobMergeRange = 56f;
         private const int ImpactGlobCooldownTicks = 10;
@@ -51,9 +51,6 @@ namespace SariaMod.Items.Ruby
 
         private readonly int[] PlayerHitCooldowns = new int[256];
         private readonly int[] FriendlyNPCHitCooldowns = new int[200];
-        private int LastHeatTileX = int.MinValue;
-        private int LastHeatTileY = int.MinValue;
-        private int LastHeatPacketTick = int.MinValue;
         private readonly List<RovaLavaGlob> LavaGlobs = new List<RovaLavaGlob>();
         private readonly List<RovaCoreSplashGlob> CoreSplashGlobs = new List<RovaCoreSplashGlob>();
         private readonly List<RovaBeamImpactZone> ImpactGlobZones = new List<RovaBeamImpactZone>();
@@ -141,28 +138,21 @@ namespace SariaMod.Items.Ruby
         internal static float GetTravelTicksToDistance(float distance)
         {
             distance = MathHelper.Clamp(distance, 0f, MaxBeamLength);
-            float startupDistance = BeamStartupTravelSpeed * BeamStartupDurationTicks;
-            float travelTicks;
-            if (distance <= startupDistance)
-                travelTicks = distance / BeamStartupTravelSpeed;
-            else
-                travelTicks = BeamStartupDurationTicks
-                    + (distance - startupDistance) / BeamEstablishedTravelSpeed;
-
-            // BeamTravelLength advances once per whole update. Rounding up
-            // prevents the sweep from crossing an enemy one frame before the
-            // beam head actually reaches that distance.
-            return Math.Max(1f, (float)Math.Ceiling(travelTicks));
+            if (float.IsNaN(distance)) return MaximumActiveBeamTicks;
+            int first = 1;
+            int last = MaximumActiveBeamTicks;
+            while (first < last)
+            {
+                int middle = (first + last) / 2;
+                if (AutomaticLengths[middle] >= distance) last = middle;
+                else first = middle + 1;
+            }
+            return first;
         }
 
         internal static float GetClockwiseAutoLead(float distance)
         {
-            int travelTicks = (int)GetTravelTicksToDistance(distance);
-            float rotation = 0f;
-            for (int tick = 0; tick < travelTicks; tick++)
-                rotation += GetAutoTurnSpeedForTick(tick);
-
-            return rotation;
+            return AutomaticLeads[(int)GetTravelTicksToDistance(distance)];
         }
 
         private static float GetAutoTurnSpeedForTick(int elapsedTicks)
@@ -220,6 +210,9 @@ namespace SariaMod.Items.Ruby
             writer.Write(SurfaceNormal.Y);
             writer.Write(SurfaceContactTileX);
             writer.Write(SurfaceContactTileY);
+            writer.Write(SurfaceContactIsLiquid);
+            writer.Write(LiquidContactPosition.X);
+            writer.Write(LiquidContactPosition.Y);
         }
 
         public override void ReceiveExtraAI(BinaryReader reader)
@@ -248,6 +241,8 @@ namespace SariaMod.Items.Ruby
                 new Vector2(reader.ReadSingle(), reader.ReadSingle());
             int receivedSurfaceContactTileX = reader.ReadInt32();
             int receivedSurfaceContactTileY = reader.ReadInt32();
+            bool receivedLiquidContact = reader.ReadBoolean();
+            Vector2 receivedLiquidPosition = new Vector2(reader.ReadSingle(), reader.ReadSingle());
 
             // The server creates accepted beams itself. A client projectile
             // snapshot is never allowed to rewind the canonical sweep, fade,
@@ -276,6 +271,8 @@ namespace SariaMod.Items.Ruby
             SurfaceNormal = receivedSurfaceNormal;
             SurfaceContactTileX = receivedSurfaceContactTileX;
             SurfaceContactTileY = receivedSurfaceContactTileY;
+            SurfaceContactIsLiquid = receivedLiquidContact;
+            LiquidContactPosition = receivedLiquidPosition;
 
             if (!wasBeamEnding && BeamEnding && !Main.dedServ && BeamLoopSound.IsPlaying)
                 BeamLoopSound.Stop();
@@ -343,6 +340,7 @@ namespace SariaMod.Items.Ruby
 
         public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
         {
+            if (BeamTravelLength <= 0f || IsBeyondLiquidContact(targetHitbox)) return false;
             using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.RovaBeamHits);
 
             Vector2 beamEnd = Projectile.Center + CurrentAngle.ToRotationVector2() * BeamTravelLength;
@@ -454,6 +452,7 @@ namespace SariaMod.Items.Ruby
             // If RovaCenter is gone, kill beam
             if (rovaCenter == null)
             {
+                LiquidSizzle.Stop();
                 if (!Main.dedServ && BeamLoopSound.IsPlaying)
                     BeamLoopSound.StopImmediate();
 
@@ -480,6 +479,11 @@ namespace SariaMod.Items.Ruby
                     Projectile.friendly = false;
                     Projectile.timeLeft = Math.Max(Projectile.timeLeft, 2);
                     MissingParentTimer++;
+                    if (this is TestingStaffRovaBeam)
+                    {
+                        if (MissingParentTimer >= 120) ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(Projectile);
+                        return;
+                    }
                     if (MissingParentTimer >= 15)
                         RovaLifecycleNetworking.RequestOwnerManifest(Projectile.owner);
                     return;
@@ -580,7 +584,7 @@ namespace SariaMod.Items.Ruby
             }
 
             // This timer starts when the beam projectile begins firing and is
-            // never reset by switching between automatic and Ztarget4 control.
+            // never reset by switching between automatic and right-hold control.
             BeamActiveTimer++;
             if (BeamActiveTimer >= MaximumActiveBeamTicks)
             {
@@ -593,51 +597,10 @@ namespace SariaMod.Items.Ruby
             if (!Main.dedServ)
                 TryStartBeamAudio();
 
-            bool angleChanged = false;
-            bool autoSweepComplete = false;
-
-            if (TryGetOwnedZtargetAngle(out float ztargetAngle))
-            {
-                if (Projectile.ai[1] > 0f || AutoSweepMode)
-                {
-                    Projectile.ai[1] = 0f;
-                    AutoSweepMode = false;
-                    if (Main.netMode != NetmodeID.MultiplayerClient)
-                        RovaProjectileLink.SyncState(Projectile);
-                }
-
-                angleChanged = TurnToward(ztargetAngle, ManualTurnSpeed);
-            }
-            else if (Projectile.ai[1] > 0f)
-            {
-                float rotationSpeed = GetAutoTurnSpeedForTick(AutoSweepTimer);
-                float rotationStep = Math.Min(rotationSpeed, Projectile.ai[1]);
-                CurrentAngle += rotationStep;
-                Projectile.ai[1] = Math.Max(0f, Projectile.ai[1] - rotationStep);
-                AutoSweepTimer++;
-                angleChanged = true;
-                autoSweepComplete = Projectile.ai[1] <= 0f;
-            }
-            else if (TryGetManualTargetAngle(player, out float targetAngle))
-            {
-                angleChanged = TurnToward(targetAngle, ManualTurnSpeed);
-            }
-
-            if (angleChanged && Main.netMode != NetmodeID.MultiplayerClient)
-            {
-                if (Main.netMode == NetmodeID.Server)
-                {
-                    StateSyncTimer++;
-                    if (StateSyncTimer >= 2)
-                    {
-                        StateSyncTimer = 0;
-                        RovaProjectileLink.SyncState(Projectile);
-                    }
-                }
-            }
+            bool autoSweepComplete = UpdateAim(player);
 
             Vector2 direction = CurrentAngle.ToRotationVector2();
-            bool hasSolidSurface = TryScanForTileContact(
+            bool hasSolidSurface = TryScanForSurfaceContact(
                 Projectile.Center,
                 direction,
                 MaxBeamLength,
@@ -649,9 +612,7 @@ namespace SariaMod.Items.Ruby
             BeamLength = hasSolidSurface
                 ? contactDistance
                 : MaxBeamLength;
-            float travelSpeed = BeamStartupTimer < BeamStartupDurationTicks
-                ? BeamStartupTravelSpeed
-                : BeamEstablishedTravelSpeed;
+            float travelSpeed = GetExtensionSpeed(BeamActiveTimer - 1);
             if (BeamStartupTimer < BeamStartupDurationTicks)
                 BeamStartupTimer++;
             BeamTravelLength = Math.Min(BeamLength, BeamTravelLength + travelSpeed);
@@ -664,6 +625,9 @@ namespace SariaMod.Items.Ruby
                 contactTileY,
                 direction);
             EnsureFirePillar();
+            UpdateImpactPulses(player);
+            UpdateMeteorShower(player);
+            EmitCoreFirePulse();
 
             if (!Main.dedServ)
                 UpdateBeamAudioSources();
@@ -677,13 +641,13 @@ namespace SariaMod.Items.Ruby
                         LavaGlobs,
                         Projectile.Center,
                         direction,
-                        BeamTravelLength,
+                        LiquidSafeGlobLength,
                         1,
                         BeamGlobStartDistance,
                         useFireUpgrade2Palette: FireUpgrade2Active,
                         defaultOuterColor: new Color(255, 66, 8, 220));
 
-                RovaLavaGlobVisual.UpdateAlongBeam(LavaGlobs, Projectile.Center, direction, BeamTravelLength);
+                RovaLavaGlobVisual.UpdateAlongBeam(LavaGlobs, Projectile.Center, direction, LiquidSafeGlobLength);
                 UpdateCoreSplashGlobs(direction);
             }
 
@@ -820,6 +784,9 @@ namespace SariaMod.Items.Ruby
                 return;
             }
 
+            if (this is TestingStaffRovaBeam && TestingStaffUISystem.GetAvailableSpawnCount(1) == 0)
+                return;
+
             int parentHandle = RovaProjectileLink.GetHandle(Projectile);
             EndpointProjectileIndex = Projectile.NewProjectile(
                 Projectile.GetSource_FromThis(),
@@ -872,10 +839,17 @@ namespace SariaMod.Items.Ruby
             }
 
             Vector2 direction = CurrentAngle.ToRotationVector2();
+            Vector2 normal = SurfaceNormal.SafeNormalize(-direction);
+            Vector2 visualContactPosition = GetSurfaceContactPosition();
             int tileX = SurfaceContactTileX;
             int tileY = SurfaceContactTileY;
-            Vector2 normal = SurfaceNormal.SafeNormalize(-direction);
-
+            if (SurfaceContactIsLiquid)
+            {
+                // Pillars track a visual contact cell; liquid hits still have no heatable tile.
+                Vector2 contactProbe = visualContactPosition - normal;
+                tileX = (int)Math.Floor(contactProbe.X / 16f);
+                tileY = (int)Math.Floor(contactProbe.Y / 16f);
+            }
             bool newSurfaceContact = !PillarSurfaceContactActive
                 || tileX != LastPillarTileX
                 || tileY != LastPillarTileY
@@ -901,10 +875,13 @@ namespace SariaMod.Items.Ruby
             if (!newSurfaceContact || activePillarCount >= MaxFirePillars)
                 return;
 
+            if (this is TestingStaffRovaBeam && TestingStaffUISystem.GetAvailableSpawnCount(1) == 0)
+                return;
+
             int parentHandle = RovaProjectileLink.GetHandle(Projectile);
             int pillarIndex = Projectile.NewProjectile(
                 Projectile.GetSource_FromThis(),
-                SurfaceContactPosition,
+                visualContactPosition,
                 normal,
                 ModContent.ProjectileType<RovaFirePillar>(),
                 0,
@@ -920,7 +897,8 @@ namespace SariaMod.Items.Ruby
                         Projectile.owner,
                         parentHandle,
                         CenterEpoch,
-                        ShotSequence);
+                        ShotSequence,
+                        SurfaceContactIsLiquid);
 
                 FirePillarProjectileIndices.Add(pillarIndex);
 
@@ -997,16 +975,16 @@ namespace SariaMod.Items.Ruby
             Projectile.timeLeft = 2;
             BeamFadeTimer++;
 
-            if (AutoSweepMode && TryGetOwnedZtargetAngle(out float ztargetAngle))
+            if (AutoSweepMode && (TryGetOwnedGuideAngle(out float cursorAngle)
+                || TryGetOwnedZtargetAngle(out cursorAngle)))
             {
                 AutoSweepMode = false;
                 Projectile.ai[1] = 0f;
                 if (Main.netMode != NetmodeID.MultiplayerClient)
                     RovaProjectileLink.SyncState(Projectile);
-                TurnToward(ztargetAngle, ManualTurnSpeed);
+                TurnToward(cursorAngle, ManualTurnSpeed);
             }
-
-            if (AutoSweepMode)
+            else if (AutoSweepMode)
             {
                 // Self-controlled beams keep sweeping while they taper out.
                 CurrentAngle += GetAutoTurnSpeedForTick(AutoSweepTimer);
@@ -1017,7 +995,7 @@ namespace SariaMod.Items.Ruby
             }
 
             Vector2 direction = CurrentAngle.ToRotationVector2();
-            bool hasSolidSurface = TryScanForTileContact(
+            bool hasSolidSurface = TryScanForSurfaceContact(
                 Projectile.Center,
                 direction,
                 MaxBeamLength,
@@ -1049,7 +1027,7 @@ namespace SariaMod.Items.Ruby
                     LavaGlobs,
                     Projectile.Center,
                     direction,
-                    BeamTravelLength);
+                    LiquidSafeGlobLength);
 
                 float visualAlpha = GetBeamVisualAlpha();
                 for (float d = 0f; d < BeamTravelLength; d += 100f)
@@ -1064,7 +1042,7 @@ namespace SariaMod.Items.Ruby
 
             if (BeamFadeTimer >= BeamFadeOutTicks)
             {
-                if (Main.netMode == NetmodeID.MultiplayerClient)
+                if (Main.netMode == NetmodeID.MultiplayerClient && this is not TestingStaffRovaBeam)
                 {
                     Projectile.friendly = false;
                     Projectile.timeLeft = 2;
@@ -1077,11 +1055,69 @@ namespace SariaMod.Items.Ruby
             }
         }
 
+        private bool UpdateAim(Player player)
+        {
+            if (this is TestingStaffRovaBeam)
+            {
+                CurrentAngle = -MathHelper.PiOver2; AutoSweepMode = false; Projectile.ai[1] = 0;
+                return false;
+            }
+            bool angleChanged = false;
+            bool autoSweepComplete = false;
+
+            if (TryGetOwnedGuideAngle(out float cursorAngle)
+                || TryGetOwnedZtargetAngle(out cursorAngle))
+            {
+                // Both cursors take over this shot's sweep. When the cursor goes
+                // away, retain the last heading just like the red marker does.
+                if (Projectile.ai[1] > 0f || AutoSweepMode)
+                {
+                    Projectile.ai[1] = 0f;
+                    AutoSweepMode = false;
+                    if (Main.netMode != NetmodeID.MultiplayerClient)
+                        RovaProjectileLink.SyncState(Projectile);
+                }
+
+                if (BeamActiveTimer <= 1)
+                {
+                    // A marker already present at launch defines the initial
+                    // heading. Later cursor movement keeps the normal turn rate.
+                    angleChanged = Math.Abs(MathHelper.WrapAngle(cursorAngle - CurrentAngle)) > 0.001f;
+                    CurrentAngle = cursorAngle;
+                }
+                else
+                    angleChanged = TurnToward(cursorAngle, ManualTurnSpeed);
+            }
+            else if (Projectile.ai[1] > 0f)
+            {
+                float rotationSpeed = GetAutoTurnSpeedForTick(AutoSweepTimer);
+                float rotationStep = Math.Min(rotationSpeed, Projectile.ai[1]);
+                CurrentAngle += rotationStep;
+                Projectile.ai[1] = Math.Max(0f, Projectile.ai[1] - rotationStep);
+                AutoSweepTimer++;
+                angleChanged = true;
+                autoSweepComplete = Projectile.ai[1] <= 0f;
+            }
+            else if (TryGetManualTargetAngle(player, out float targetAngle))
+            {
+                angleChanged = TurnToward(targetAngle, ManualTurnSpeed);
+            }
+
+            if (angleChanged && Main.netMode == NetmodeID.Server)
+            {
+                StateSyncTimer++;
+                if (StateSyncTimer >= 2)
+                {
+                    StateSyncTimer = 0;
+                    RovaProjectileLink.SyncState(Projectile);
+                }
+            }
+
+            return autoSweepComplete;
+        }
+
         private bool TryGetManualTargetAngle(Player player, out float targetAngle)
         {
-            if (TryGetOwnedZtargetAngle(out targetAngle))
-                return true;
-
             if (player.HasMinionAttackTargetNPC)
             {
                 NPC targetNpc = Main.npc[player.MinionAttackTargetNPC];
@@ -1090,6 +1126,19 @@ namespace SariaMod.Items.Ruby
                     targetAngle = (targetNpc.Center - Projectile.Center).ToRotation();
                     return true;
                 }
+            }
+
+            targetAngle = CurrentAngle;
+            return false;
+        }
+
+        private bool TryGetOwnedGuideAngle(out float targetAngle)
+        {
+            if (Projectile.TryGetOwnedZtargetRealTarget(MaxBeamLength, out Vector2 targetCenter)
+                && Vector2.DistanceSquared(Projectile.Center, targetCenter) > 0.0001f)
+            {
+                targetAngle = (targetCenter - Projectile.Center).ToRotation();
+                return true;
             }
 
             targetAngle = CurrentAngle;
@@ -1113,13 +1162,13 @@ namespace SariaMod.Items.Ruby
             ZtargetProjectileIndex = -1;
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
-                Projectile projectile = Main.projectile[i];
-                if (projectile.active
-                    && projectile.owner == Projectile.owner
-                    && projectile.ModProjectile is Ztarget4)
+                Projectile candidate = Main.projectile[i];
+                if (candidate.active
+                    && candidate.owner == Projectile.owner
+                    && candidate.ModProjectile is Ztarget4)
                 {
                     ZtargetProjectileIndex = i;
-                    targetAngle = (projectile.Center - Projectile.Center).ToRotation();
+                    targetAngle = (candidate.Center - Projectile.Center).ToRotation();
                     return true;
                 }
             }
@@ -1161,6 +1210,7 @@ namespace SariaMod.Items.Ruby
             SurfaceContactTileY = hasSolidSurface ? contactTileY : -1;
             SurfaceContactReached = hasSolidSurface
                 && BeamTravelLength + 0.01f >= SurfaceContactDistance;
+            UpdateLiquidContactEffects();
         }
 
         /// <summary>
@@ -1350,6 +1400,7 @@ namespace SariaMod.Items.Ruby
         /// </summary>
         private void ApplyBeamHeat()
         {
+            if (SurfaceContactIsLiquid) return;
             int currentTick = (int)Main.GameUpdateCount;
             if (currentTick % 8 != 0) return; // throttle
 
@@ -1371,20 +1422,17 @@ namespace SariaMod.Items.Ruby
 
             TileHeatManager.ApplyBeamImpact(tileX, tileY, TileHeatManager.DefaultHeatDuration, Projectile.owner, Projectile.damage);
 
-            bool impactChanged = tileX != LastHeatTileX || tileY != LastHeatTileY;
-            bool refreshPacket = currentTick - LastHeatPacketTick >= 12;
-            if (Main.netMode == NetmodeID.Server && (impactChanged || refreshPacket))
+            // Every application must reach clients in server order now that a
+            // cold attack between impacts can undo it. Still throttled to 8 ticks.
+            if (Main.netMode == NetmodeID.Server)
             {
                 TileHeatNetworking.SendBeamImpactPacket(tileX, tileY, TileHeatManager.DefaultHeatDuration, Projectile.owner, Projectile.damage);
-                LastHeatPacketTick = currentTick;
             }
-
-            LastHeatTileX = tileX;
-            LastHeatTileY = tileY;
         }
 
         private void ApplyPlayerContactDamage()
         {
+            if (BeamTravelLength <= 0f) return;
             if (Main.netMode == NetmodeID.MultiplayerClient)
                 return;
 
@@ -1413,7 +1461,7 @@ namespace SariaMod.Items.Ruby
                     ref collisionPoint
                 );
 
-                if (!touchingBeam)
+                if (!touchingBeam || IsBeyondLiquidContact(target.Hitbox))
                     continue;
 
                 int hitDirection = beamDir.X >= 0f ? 1 : -1;
@@ -1447,6 +1495,7 @@ namespace SariaMod.Items.Ruby
 
         private void ApplyFriendlyNPCContactDamage()
         {
+            if (BeamTravelLength <= 0f) return;
             if (Main.netMode == NetmodeID.MultiplayerClient)
                 return;
 
@@ -1479,7 +1528,7 @@ namespace SariaMod.Items.Ruby
                     ref collisionPoint
                 );
 
-                if (!touchingBeam)
+                if (!touchingBeam || IsBeyondLiquidContact(target.Hitbox))
                     continue;
 
                 target.buffImmune[ModContent.BuffType<Burning2>()] = false;
@@ -1508,28 +1557,15 @@ namespace SariaMod.Items.Ruby
             return false;
         }
 
-        internal void DrawBodyBehindCore()
-        {
-            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.RovaBeamDraw);
-            DrawMoltenBeamBody(GetBeamVisualAlpha(), GetBeamWidthScale());
-        }
-
         internal void DrawCoreConnectorOverCore()
         {
-            float visualAlpha = GetBeamVisualAlpha();
-            if (visualAlpha <= 0.005f)
-                return;
-
-            Texture2D pixel = TextureAssets.MagicPixel.Value;
-            Vector2 start = Projectile.Center - Main.screenPosition;
-            float length = Math.Min(30f, BeamTravelLength);
-            float pulse = 0.92f + (float)Math.Sin(Main.GameUpdateCount * 0.31f) * 0.08f;
-            float widthScale = GetBeamWidthScale();
-
-            // Only the two yellow layers cross visibly over the core. The
-            // orange edge remains behind the core and appears at its perimeter.
-            DrawBeamLayer(pixel, start, length, 7f * pulse * widthScale, new Color(255, 207, 40) * (0.9f * visualAlpha));
-            DrawBeamLayer(pixel, start, length, 3.5f * pulse * widthScale, new Color(255, 239, 86) * visualAlpha);
+            using var performanceScope = PerformanceProfiler.Measure(PerformanceCategory.RovaBeamDraw);
+            float alpha = SpriteAlpha;
+            if (alpha <= 0f || BeamTravelLength <= 0f) return;
+            float widthScale = SpriteWidthScale;
+            float length = Math.Min(NarrowBodyLength, SpriteBodyEnd(widthScale));
+            DrawSpriteBodyLayers(1, 0f, length, widthScale, alpha);
+            RovaBeamSpriteVisual.DrawCenter(Projectile.Center, CurrentAngle, widthScale, alpha, BeamActiveTimer, Projectile.identity);
         }
 
         internal void DrawEffectsOverCore()
@@ -1540,6 +1576,7 @@ namespace SariaMod.Items.Ruby
             if (visualAlpha <= 0.005f)
                 return;
 
+            RovaLavaGlobVisual.RemoveLiquidGlobs(LavaGlobs);
             DrawCoreSplashGlobs(visualAlpha);
             if (FireUpgrade2Active)
             {
@@ -1562,9 +1599,10 @@ namespace SariaMod.Items.Ruby
 
         internal Vector2 GetBeamEndpointPosition()
         {
-            // The historical tile scan intentionally samples inside the hit
-            // tile. Keep collision behavior unchanged, but place the visible
-            // rounded head on the resolved tile face so it cannot be buried.
+            if (HasLiquidContact)
+                return LiquidImpactVisualPosition;
+
+            // The surface head and its molten cover share this contact anchor.
             if (SurfaceContactReached)
                 return SurfaceContactPosition;
 
@@ -1578,9 +1616,7 @@ namespace SariaMod.Items.Ruby
 
         internal Vector2 GetSurfaceContactPosition()
         {
-            return SurfaceContactReached
-                ? SurfaceContactPosition
-                : GetBeamEndpointPosition();
+            return GetBeamEndpointPosition();
         }
 
         internal Vector2 GetSurfaceNormal()
@@ -1596,8 +1632,10 @@ namespace SariaMod.Items.Ruby
 
         internal bool HasSurfaceContact()
         {
-            return SurfaceContactReached;
+            return SurfaceContactReached && !SurfaceContactIsLiquid;
         }
+
+        internal bool HasVisualSurfaceContact() => SurfaceContactReached;
 
         internal float GetBeamEndpointAlpha()
         {
@@ -1606,25 +1644,23 @@ namespace SariaMod.Items.Ruby
 
         internal float GetBeamEndpointWidthScale()
         {
-            return GetBeamWidthScale();
+            return SpriteWidthScale;
         }
 
         internal bool IsBeamEnding => BeamEnding;
+        internal int CoreFadeElapsedTicks => BeamEnding ? BeamFadeTimer : 0;
+        internal float CoreFadeProgress => BeamEnding
+            ? MathHelper.Clamp(BeamFadeTimer / (float)BeamFadeOutTicks, 0f, 1f)
+            : 0f;
 
-        private void DrawMoltenBeamBody(float visualAlpha, float widthScale)
+        private void DrawMoltenBeamBody(float visualAlpha, float widthScale,
+            float from = 0f, float to = float.MaxValue)
         {
             if (visualAlpha <= 0.005f)
                 return;
 
-            Texture2D pixel = TextureAssets.MagicPixel.Value;
-            Vector2 start = Projectile.Center - Main.screenPosition;
-            float pulse = 0.92f + (float)Math.Sin(Main.GameUpdateCount * 0.31f) * 0.08f;
-
-            // Every beam layer starts at the exact yellow nucleus. There is no
-            // separate rounded cap, so the overlap stays seamless and narrow.
-            DrawBeamLayer(pixel, start, BeamTravelLength, 14f * pulse * widthScale, new Color(255, 148, 10) * (0.94f * visualAlpha));
-            DrawBeamLayer(pixel, start, BeamTravelLength, 8f * pulse * widthScale, new Color(255, 205, 38) * (0.98f * visualAlpha));
-            DrawBeamLayer(pixel, start, BeamTravelLength, 3.5f * pulse * widthScale, new Color(255, 239, 86) * visualAlpha);
+            float endDistance = Math.Min(SpriteBodyEnd(widthScale), to);
+            DrawSpriteBodyLayers(2, Math.Max(0f, from), endDistance, widthScale, visualAlpha);
         }
 
         private void UpdateCoreSplashGlobs(Vector2 beamDirection, bool allowSpawn = true)
@@ -1747,6 +1783,9 @@ namespace SariaMod.Items.Ruby
                 Vector2 position = glob.Position - Main.screenPosition;
                 float size = glob.Size * MathHelper.Lerp(1f, 0.62f, progress);
 
+                if (Items.Sapphire.WaterBallLiquidSystem.IntersectsExtinguishingLiquid(
+                    glob.Position - new Vector2(size), glob.Position + new Vector2(size))) continue;
+
                 RovaLavaGlobVisual.DrawSoftGlob(pixel, position, size, glob.Color * (envelope * visualAlpha));
                 RovaLavaGlobVisual.DrawSoftGlob(
                     pixel,
@@ -1789,28 +1828,6 @@ namespace SariaMod.Items.Ruby
             return MathHelper.Lerp(1f, 0.05f, progress);
         }
 
-        private void DrawBeamLayer(Texture2D pixel, Vector2 start, float length, float width, Color color)
-        {
-            DrawBeamSegment(pixel, start, length, width, color);
-        }
-
-        private void DrawBeamSegment(Texture2D pixel, Vector2 start, float length, float width, Color color)
-        {
-            if (length <= 0f || width <= 0f)
-                return;
-
-            Main.spriteBatch.Draw(
-                pixel,
-                start,
-                new Rectangle(0, 0, 1, 1),
-                color,
-                CurrentAngle,
-                new Vector2(0f, 0.5f),
-                new Vector2(length, width),
-                SpriteEffects.None,
-                0f);
-        }
-
         internal void ConfigureLifecycle(
             int centerIdentity,
             int centerEpoch,
@@ -1846,6 +1863,9 @@ namespace SariaMod.Items.Ruby
             AutoSweepMode = remainingSweepRadians > 0f;
             BeamFadeTimer = 0;
             BeamActiveTimer = 0;
+            LastImpactPulseSequence = 0;
+            ResetMeteorShower();
+            lastCoreFirePulse = 0;
             BeamStartupTimer = 0;
             AutoSweepTimer = 0;
             StateSyncTimer = 0;
@@ -1865,6 +1885,8 @@ namespace SariaMod.Items.Ruby
             SurfaceNormal = -Vector2.UnitY;
             SurfaceContactTileX = -1;
             SurfaceContactTileY = -1;
+            SurfaceContactIsLiquid = false;
+            LiquidSizzle.StopImmediate();
             BeamLength = 0f;
             BeamTravelLength = 0f;
             Projectile.localAI[0] = 0f;
@@ -1959,6 +1981,7 @@ namespace SariaMod.Items.Ruby
 
         public override void Kill(int timeLeft)
         {
+            LiquidSizzle.StopImmediate();
             RovaLavaGlobVisual.ClearAndRecycle(LavaGlobs);
 
             if (!Main.dedServ && BeamLoopSound.IsPlaying)

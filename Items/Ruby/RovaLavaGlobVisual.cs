@@ -378,6 +378,22 @@ namespace SariaMod.Items.Ruby
             }
         }
 
+        internal static void RemoveLiquidGlobs(List<RovaLavaGlob> globs)
+        {
+            for (int i = globs.Count - 1; i >= 0; i--)
+            {
+                RovaLavaGlob glob = globs[i];
+                Vector2 min = GetWorldPosition(glob), max = min;
+                if (glob.Trail != null)
+                    foreach (Vector2 point in glob.Trail)
+                    { min = Vector2.Min(min, point); max = Vector2.Max(max, point); }
+                Vector2 padding = new Vector2(Math.Max(glob.MaxSize, 5));
+                if (!Items.Sapphire.WaterBallLiquidSystem.IntersectsExtinguishingLiquid(min - padding, max + padding)) continue;
+                RecycleTrail(glob.Trail);
+                globs.RemoveAt(i);
+            }
+        }
+
         public static void ClearAndRecycle(List<RovaLavaGlob> globs)
         {
             if (globs == null)

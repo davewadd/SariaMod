@@ -16,6 +16,8 @@ namespace SariaMod.Netcode.SariaSoundSync
         Step2 = 4,
         IceBarrier1 = 5,
         IceBarrier2 = 6,
+        WaterDash = 7,
+        WaterLeap = 8,
     }
 
     public static class SariaSoundSyncMessage
@@ -62,6 +64,8 @@ namespace SariaMod.Netcode.SariaSoundSync
                 SariaSoundId.Step2 => new SoundStyle("SariaMod/Sounds/Step2"),
                 SariaSoundId.IceBarrier1 => SoundID.Item20,
                 SariaSoundId.IceBarrier2 => SoundID.Item28,
+                SariaSoundId.WaterDash => new SoundStyle("SariaMod/Sounds/Water2") { Volume = 0.55f, Pitch = 0.15f },
+                SariaSoundId.WaterLeap => SoundID.Splash,
                 _ => default
             };
 

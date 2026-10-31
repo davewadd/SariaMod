@@ -1,27 +1,54 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using ReLogic.Content;
+using SariaMod.Dusts;
 using System;
 using System.Collections.Generic;
 using Terraria;
-using Terraria.GameContent;
 using Terraria.ModLoader;
 
 namespace SariaMod.Items.Ruby
 {
-    /// <summary>
-    /// Procedural lava body for RovaCenter. The surface is sampled as a shaded
-    /// sphere with animated, domain-warped lava bands so it has real depth
-    /// without relying on a texture.
-    /// </summary>
+    /// <summary>Draws the hand-edited core layers, ribbon echo and charge entrance.</summary>
     internal static class RovaLavaCoreVisual
     {
-        private const float CoreRadius = 30f;
+        private static readonly Asset<Texture2D>[] Layers = new Asset<Texture2D>[6];
+        private static readonly string[] LayerNames = { "1", "2", "3", "4", "5", "3.5" };
+        private static readonly int[] DrawOrder = { 0, 1, 5, 2, 3, 4 };
+        private static readonly Texture2D[] SoftenedLayers = new Texture2D[2];
         private static readonly Dictionary<int, LavaCoreState> States = new Dictionary<int, LavaCoreState>();
+
+        internal static void PrepareAssets()
+        {
+            if (Main.dedServ) return;
+            for (int layer = 0; layer < Layers.Length; layer++)
+            {
+                Layers[layer] ??= ModContent.Request<Texture2D>(
+                    "SariaMod/Items/Ruby/RovaLayer" + LayerNames[layer], AssetRequestMode.ImmediateLoad);
+                Texture2D texture = Layers[layer].Value;
+                if (layer < SoftenedLayers.Length)
+                {
+                    if (SoftenedLayers[layer] == null || SoftenedLayers[layer].IsDisposed)
+                        SoftenedLayers[layer] = RovaCoreLayerEdges.CreateTexture(texture);
+                }
+                else
+                    RovaCoreFlameFlicker.PrepareMask(texture, layer);
+            }
+            RovaCoreLayerWarp.PrepareAssets();
+            RovaCoreHeatVisual.PrepareAssets();
+            RovaBeamSpriteVisual.PrepareAssets();
+            RovaVisualAssets.TryGetSoftGlobFrame(1, out _, out _);
+        }
 
         private sealed class LavaCoreState
         {
+            public int Owner;
+            public int Identity;
             public int Age;
-            public float Phase;
+            public int LastBurstShotSequence = -1;
+            public int BeamFadeStartAge = -1;
+            public readonly RovaCoreRibbonMotion Ribbons = new RovaCoreRibbonMotion();
+            public readonly RovaCoreHeatVisual Heat = new RovaCoreHeatVisual();
         }
 
         public static void Update(Projectile projectile)
@@ -29,9 +56,27 @@ namespace SariaMod.Items.Ruby
             if (Main.dedServ)
                 return;
 
-            LavaCoreState state = GetState(projectile.whoAmI);
+            LavaCoreState state = GetState(projectile);
             state.Age++;
-            state.Phase += 0.06f;
+            RovaCenter rova = projectile.ModProjectile as RovaCenter;
+            state.Ribbons.Update(state.Age, rova?.CoreVisualChargeTimer ?? state.Age,
+                rova?.CoreVisualCharging ?? true, rova?.CoreVisualForming ?? true,
+                rova?.CoreVisualResting ?? false, rova?.CoreVisualCooldownTicks ?? 0,
+                rova?.CoreVisualPrechargeTicks ?? 0);
+            var heatPose = RovaCoreLayerAnimation.GetPose(1, state.Age,
+                rova?.CoreVisualChargeTimer ?? state.Age, rova?.CoreVisualCharging ?? true,
+                rova?.CoreVisualForming ?? true);
+            state.Heat.Update(projectile.Center, heatPose.Scale, heatPose.Opacity);
+
+            if (projectile.ModProjectile is RovaCenter center
+                && center.CoreVisualCharging
+                && center.CoreVisualChargeTimer >= RovaCoreLayerAnimation.StarBurstStartTicks
+                && center.CoreVisualChargeTimer < RovaCoreLayerAnimation.StarSettleTicks
+                && state.LastBurstShotSequence != center.BeamShotSequenceValue)
+            {
+                state.LastBurstShotSequence = center.BeamShotSequenceValue;
+                SpawnStarFlames(projectile.Center);
+            }
 
             float sunlightPulse = 0.88f + (float)Math.Sin(state.Age * 0.055f) * 0.12f;
             Lighting.AddLight(
@@ -40,28 +85,91 @@ namespace SariaMod.Items.Ruby
         }
 
         public static void Draw(Projectile projectile)
+            => Draw(projectile, projectile.Center - Main.screenPosition);
+
+        public static void Draw(Projectile projectile, RovaBeam beam)
+            => Draw(projectile, projectile.Center - Main.screenPosition, beam);
+
+        internal static void Draw(Projectile projectile, Vector2 center)
+            => Draw(projectile, center, null);
+
+        internal static void Draw(Projectile projectile, Vector2 center, RovaBeam beam)
         {
             if (Main.dedServ)
                 return;
 
-            LavaCoreState state = GetState(projectile.whoAmI);
-            Texture2D pixel = TextureAssets.MagicPixel.Value;
-            Vector2 center = projectile.Center - Main.screenPosition;
-            float goldenPulse = 0.5f + 0.5f * (float)Math.Sin(state.Age * 0.055f);
+            LavaCoreState state = GetState(projectile);
+            RovaCenter rova = projectile.ModProjectile as RovaCenter;
+            int chargeTimer = rova?.CoreVisualChargeTimer ?? state.Age;
+            bool charging = rova?.CoreVisualCharging ?? true;
+            bool initialFormation = rova?.CoreVisualForming ?? true;
+            if (charging)
+                state.BeamFadeStartAge = -1;
+            else if (beam?.IsBeamEnding == true)
+                state.BeamFadeStartAge = state.Age - beam.CoreFadeElapsedTicks;
+            // The beam can retire after the center's AI ran, before cooldown advances.
+            bool continuingFade = beam == null && !charging && state.BeamFadeStartAge >= 0;
+            float fadeProgress = beam?.CoreFadeProgress ?? (rova?.CoreVisualResting == true ? 1f : 0f);
+            if (continuingFade)
+                fadeProgress = 1f;
+            float beamAlpha = beam?.GetBeamEndpointAlpha() ?? (1f - fadeProgress);
+            int ringFadeTicks = beam?.CoreFadeElapsedTicks
+                ?? (rova?.CoreVisualResting == true ? RovaBeam.BeamFadeOutTicks + rova.CoreVisualCooldownTicks : 0);
+            if (continuingFade)
+                ringFadeTicks = Math.Max(ringFadeTicks, state.Age - state.BeamFadeStartAge);
 
-            DrawAnimatedSeekerCore(center, state.Age, state.Phase, goldenPulse);
-            DrawFlowingSpiralRibbons(pixel, center, state.Phase, goldenPulse);
-            float furnaceRadius = MathHelper.Lerp(5.4f, 8.2f, goldenPulse);
-            RovaLavaGlobVisual.DrawSoftGlob(
-                pixel,
-                center,
-                furnaceRadius,
-                new Color(255, 211, 42) * MathHelper.Lerp(0.74f, 0.96f, goldenPulse));
-            RovaLavaGlobVisual.DrawSoftGlob(
-                pixel,
-                center,
-                furnaceRadius * 0.52f,
-                new Color(255, 252, 196) * MathHelper.Lerp(0.78f, 1f, goldenPulse));
+            foreach (int layer in DrawOrder)
+            {
+                if (layer == 5)
+                {
+                    var heatPose = RovaCoreLayerAnimation.GetPose(1, state.Age, chargeTimer, charging, initialFormation);
+                    state.Heat.Draw(projectile.Center, center, heatPose.Scale, heatPose.Opacity, state.Age);
+                }
+                // The wide beam and traveling impacts stay behind layer 4, including during its fade.
+                if (layer == 3)
+                    beam?.DrawBodyUnderLayerFour();
+                RovaCoreLayerAnimation.LayerPose pose = RovaCoreLayerAnimation.GetPose(
+                    layer == 5 ? 2 : layer, state.Age, chargeTimer, charging, initialFormation);
+                if (layer == 2 || layer == 5)
+                {
+                    float entranceRotation = pose.Rotation - state.Age * 0.014f;
+                    pose = new RovaCoreLayerAnimation.LayerPose(
+                        (layer == 5 ? state.Ribbons.EchoRotation : state.Ribbons.Rotation) + entranceRotation,
+                        pose.Scale * (layer == 5 ? state.Ribbons.DarkScale : state.Ribbons.BrightScale),
+                        pose.Opacity * (layer == 5 ? state.Ribbons.DarkOpacity : state.Ribbons.BrightOpacity));
+                }
+                pose = RovaCoreLayerAnimation.ApplyBeamFade(layer, pose, fadeProgress, beamAlpha,
+                    ringFadeTicks / (float)RovaCoreLayerAnimation.RingFadeTicks);
+                if (pose.Opacity <= 0f || pose.Scale <= 0f)
+                    continue;
+
+                Layers[layer] ??= ModContent.Request<Texture2D>(
+                    "SariaMod/Items/Ruby/RovaLayer" + LayerNames[layer], AssetRequestMode.ImmediateLoad);
+                Texture2D texture = Layers[layer].Value;
+                if (layer < SoftenedLayers.Length)
+                {
+                    if (SoftenedLayers[layer] == null || SoftenedLayers[layer].IsDisposed)
+                        SoftenedLayers[layer] = RovaCoreLayerEdges.CreateTexture(texture);
+                    texture = SoftenedLayers[layer];
+                    if (layer == 0)
+                        RovaCoreLayerWarp.DrawOuterRing(Main.spriteBatch, texture, center, pose, state.Age);
+                    else
+                        RovaCoreLayerWarp.Draw(Main.spriteBatch, texture, center, pose, state.Age, layer);
+                    continue;
+                }
+                Main.spriteBatch.Draw(
+                    texture,
+                    center,
+                    null,
+                    Color.White * pose.Opacity,
+                    pose.Rotation,
+                    new Vector2(texture.Width * 0.5f, texture.Height * 0.5f),
+                    pose.Scale,
+                    SpriteEffects.None,
+                    0f);
+                RovaCoreFlameFlicker.Draw(Main.spriteBatch, texture, center, pose, layer,
+                    projectile.identity, state.Age);
+            }
         }
 
         public static void Remove(int projectileIndex)
@@ -69,148 +177,46 @@ namespace SariaMod.Items.Ruby
             States.Remove(projectileIndex);
         }
 
-        private static void DrawAnimatedSeekerCore(
-            Vector2 center,
-            int age,
-            float flowTime,
-            float goldenPulse)
+        internal static void Unload()
         {
-            const int frameCount = 8;
-            const int frameDuration = 3;
-            Texture2D texture = TextureAssets.Projectile[ModContent.ProjectileType<RubyPsychicSeeker>()].Value;
-            int frameHeight = texture.Height / frameCount;
-            int frame = age / frameDuration % frameCount;
-            Rectangle source = new Rectangle(0, frame * frameHeight, texture.Width, frameHeight);
-            Vector2 origin = new Vector2(texture.Width * 0.5f, frameHeight * 0.5f);
-            float scale = MathHelper.Lerp(1.78f, 1.9f, goldenPulse);
-            float rotation = flowTime * 0.62f;
-
-            // Four quarter-turned samples average the deliberately lopsided
-            // seeker artwork into a stable circular orb while retaining its
-            // hand-drawn lava texture and animated edge.
-            for (int sample = 0; sample < 4; sample++)
+            States.Clear();
+            Array.Clear(Layers, 0, Layers.Length);
+            RovaCoreLayerWarp.Unload();
+            RovaCoreFlameFlicker.Unload();
+            RovaCoreHeatVisual.Unload();
+            RovaBeamSpriteVisual.Unload();
+            for (int layer = 0; layer < SoftenedLayers.Length; layer++)
             {
-                float sampleRotation = rotation + sample * MathHelper.PiOver2;
-                Main.spriteBatch.Draw(
-                    texture,
-                    center,
-                    source,
-                    new Color(255, 92, 8, 88) * 0.34f,
-                    sampleRotation,
-                    origin,
-                    scale * 1.1f,
-                    SpriteEffects.None,
-                    0f);
-
-                Main.spriteBatch.Draw(
-                    texture,
-                    center,
-                    source,
-                    Color.White * 0.42f,
-                    sampleRotation,
-                    origin,
-                    scale,
-                    SpriteEffects.None,
-                    0f);
+                SoftenedLayers[layer]?.Dispose();
+                SoftenedLayers[layer] = null;
             }
         }
 
-        private static void DrawFlowingSpiralRibbons(
-            Texture2D pixel,
-            Vector2 center,
-            float flowTime,
-            float goldenPulse)
+        private static void SpawnStarFlames(Vector2 center)
         {
-            const int armCount = 3;
-            const int segmentCount = 48;
-            float outerRadius = CoreRadius * 0.79f;
-            float innerRadius = 3.5f;
-
-            for (int arm = 0; arm < armCount; arm++)
+            const int count = 16;
+            float offset = Main.rand.NextFloat(MathHelper.TwoPi);
+            for (int i = 0; i < count; i++)
             {
-                float armOffset = arm * MathHelper.TwoPi / armCount;
-                for (int segment = 0; segment < segmentCount; segment++)
-                {
-                    float progressA = segment / (float)segmentCount;
-                    float progressB = (segment + 1f) / segmentCount;
-                    float dash = 0.5f + 0.5f * (float)Math.Sin(
-                        (progressA - flowTime * 0.2f) * MathHelper.TwoPi * 4f + arm * 0.8f);
-                    if (dash < 0.28f)
-                        continue;
-
-                    float angleA = armOffset
-                        + progressA * 4.9f
-                        + flowTime * 1.18f
-                        + (float)Math.Sin(progressA * 8f + flowTime) * 0.08f;
-                    float angleB = armOffset
-                        + progressB * 4.9f
-                        + flowTime * 1.18f
-                        + (float)Math.Sin(progressB * 8f + flowTime) * 0.08f;
-                    float radiusA = MathHelper.Lerp(outerRadius, innerRadius, progressA);
-                    float radiusB = MathHelper.Lerp(outerRadius, innerRadius, progressB);
-                    Vector2 pointA = center + angleA.ToRotationVector2() * radiusA;
-                    Vector2 pointB = center + angleB.ToRotationVector2() * radiusB;
-                    Color color = LerpColor(
-                        new Color(255, 92, 3),
-                        new Color(255, 238, 92),
-                        MathHelper.Clamp(progressA * 1.12f, 0f, 1f));
-                    float alpha = MathHelper.Lerp(0.28f, 0.72f, dash)
-                        * MathHelper.Lerp(0.82f, 1f, goldenPulse);
-                    float width = MathHelper.Lerp(2.2f, 4.1f, progressA);
-
-                    DrawRibbonSegment(pixel, pointA, pointB, width, color * alpha);
-                    if (progressA > 0.58f)
-                    {
-                        DrawRibbonSegment(
-                            pixel,
-                            pointA,
-                            pointB,
-                            width * 0.38f,
-                            new Color(255, 249, 177) * (alpha * 0.72f));
-                    }
-                }
+                float angle = offset + i * MathHelper.TwoPi / count + Main.rand.NextFloat(-0.08f, 0.08f);
+                Vector2 direction = angle.ToRotationVector2();
+                Vector2 velocity = direction * Main.rand.NextFloat(2.4f, 4.8f)
+                    + direction.RotatedBy(MathHelper.PiOver2) * 0.6f;
+                Dust flame = Dust.NewDustPerfect(center + direction * 2f,
+                    ModContent.DustType<FlameDust2>(), velocity);
+                flame.velocity = velocity;
+                flame.scale = Main.rand.NextFloat(1.1f, 1.65f);
+                flame.noGravity = true;
             }
         }
 
-        private static void DrawRibbonSegment(
-            Texture2D pixel,
-            Vector2 start,
-            Vector2 end,
-            float width,
-            Color color)
+        private static LavaCoreState GetState(Projectile projectile)
         {
-            Vector2 segment = end - start;
-            if (segment.LengthSquared() < 0.1f)
-                return;
-
-            Main.spriteBatch.Draw(
-                pixel,
-                start,
-                new Rectangle(0, 0, 1, 1),
-                color,
-                segment.ToRotation(),
-                new Vector2(0f, 0.5f),
-                new Vector2(segment.Length(), width),
-                SpriteEffects.None,
-                0f);
-        }
-
-        private static Color LerpColor(Color from, Color to, float amount)
-        {
-            amount = MathHelper.Clamp(amount, 0f, 1f);
-            return new Color(
-                (byte)MathHelper.Lerp(from.R, to.R, amount),
-                (byte)MathHelper.Lerp(from.G, to.G, amount),
-                (byte)MathHelper.Lerp(from.B, to.B, amount),
-                255);
-        }
-
-        private static LavaCoreState GetState(int projectileIndex)
-        {
-            if (!States.TryGetValue(projectileIndex, out LavaCoreState state))
+            if (!States.TryGetValue(projectile.whoAmI, out LavaCoreState state)
+                || state.Owner != projectile.owner || state.Identity != projectile.identity)
             {
-                state = new LavaCoreState();
-                States[projectileIndex] = state;
+                state = new LavaCoreState { Owner = projectile.owner, Identity = projectile.identity };
+                States[projectile.whoAmI] = state;
             }
 
             return state;

@@ -4,6 +4,7 @@ using System.Globalization;
 using Terraria;
 using Terraria.ID;
 using SariaMod.Diagnostics;
+using SariaMod.Performance;
 
 namespace SariaMod.Items.Strange
 {
@@ -42,6 +43,7 @@ namespace SariaMod.Items.Strange
         private bool _followTraceStartFollow;
         private bool _followTraceStartCursed;
         private bool _followTraceStartLinkCable;
+        private bool _followTraceStartManual;
         private bool _followTraceStartActive;
         private bool _followTraceStartProbesActive;
         private ulong _followTraceStartTick;
@@ -50,19 +52,26 @@ namespace SariaMod.Items.Strange
         private int _followTraceStartPathCount;
         private int _followTraceStartPathIndex;
         private SariaDetectorApplyDiagnostics _lastProbeApplyDiagnostics;
+        // Set only by an actual wall velocity correction in Saria.AI. The native
+        // wet movement pass receives velocity captured before AI, so this one-frame
+        // marker lets the boundary hook replace only the blocked X component.
+        private int _nativeWallBlockedDirection;
 
         private bool IsRemoteClient =>
             Main.netMode == NetmodeID.MultiplayerClient
             && Main.myPlayer != Projectile.owner;
 
         private bool IsRemoteFollowClient =>
-            IsRemoteClient && (Follow || _linkCableFollow);
+            IsRemoteClient && OwnerDrivenMovement;
 
         private string RemoteFollowMode =>
-            GetFollowMode(Follow, _linkCableFollow);
+            GetFollowMode(Follow, _linkCableFollow, _linkCableManual);
 
-        private static string GetFollowMode(bool follow, bool linkCable)
+        private static string GetFollowMode(bool follow, bool linkCable, bool manual)
         {
+            if (manual)
+                return "LINK_CABLE_MANUAL";
+
             return follow && linkCable
                 ? "FOLLOW+LINK_CABLE"
                 : follow
@@ -138,12 +147,44 @@ namespace SariaMod.Items.Strange
             _followTraceStartFollow = Follow;
             _followTraceStartCursed = Cursed;
             _followTraceStartLinkCable = _linkCableFollow;
-            _followTraceStartActive = Follow || _linkCableFollow;
+            _followTraceStartManual = _linkCableManual;
+            _followTraceStartActive = OwnerDrivenMovement;
             _followTraceStartProbesActive = ProbesActive;
             _followTraceStartPosition = Projectile.position;
             _followTraceStartVelocity = Projectile.velocity;
             _followTraceStartPathCount = _followPath.Count;
             _followTraceStartPathIndex = _followPathIndex;
+        }
+
+        internal Vector2 CorrectNativeMovementInput(Vector2 savedVelocity, bool wet)
+        {
+            // A projectile can reach this boundary more than once in a native
+            // update path. Consume the AI result on the first boundary call so a
+            // later call cannot apply the same correction a second time.
+            int blockedDirection = _nativeWallBlockedDirection;
+            _nativeWallBlockedDirection = 0;
+
+            if (wet
+                && blockedDirection != 0
+                && Math.Sign(savedVelocity.X) == blockedDirection)
+            {
+                savedVelocity.X = Projectile.velocity.X;
+            }
+            return savedVelocity;
+        }
+
+        internal void RecordNativeWallCorrection(Vector2 velocityBefore, Vector2 velocityAfter)
+        {
+            if (_followPath.Count != 0
+                || Math.Abs(velocityBefore.X - velocityAfter.X) <= 0.0001f
+                || Math.Abs(velocityAfter.X) > 0.0025f)
+            {
+                return;
+            }
+
+            int blockedDirection = Math.Sign(velocityBefore.X);
+            if (blockedDirection != 0)
+                _nativeWallBlockedDirection = blockedDirection;
         }
 
         internal uint PrepareFollowDiagnosticSendSequence()
@@ -165,7 +206,7 @@ namespace SariaMod.Items.Strange
         {
             if (Main.netMode == NetmodeID.Server
                 || Main.myPlayer != Projectile.owner
-                || !(Follow || _linkCableFollow))
+                || !OwnerDrivenMovement)
             {
                 return;
             }
@@ -201,7 +242,7 @@ namespace SariaMod.Items.Strange
             if (Main.netMode == NetmodeID.Server)
                 return;
 
-            bool active = Follow || _linkCableFollow;
+            bool active = OwnerDrivenMovement;
             if (!_followTraceStartActive && !active)
                 return;
 
@@ -228,7 +269,7 @@ namespace SariaMod.Items.Strange
                 "AI_TICK",
                 $"tick={Main.GameUpdateCount}|startTick={_followTraceStartTick}|projectile={Projectile.whoAmI}|"
                 + $"identity={Projectile.identity}|owner={Projectile.owner}|"
-                + $"startMode={GetFollowMode(_followTraceStartFollow, _followTraceStartLinkCable)}|"
+                + $"startMode={GetFollowMode(_followTraceStartFollow, _followTraceStartLinkCable, _followTraceStartManual)}|"
                 + $"mode={RemoteFollowMode}|startFollow={_followTraceStartFollow}|follow={Follow}|"
                 + $"startCursed={_followTraceStartCursed}|cursed={Cursed}|"
                 + $"startLinkCable={_followTraceStartLinkCable}|linkCable={_linkCableFollow}|"
@@ -335,7 +376,12 @@ namespace SariaMod.Items.Strange
         {
             // The observer is advanced by the reconciled snapshot in AI. Prevent
             // Terraria from applying the received velocity a second time after AI.
-            return !IsRemoteFollowClient;
+            // Manual movement already integrates native tile/slope collision
+            // inside AI. The server holds the owner's result between packets.
+            bool shouldUpdate = !_linkCableManual && !IsRemoteFollowClient
+                && !SubWorlds.TrainingDimensionSession.PauseActor(this);
+            SariaNativeMovementDiagnostics.RecordPositionGate(this, shouldUpdate);
+            return shouldUpdate;
         }
 
         internal void CaptureRemoteFollowReceiveStart()
@@ -356,7 +402,7 @@ namespace SariaMod.Items.Strange
                 return;
             }
 
-            bool active = Follow || _linkCableFollow;
+            bool active = OwnerDrivenMovement;
             Vector2 packetPosition = Projectile.position;
             Vector2 packetVelocity = Projectile.velocity;
             if (!active)
@@ -438,6 +484,7 @@ namespace SariaMod.Items.Strange
 
         internal void UpdateRemoteFollowSimulation()
         {
+            using var timing = PerformanceProfiler.Measure(PerformanceCategory.SariaFollowRemote);
             if (!IsRemoteFollowClient)
             {
                 _remoteSimulationInitialized = false;
@@ -550,7 +597,7 @@ namespace SariaMod.Items.Strange
         internal void LogRemoteFollowSimulationSample(Player ownerPlayer, bool isOwnerAuthority)
         {
             if (Main.netMode == NetmodeID.Server
-                || !(Follow || _linkCableFollow)
+                || !OwnerDrivenMovement
                 || Main.GameUpdateCount % 30 != 0)
             {
                 return;

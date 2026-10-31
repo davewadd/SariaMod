@@ -1,0 +1,582 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using log4net;
+using Microsoft.Xna.Framework;
+using Newtonsoft.Json;
+using ReLogic.IO;
+using ReLogic.OS;
+using SDL2;
+using Terraria.Initializers;
+using Terraria.Localization;
+using Terraria.ModLoader;
+using Terraria.ModLoader.Core;
+using Terraria.ModLoader.Engine;
+using Terraria.Social;
+using Terraria.Utilities;
+
+namespace Terraria
+{
+	public static class Program
+	{
+		public static Dictionary<string, string> LaunchParameters = new Dictionary<string, string>();
+
+		private static int ThingsToLoad;
+
+		private static int ThingsLoaded;
+
+		public static bool LoadedEverything;
+
+		public static IntPtr JitForcedMethodCache;
+
+		public const string Legacy143Folder = "tModLoader-1.4.3";
+
+		public const string StableFolder = "tModLoader";
+
+		public const string DevFolder = "tModLoader-dev";
+
+		public const string PreviewFolder = "tModLoader-preview";
+
+		private const int HighDpiThreshold = 96;
+
+		public static Thread MainThread { get; private set; }
+
+		public static bool IsMainThread => Thread.CurrentThread == MainThread;
+
+		public static float LoadedPercentage
+		{
+			get
+			{
+				if (ThingsToLoad == 0)
+				{
+					return 1f;
+				}
+				return (float)ThingsLoaded / (float)ThingsToLoad;
+			}
+		}
+
+		public static string SavePath { get; private set; }
+
+		public static string SavePathShared { get; private set; }
+
+		public static void StartForceLoad()
+		{
+			if (!Main.SkipAssemblyLoad)
+			{
+				Thread thread = new Thread(new ParameterizedThreadStart(ForceLoadThread));
+				thread.IsBackground = true;
+				thread.Start();
+			}
+			else
+			{
+				LoadedEverything = true;
+			}
+		}
+
+		public static void ForceLoadThread(object threadContext)
+		{
+			ForceLoadAssembly(Assembly.GetExecutingAssembly(), initializeStaticMembers: true);
+			LoadedEverything = true;
+		}
+
+		private static void ForceJITOnAssembly(IEnumerable<Type> types)
+		{
+			IEnumerable<MethodInfo> enumerable = CollectMethodsToJIT(types);
+			if (Environment.ProcessorCount > 1)
+			{
+				enumerable.AsParallel().AsUnordered().ForAll(new Action<MethodInfo>(ForceJITOnMethod));
+				return;
+			}
+			foreach (MethodInfo item in enumerable)
+			{
+				ForceJITOnMethod(item);
+			}
+			ThingsLoaded++;
+		}
+
+		private static void ForceStaticInitializers(Assembly assembly)
+		{
+			Type[] types = assembly.GetTypes();
+			foreach (Type type in types)
+			{
+				if (!type.IsGenericType)
+				{
+					RuntimeHelpers.RunClassConstructor(type.TypeHandle);
+				}
+			}
+		}
+
+		private static void ForceLoadAssembly(Assembly assembly, bool initializeStaticMembers)
+		{
+			Type[] types = assembly.GetTypes();
+			ThingsToLoad = types.Select((Type type) => GetAllMethods(type).Count()).Sum();
+			ForceJITOnAssembly(types);
+			if (initializeStaticMembers)
+			{
+				ForceStaticInitializers(types);
+			}
+		}
+
+		private static void ForceLoadAssembly(string name, bool initializeStaticMembers)
+		{
+			Assembly assembly = null;
+			Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+			for (int i = 0; i < assemblies.Length; i++)
+			{
+				if (assemblies[i].GetName().Name!.Equals(name))
+				{
+					assembly = assemblies[i];
+					break;
+				}
+			}
+			if (assembly == null)
+			{
+				assembly = Assembly.Load(name);
+			}
+			ForceLoadAssembly(assembly, initializeStaticMembers);
+		}
+
+		private static void SetupLogging()
+		{
+			if (LaunchParameters.ContainsKey("-logfile"))
+			{
+				string text = LaunchParameters["-logfile"];
+				string text2;
+				if (text == null || text.Trim() == "")
+				{
+					string savePath = Main.SavePath;
+					DefaultInterpolatedStringHandler defaultInterpolatedStringHandler = new DefaultInterpolatedStringHandler(8, 1);
+					defaultInterpolatedStringHandler.AppendLiteral("Log_");
+					defaultInterpolatedStringHandler.AppendFormatted(DateTime.Now, "yyyyMMddHHmmssfff");
+					defaultInterpolatedStringHandler.AppendLiteral(".log");
+					text2 = Path.Combine(savePath, "Logs", defaultInterpolatedStringHandler.ToStringAndClear());
+				}
+				else
+				{
+					string path = text;
+					DefaultInterpolatedStringHandler defaultInterpolatedStringHandler = new DefaultInterpolatedStringHandler(8, 1);
+					defaultInterpolatedStringHandler.AppendLiteral("Log_");
+					defaultInterpolatedStringHandler.AppendFormatted(DateTime.Now, "yyyyMMddHHmmssfff");
+					defaultInterpolatedStringHandler.AppendLiteral(".log");
+					text2 = Path.Combine(path, defaultInterpolatedStringHandler.ToStringAndClear());
+				}
+				text = text2;
+				ConsoleOutputMirror.ToFile(text);
+			}
+			CrashWatcher.Inititialize();
+			CrashWatcher.DumpOnException = LaunchParameters.ContainsKey("-minidump");
+			CrashWatcher.LogAllExceptions = LaunchParameters.ContainsKey("-logerrors");
+			if (LaunchParameters.ContainsKey("-fulldump"))
+			{
+				Console.WriteLine("Full Dump logs enabled.");
+				CrashWatcher.EnableCrashDumps(CrashDump.Options.WithFullMemory);
+			}
+		}
+
+		private static void InitializeConsoleOutput()
+		{
+			if (!Main.dedServ && (Debugger.IsAttached || LaunchParameters.ContainsKey("-console")))
+			{
+				return;
+			}
+			if (!Main.dedServ)
+			{
+				Platform.Get<IWindowService>().HideConsole();
+			}
+			try
+			{
+				Console.OutputEncoding = Encoding.UTF8;
+				if (Platform.get_IsWindows())
+				{
+					Console.InputEncoding = Encoding.Unicode;
+				}
+				else
+				{
+					Console.InputEncoding = Encoding.UTF8;
+				}
+			}
+			catch
+			{
+			}
+		}
+
+		public static void LaunchGame(string[] args, bool monoArgs = false)
+		{
+			//IL_0071: Unknown result type (might be due to invalid IL or missing references)
+			MainThread = Thread.CurrentThread;
+			MainThread.Name = "Main Thread";
+			if (monoArgs)
+			{
+				args = Utils.ConvertMonoArgsToDotNet(args);
+			}
+			LaunchParameters = Utils.ParseArguements(args);
+			if (LaunchParameters.ContainsKey("-terrariasteamclient"))
+			{
+				TerrariaSteamClient.Run();
+				Environment.Exit(1);
+			}
+			bool flag = LaunchParameters.ContainsKey("-server");
+			try
+			{
+				ControlledFolderAccessSupport.CheckFileSystemAccess();
+				Logging.Init(flag ? Logging.LogFile.Server : Logging.LogFile.Client);
+				if ((int)Platform.Current.Type == 0 && RuntimeInformation.ProcessArchitecture != Architecture.X64)
+				{
+					throw new Exception("The current Windows Architecture of your System is CURRENTLY unsupported. Aborting...");
+				}
+			}
+			catch (Exception e)
+			{
+				ErrorReporting.FatalExit("Failed to init logging", e);
+			}
+			try
+			{
+				SetSavePath();
+				Logging.LogStartup(flag);
+			}
+			catch (Exception e2)
+			{
+				ErrorReporting.FatalExit("Failed to handle save data", e2);
+			}
+			AttemptSupportHighDPI(flag);
+			LaunchGame_(flag);
+		}
+
+		public static void LaunchGame_(bool isServer)
+		{
+			Main.dedServ = isServer;
+			string text = LaunchInitializer.TryParameter("-build");
+			if (text != null)
+			{
+				ModCompile.BuildModCommandLine(text);
+			}
+			if (Platform.get_IsOSX())
+			{
+				Main.OnEngineLoad += delegate
+				{
+					((Game)Main.instance).set_IsMouseVisible(false);
+				};
+			}
+			if (Main.dedServ)
+			{
+				Environment.SetEnvironmentVariable("FNA_PLATFORM_BACKEND", "NONE");
+			}
+			ThreadPool.SetMinThreads(8, 8);
+			LanguageManager.Instance.SetLanguage(GameCulture.DefaultCulture);
+			InitializeConsoleOutput();
+			Platform.Get<IWindowService>().SetQuickEditEnabled(false);
+			InstallVerifier.Startup();
+			try
+			{
+				Terraria.ModLoader.ModLoader.EngineInit();
+				Main main = new Main();
+				try
+				{
+					Lang.InitializeLegacyLocalization();
+					SocialAPI.Initialize();
+					LaunchInitializer.LoadParameters(main);
+					Main.OnEnginePreload += StartForceLoad;
+					if (!Main.dedServ)
+					{
+						((Game)main).Run();
+					}
+					else
+					{
+						main.DedServ();
+					}
+				}
+				finally
+				{
+					((IDisposable)main)?.Dispose();
+				}
+			}
+			catch (Exception e)
+			{
+				ErrorReporting.FatalExit("Main engine crash", e);
+			}
+		}
+
+		private static IEnumerable<MethodInfo> GetAllMethods(Type type)
+		{
+			return type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+		}
+
+		private static IEnumerable<MethodInfo> CollectMethodsToJIT(IEnumerable<Type> types)
+		{
+			return from type in types
+				from method in GetAllMethods(type)
+				where !method.IsAbstract && !method.ContainsGenericParameters && method.GetMethodBody() != null
+				select method;
+		}
+
+		private static void ForceJITOnMethod(MethodInfo method)
+		{
+			RuntimeHelpers.PrepareMethod(method.MethodHandle);
+			Interlocked.Increment(ref ThingsLoaded);
+		}
+
+		private static void ForceStaticInitializers(Type[] types)
+		{
+			foreach (Type type in types)
+			{
+				if (!type.IsGenericType)
+				{
+					RuntimeHelpers.RunClassConstructor(type.TypeHandle);
+				}
+			}
+		}
+
+		private static void PortOldSaveDirectories(string savePath)
+		{
+			string text = Path.Combine(savePath, "ModLoader", "Beta");
+			if (!Directory.Exists(text))
+			{
+				return;
+			}
+			Logging.tML.Info((object)("Old tModLoader alpha folder \"" + text + "\" found, attempting folder migration"));
+			string text2 = Path.Combine(savePath, "tModLoader");
+			DefaultInterpolatedStringHandler defaultInterpolatedStringHandler;
+			if (Directory.Exists(text2))
+			{
+				ILog tML = Logging.tML;
+				defaultInterpolatedStringHandler = new DefaultInterpolatedStringHandler(85, 2);
+				defaultInterpolatedStringHandler.AppendLiteral("Both \"");
+				defaultInterpolatedStringHandler.AppendFormatted(text);
+				defaultInterpolatedStringHandler.AppendLiteral("\" and \"");
+				defaultInterpolatedStringHandler.AppendFormatted(text2);
+				defaultInterpolatedStringHandler.AppendLiteral("\" exist, assuming user launched old tModLoader alpha, aborting migration");
+				tML.Warn((object)defaultInterpolatedStringHandler.ToStringAndClear());
+				return;
+			}
+			ILog tML2 = Logging.tML;
+			defaultInterpolatedStringHandler = new DefaultInterpolatedStringHandler(23, 2);
+			defaultInterpolatedStringHandler.AppendLiteral("Migrating from \"");
+			defaultInterpolatedStringHandler.AppendFormatted(text);
+			defaultInterpolatedStringHandler.AppendLiteral("\" to \"");
+			defaultInterpolatedStringHandler.AppendFormatted(text2);
+			defaultInterpolatedStringHandler.AppendLiteral("\"");
+			tML2.Info((object)defaultInterpolatedStringHandler.ToStringAndClear());
+			Directory.Move(text, text2);
+			Logging.tML.Info((object)"Old alpha folder to new location migration success");
+			string[] array = new string[3] { "Mod Reader", "Mod Sources", "Mod Configs" };
+			foreach (string text3 in array)
+			{
+				string text4 = Path.Combine(text2, text3);
+				if (Directory.Exists(text4))
+				{
+					string text5 = Path.Combine(text2, text3.Replace(" ", ""));
+					ILog tML3 = Logging.tML;
+					defaultInterpolatedStringHandler = new DefaultInterpolatedStringHandler(22, 2);
+					defaultInterpolatedStringHandler.AppendLiteral("Renaming from \"");
+					defaultInterpolatedStringHandler.AppendFormatted(text4);
+					defaultInterpolatedStringHandler.AppendLiteral("\" to \"");
+					defaultInterpolatedStringHandler.AppendFormatted(text5);
+					defaultInterpolatedStringHandler.AppendLiteral("\"");
+					tML3.Info((object)defaultInterpolatedStringHandler.ToStringAndClear());
+					Directory.Move(text4, text5);
+				}
+			}
+			Logging.tML.Info((object)"Folder Renames Success");
+		}
+
+		private static void PortCommonFilesToStagingBranches(string savePath)
+		{
+			if (!BuildInfo.IsDev && !BuildInfo.IsPreview)
+			{
+				return;
+			}
+			string text = Path.Combine(SavePath, "tModLoader");
+			string text2 = Path.Combine(SavePath, BuildInfo.IsPreview ? "tModLoader-preview" : "tModLoader-dev");
+			if (Directory.Exists(text) && !Directory.Exists(text2))
+			{
+				Logging.tML.Info((object)"Cloning common files from Stable to preview and dev.");
+				Directory.CreateDirectory(text2);
+				if (File.Exists(Path.Combine(text, "config.json")))
+				{
+					File.Copy(Path.Combine(text, "config.json"), Path.Combine(text2, "config.json"));
+				}
+				if (File.Exists(Path.Combine(text, "input profiles.json")))
+				{
+					File.Copy(Path.Combine(text, "input profiles.json"), Path.Combine(text2, "input profiles.json"));
+				}
+			}
+		}
+
+		private static void Port143FilesFromStable(string superSavePath, bool isCloud)
+		{
+			string text = Path.Combine(superSavePath, "tModLoader-1.4.3");
+			string text2 = Path.Combine(superSavePath, "tModLoader-1.4.3-temp");
+			string text3 = Path.Combine(superSavePath, "tModLoader");
+			string text4 = (isCloud ? "Steam Cloud" : "Local Files");
+			if (Directory.Exists(text) || !Directory.Exists(text3))
+			{
+				return;
+			}
+			if (text.Contains("OneDrive"))
+			{
+				Logging.tML.Info((object)"Ensuring OneDrive is running before starting to Migrate Files");
+				try
+				{
+					string text5 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft\\OneDrive\\OneDrive.exe");
+					string text6 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft OneDrive\\OneDrive.exe");
+					if (File.Exists(text5))
+					{
+						Process.Start(text5);
+					}
+					else if (File.Exists(text6))
+					{
+						Process.Start(text6);
+					}
+					Thread.Sleep(3000);
+				}
+				catch
+				{
+				}
+			}
+			string text7 = Path.Combine(LaunchParameters.ContainsKey("-savedirectory") ? LaunchParameters["-savedirectory"] : Platform.Get<IPathService>().GetStoragePath("Terraria"), "tModLoader", "config.json");
+			if (!File.Exists(text7))
+			{
+				return;
+			}
+			string text8 = null;
+			try
+			{
+				if (JsonConvert.DeserializeObject<Dictionary<string, object>>(File.ReadAllText(text7)).TryGetValue("LastLaunchedTModLoaderVersion", out var value))
+				{
+					text8 = (string)value;
+				}
+			}
+			catch (Exception ex)
+			{
+				ex.HelpLink = "https://github.com/tModLoader/tModLoader/wiki/Basic-tModLoader-Usage-FAQ#configjson-corrupted";
+				DefaultInterpolatedStringHandler defaultInterpolatedStringHandler = new DefaultInterpolatedStringHandler(64, 3);
+				defaultInterpolatedStringHandler.AppendLiteral("Attempt to Port from \"");
+				defaultInterpolatedStringHandler.AppendFormatted(text3);
+				defaultInterpolatedStringHandler.AppendLiteral("\" to \"");
+				defaultInterpolatedStringHandler.AppendFormatted(text);
+				defaultInterpolatedStringHandler.AppendLiteral("\" aborted, the \"");
+				defaultInterpolatedStringHandler.AppendFormatted(text7);
+				defaultInterpolatedStringHandler.AppendLiteral("\" file is corrupted.");
+				ErrorReporting.FatalExit(defaultInterpolatedStringHandler.ToStringAndClear(), ex);
+			}
+			if (string.IsNullOrEmpty(text8))
+			{
+				ILog tML = Logging.tML;
+				DefaultInterpolatedStringHandler defaultInterpolatedStringHandler = new DefaultInterpolatedStringHandler(243, 3);
+				defaultInterpolatedStringHandler.AppendLiteral("Attempt to Port from \"");
+				defaultInterpolatedStringHandler.AppendFormatted(text3);
+				defaultInterpolatedStringHandler.AppendLiteral("\" to \"");
+				defaultInterpolatedStringHandler.AppendFormatted(text);
+				defaultInterpolatedStringHandler.AppendLiteral("\" aborted, the \"");
+				defaultInterpolatedStringHandler.AppendFormatted(text7);
+				defaultInterpolatedStringHandler.AppendLiteral("\" file is missing the \"LastLaunchedTModLoaderVersion\" entry. If porting is desired, follow the instructions at \"https://github.com/tModLoader/tModLoader/wiki/Basic-tModLoader-Usage-FAQ#manually-port\"");
+				tML.Info((object)defaultInterpolatedStringHandler.ToStringAndClear());
+				return;
+			}
+			if (new Version(text8).MajorMinor() > new Version("2022.9"))
+			{
+				ILog tML2 = Logging.tML;
+				DefaultInterpolatedStringHandler defaultInterpolatedStringHandler = new DefaultInterpolatedStringHandler(61, 3);
+				defaultInterpolatedStringHandler.AppendLiteral("Attempt to Port from \"");
+				defaultInterpolatedStringHandler.AppendFormatted(text3);
+				defaultInterpolatedStringHandler.AppendLiteral("\" to \"");
+				defaultInterpolatedStringHandler.AppendFormatted(text);
+				defaultInterpolatedStringHandler.AppendLiteral("\" aborted, \"");
+				defaultInterpolatedStringHandler.AppendFormatted(text8);
+				defaultInterpolatedStringHandler.AppendLiteral("\" is a newer version.");
+				tML2.Info((object)defaultInterpolatedStringHandler.ToStringAndClear());
+				return;
+			}
+			Logging.tML.Info((object)("Cloning current Stable files to 1.4.3 save folder. Porting " + text4 + ".\nThis may take a few minutes for a large amount of files."));
+			try
+			{
+				FileUtilities.CopyFolderEXT(text3, isCloud ? text : text2, isCloud, new Regex("(Workshop|ModSources)($|/|\\\\)"), overwriteAlways: false, overwriteOld: true);
+			}
+			catch (Exception ex2)
+			{
+				ex2.HelpLink = "https://github.com/tModLoader/tModLoader/wiki/Basic-tModLoader-Usage-FAQ#migration-failed";
+				ErrorReporting.FatalExit("Migration Failed, please consult the instructions in the \"Migration Failed\" section at \"" + ex2.HelpLink + "\" for more information.", ex2);
+			}
+			if (!isCloud)
+			{
+				Directory.Move(text2, text);
+			}
+			else if (SocialAPI.Cloud != null)
+			{
+				SocialAPI.Cloud.Write(Path.Combine("tModLoader-1.4.3", "143ported_" + text4 + ".txt"), new byte[0]);
+			}
+			Logging.tML.Info((object)("Porting " + text4 + " finished"));
+		}
+
+		internal static void PortFilesMaster(string savePath, bool isCloud)
+		{
+			PortOldSaveDirectories(savePath);
+			PortCommonFilesToStagingBranches(savePath);
+			Port143FilesFromStable(savePath, isCloud);
+		}
+
+		private static void SetSavePath()
+		{
+			SavePath = (LaunchParameters.ContainsKey("-savedirectory") ? LaunchParameters["-savedirectory"] : Platform.Get<IPathService>().GetStoragePath("Terraria"));
+			bool num = File.Exists("savehere.txt");
+			bool flag = LaunchParameters.ContainsKey("-tmlsavedirectory");
+			string savePath = SavePath;
+			string text = "tModLoader-1.4.3";
+			SavePath = Path.Combine(SavePath, text);
+			SavePathShared = Path.Combine(SavePath, "..", "tModLoader");
+			if (!num && !flag)
+			{
+				PortFilesMaster(savePath, isCloud: false);
+			}
+			if (num)
+			{
+				SavePath = text;
+			}
+			if (flag)
+			{
+				SavePath = LaunchParameters["-tmlsavedirectory"];
+				SavePathShared = SavePath;
+			}
+			Logging.tML.Info((object)("Save Are Located At: " + Path.GetFullPath(SavePath)));
+			if (ControlledFolderAccessSupport.ControlledFolderAccessDetectionPrevented)
+			{
+				Logging.tML.Info((object)"Controlled Folder Access detection failed, something is preventing the game from accessing the registry.");
+			}
+			if (ControlledFolderAccessSupport.ControlledFolderAccessDetected)
+			{
+				Logging.tML.Info((object)("Controlled Folder Access feature detected. If game fails to launch make sure to add \"" + Environment.ProcessPath + "\" to the \"Allow an app through Controlled folder access\" menu found in the \"Ransomware protection\" menu."));
+			}
+		}
+
+		private static void AttemptSupportHighDPI(bool isServer)
+		{
+			if (!isServer)
+			{
+				if (Platform.get_IsWindows())
+				{
+					SetProcessDPIAware();
+				}
+				SDL.SDL_VideoInit((string)null);
+				float num = default(float);
+				float num2 = default(float);
+				float num3 = default(float);
+				SDL.SDL_GetDisplayDPI(0, ref num, ref num2, ref num3);
+				if (num >= 96f || num2 >= 96f || num3 >= 96f)
+				{
+					Environment.SetEnvironmentVariable("FNA_GRAPHICS_ENABLE_HIGHDPI", "1");
+				}
+			}
+			[DllImport("user32.dll", EntryPoint = "SetProcessDPIAware")]
+			static extern bool SetProcessDPIAware();
+		}
+	}
+}
+

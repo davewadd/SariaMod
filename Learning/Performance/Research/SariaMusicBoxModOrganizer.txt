@@ -1,0 +1,825 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using log4net;
+using Microsoft.Xna.Framework;
+using Newtonsoft.Json;
+using Steamworks;
+using Terraria.Localization;
+using Terraria.ModLoader.Exceptions;
+using Terraria.ModLoader.UI;
+using Terraria.Social.Base;
+using Terraria.Social.Steam;
+
+namespace Terraria.ModLoader.Core
+{
+	/// <summary>
+	/// Responsible for sorting, dependency verification and organizing which mods to load
+	/// </summary>
+	internal static class ModOrganizer
+	{
+		private enum SearchFolders
+		{
+
+		}
+
+		internal static string modPath = Path.Combine(Main.SavePath, "Mods");
+
+		internal static string commandLineModPack;
+
+		private static Dictionary<string, LocalMod> modsDirCache = new Dictionary<string, LocalMod>();
+
+		private static List<string> readFailures = new List<string>();
+
+		internal static string lastLaunchedModsFilePath = Path.Combine(Main.SavePath, "LastLaunchedMods.txt");
+
+		internal static List<(string ModName, Version previousVersion)> modsThatUpdatedSinceLastLaunch = new List<(string, Version)>();
+
+		internal static HashSet<string> modsReadyFor144 = new HashSet<string>();
+
+		internal static WorkshopHelper.UGCBased.Downloader WorkshopFileFinder = new WorkshopHelper.UGCBased.Downloader();
+
+		internal static string ModPackActive = null;
+
+		private static readonly Regex PublishFolderMetadata = new Regex("[/|\\\\]([0-9]{4}[.][0-9]{1,2})[/|\\\\]");
+
+		/// <summary>Mods in workshop folders, not in dev folder or modpacks</summary>
+		internal static IReadOnlyList<LocalMod> FindWorkshopMods()
+		{
+			return _FindMods(ignoreModsFolder: true);
+		}
+
+		/// <summary>Mods in dev folder, not in workshop or modpacks</summary>
+		internal static IReadOnlyList<LocalMod> FindDevFolderMods()
+		{
+			return _FindMods(ignoreModsFolder: false, ignoreWorkshop: true);
+		}
+
+		/// <summary>Mods from any location, using the default internal priority logic</summary>
+		internal static LocalMod[] FindMods(bool logDuplicates = false)
+		{
+			return _FindMods(ignoreModsFolder: false, ignoreWorkshop: false, logDuplicates);
+		}
+
+		internal static LocalMod[] _FindMods(bool ignoreModsFolder = false, bool ignoreWorkshop = false, bool logDuplicates = false)
+		{
+			Directory.CreateDirectory(ModLoader.ModPath);
+			List<LocalMod> mods = new List<LocalMod>();
+			HashSet<string> names = new HashSet<string>();
+			modsReadyFor144.Clear();
+			DeleteTemporaryFiles();
+			WorkshopFileFinder.Refresh(new WorkshopIssueReporter());
+			if (!ignoreModsFolder && !string.IsNullOrEmpty(ModPackActive))
+			{
+				if (Directory.Exists(ModPackActive))
+				{
+					Logging.tML.Info((object)("Loaded Mods from Active Mod Pack: " + ModPackActive));
+					string[] files = Directory.GetFiles(ModPackActive, "*.tmod", SearchOption.AllDirectories);
+					for (int i = 0; i < files.Length; i++)
+					{
+						AttemptLoadMod(files[i], ref mods, ref names, logDuplicates, devLocation: true);
+					}
+				}
+				else
+				{
+					ModPackActive = null;
+				}
+			}
+			if (!ignoreModsFolder)
+			{
+				string[] files = Directory.GetFiles(modPath, "*.tmod", SearchOption.TopDirectoryOnly);
+				for (int i = 0; i < files.Length; i++)
+				{
+					AttemptLoadMod(files[i], ref mods, ref names, logDuplicates, devLocation: true);
+				}
+			}
+			if (!ignoreWorkshop)
+			{
+				foreach (string modPath in WorkshopFileFinder.ModPaths)
+				{
+					string activeTmodInRepo = GetActiveTmodInRepo(modPath);
+					if (activeTmodInRepo != null)
+					{
+						AttemptLoadMod(activeTmodInRepo, ref mods, ref names, logDuplicates, devLocation: false);
+					}
+				}
+			}
+			return mods.OrderBy<LocalMod, string>((LocalMod x) => x.Name, StringComparer.InvariantCulture).ToArray();
+		}
+
+		private static bool AttemptLoadMod(string fileName, ref List<LocalMod> mods, ref HashSet<string> names, bool logDuplicates, bool devLocation)
+		{
+			DateTime lastWriteTime = File.GetLastWriteTime(fileName);
+			if (!modsDirCache.TryGetValue(fileName, out var value) || value.lastModified != lastWriteTime)
+			{
+				try
+				{
+					TmodFile tmodFile = new TmodFile(fileName);
+					using (tmodFile.Open())
+					{
+						value = new LocalMod(tmodFile)
+						{
+							lastModified = lastWriteTime
+						};
+					}
+					if (BuildInfo.IsPreview && !devLocation && !value.properties.playableOnPreview)
+					{
+						ILog tML = Logging.tML;
+						DefaultInterpolatedStringHandler defaultInterpolatedStringHandler = new DefaultInterpolatedStringHandler(50, 2);
+						defaultInterpolatedStringHandler.AppendLiteral("Ignoring ");
+						defaultInterpolatedStringHandler.AppendFormatted(value.Name);
+						defaultInterpolatedStringHandler.AppendLiteral(" found at: ");
+						defaultInterpolatedStringHandler.AppendFormatted(fileName);
+						defaultInterpolatedStringHandler.AppendLiteral(". Mod not available on Preview");
+						tML.Warn((object)defaultInterpolatedStringHandler.ToStringAndClear());
+						return false;
+					}
+				}
+				catch (Exception ex)
+				{
+					if (!readFailures.Contains(fileName))
+					{
+						Logging.tML.Warn((object)("Failed to read " + fileName), ex);
+					}
+					else
+					{
+						readFailures.Add(fileName);
+					}
+					return false;
+				}
+				modsDirCache[fileName] = value;
+			}
+			if (names.Add(value.Name))
+			{
+				mods.Add(value);
+			}
+			else if (logDuplicates)
+			{
+				ILog tML2 = Logging.tML;
+				DefaultInterpolatedStringHandler defaultInterpolatedStringHandler = new DefaultInterpolatedStringHandler(62, 2);
+				defaultInterpolatedStringHandler.AppendLiteral("Ignoring ");
+				defaultInterpolatedStringHandler.AppendFormatted(value.Name);
+				defaultInterpolatedStringHandler.AppendLiteral(" found at: ");
+				defaultInterpolatedStringHandler.AppendFormatted(fileName);
+				defaultInterpolatedStringHandler.AppendLiteral(". A mod with the same name already exists.");
+				tML2.Warn((object)defaultInterpolatedStringHandler.ToStringAndClear());
+			}
+			return true;
+		}
+
+		internal static IEnumerable<ulong> IdentifyWorkshopDependencies()
+		{
+			HashSet<ulong> set = new HashSet<ulong>();
+			foreach (LocalMod item in FindWorkshopMods())
+			{
+				if (item.properties.modReferences.Length != 0 && TryReadManifest(GetParentDir(item.modFile.path), out var info))
+				{
+					try
+					{
+						WorkshopHelper.QueryHelper.GetDependenciesRecursive(info.workshopEntryId, ref set);
+					}
+					catch (OverflowException ex)
+					{
+						Utils.ShowFancyErrorMessage(Language.GetTextValue("tModLoader.WorkshopIrregularDependenciesFailure", item.DisplayName, ex.Message, item.DisplayName), 10002);
+						ILog tML = Logging.tML;
+						DefaultInterpolatedStringHandler defaultInterpolatedStringHandler = new DefaultInterpolatedStringHandler(137, 3);
+						defaultInterpolatedStringHandler.AppendLiteral("Failed to fetch missing dependencies for local mod: ");
+						defaultInterpolatedStringHandler.AppendFormatted(item.DisplayName);
+						defaultInterpolatedStringHandler.AppendLiteral(". Irregular dependencies count detected! ");
+						defaultInterpolatedStringHandler.AppendFormatted(ex.Message);
+						defaultInterpolatedStringHandler.AppendLiteral(". Please report this issue to ");
+						defaultInterpolatedStringHandler.AppendFormatted(item.DisplayName);
+						defaultInterpolatedStringHandler.AppendLiteral("'s developers!");
+						tML.Warn((object)defaultInterpolatedStringHandler.ToStringAndClear(), (Exception)ex);
+					}
+					catch (Exception ex2)
+					{
+						Utils.ShowFancyErrorMessage(Language.GetTextValue("tModLoader.WorkshopFetchDependenciesFailure", item.DisplayName), 10002);
+						Logging.tML.Warn((object)("Failed to fetch missing dependencies for local mod: " + item.DisplayName + ". Check your internet connection or download manually from Steam Workshop!!"), ex2);
+					}
+				}
+			}
+			return set.Where((ulong x) => !SteamedWraps.IsWorkshopItemInstalled(new PublishedFileId_t(x))).ToList();
+		}
+
+		internal static string ListDependenciesToDownload(List<ulong> deps)
+		{
+			//IL_0039: Unknown result type (might be due to invalid IL or missing references)
+			//IL_003e: Unknown result type (might be due to invalid IL or missing references)
+			if (deps.Count == 0)
+			{
+				return null;
+			}
+			StringBuilder stringBuilder = new StringBuilder();
+			stringBuilder.Append(Language.GetTextValue("tModLoader.DependenciesNeededForOtherMods"));
+			foreach (ulong dep in deps)
+			{
+				SteamUGCDetails_t val = new WorkshopHelper.QueryHelper.AQueryInstance().FastQueryItem(dep);
+				StringBuilder stringBuilder2 = stringBuilder;
+				StringBuilder.AppendInterpolatedStringHandler handler = new StringBuilder.AppendInterpolatedStringHandler(3, 1, stringBuilder2);
+				handler.AppendLiteral("\n  ");
+				handler.AppendFormatted(((SteamUGCDetails_t)(ref val)).get_m_rgchTitle());
+				stringBuilder2.Append(ref handler);
+			}
+			return stringBuilder.ToString();
+		}
+
+		/// <summary>
+		/// Returns changes based on last time <see cref="M:Terraria.ModLoader.Core.ModOrganizer.SaveLastLaunchedMods" /> was called. Can be null if no changes.
+		/// </summary>
+		internal static string DetectModChangesForInfoMessage()
+		{
+			if (!ModLoader.showNewUpdatedModsInfo || !File.Exists(lastLaunchedModsFilePath))
+			{
+				return null;
+			}
+			Dictionary<string, LocalMod> dictionary = FindWorkshopMods().ToDictionary((LocalMod mod) => mod.Name, (LocalMod mod) => mod);
+			try
+			{
+				IEnumerable<string> enumerable = File.ReadLines(lastLaunchedModsFilePath);
+				Dictionary<string, Version> dictionary2 = new Dictionary<string, Version>();
+				foreach (string item in enumerable)
+				{
+					string[] array = item.Split(' ');
+					if (array.Length == 2)
+					{
+						string key = array[0];
+						string version = array[1];
+						dictionary2.Add(key, new Version(version));
+					}
+				}
+				List<string> list = new List<string>();
+				List<string> list2 = new List<string>();
+				StringBuilder stringBuilder = new StringBuilder();
+				foreach (KeyValuePair<string, LocalMod> item2 in dictionary)
+				{
+					string key2 = item2.Key;
+					Version version2 = item2.Value.properties.version;
+					Version value;
+					if (!dictionary2.ContainsKey(key2))
+					{
+						list.Add(key2);
+						modsThatUpdatedSinceLastLaunch.Add((key2, null));
+					}
+					else if (dictionary2.TryGetValue(key2, out value) && value < version2)
+					{
+						list2.Add(key2);
+						modsThatUpdatedSinceLastLaunch.Add((key2, value));
+					}
+				}
+				if (list.Count > 0)
+				{
+					stringBuilder.Append(Language.GetTextValue("tModLoader.ShowNewUpdatedModsInfoMessageNewMods"));
+					foreach (string item3 in list)
+					{
+						StringBuilder stringBuilder2 = stringBuilder;
+						StringBuilder stringBuilder3 = stringBuilder2;
+						StringBuilder.AppendInterpolatedStringHandler handler = new StringBuilder.AppendInterpolatedStringHandler(6, 2, stringBuilder2);
+						handler.AppendLiteral("\n  ");
+						handler.AppendFormatted(item3);
+						handler.AppendLiteral(" (");
+						handler.AppendFormatted(dictionary[item3].DisplayName);
+						handler.AppendLiteral(")");
+						stringBuilder3.Append(ref handler);
+					}
+				}
+				if (list2.Count > 0)
+				{
+					stringBuilder.Append(Language.GetTextValue("tModLoader.ShowNewUpdatedModsInfoMessageUpdatedMods"));
+					foreach (string item4 in list2)
+					{
+						string displayName = dictionary[item4].DisplayName;
+						Version value2 = dictionary2[item4];
+						Version version3 = dictionary[item4].properties.version;
+						StringBuilder stringBuilder2 = stringBuilder;
+						StringBuilder stringBuilder4 = stringBuilder2;
+						StringBuilder.AppendInterpolatedStringHandler handler = new StringBuilder.AppendInterpolatedStringHandler(13, 4, stringBuilder2);
+						handler.AppendLiteral("\n  ");
+						handler.AppendFormatted(item4);
+						handler.AppendLiteral(" (");
+						handler.AppendFormatted(displayName);
+						handler.AppendLiteral(") v");
+						handler.AppendFormatted(value2);
+						handler.AppendLiteral(" -> v");
+						handler.AppendFormatted(version3);
+						stringBuilder4.Append(ref handler);
+					}
+				}
+				return (stringBuilder.Length > 0) ? stringBuilder.ToString() : null;
+			}
+			catch
+			{
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// Collects local mod status and saves it to a file.
+		/// </summary>
+		internal static void SaveLastLaunchedMods()
+		{
+			if (Main.dedServ || !ModLoader.showNewUpdatedModsInfo)
+			{
+				return;
+			}
+			IReadOnlyList<LocalMod> readOnlyList = FindWorkshopMods();
+			StringBuilder stringBuilder = new StringBuilder();
+			foreach (LocalMod item in readOnlyList)
+			{
+				StringBuilder stringBuilder2 = stringBuilder;
+				StringBuilder.AppendInterpolatedStringHandler handler = new StringBuilder.AppendInterpolatedStringHandler(2, 2, stringBuilder2);
+				handler.AppendFormatted(item.Name);
+				handler.AppendLiteral(" ");
+				handler.AppendFormatted(item.properties.version);
+				handler.AppendLiteral("\n");
+				stringBuilder2.Append(ref handler);
+			}
+			File.WriteAllText(lastLaunchedModsFilePath, stringBuilder.ToString());
+		}
+
+		private static void DeleteTemporaryFiles()
+		{
+			foreach (string temporaryFile in GetTemporaryFiles())
+			{
+				Logging.tML.Info((object)("Cleaning up leftover temporary file " + Path.GetFileName(temporaryFile)));
+				try
+				{
+					File.Delete(temporaryFile);
+				}
+				catch (Exception ex)
+				{
+					Logging.tML.Error((object)("Could not delete leftover temporary file " + Path.GetFileName(temporaryFile)), ex);
+				}
+			}
+		}
+
+		private static IEnumerable<string> GetTemporaryFiles()
+		{
+			return Directory.GetFiles(modPath, "*.tmp", SearchOption.TopDirectoryOnly).Union(Directory.GetFiles(modPath, "temporaryDownload.tmod", SearchOption.TopDirectoryOnly));
+		}
+
+		internal static bool LoadSide(ModSide side)
+		{
+			return side != (ModSide)(Main.dedServ ? 1 : 2);
+		}
+
+		internal static List<LocalMod> SelectAndSortMods(IEnumerable<LocalMod> mods, CancellationToken token)
+		{
+			//IL_00a3: Unknown result type (might be due to invalid IL or missing references)
+			List<string> list = ModLoader.EnabledMods.Except(mods.Select((LocalMod mod) => mod.Name)).ToList();
+			if (list.Any())
+			{
+				Logging.tML.Info((object)("Missing previously enabled mods: " + string.Join(", ", list)));
+				foreach (string item in list)
+				{
+					ModLoader.EnabledMods.Remove(item);
+				}
+				SaveEnabledMods();
+			}
+			if ((((Game)Main.instance).get_IsActive() && Main.oldKeyState.PressingShift()) || ModLoader.skipLoad || token.IsCancellationRequested)
+			{
+				ModLoader.skipLoad = false;
+				Interface.loadMods.SetLoadStage("Cancelling loading...");
+				return new List<LocalMod>();
+			}
+			CommandLineModPackOverride(mods);
+			Interface.loadMods.SetLoadStage("tModLoader.MSFinding");
+			List<LocalMod> mods2 = mods.Where((LocalMod mod) => mod.Enabled && LoadSide(mod.properties.side)).ToList();
+			VerifyNames(mods2);
+			try
+			{
+				EnsureDependenciesExist(mods2, includeWeak: false);
+				EnsureTargetVersionsMet(mods2);
+				return Sort(mods2);
+			}
+			catch (ModSortingException ex)
+			{
+				ex.Data["mods"] = ex.errored.Select((LocalMod m) => m.Name).ToArray();
+				ex.Data["hideStackTrace"] = true;
+				throw;
+			}
+		}
+
+		private static void CommandLineModPackOverride(IEnumerable<LocalMod> mods)
+		{
+			if (string.IsNullOrWhiteSpace(commandLineModPack))
+			{
+				return;
+			}
+			if (!commandLineModPack.EndsWith(".json"))
+			{
+				commandLineModPack += ".json";
+			}
+			string text = Path.Combine(UIModPacks.ModPacksDirectory, commandLineModPack);
+			try
+			{
+				Directory.CreateDirectory(UIModPacks.ModPacksDirectory);
+				Logging.ServerConsoleLine(Language.GetTextValue("tModLoader.LoadingSpecifiedModPack", commandLineModPack));
+				HashSet<string> hashSet = JsonConvert.DeserializeObject<HashSet<string>>(File.ReadAllText(text));
+				foreach (LocalMod mod in mods)
+				{
+					mod.Enabled = hashSet.Contains(mod.Name);
+				}
+			}
+			catch (Exception ex)
+			{
+				throw new Exception((ex is FileNotFoundException) ? Language.GetTextValue("tModLoader.ModPackDoesNotExist", text) : Language.GetTextValue("tModLoader.ModPackMalformed", commandLineModPack), ex);
+			}
+			finally
+			{
+				commandLineModPack = null;
+			}
+		}
+
+		private static void VerifyNames(List<LocalMod> mods)
+		{
+			HashSet<string> hashSet = new HashSet<string>();
+			List<string> list = new List<string>();
+			List<LocalMod> list2 = new List<LocalMod>();
+			foreach (LocalMod mod in mods)
+			{
+				if (mod.Name.Length == 0)
+				{
+					list.Add(Language.GetTextValue("tModLoader.BuildErrorModNameEmpty"));
+				}
+				else if (mod.Name.Equals("Terraria", StringComparison.InvariantCultureIgnoreCase))
+				{
+					list.Add(Language.GetTextValue("tModLoader.BuildErrorModNamedTerraria"));
+				}
+				else if (mod.Name.IndexOf('.') >= 0)
+				{
+					list.Add(Language.GetTextValue("tModLoader.BuildErrorModNameHasPeriod"));
+				}
+				else
+				{
+					if (hashSet.Add(mod.Name))
+					{
+						continue;
+					}
+					list.Add(Language.GetTextValue("tModLoader.BuildErrorTwoModsSameName", mod.Name));
+				}
+				list2.Add(mod);
+			}
+			if (list2.Count > 0)
+			{
+				Exception ex = new Exception(string.Join("\n", list));
+				ex.Data["mods"] = list2.Select((LocalMod m) => m.Name).ToArray();
+				throw ex;
+			}
+		}
+
+		internal static void EnsureDependenciesExist(ICollection<LocalMod> mods, bool includeWeak)
+		{
+			Dictionary<string, LocalMod> dictionary = mods.ToDictionary((LocalMod mod) => mod.Name);
+			HashSet<LocalMod> hashSet = new HashSet<LocalMod>();
+			StringBuilder stringBuilder = new StringBuilder();
+			foreach (LocalMod mod in mods)
+			{
+				foreach (string item in mod.properties.RefNames(includeWeak))
+				{
+					if (!dictionary.ContainsKey(item))
+					{
+						hashSet.Add(mod);
+						stringBuilder.AppendLine(Language.GetTextValue("tModLoader.LoadErrorDependencyMissing", item, mod));
+					}
+				}
+			}
+			if (hashSet.Count > 0)
+			{
+				throw new ModSortingException(hashSet, stringBuilder.ToString());
+			}
+		}
+
+		internal static void EnsureTargetVersionsMet(ICollection<LocalMod> mods)
+		{
+			Dictionary<string, LocalMod> dictionary = mods.ToDictionary((LocalMod mod) => mod.Name);
+			HashSet<LocalMod> hashSet = new HashSet<LocalMod>();
+			StringBuilder stringBuilder = new StringBuilder();
+			foreach (LocalMod mod in mods)
+			{
+				foreach (BuildProperties.ModReference item in mod.properties.Refs(includeWeak: true))
+				{
+					if (!(item.target == null) && dictionary.TryGetValue(item.mod, out var value))
+					{
+						if (value.properties.version < item.target)
+						{
+							hashSet.Add(mod);
+							stringBuilder.AppendLine(Language.GetTextValue("tModLoader.LoadErrorDependencyVersionTooLow", mod, item.target, item.mod, value.properties.version));
+						}
+						else if (value.properties.version.Major != item.target.Major)
+						{
+							hashSet.Add(mod);
+							stringBuilder.AppendLine(Language.GetTextValue("tModLoader.LoadErrorMajorVersionMismatch", mod, item.target, item.mod, value.properties.version));
+						}
+					}
+				}
+			}
+			if (hashSet.Count > 0)
+			{
+				throw new ModSortingException(hashSet, stringBuilder.ToString());
+			}
+		}
+
+		internal static void EnsureSyncedDependencyStability(TopoSort<LocalMod> synced, TopoSort<LocalMod> full)
+		{
+			HashSet<LocalMod> hashSet = new HashSet<LocalMod>();
+			StringBuilder stringBuilder = new StringBuilder();
+			foreach (LocalMod item in synced.list)
+			{
+				List<List<LocalMod>> chains = new List<List<LocalMod>>();
+				Action<LocalMod, Stack<LocalMod>> FindChains = null;
+				FindChains = delegate(LocalMod search, Stack<LocalMod> stack)
+				{
+					stack.Push(search);
+					if (search.properties.side == ModSide.Both && stack.Count > 1)
+					{
+						if (stack.Count > 2)
+						{
+							chains.Add(stack.Reverse().ToList());
+						}
+					}
+					else
+					{
+						foreach (LocalMod item2 in full.Dependencies(search))
+						{
+							FindChains(item2, stack);
+						}
+					}
+					stack.Pop();
+				};
+				FindChains(item, new Stack<LocalMod>());
+				if (chains.Count == 0)
+				{
+					continue;
+				}
+				ISet<LocalMod> set = synced.AllDependencies(item);
+				foreach (List<LocalMod> item3 in chains)
+				{
+					if (!set.Contains(item3.Last()))
+					{
+						hashSet.Add(item);
+						stringBuilder.AppendLine(item?.ToString() + " indirectly depends on " + item3.Last()?.ToString() + " via " + string.Join(" -> ", item3));
+					}
+				}
+			}
+			if (hashSet.Count > 0)
+			{
+				stringBuilder.AppendLine("Some of these mods may not exist on both client and server. Add a direct sort entries or weak references.");
+				throw new ModSortingException(hashSet, stringBuilder.ToString());
+			}
+		}
+
+		private static TopoSort<LocalMod> BuildSort(ICollection<LocalMod> mods)
+		{
+			Dictionary<string, LocalMod> nameMap = mods.ToDictionary((LocalMod mod) => mod.Name);
+			return new TopoSort<LocalMod>(mods, (LocalMod mod) => from name in mod.properties.sortAfter.Where(new Func<string, bool>(nameMap.ContainsKey))
+				select nameMap[name], (LocalMod mod) => from name in mod.properties.sortBefore.Where(new Func<string, bool>(nameMap.ContainsKey))
+				select nameMap[name]);
+		}
+
+		internal static List<LocalMod> Sort(ICollection<LocalMod> mods)
+		{
+			List<LocalMod> list = mods.OrderBy((LocalMod mod) => mod.Name).ToList();
+			TopoSort<LocalMod> topoSort = BuildSort(list.Where((LocalMod mod) => mod.properties.side == ModSide.Both).ToList());
+			TopoSort<LocalMod> topoSort2 = BuildSort(list);
+			EnsureSyncedDependencyStability(topoSort, topoSort2);
+			try
+			{
+				List<LocalMod> list2 = topoSort.Sort();
+				for (int i = 1; i < list2.Count; i++)
+				{
+					topoSort2.AddEntry(list2[i - 1], list2[i]);
+				}
+				return topoSort2.Sort();
+			}
+			catch (TopoSort<LocalMod>.SortingException ex)
+			{
+				throw new ModSortingException(ex.set, ex.Message);
+			}
+		}
+
+		internal static void SaveEnabledMods()
+		{
+			Directory.CreateDirectory(ModLoader.ModPath);
+			string contents = JsonConvert.SerializeObject((object)ModLoader.EnabledMods, (Formatting)1);
+			File.WriteAllText(Path.Combine(modPath, "enabled.json"), contents);
+		}
+
+		internal static HashSet<string> LoadEnabledMods()
+		{
+			try
+			{
+				string path = Path.Combine(modPath, "enabled.json");
+				if (!File.Exists(path))
+				{
+					Logging.tML.Warn((object)"Did not find enabled.json file");
+					return new HashSet<string>();
+				}
+				return JsonConvert.DeserializeObject<HashSet<string>>(File.ReadAllText(path)) ?? new HashSet<string>();
+			}
+			catch (Exception ex)
+			{
+				Logging.tML.Warn((object)"Unknown error occurred when trying to read enabled.json", ex);
+				return new HashSet<string>();
+			}
+		}
+
+		internal static string GetActiveTmodInRepo(string repo)
+		{
+			new Version(BuildInfo.tMLVersion.Major, BuildInfo.tMLVersion.Minor);
+			List<(string, Version, bool)> list = AnalyzeWorkshopTmods(repo);
+			if (list == null || list.Count == 0)
+			{
+				Logging.tML.Warn((object)("Unexpectedly missing .tMods in Workshop Folder " + repo));
+				return null;
+			}
+			if (TryReadManifest(repo, out var info) && info.tags != null && info.tags.Contains("1.4.4"))
+			{
+				modsReadyFor144.Add(Path.GetFileNameWithoutExtension(list[0].Item1));
+			}
+			(string, Version, bool) tuple = (from t in list
+				where t.tModVersion <= BuildInfo.tMLVersion
+				orderby t.tModVersion descending
+				select t).FirstOrDefault();
+			(string, Version, bool) tuple2 = tuple;
+			if (tuple2.Item1 == (string?)null && tuple2.Item2 == null && !tuple2.Item3)
+			{
+				Logging.tML.Warn((object)("No .tMods found for this version in Workshop Folder " + repo + ". Defaulting to show newest"));
+				return list.OrderByDescending<(string, Version, bool), Version>(((string file, Version tModVersion, bool isInFolder) t) => t.tModVersion).First().Item1;
+			}
+			return tuple.Item1;
+		}
+
+		public static bool CheckIfPublishedForThisBrowserVersion(LocalMod mod, out string modBrowserVersion)
+		{
+			string text = (modBrowserVersion = GetBrowserVersionNumber(BuildInfo.tMLVersion));
+			if (!TryReadManifest(GetParentDir(mod.modFile.path), out var info))
+			{
+				return true;
+			}
+			if (info.tags == null)
+			{
+				modBrowserVersion = "1.4.3";
+				return modBrowserVersion == text;
+			}
+			if (info.tags.Contains(text))
+			{
+				return true;
+			}
+			modBrowserVersion = GetBrowserVersionNumber(mod.tModLoaderVersion);
+			if (info.tags.Contains(modBrowserVersion))
+			{
+				return false;
+			}
+			modBrowserVersion = "1.4.3";
+			return true;
+		}
+
+		public static string GetBrowserVersionNumber(Version tmlVersion)
+		{
+			if (tmlVersion < new Version(0, 12))
+			{
+				return "1.3";
+			}
+			if (tmlVersion < new Version(2022, 10))
+			{
+				return "1.4.3";
+			}
+			return "1.4.4";
+		}
+
+		internal static HashSet<string> DetermineSupportedVersionsFromWorkshop(string repo)
+		{
+			return (from info in AnalyzeWorkshopTmods(repo)
+				select GetBrowserVersionNumber(info.tModVersion)).ToHashSet();
+		}
+
+		/// <summary>
+		/// Must Be called AFTER the new files are added to the publishing repo.
+		/// Assumes one .tmod per YYYY.XX folder in the publishing repo
+		/// </summary>
+		/// <param name="repo"></param>
+		internal static void CleanupOldPublish(string repo)
+		{
+			if (BuildInfo.IsPreview)
+			{
+				RemoveSkippablePreview(repo);
+			}
+			List<(string, Version, bool)> list = AnalyzeWorkshopTmods(repo);
+			if (list == null || list.Count() <= 3)
+			{
+				return;
+			}
+			(string, int)[] array = new(string, int)[2]
+			{
+				("1.4.3", 1),
+				("1.4.4", 3)
+			};
+			for (int i = 0; i < array.Length; i++)
+			{
+				(string, int) tuple = array[i];
+				foreach (var item in GetOrderedTmodWorkshopInfoForVersion(list, tuple.Item1).Skip(tuple.Item2))
+				{
+					if (item.isInFolder)
+					{
+						Directory.Delete(Path.GetDirectoryName(item.file), recursive: true);
+					}
+					else
+					{
+						File.Delete(item.file);
+					}
+				}
+			}
+		}
+
+		internal static IOrderedEnumerable<(string file, Version tModVersion, bool isInFolder)> GetOrderedTmodWorkshopInfoForVersion(List<(string file, Version tModVersion, bool isInFolder)> information, string tmlVersion)
+		{
+			return from t in information
+				where GetBrowserVersionNumber(t.tModVersion) == tmlVersion
+				orderby t.tModVersion descending
+				select t;
+		}
+
+		internal static List<(string file, Version tModVersion, bool isInFolder)> AnalyzeWorkshopTmods(string repo)
+		{
+			string[] files = Directory.GetFiles(repo, "*.tmod", SearchOption.AllDirectories);
+			List<(string, Version, bool)> list = new List<(string, Version, bool)>();
+			string[] array = files;
+			foreach (string text in array)
+			{
+				Match match = PublishFolderMetadata.Match(text);
+				if (match.Success)
+				{
+					list.Add((text, new Version(match.Groups[1].Value), true));
+				}
+				else
+				{
+					list.Add((text, new Version(0, 12), false));
+				}
+			}
+			return list;
+		}
+
+		private static void RemoveSkippablePreview(string repo)
+		{
+			string[] files = Directory.GetFiles(repo, "*.tmod", SearchOption.AllDirectories);
+			foreach (string text in files)
+			{
+				Match match = PublishFolderMetadata.Match(text);
+				if (match.Success)
+				{
+					Version version = new Version(match.Groups[1].Value);
+					if (version > BuildInfo.stableVersion && version < BuildInfo.tMLVersion.MajorMinor())
+					{
+						Directory.Delete(Path.GetDirectoryName(text), recursive: true);
+					}
+				}
+			}
+		}
+
+		internal static void DeleteMod(LocalMod tmod)
+		{
+			//IL_0023: Unknown result type (might be due to invalid IL or missing references)
+			string path = tmod.modFile.path;
+			string parentDir = GetParentDir(path);
+			if (TryReadManifest(parentDir, out var info))
+			{
+				SteamedWraps.UninstallWorkshopItem(new PublishedFileId_t(info.workshopEntryId), parentDir);
+			}
+			else
+			{
+				File.Delete(path);
+			}
+		}
+
+		internal static bool TryReadManifest(string parentDir, out FoundWorkshopEntryInfo info)
+		{
+			info = null;
+			if (!parentDir.Contains("workshop"))
+			{
+				return false;
+			}
+			return AWorkshopEntry.TryReadingManifest(parentDir + Path.DirectorySeparatorChar + "workshop.json", out info);
+		}
+
+		internal static string GetParentDir(string tmodPath)
+		{
+			string text = Directory.GetParent(tmodPath)!.ToString();
+			if (!tmodPath.Contains("workshop", StringComparison.InvariantCultureIgnoreCase))
+			{
+				return text;
+			}
+			if (PublishFolderMetadata.Match(text + Path.DirectorySeparatorChar).Success)
+			{
+				text = Directory.GetParent(text)!.ToString();
+			}
+			return text;
+		}
+	}
+}
+

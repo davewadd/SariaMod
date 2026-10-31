@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Buffs;
 using SariaMod.Dusts;
+using SariaMod.Items.Sapphire;
 using SariaMod.Netcode;
 using System;
 using System.IO;
@@ -26,11 +27,18 @@ namespace SariaMod.Items.Ruby
     /// upside-down Rova beam impacts.
     /// Applies Burning2 on contact.
     /// </summary>
-    public class RovaEmber : ModProjectile
+    public partial class RovaEmber : ModProjectile
     {
+        internal const int ImpactLifetimeTicks = 8 * 60;
+        internal const float MeteorShowerMarker = -3f;
+        private static readonly SoundStyle BeamEmberDeathSound = SoundID.Item10 with { MaxInstances = 0 };
         private int Timedown;
         private int sourceOwner = -1;
         private RovaEmberSourceKind sourceKind;
+        private bool isBeamEmber;
+        private bool isMeteorShowerEmber;
+        private bool deathHandled;
+        private bool extinguished;
 
         public override string Texture => "SariaMod/Items/Ruby/Flame";
 
@@ -46,6 +54,12 @@ namespace SariaMod.Items.Ruby
         }
 
         internal RovaEmberSourceKind SourceKind => sourceKind;
+        internal bool IsBeamEmber => isBeamEmber;
+        internal bool IsMeteorShowerEmber => isMeteorShowerEmber;
+
+        internal static bool HasBeamEmberUpgrade(int owner)
+            => owner >= 0 && owner < Main.maxPlayers && Main.player[owner].active
+                && Main.player[owner].Fairy().HasEruptionClusterUpgrade;
 
         internal void SetSourceOwner(int owner)
         {
@@ -84,6 +98,22 @@ namespace SariaMod.Items.Ruby
 
         public override void OnSpawn(IEntitySource source)
         {
+            if (source is EntitySource_Parent showerSource && showerSource.Entity is Projectile showerBeam
+                && showerBeam.ModProjectile is RovaBeam && showerBeam.owner == Projectile.owner
+                && Projectile.ai[1] == MeteorShowerMarker && HasBeamEmberUpgrade(Projectile.owner))
+            {
+                isMeteorShowerEmber = true;
+                Projectile.ai[1] = 0f;
+                BeginBeamRide(showerBeam);
+            }
+            if (source is EntitySource_Parent parent && parent.Entity is Projectile projectile
+                && (isMeteorShowerEmber || projectile.ModProjectile is RovaBeamImpactPulse
+                    || (projectile.ModProjectile is RovaBeamEndpoint && HasBeamEmberUpgrade(Projectile.owner))))
+            {
+                isBeamEmber = true;
+                Projectile.timeLeft = ImpactLifetimeTicks * (Projectile.extraUpdates + 1);
+                sourceOwner = Projectile.owner;
+            }
             int markerOwner = (int)Projectile.ai[0];
             RovaEmberSourceKind markerKind = (RovaEmberSourceKind)(int)Projectile.ai[1];
             bool validMarker = Projectile.ai[0] == markerOwner
@@ -106,6 +136,7 @@ namespace SariaMod.Items.Ruby
             base.DisplayName.SetDefault("Saria");
             Main.projFrames[base.Projectile.type] = 6;
             ProjectileID.Sets.MinionShot[base.Projectile.type] = true;
+            ProjectileID.Sets.DrawScreenCheckFluff[Type] = 160;
         }
 
         public override void SendExtraAI(BinaryWriter writer)
@@ -114,6 +145,10 @@ namespace SariaMod.Items.Ruby
             writer.Write(Projectile.timeLeft);
             writer.Write(sourceOwner);
             writer.Write((byte)sourceKind);
+            writer.Write(isBeamEmber);
+            writer.Write(isMeteorShowerEmber);
+            if (isBeamEmber) writer.Write(beamVisualGrowth);
+            if (isMeteorShowerEmber) WriteMeteorFlight(writer);
         }
 
         public override void ReceiveExtraAI(BinaryReader reader)
@@ -132,10 +167,23 @@ namespace SariaMod.Items.Ruby
                 && IsRequestedSourceKind(receivedSourceKind)
                     ? receivedSourceKind
                     : RovaEmberSourceKind.Endpoint;
+            bool beamPayload = reader.ReadBoolean();
+            bool meteorPayload = reader.ReadBoolean();
+            isBeamEmber = beamPayload && validReceivedOwner && sourceKind == RovaEmberSourceKind.Endpoint;
+            isMeteorShowerEmber = meteorPayload && isBeamEmber;
+            if (beamPayload) beamVisualGrowth = MathHelper.Clamp(reader.ReadSingle(), 0f, 1f);
+            if (meteorPayload) ReadMeteorFlight(reader);
+            Projectile.aiStyle = isMeteorShowerEmber ? -1 : 1;
+            if (isMeteorShowerEmber) Projectile.tileCollide = true;
         }
 
         public override void SetDefaults()
         {
+            isBeamEmber = false;
+            isMeteorShowerEmber = false;
+            deathHandled = false;
+            extinguished = false;
+            ResetMeteorFlight();
             Projectile.width = 14;
             Projectile.height = 14;
             Projectile.netImportant = true;
@@ -153,9 +201,31 @@ namespace SariaMod.Items.Ruby
 
         public override bool OnTileCollide(Vector2 oldVelocity)
         {
+            if (isBeamEmber)
+            {
+                EruptOnContact();
+                return false;
+            }
+
             // Stop horizontal movement on tile collision
             Projectile.velocity.X = 0;
             return false;
+        }
+
+        public override void OnHitNPC(NPC target, int damage, float knockback, bool crit)
+        {
+            if (isBeamEmber)
+                EruptOnContact();
+        }
+
+        private void EruptOnContact()
+        {
+            if (deathHandled) return;
+            Projectile.friendly = false;
+            if (Main.netMode == NetmodeID.MultiplayerClient && Projectile.owner != Main.myPlayer)
+                ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(Projectile);
+            else
+                Projectile.Kill();
         }
 
         public override bool? CanCutTiles()
@@ -163,8 +233,25 @@ namespace SariaMod.Items.Ruby
             return false;
         }
 
+        private bool TouchesWater()
+        {
+            return WaterBallLiquidSystem.IntersectsExtinguishingLiquid(
+                Projectile.position, Projectile.position + Projectile.Size);
+        }
+
+        public override bool? CanDamage()
+        {
+            return TouchesWater() || isBeamEmber && FlameMeteorMotion.TryWaterContact(Projectile,
+                hasPreviousMeteorCenter ? previousMeteorCenter : Projectile.Center, out _) ? false : null;
+        }
+
         public override bool PreDraw(ref Color lightColor)
         {
+            if (isBeamEmber)
+            {
+                DrawBeamFireball(lightColor);
+                return false;
+            }
             Texture2D flameTexture = TextureAssets.Projectile[Projectile.type].Value;
             int frameIndex = (int)Main.GameUpdateCount / 6 % Main.projFrames[Projectile.type];
             Rectangle sourceRectangle = flameTexture.Frame(
@@ -212,6 +299,47 @@ namespace SariaMod.Items.Ruby
 
         public override void AI()
         {
+            if (isBeamEmber)
+            {
+                if (FlameMeteorMotion.TryWaterContact(Projectile,
+                    hasPreviousMeteorCenter ? previousMeteorCenter : Projectile.Center, out Vector2 waterContact))
+                {
+                    extinguished = true;
+                    Projectile.Center = waterContact;
+                    EruptOnContact();
+                    return;
+                }
+                // Physical contact must erupt even while an NPC's immunity would
+                // prevent the usual OnHitNPC callback from running.
+                if (Main.myPlayer == Projectile.owner && FlameMeteorMotion.TryEnemyContact(Projectile,
+                    hasPreviousMeteorCenter ? previousMeteorCenter : Projectile.Center, out Vector2 enemyContact))
+                {
+                    Projectile.Center = enemyContact;
+                    EruptOnContact();
+                    return;
+                }
+                if (!isMeteorShowerEmber)
+                {
+                    previousMeteorCenter = Projectile.Center;
+                    hasPreviousMeteorCenter = true;
+                }
+            }
+            if (isMeteorShowerEmber) UpdateMeteorFlight();
+            else ApplyBeamEmberDrift();
+            if (isBeamEmber)
+            {
+                UpdateBeamFireball();
+                if (!Projectile.active) return;
+            }
+            if (TouchesWater())
+            {
+                if (Main.netMode == NetmodeID.MultiplayerClient && Projectile.owner != Main.myPlayer)
+                    ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(Projectile);
+                else
+                    Projectile.Kill();
+                return;
+            }
+
             if (Main.netMode == NetmodeID.MultiplayerClient
                 && Projectile.owner != Main.myPlayer
                 && Projectile.timeLeft <= 1)
@@ -237,6 +365,25 @@ namespace SariaMod.Items.Ruby
 
         public override void Kill(int timeLeft)
         {
+            if (deathHandled) return;
+            deathHandled = true;
+            bool touchesWater = extinguished || TouchesWater()
+                || isBeamEmber && FlameMeteorMotion.TryWaterContact(Projectile,
+                    hasPreviousMeteorCenter ? previousMeteorCenter : Projectile.Center, out _);
+            if (touchesWater)
+            {
+                Flame.PlayExtinguishEffects(Projectile.Center);
+                return;
+            }
+            if (isBeamEmber && (Main.netMode == NetmodeID.SinglePlayer
+                || (Main.netMode == NetmodeID.MultiplayerClient && Main.myPlayer == Projectile.owner)))
+            {
+                Flame.LeaveMeteorRemnant(Projectile);
+                Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center, Vector2.Zero,
+                    ModContent.ProjectileType<Explosion3>(), Projectile.damage, Projectile.knockBack,
+                    Projectile.owner, Explosion3.BeamEmberEruptionMarker);
+            }
+
             // Small fire burst on death
             for (int i = 0; i < 5; i++)
             {
@@ -244,7 +391,16 @@ namespace SariaMod.Items.Ruby
                 Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<FlameDust2>(), speed * 3, Scale: 1.25f);
             }
 
-            SoundEngine.PlaySound(SoundID.Item10, Projectile.Center);
+            SoundEngine.PlaySound(isBeamEmber ? BeamEmberDeathSound : SoundID.Item10, Projectile.Center);
         }
+
+        private void ApplyBeamEmberDrift()
+        {
+            // Keep beam meteors near their launch column without changing vanilla gravity.
+            if (isBeamEmber && !isMeteorShowerEmber) Projectile.velocity.X *= 0.985f;
+        }
+
+        public override Color? GetAlpha(Color lightColor)
+            => isBeamEmber ? new Color(255, 255, 255, 100) : null;
     }
 }

@@ -1,0 +1,62 @@
+Psychic outgoing hand rings, 2026-10-25
+
+User request: the final hand rings must follow Psychic launch example.mp4,
+not repeat the previously rejected stationary finish. User explicitly requested
+Omega Shenron as repeat manager and Whis as visual/iteration supervisor.
+
+Prior rejected approaches reviewed by Omega Shenron:
+1. Separate symmetric final rings alongside the original traveling rings.
+2. Bind the original three rings to a stationary center with sine offsets.
+3. Freeze the endpoint phase and drift/expand for 24 ticks, explicitly undone.
+4. Retain the stationary cluster with wider radii, more tilt and stronger glow.
+Changing widths, angles or glow alone does not address the motion mismatch.
+
+Reference: C:/Users/david/Downloads/Psychic launch example.mp4.
+The reference has a bright tangled source with curling contours, differently
+angled circles expanding outward through it, and older contours fading away.
+The current implementation gives the existing three dust carriers staggered
+36-tick emission phases. They travel outward and grow, fade to zero before a
+new contour begins, and finish their current contour when the cast ends.
+Source curls and the rippling outline are rendered within the same carriers.
+Original arm slide, owner attachment, hand release, palette and twelve-tick
+exit remain. Actual sprite-based Psychic visuals and other forms are unchanged.
+
+First local reference comparison: Whis found the source too small and the outer
+hoops too separated, giving a short tube appearance. The correction keeps the
+bright younger contours overlapping a larger source, with crossing planes.
+Omega found the initial wrap could occur before binding reached full strength,
+and a cast ending exactly on a wrap could start a new contour. Initial emission
+age is delayed six updates, and exit preserves the last displayed cycle.
+Runtime tests check effective drawing opacity at reset and all 36 exit phases.
+
+Final review: Whis accepted the corrected motion and structure after comparing
+native rendered sequences with the reference. Omega cleared the correction as
+distinct from prior failed methods and cleared both cycle-boundary fixes.
+Omega remains the repeat manager until the user declares this subject resolved.
+
+Validation:
+- Full mod rebuild and packaging: 115 existing warnings, zero errors.
+- Psychic attack runtime harness: 6076 assertions passed.
+- Psychic dust ring GPU harness: 659 checks passed.
+- New native hand sequence capture: 103 ticks, normal right-facing, charged
+  left-facing and rapid upward movement. Four graphics checks passed.
+- Three arm and two leg dust slots per actor, all released after completion.
+  At most 395 stamps in one arm batch per depth pass in the capture.
+- Capture fixture initially counted the previous head/leg batch on frames with
+  no active arm, failing a batch assertion. Restricting the measurement to active
+  arm frames fixed the fixture. No gameplay renderer workaround was introduced.
+
+These are engine-rendered fixtures and runtime tests, not a live-world check.
+No image assets were added. Captures and logs are retained for this unresolved
+visual issue under Performance/Temporary/Reports/PsychicHandReference and
+Performance/Temporary/Builds/PsychicHandFlow.
+
+Installation deferred at the user's request: the current game session is doing
+important tests. Source changes are ready for the next normal build; the tested
+package remains staged. No installed package was overwritten.
+Staged SHA256: D3CDCA263CADA284B2212E5609DFE8FAE973FE6FB83FB53FA9ABF06EF8C2BDE1.
+Installed SHA256 when deferred:
+76E80E40F5D434E76042E4110B6A67E5BCAD89A80E193ED89C97B5003E45EFA0.
+Automatic approval review rejected creating a recurring background installer,
+because the user's deferral authorized staging, not persistent installation.
+No automation was created. Do not bypass that rejection with a watcher/script.

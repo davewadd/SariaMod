@@ -10,6 +10,7 @@ using Terraria.Audio;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
+using SariaMod.Diagnostics;
 using SariaMod.Netcode.FireSoundSync;
 using SariaMod.TileGlow;
 namespace SariaMod.Items.Sapphire
@@ -23,23 +24,54 @@ namespace SariaMod.Items.Sapphire
     {
         internal const int FixedDamage = 1;
         private const int EruptionHitboxDiameter = 800;
+        internal const float HitboxRadius = EruptionHitboxDiameter * 0.5f;
         private const int VisualTailTicks = IcyWindVisual.LifetimeTicks;
         private const int TileGlowUpdateInterval = 10;
-        private const int InnerWindVisualCount = 4;
-        private const int MiddleWindVisualCount = 8;
-        private const int OuterWindVisualCount = 10;
-        private const int EdgeWindVisualCount = 12;
+        private const int InnerWindVisualCount = 6;
+        private const int MiddleWindVisualCount = 10;
+        private const int OuterWindVisualCount = 12;
+        private const int EdgeWindVisualCount = 14;
         private const float InnerWindVisualRadius = 48f;
         private const float MiddleWindVisualRadius = 150f;
         private const float OuterWindVisualRadius = 255f;
         private const float EdgeWindVisualRadius = 350f;
         private const float WindVisualAngleJitter = 0.12f;
         private const float WindVisualRadiusJitter = 12f;
+        private const int SnowRingTravelTicks = 25;
+        private const float SnowRingVelocityDamping = 0.99f;
+        private const float SnowRingRangeSafetyMargin = 1.08f;
+        private const float SnowRingRangeExtensionMultiplier = 1.30f;
+        private const float SnowRingFogVelocityMultiplier = 15f;
+        private const float CenterWindScaleMultiplier = 1.35f;
+        private const float EdgeWindScaleMultiplier = 0.55f;
+        private const int LateIceShimmerStartTick = 17;
+        private const int LateIceShimmerWaveInterval = 3;
+        private const int LateIceShimmerWaveCount = 3;
+        private const int LateIceShimmerDustPerWave = 6;
+        private const int LateIceShimmerDriftDustPerWave = 3;
+        private const int CenterSnowDustCount = 5;
+        private const int SnowfallDustCount = 12;
+        private const int IceShimmerDustCount = 32;
+        private const int IceShimmerDriftDustCount = 12;
+        private const float IceShimmerDustInset = 12f;
+        private const float IceShimmerDriftBand = 18f;
+        private const float IceShimmerDriftMinimumSpeed = 0.9f;
+        private const float IceShimmerDriftMaximumSpeed = 1.5f;
         private bool attackFinished;
         private int visualTailTimeLeft;
         private int lastGlowTick;
         private bool icyWindVisualsSpawned;
-        private float coldDustExpansion = 0.05f;
+        private bool snowfallDustSpawned;
+        private int attackVisualTick;
+        private float icyWindVisualPhase;
+        private bool gustWaveDiagnosticLogged;
+        private bool gustLimitDiagnosticLogged;
+        private int gustVisualsSuppressed;
+        private Dust snowRingDiagnosticDust;
+        private Vector2 snowRingDiagnosticStart;
+        private float snowRingDiagnosticSphereRadius;
+        private int snowRingDiagnosticTicks;
+        private bool snowRingDiagnosticLogged;
 
         protected override float GetCircularHitboxDiameter()
         {
@@ -95,10 +127,26 @@ namespace SariaMod.Items.Sapphire
             if (!icyWindVisualsSpawned)
             {
                 icyWindVisualsSpawned = true;
-                if (!Main.dedServ && Main.myPlayer == Projectile.owner)
+                icyWindVisualPhase = Main.rand.NextFloat(0f, MathHelper.TwoPi);
+                if (!Main.dedServ)
                 {
-                    SpawnIcyWindVisuals();
+                    // Networked gust projectiles are owner-spawned. Dust is
+                    // client-local, so each client creates its own stationary
+                    // shimmer field when it first observes the burst.
+                    SpawnIceShimmerDust();
+                    SpawnSnowfallDust();
                 }
+            }
+
+            if (!Main.dedServ && !attackFinished)
+            {
+                if (Main.myPlayer == Projectile.owner)
+                {
+                    SpawnTimedIcyWindVisuals(attackVisualTick);
+                }
+
+                SpawnLateIceShimmerDust(attackVisualTick);
+                attackVisualTick++;
             }
 
             if (attackFinished)
@@ -119,7 +167,9 @@ namespace SariaMod.Items.Sapphire
             FairyProjectile.HomeInOnNPC(base.Projectile, ignoreTiles: true, 600f, 25f, 20f);
             Projectile.SariaBaseDamage();
             Projectile.damage = FixedDamage;
-            SpawnColdDust();
+            SpawnSnowRingDust();
+            UpdateSnowRingRangeDiagnostic();
+            SpawnCenterSnowDust();
             ApplyTileGlow();
             Lighting.AddLight(Projectile.Center, TorchID.Ice);
             {
@@ -152,39 +202,207 @@ namespace SariaMod.Items.Sapphire
             }
         }
 
-        private void SpawnIcyWindVisuals()
+        private void SpawnTimedIcyWindVisuals(int activeTick)
         {
             int visualType = ModContent.ProjectileType<IcyWindVisual>();
-            float phase = Main.rand.NextFloat(0f, MathHelper.TwoPi);
+            switch (activeTick)
+            {
+                case 0:
+                    SpawnIcyWindVisualRing(
+                        visualType,
+                        InnerWindVisualCount,
+                        InnerWindVisualRadius,
+                        1.15f,
+                        1.65f,
+                        icyWindVisualPhase);
+                    SpawnIcyWindVisualRing(
+                        visualType,
+                        MiddleWindVisualCount / 2,
+                        MiddleWindVisualRadius,
+                        0.85f,
+                        1.45f,
+                        icyWindVisualPhase + 0.3f);
+                    break;
 
-            SpawnIcyWindVisualRing(
-                visualType,
-                InnerWindVisualCount,
-                InnerWindVisualRadius,
-                1.15f,
-                1.65f,
-                phase);
-            SpawnIcyWindVisualRing(
-                visualType,
-                MiddleWindVisualCount,
-                MiddleWindVisualRadius,
-                0.85f,
-                1.45f,
-                phase + 0.3f);
-            SpawnIcyWindVisualRing(
-                visualType,
-                OuterWindVisualCount,
-                OuterWindVisualRadius,
-                0.65f,
-                1.25f,
-                phase + 0.6f);
-            SpawnIcyWindVisualRing(
-                visualType,
-                EdgeWindVisualCount,
-                EdgeWindVisualRadius,
-                0.55f,
-                1.1f,
-                phase + 0.9f);
+                case 2:
+                    SpawnIcyWindVisualRing(
+                        visualType,
+                        InnerWindVisualCount / 2,
+                        InnerWindVisualRadius,
+                        1.15f,
+                        1.65f,
+                        icyWindVisualPhase + 0.15f);
+                    SpawnIcyWindVisualRing(
+                        visualType,
+                        MiddleWindVisualCount / 2,
+                        MiddleWindVisualRadius,
+                        0.85f,
+                        1.45f,
+                        icyWindVisualPhase + 0.45f);
+                    SpawnIcyWindVisualRing(
+                        visualType,
+                        OuterWindVisualCount / 2,
+                        OuterWindVisualRadius,
+                        0.65f,
+                        1.25f,
+                        icyWindVisualPhase + 0.75f);
+                    break;
+
+                case 4:
+                    SpawnIcyWindVisualRing(
+                        visualType,
+                        MiddleWindVisualCount / 2,
+                        MiddleWindVisualRadius,
+                        0.85f,
+                        1.45f,
+                        icyWindVisualPhase + 0.6f);
+                    SpawnIcyWindVisualRing(
+                        visualType,
+                        OuterWindVisualCount / 2,
+                        OuterWindVisualRadius,
+                        0.65f,
+                        1.25f,
+                        icyWindVisualPhase + 0.9f);
+                    SpawnIcyWindVisualRing(
+                        visualType,
+                        EdgeWindVisualCount / 2,
+                        EdgeWindVisualRadius,
+                        0.55f,
+                        1.1f,
+                        icyWindVisualPhase + 1.2f);
+                    break;
+
+                case 6:
+                    SpawnIcyWindVisualRing(
+                        visualType,
+                        OuterWindVisualCount / 2,
+                        OuterWindVisualRadius,
+                        0.65f,
+                        1.25f,
+                        icyWindVisualPhase + 1.05f);
+                    SpawnIcyWindVisualRing(
+                        visualType,
+                        EdgeWindVisualCount / 2,
+                        EdgeWindVisualRadius,
+                        0.55f,
+                        1.1f,
+                        icyWindVisualPhase + 1.35f);
+                    break;
+
+                case 8:
+                    SpawnIcyWindVisualRing(
+                        visualType,
+                        OuterWindVisualCount / 2,
+                        OuterWindVisualRadius,
+                        0.65f,
+                        1.25f,
+                        icyWindVisualPhase + 1.35f);
+                    SpawnIcyWindVisualRing(
+                        visualType,
+                        EdgeWindVisualCount / 2,
+                        EdgeWindVisualRadius,
+                        0.55f,
+                        1.1f,
+                        icyWindVisualPhase + 1.65f);
+                    if (!gustWaveDiagnosticLogged)
+                    {
+                        SariaDebug.LogSilent(
+                            "IceBurstVisuals",
+                            $"Spawned bounded late gust wave at activeTick={activeTick}, "
+                                + $"outerCount={OuterWindVisualCount / 2}, "
+                                + $"edgeCount={EdgeWindVisualCount / 2}, "
+                                + $"projectile={Projectile.whoAmI}.");
+                        gustWaveDiagnosticLogged = true;
+                    }
+                    break;
+            }
+        }
+
+        private void SpawnSnowfallDust()
+        {
+            if (snowfallDustSpawned || Main.dedServ || Main.netMode == NetmodeID.Server)
+                return;
+
+            snowfallDustSpawned = true;
+            for (int i = 0; i < SnowfallDustCount; i++)
+            {
+                if (!SnowfallDust.TrySpawn(Projectile.Center, out _, spreadRadius: 120f))
+                    break;
+            }
+        }
+
+        private void SpawnIceShimmerDust()
+        {
+            SpawnIceShimmerDustWave(
+                IceShimmerDustCount,
+                IceShimmerDriftDustCount);
+        }
+
+        private void SpawnLateIceShimmerDust(int activeTick)
+        {
+            if (activeTick < LateIceShimmerStartTick
+                || (activeTick - LateIceShimmerStartTick) % LateIceShimmerWaveInterval != 0)
+                return;
+
+            int wave = (activeTick - LateIceShimmerStartTick) / LateIceShimmerWaveInterval;
+            if (wave >= LateIceShimmerWaveCount)
+                return;
+
+            SpawnIceShimmerDustWave(
+                LateIceShimmerDustPerWave,
+                LateIceShimmerDriftDustPerWave);
+        }
+
+        private void SpawnIceShimmerDustWave(int stationaryCount, int driftCount)
+        {
+            int dustType = ModContent.DustType<IceShimmerDust>();
+            float maximumRadius = Math.Max(
+                0f,
+                GetCircularHitboxRadius() - IceShimmerDustInset);
+
+            for (int i = 0; i < stationaryCount; i++)
+            {
+                if (!VisualDustLimiter.TryReserveIceBurstDustSlot())
+                    break;
+
+                float distance = (float)Math.Sqrt(Main.rand.NextFloat()) * maximumRadius;
+                float angle = Main.rand.NextFloat(0f, MathHelper.TwoPi);
+                Vector2 position = Projectile.Center
+                    + Vector2.UnitX.RotatedBy(angle) * distance;
+                Dust dust = Dust.NewDustPerfect(
+                    position,
+                    dustType,
+                    Vector2.Zero,
+                    Scale: Main.rand.NextFloat(0.65f, 1.05f));
+                dust.noGravity = true;
+                dust.velocity = Vector2.Zero;
+                dust.fadeIn = Math.Max(0.1f, dust.scale);
+            }
+
+            if (driftCount <= 0)
+                return;
+
+            float driftMinimumRadius = Math.Max(0f, maximumRadius - IceShimmerDriftBand);
+            for (int i = 0; i < driftCount; i++)
+            {
+                if (!VisualDustLimiter.TryReserveIceBurstDustSlot())
+                    break;
+
+                float distance = Main.rand.NextFloat(
+                    driftMinimumRadius,
+                    maximumRadius);
+                float angle = Main.rand.NextFloat(0f, MathHelper.TwoPi);
+                Vector2 direction = Vector2.UnitX.RotatedBy(angle);
+                Dust dust = Dust.NewDustPerfect(
+                    Projectile.Center + direction * distance,
+                    dustType,
+                    direction * Main.rand.NextFloat(
+                        IceShimmerDriftMinimumSpeed,
+                        IceShimmerDriftMaximumSpeed),
+                    Scale: Main.rand.NextFloat(0.65f, 1.05f));
+                dust.noGravity = true;
+                dust.fadeIn = -Math.Max(0.1f, dust.scale);
+            }
         }
 
         private void SpawnIcyWindVisualRing(
@@ -203,16 +421,43 @@ namespace SariaMod.Items.Sapphire
                 float angle = phase
                     + MathHelper.TwoPi * i / count
                     + Main.rand.NextFloat(-WindVisualAngleJitter, WindVisualAngleJitter);
-                float scale = Main.rand.NextFloat(minimumScale, maximumScale);
                 float radius = Math.Max(
                     0f,
                     ringRadius + Main.rand.NextFloat(-WindVisualRadiusJitter, WindVisualRadiusJitter));
+                float normalizedRadius = MathHelper.Clamp(
+                    radius / Math.Max(1f, GetCircularHitboxRadius()),
+                    0f,
+                    1f);
+                float distanceScaleMultiplier = MathHelper.Lerp(
+                    CenterWindScaleMultiplier,
+                    EdgeWindScaleMultiplier,
+                    normalizedRadius);
+                float scale = MathHelper.Clamp(
+                    Main.rand.NextFloat(minimumScale, maximumScale) * distanceScaleMultiplier,
+                    0.45f,
+                    1.8f);
                 float maximumCenterRadius = Math.Max(
                     0f,
                     GetCircularHitboxRadius() - 49f * scale);
                 radius = Math.Min(radius, maximumCenterRadius);
                 Vector2 position = Projectile.Center + Vector2.UnitX.RotatedBy(angle) * radius;
                 float rotation = Main.rand.NextFloat(0f, MathHelper.TwoPi);
+
+                if (!IcyWindVisual.TryReserveSpawnSlot())
+                {
+                    gustVisualsSuppressed++;
+                    if (!gustLimitDiagnosticLogged)
+                    {
+                        SariaDebug.LogSilent(
+                            "IceBurstVisualLimiter",
+                            $"Gust limit reached for projectile={Projectile.whoAmI}; "
+                                + $"activeLimit={IcyWindVisual.MaximumConcurrentInstances}. "
+                                + "Additional gust visuals are suppressed until existing gusts expire.");
+                        gustLimitDiagnosticLogged = true;
+                    }
+
+                    continue;
+                }
 
                 Projectile.NewProjectile(
                     Projectile.GetSource_FromThis(),
@@ -229,57 +474,36 @@ namespace SariaMod.Items.Sapphire
             }
         }
 
-        private void SpawnColdDust()
+        private void SpawnSnowRingDust()
         {
-            int radius = Math.Max(1, (int)GetCircularHitboxRadius());
+            // Match ColdWaveHitBox exactly: all of these dusts are emitted
+            // from the center and travel radially. The only adjustment is
+            // the velocity-radius calibration so the slowest ring reaches
+            // IceBurst's circular hitbox radius during the burst.
+            float sphereRadius = GetSnowRingSphereRadius();
 
-            if (Main.rand.NextBool(12) && VisualDustLimiter.TryReserveColdDustSlot())
+            for (int i = 0; i < 1 && VisualDustLimiter.TryReserveIceBurstDustSlot(); i++)
             {
-                Dust.NewDust(
-                    Projectile.Center + CreateColdDustOffset(radius),
-                    0,
-                    0,
-                    ModContent.DustType<Cold>(),
-                    0f,
-                    0f,
-                    0,
-                    default(Color),
-                    1f);
-            }
-
-            if (Main.rand.NextBool(15) && VisualDustLimiter.TryReserveColdDustSlot())
-            {
-                Dust.NewDust(
-                    Projectile.Center + CreateColdDustOffset(radius),
-                    0,
-                    0,
-                    ModContent.DustType<SnowRingFog>(),
-                    0f,
-                    0f,
-                    0,
-                    default(Color),
-                    2.5f);
-            }
-
-            coldDustExpansion += 0.003f;
-            for (int i = 0; i < 1 && VisualDustLimiter.TryReserveColdDustSlot(); i++)
-            {
-                Vector2 speed = Main.rand.NextVector2CircularEdge(
-                    coldDustExpansion,
-                    coldDustExpansion);
+                Vector2 speed = Main.rand.NextVector2CircularEdge(sphereRadius, sphereRadius);
                 Dust dust = Dust.NewDustPerfect(
                     Projectile.Center,
                     ModContent.DustType<SnowRingFog>(),
                     speed * 15f,
                     Scale: 4f);
                 dust.noGravity = true;
+
+                if (snowRingDiagnosticDust == null && !snowRingDiagnosticLogged)
+                {
+                    snowRingDiagnosticDust = dust;
+                    snowRingDiagnosticStart = dust.position;
+                    snowRingDiagnosticSphereRadius = sphereRadius;
+                    snowRingDiagnosticTicks = 0;
+                }
             }
 
-            for (int i = 0; i < 3 && VisualDustLimiter.TryReserveColdDustSlot(); i++)
+            for (int i = 0; i < 3 && VisualDustLimiter.TryReserveIceBurstDustSlot(); i++)
             {
-                Vector2 speed = Main.rand.NextVector2CircularEdge(
-                    coldDustExpansion,
-                    coldDustExpansion);
+                Vector2 speed = Main.rand.NextVector2CircularEdge(sphereRadius, sphereRadius);
                 Dust dust = Dust.NewDustPerfect(
                     Projectile.Center,
                     ModContent.DustType<SnowRing>(),
@@ -289,27 +513,88 @@ namespace SariaMod.Items.Sapphire
             }
         }
 
-        private static Vector2 CreateColdDustOffset(int radius)
+        private float GetSnowRingSphereRadius()
         {
-            int radiusSquared = Math.Max(1, radius * radius);
-            float distance = (float)Math.Sqrt(Main.rand.Next(radiusSquared));
-            double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
-            return new Vector2(
-                distance * (float)Math.Cos(angle),
-                distance * (float)Math.Sin(angle));
+            float travelWeight = 0f;
+            float dampingFactor = 1f;
+            for (int i = 0; i < SnowRingTravelTicks; i++)
+            {
+                travelWeight += dampingFactor;
+                dampingFactor *= SnowRingVelocityDamping;
+            }
+
+            return Math.Max(
+                0.05f,
+                GetCircularHitboxRadius()
+                    * SnowRingRangeSafetyMargin
+                    * SnowRingRangeExtensionMultiplier
+                    / (SnowRingFogVelocityMultiplier * travelWeight));
+        }
+
+        private void UpdateSnowRingRangeDiagnostic()
+        {
+            if (snowRingDiagnosticDust == null || snowRingDiagnosticLogged)
+                return;
+
+            snowRingDiagnosticTicks++;
+            if (snowRingDiagnosticTicks < SnowRingTravelTicks)
+                return;
+
+            float observedDistance = Vector2.Distance(
+                snowRingDiagnosticStart,
+                snowRingDiagnosticDust.position);
+            float targetDistance = GetCircularHitboxRadius()
+                * SnowRingRangeSafetyMargin
+                * SnowRingRangeExtensionMultiplier;
+            bool reachedTarget = observedDistance >= targetDistance * 0.95f;
+            global::SariaMod.SariaMod.Instance?.Logger?.Info(
+                $"IceBurst ring range diagnostic: {snowRingDiagnosticTicks} ticks, "
+                + $"fog displacement {observedDistance:0.0}px, target {targetDistance:0.0}px, "
+                + $"sphere radius {snowRingDiagnosticSphereRadius:0.0000}, "
+                + $"reached target: {reachedTarget}.");
+            snowRingDiagnosticLogged = true;
+        }
+
+        private void SpawnCenterSnowDust()
+        {
+            // This is the eruption's SmokeDust6 spawn pattern, using the
+            // existing snow-textured SnowRing behavior in its place.
+            for (int i = 0; i < CenterSnowDustCount; i++)
+            {
+                if (!VisualDustLimiter.TryReserveIceBurstDustSlot())
+                    break;
+
+                Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
+                Dust dust = Dust.NewDustPerfect(
+                    Projectile.Center,
+                    ModContent.DustType<SnowRing>(),
+                    speed * 13f,
+                    Scale: 3.5f);
+                // Match SmokeDust6's spawn behavior while keeping the
+                // existing SnowRing texture and type.
+                dust.velocity *= Main.rand.NextVector2CircularEdge(1f, 1f) * 2f;
+                dust.noGravity = true;
+                dust.noLight = true;
+                dust.scale = 5f;
+            }
         }
 
         private void ApplyTileGlow()
         {
+            // Opposing heat is server-authoritative. Do not replay the frost
+            // independently on client AI ticks, which could reverse that order.
+            if (Main.netMode == NetmodeID.MultiplayerClient) return;
             int currentTick = (int)Main.GameUpdateCount;
             if (currentTick - lastGlowTick < TileGlowUpdateInterval)
                 return;
 
             lastGlowTick = currentTick;
-            TileGlowManager.ApplyGlowInRadius(
-                Projectile.Center,
-                GetCircularHitboxRadius(),
-                TileGlowManager.DefaultGlowDuration);
+            if (Main.netMode == NetmodeID.Server)
+                TileGlowNetworking.SendRadiusGlowPacket(Projectile.Center, GetCircularHitboxRadius(),
+                    TileGlowManager.DefaultGlowDuration);
+            else
+                TileGlowManager.ApplyGlowInRadius(Projectile.Center, GetCircularHitboxRadius(),
+                    TileGlowManager.DefaultGlowDuration);
         }
 
         public override void DrawBehind(
@@ -346,6 +631,7 @@ namespace SariaMod.Items.Sapphire
             target.buffImmune[ModContent.BuffType<Frostburn2>()] = false;
             target.AddBuff(ModContent.BuffType<Frostburn2>(), 200);
             modPlayer.AwardSariaXp(1);
+            HealBubbleSpawnHelper.SpawnFromHit(Projectile);
             knockback = 20f;
             if (target.type == NPCID.Mothron || target.type == NPCID.MourningWood || target.type == NPCID.Everscream)
             {

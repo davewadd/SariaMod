@@ -1,0 +1,91 @@
+Form change wheel as UI (2026-10-30)
+====================================
+
+What changed
+------------
+The form change wheel (8 orbs around the screen centre, opened by a short
+HealBall click that sets Saria.ChangeForm = 1) was a projectile,
+Items/FormChangeOverlay.cs. It is now screen-space UI:
+- UI/SariaFormChangeUISystem.cs  per-tick logic (PostUpdateProjectiles, owner's
+  game only), hover, select/cancel, sounds, layer insertion.
+- UI/SariaFormChangeUIPanel.cs   drawing only (orbs, highlight, animated icons).
+Items/FormChangeOverlay.cs and Items/FormChangeOverlay.png are no longer used
+and should be deleted by hand (nothing references them).
+
+Why it was jittery
+------------------
+- The overlay counted every owned Saria, including test Sarias whose ChangeForm
+  is 0, so it was killed and respawned every tick (hover sound repeated, mostly
+  never drawn, spawn/kill packets in multiplayer).
+- It was drawn at the screen centre but hit tested around the player (or Saria
+  in Link Cable mode), so the clickable areas drifted off the visible orbs.
+- Hover was calculated twice (per tick for clicks, per frame for the highlight).
+
+Kept the same
+-------------
+Open/close/select/cancel order, weakened Saria (opens, nothing selectable),
+locked forms (grey sheet, "???"), talk click on Saria (Saria.Draw.cs), the
+HealBall click latch, textures, colours, offsets, 1.25 orb scale, frame timing,
+cursor label, game-zoom scaling. Transform.cs (the charge marker) and the
+*Charge texture holders are unrelated and stay.
+
+Agreed fixes
+------------
+- Drawing and hit testing share one anchor (the screen centre).
+- Selecting plays only OptionSelect (it also played ZtargetCancel before).
+- Opening dialogue from the wheel plays no extra ZtargetCancel.
+- All wheel sounds are UI sounds (no world position). OptionsUp in
+  Saria.HandleChannelRelease too.
+- The layer is inserted directly after "Vanilla: Mouse Text" so it draws over
+  all other UI; only the cursor, its item-icon label and mouse text are above.
+- Test Sarias never open, drive or close it (TryGetOwnedSaria skips them).
+- When the player owns only test Sarias, the failed real-Saria lookup is reused
+  until the Saria count changes or 30 ticks pass.
+
+Dialogue sounds
+---------------
+Typewriter blips (DialogueUIState.Typewriter.cs), OptionSelect
+(DialogueUIState.cs) and Saria.Sigh() (Saria.Sound.cs) now play without a world
+position.
+
+Differences to watch
+--------------------
+- Hidden while the game UI is hidden (F11); the old projectile still drew.
+- Draws after screen shaders, so filters no longer tint it.
+
+Look adjustments (2026-10-30, after first test)
+-----------------------------------------------
+- WheelScale = 1.15: ring spacing, orbs, icons, highlight and hit circles are
+  all 15% larger (hit circles stay matched to the drawing).
+- Orb backgrounds: GhostWhite at 40% (was 25%).
+- Opening: over OpenTicks = 12 ticks the orbs ease out (cubic ease-out) from
+  the screen centre to their slots; hit circles follow the same positions.
+- Vignette: fades in with the opening to 60% black at the screen edges and
+  leaves a clear circle the size of the finished wheel (+40 px margin) at the
+  current zoom. It is a 256x256 radial alpha texture built in code on first
+  draw (no image file), plus plain rectangles out to the screen corners.
+  Drawn in screen pixels before the wheel. Closing is still instant.
+
+Open/close sequence, hit circles, vignette seam (2026-10-30, second test)
+-------------------------------------------------------------------------
+- Vignette lighter: 40% black at the edges (was 60%).
+- Opening (12 ticks): orbs ease out from the centre and fade in; the vignette
+  fades in while its darkness moves in from twice the clear radius.
+- Closing (10 ticks, after a selection, a cancel, talking, HealBall put away or
+  Saria gone): orbs move back to the centre and fade out; the vignette fades
+  while its darkness moves out. Reopening during the close restarts the opening.
+- Input only when fully open: while opening or closing, clicks are still
+  consumed (so they never start a HealBall charge) but never select or cancel,
+  and nothing is hovered.
+- Hit circles are now the drawn orbs exactly: FormIcon.png is 30x30, drawn at
+  1.25 x WheelScale and shifted 1.5 px right; hit radius 15 x 1.25 x 1.15
+  (about 21.6 world px). The old overlay used radius 30 with a (+10,-5) cursor
+  nudge, so clicks landed in an offset square-ish area around each orb.
+- Seam fix: the vignette used to be the ramp texture plus four filler
+  rectangles; their edges were rounded to whole pixels while the texture was
+  not, leaving a 1 px clear line at some zoom levels. Now one draw covers the
+  screen: a source rectangle larger than the texture, with the clamp sampler
+  repeating the fully dark edge texels (the ramp reaches full darkness at 98%
+  of its radius).
+- UI scale does not affect the wheel (it follows game zoom only), as the user
+  wants; no change needed there.

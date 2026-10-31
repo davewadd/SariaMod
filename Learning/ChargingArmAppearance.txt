@@ -1,0 +1,80 @@
+October 20, 2026: charging-arm appearance investigation and installed correction.
+
+The user requested charging arms match the normal first-form attack treatment,
+retain each form's own colors, and remain visible between charge release and
+the attack. Fire's normal arm treatment also needs comparison with that reference.
+
+Before implementation, the user asked to see the current normal Psychic arm.
+They explicitly rejected changing the shared stump: the pink problem concerns
+the colored attack/charging arms themselves. Do not modify the stump, feet,
+sounds, other effects, or the separate left-facing bug arm's shape.
+
+At the reference-review stage no runtime source or in-game assets were changed. The native
+GPU harness gained a base-psychic-arm capture mode. It renders the actual first
+form body, feet, face, horn, direction arm, and both normal colored-arm passes
+in their current order. Additional Psychic spell overlays are omitted so the
+arm is visible. This is a renderer reference, not a live gameplay capture.
+
+Reference outputs:
+Performance/Temporary/Reports/ChargingArmAppearance/BasePsychicArm/
+  NormalPsychicArmFrame48.png
+  NormalPsychicArm.gif
+The PNG is an exact 3x nearest-neighbor enlargement of native output. The GIF
+shows poses 43-56 in both directions with a pause at the end, using a shared
+256-color palette. Raw captures were removed after assembling these references.
+Source snapshots are in Performance/Temporary/Builds/ChargingArmAppearance/SourceBefore.
+That first build was for the renderer fixture only and was not installed.
+
+Investigation facts, not implemented fixes:
+- Normal attack uses two softened arm passes and embedded body arm pixels.
+- Charging clears embedded standing-arm pixels and draws one softened mask.
+- Charge release resets ChannelState/IsCharging immediately; attack setup first
+  uses frame 43. Charging masks have no frame 43. This needs a visual handoff.
+- Pink pixels low in attack-arm sheets include existing foot-ring pieces. Do
+  not globally recolor these while correcting the colored arm.
+- The existing isolated charging fixture preserves form colors. It does not
+  explain the user's observed pink arms. Do not assume the stump is the cause.
+
+After reference review, the user confirmed the normal first-form attack arm is
+the immutable baseline. They authorized applying that treatment to the other
+colored attack arms, all charging arms, and the charging electricity overlay.
+
+Implemented:
+- All colored arms now share the baseline narrow smoothing and additive glow.
+  Ghost retains its arm shadow accent but uses the baseline short echoes;
+  gemstone no longer substitutes a different, more diffuse base treatment.
+- Charging combines the authored solid core, softened back pass and softened
+  front pass into one prepared texture. It uses each form's source colors.
+  Ordinary arm pixels are still kept separately, including the left mantis arm.
+- Fire shimmer uses the same smoothing on its warm-color mask instead of
+  overlaying hard source pixels. Its four copies and six-tick cadence remain.
+- The existing 14-frame electricity animation gets the same cached core/glow
+  treatment and draws over the charging arm. Palette, placement and cadence
+  remain authored. No new dust or sound is emitted during the release handoff.
+- A visual-only saved charge pose remains visible with its electricity through
+  the queued attack and frame 43, ending at attack frame 44. Channel flags and
+  gameplay attack progression are untouched.
+- Stump, feet, source images, unrelated effects and sounds are untouched.
+
+Validation:
+- All 28 normal first-form attack captures, frames 43-56 in both directions,
+  are byte-identical to the pre-change native-renderer captures.
+- 2369 native GPU assertions passed across seven forms, both directions, held,
+  walking, flying, falling and release poses. The cached charge composite matches
+  the normal-arm layering recipe within RGB rounding tolerance. Warmed arm and
+  electricity drawing allocates no managed memory.
+- 1749 runtime checks passed, including real charge release, weakened charge
+  restrictions, input cancellation, charge direction changes and network state.
+- The first revised fire-mask test rejected red-only edge pixels where green
+  and blue both round to zero. Added offending-color details and corrected the
+  warm-hue assertion to permit this expected quantization; no runtime correction
+  was needed for that test failure.
+- Staged build: zero errors, 116 existing warnings. Native rendered comparisons
+  inspected, but live gameplay has not been observed.
+
+Installed package SHA256:
+6B85FCB7A5070462DE30E2C27D1608951FA8C63D008F3AF5BD8C8EFDB54AAB88
+Staged package: Performance/Temporary/Builds/ChargingArmAppearance/
+  tModLoader-1.4.3/Mods/SariaMod.tmod
+Previous package: Performance/Temporary/Builds/ChargingArmAppearance/BeforeInstalled.tmod
+Native charging reference: Performance/Temporary/Reports/ChargingArmAppearance/AllFormsCharging.png

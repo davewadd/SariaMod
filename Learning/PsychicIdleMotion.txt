@@ -1,0 +1,35 @@
+Psychic waiting pellets and resting foot alignment, 2026-10-26
+
+Requests: give base Psychic's waiting pellets a little bob/reaction when moving
+and stopping; move Saria's resting Psychic foot effect toward her facing direction.
+
+Waiting atom poses now include a small continuing bob (up to 1.5 pixels vertically
+and 0.65 horizontally) and a damped response to the orbit center's acceleration.
+The spring is limited to six pixels and resets on teleports, anchor-mode changes,
+and the next entrance. Whole phase harmonics avoid jumps at orbit phase wrapping.
+The actual moved position enters the existing world-space/depth tail history.
+No additional particles, draw passes, dynamic buffers, or network writes were added.
+The incoming formation circle, flight, aiming, damage, recall and sounds retain
+their existing behavior. Ending the waiting orbit preserves its release position.
+
+Only Saria's flat support foot waves move forward, by four pixels times scale and
+sprite direction. Jump and landing waves retain their horizontal position.
+Both front/back halves receive the same shifted spawn position through SpawnPair.
+
+Validation: full rebuild passed with 116 existing warnings, zero errors.
+779 pellet orbit graphics checks, 530 movement visual assertions, and 6131 Psychic
+attack assertions passed. These include bob continuity, start/stop response,
+settling, rapid movement bounds, teleport/anchor resets, allocation checks,
+world-space tail retention, front/back depth, existing launch/recall handling,
+multiplayer observer anchoring, and mirrored/scaled foot positions.
+The first general Psychic regression rejected the new motion using its obsolete
+61-pixel rigid-orbit bound. It now keeps the exact group-anchor check and verifies
+the requested bounded head motion, reporting actual radius on a future failure.
+No unrelated gameplay adjustment was made to satisfy that assertion.
+
+The engine-rendered motion preview is retained in
+Performance/Temporary/Reports/PsychicIdleMotion/PelletIdleMotion.gif.
+This is a render fixture and harness verification, not a live-world test.
+Package and logs are staged in Performance/Temporary/Builds/PsychicIdleMotion.
+Installation remains deferred under the user's existing instruction to continue
+their current testing. No automatic installer was created or used.

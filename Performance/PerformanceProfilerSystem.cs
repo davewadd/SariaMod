@@ -25,27 +25,40 @@ namespace SariaMod.Performance
         private long _dustStart;
         private long _worldStart;
         private ulong _lastEntitySampleTick;
+        private bool _gameplayUpdateEntered;
 
         public override void Load()
         {
+            PerformanceRecordingPaths.LocateSourceCheckout();
             PerformanceProfiler.Initialize();
             On.Terraria.Main.DoUpdate += MeasureWholeUpdate;
-            if (!Main.dedServ)
-                Main.OnPostDraw += RecordDrawnFrame;
+            PerformanceFrameHooks.Load(Mod);
+            PerformanceGpuDiagnostics.Load();
         }
 
         public override void Unload()
         {
             On.Terraria.Main.DoUpdate -= MeasureWholeUpdate;
-            if (!Main.dedServ)
-                Main.OnPostDraw -= RecordDrawnFrame;
+            PerformanceGpuDiagnostics.Unload();
+            PerformanceFrameHooks.Unload();
             PerformanceProfiler.Shutdown();
+            PerformanceRecordingPaths.ClearSourceCheckout();
         }
 
         public override void OnWorldLoad()
         {
             PerformanceProfiler.Reset();
+            PerformanceSlowdownCapture.BeginWorld();
             _lastEntitySampleTick = 0UL;
+        }
+
+        public override void OnWorldUnload() => PerformanceSlowdownCapture.EndWorld();
+
+        public override void PreUpdateEntities()
+        {
+            // This callback is after Terraria's frame-limiter early return,
+            // menu handling and pause handling. Timing polls never reach it.
+            _gameplayUpdateEntered = true;
         }
 
         public override void PreUpdatePlayers()
@@ -136,11 +149,18 @@ namespace SariaMod.Performance
             }
         }
 
-        private static void MeasureWholeUpdate(
+        private void MeasureWholeUpdate(
             On.Terraria.Main.orig_DoUpdate orig,
             Main self,
             ref GameTime gameTime)
         {
+            if (!PerformanceProfiler.Enabled)
+            {
+                orig(self, ref gameTime);
+                return;
+            }
+
+            _gameplayUpdateEntered = false;
             PerformanceProfiler.BeginUpdate();
             try
             {
@@ -148,15 +168,17 @@ namespace SariaMod.Performance
             }
             finally
             {
-                PerformanceProfiler.CompleteUpdate();
-                if (Main.dedServ)
-                    PerformanceProfiler.RecordHeadlessUpdate();
+                if (_gameplayUpdateEntered)
+                {
+                    PerformanceProfiler.CompleteUpdate();
+                    if (Main.dedServ)
+                        PerformanceProfiler.RecordHeadlessUpdate();
+                }
+                else
+                {
+                    PerformanceProfiler.DiscardUpdate();
+                }
             }
-        }
-
-        private static void RecordDrawnFrame(GameTime gameTime)
-        {
-            PerformanceProfiler.RecordFrame();
         }
 
         private static void SampleEntityAndStateCounters()
@@ -192,9 +214,11 @@ namespace SariaMod.Performance
             bool sariaHasReaj = false;
             bool corruptMind = false;
             bool linkCable = false;
-            int rovaBeamType = ModContent.ProjectileType<RovaBeam>();
             int flameType = ModContent.ProjectileType<Flame>();
             int sariaType = ModContent.ProjectileType<Saria>();
+            SariaFollowPerformanceTotals followTotals = default;
+            Diagnostics.LocatorPerformanceTotals locatorTotals = default;
+            Diagnostics.PsychicSceneTotals psychicScene = default;
             if (Main.projectile != null)
             {
                 for (int index = 0; index < Main.projectile.Length; index++)
@@ -204,12 +228,15 @@ namespace SariaMod.Performance
                         continue;
 
                     activeProjectiles++;
-                    if (projectile.type == rovaBeamType)
+                    locatorTotals.Observe(projectile);
+                    psychicScene.Observe(projectile);
+                    if (projectile.ModProjectile is RovaBeam)
                         rovaBeams++;
                     if (projectile.type == flameType)
                         flames++;
                     if (projectile.type == sariaType && projectile.ModProjectile is Saria saria)
                     {
+                        followTotals.Observe(saria);
                         FairyPlayer ownerState = null;
                         if (projectile.owner >= 0
                             && projectile.owner < Main.player.Length
@@ -239,6 +266,7 @@ namespace SariaMod.Performance
             {
                 for (int index = 0; index < Main.dust.Length; index++)
                 {
+                    locatorTotals.Observe(Main.dust[index]);
                     if (Main.dust[index] != null && Main.dust[index].active)
                         activeDust++;
                 }
@@ -262,6 +290,7 @@ namespace SariaMod.Performance
             }
 
             PerformanceProfiler.SetCounter(PerformanceCounter.ActiveNpcs, activeNpcs);
+            psychicScene.Publish();
             PerformanceProfiler.SetCounter(PerformanceCounter.NpcSlots, (long)Math.Round(npcSlots));
             PerformanceProfiler.SetCounter(PerformanceCounter.HostileNpcs, hostileNpcs);
             PerformanceProfiler.SetCounter(PerformanceCounter.BurningNpcs, burningNpcs);
@@ -275,6 +304,8 @@ namespace SariaMod.Performance
             PerformanceProfiler.SetCounter(PerformanceCounter.ReajActive, sariaHasReaj ? 1 : 0);
             PerformanceProfiler.SetCounter(PerformanceCounter.CorruptMindActive, corruptMind ? 1 : 0);
             PerformanceProfiler.SetCounter(PerformanceCounter.LinkCableActive, linkCable ? 1 : 0);
+            followTotals.Publish();
+            locatorTotals.Publish();
         }
     }
 }

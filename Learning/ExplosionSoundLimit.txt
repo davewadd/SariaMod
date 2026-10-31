@@ -1,0 +1,28 @@
+October 20, 2026: four simultaneous explosion sounds.
+
+The user confirmed the limit applies to both fire and Psychic explosions.
+Use the engine's MaxInstances = 4 with SoundLimitBehavior.IgnoreNew. Existing
+sounds finish; a request made while the matching group is full is skipped.
+No timer delay or queued playback was added.
+
+Fire uses two existing clips per explosion. Bomb/MeteorBomb/EruptionBomb share
+the FireExplosionBomb identifier and four slots. Item116/MeteorImpact/
+EruptionImpact share FireExplosionImpact and four separate slots. This permits
+four overlapping copies of each existing sound layer while preserving the
+deeper eruption pitches and all clip, volume, variance and timing settings.
+The identifiers isolate these limits from unrelated uses of vanilla Item116.
+
+Psychic's complete authored Psychic1 cue has its own four-instance limit. Its
+explosion is embedded in that recording; the cue and its burst synchronization
+remain intact. Psychup misses, pellet launch/return sounds, ember death pops,
+other sounds, visuals and gameplay were not changed.
+
+Validation: staged mod build passed with zero errors and 116 existing warnings.
+265 eruption-cluster checks and 1108 Psychic runtime assertions passed. Checks
+cover the sound policies, shared fire groups, original pitch/volume, multiplayer
+sound route, Psychic cue timing and preservation of the miss cue. Live playback
+was not auditioned. The package was installed and its SHA256 matched the tested
+staged package. Prior package preserved in BeforeInstalled.tmod.
+
+Build and backup: Performance/Temporary/Builds/ExplosionSoundLimit/
+Verification logs: Performance/Temporary/Reports/ExplosionSoundLimit/

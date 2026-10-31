@@ -1,0 +1,36 @@
+2026-10-11 Rova ribbon handoff and fire-ring restoration
+
+Layers 3 and 3.5 now alternate using the same two-stage handoff as layer 1.
+The incoming sprite fades in at its normal size over 90 ticks. Once it is
+fully visible, the outgoing sprite grows by 12 percent and fades out over
+90 ticks. There is a 30-tick hold before the next handoff. The original
+12-tick delayed rotation of 3.5 is preserved. Layer 3.5 stays underneath 3.
+
+Ribbon rotation eases between 0.024 and 0.028 radians per tick. The old floor
+was 0.014. Angles continue accumulating; speed changes never reset angles.
+The first bright handoff starts before the charge cue. Cooldown completes
+any active transition and returns to the dark 3.5 sprite without a snap.
+
+Layer 1 keeps its 150-tick repeat interval and existing spin speed. Both
+fade stages now take 75 ticks instead of 60, consuming the old 30-tick pause.
+
+RovaRing.cs restored to the repository's original implementation, including
+the original RovaRing.png animation, inward collapse, second-charge outward
+expansion, and forming circle arcs. No glob behavior was changed.
+
+Validation: build succeeded. 109 visual/animation/package checks passed.
+Actual FNA render checks cover sequential fades, the bounded outward growth,
+unchanged outer-ring repeat cadence, beam overlap, flame shimmer, and both
+original fire-ring phases. Captures are in this same report folder.
+No live-world gameplay verification was performed in this run.
+
+An independent rebuild changed bin/Debug/net6.0/SariaMod.dll after the first
+package was created. The package equality check caught this before install.
+The rebuilt DLL was isolated in the staged build directory, used as the
+harness reference, and verified byte-for-byte against the final package.
+
+Tested assembly SHA256:
+2DF1A8F2B483D55350675B3F0B325F77E21A539456F6D29646FFA734868FA700
+Staged package SHA256:
+41B134001D09F63FD9A2B18213CC147088608004A09CBAF8BF4F68ACAAA5CDC6
+Package: Performance/Temporary/Builds/RovaRibbonHandoff/Mods/SariaMod.tmod

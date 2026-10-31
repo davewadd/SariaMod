@@ -1,0 +1,33 @@
+RubyPsychicSeeker wall-safe targeting, 2026-10-16
+
+Request: Fire Saria chooses visible destinations for her seeker, using its normal movement. Tile contact must explode. A reachable wall-side blast may hit an enemy at the edge of its existing explosion radius.
+
+Implementation:
+- Saria.FireAim chooses destinations at selection and firing, and updates her existing seeker every 12 ticks from its own position. Parent identity and owner checks prevent another summon or client from directing it.
+- SariaFireShotPlanner checks the full 30-pixel body along the visible route and forecasts the original (velocity * 18 + direction * speed) / 20 steering. Unsafe momentum turns and unreachable automatic shots are rejected. Flight remains limited to 200 ticks with the original buff-dependent speeds.
+- The seeker follows its assigned position instead of independently targeting NPCs through walls. It detonates on arrival, solid tile collision, NPC contact, or expiration through the existing once-only death explosion path. Platforms remain passable.
+- Seeker explosions keep their 800-pixel circular diameter, damage handling, and cluster upgrade. They remain at the detonation point, instead of continuing their former homing through tiles. Other Explosion uses retain their prior behavior.
+- Destination and blast anchoring state are synchronized. Explosion's existing HitBomb integer now reads with the same integer format that its writer uses.
+- Removed the previous RovaSweepReachDiagnostics helper and its call after the user moved to this separate subject. No images were created or changed.
+
+Investigation and verification:
+- The narrow-slit test originally assumed Terraria.CanHitLine would allow a one-tile hole. Logged geometry showed the native line check itself rejects it. The fixture now directly verifies that the hole is open and the seeker body cannot pass.
+- Corrected a reflection fixture's out-argument index before evaluating planning results.
+- Planning initially allowed a seed enemy beyond blast reach to nominate a wall shot that happened to cover a different nearby enemy. Added the requirement that a candidate also cover its own seed target. This preserves choosing a reachable enemy instead of an unnecessary unrelated wall shot.
+- dotnet restore using the cached tModLoader.CodeAssist 0.1.5 source succeeded.
+- Staged dotnet build SariaMod.csproj --no-restore succeeded, 0 errors and 116 existing project warnings.
+- Tests/RubySeekerRuntimeHarness.csproj passed 38 runtime checks using installed Terraria assemblies, native tile collision, synthetic world fixtures, and controlled projectile spawn/death hooks. Covers walls, slit clearance, actuated tiles, world bounds, blast reach, lifetime at all three speeds, unsafe turns, Saria firing/redirection, replica ownership and identity, serialization, once-only tile detonation, and cluster upgrade preservation.
+- No live in-game visual or multiplayer session was performed. Manual follow-up: open enemy, enemy behind a wall within blast range, enemy farther behind a thick wall, moving target around a corner, cursor guidance, upgraded tile collision.
+
+Installation:
+- Verified installed package SHA256: 5EED79E458428AAE14C8BF867C1032AB7178EC5E15B293EA2DD54017951327C3
+- Installed to tModLoader-1.4.3/Mods/SariaMod.tmod with the package unlocked.
+- Previous package verified and saved at Performance/Temporary/Builds/RubySeeker/BeforeUpdate-591938F414E4.tmod.
+
+Manual tile-contact correction, 2026-10-16
+
+- User reported that the seeker waited against tiles instead of erupting. The earlier callback test manually invoked OnTileCollide, so it did not reproduce the actual interaction between safe destination planning and manual arrival waiting.
+- VisibleDestination deliberately clips a manual command to the last clear point beside terrain. Steering stops there without entering the tile, so vanilla OnTileCollide is never called. UpdateDirectedMovement now checks a one-pixel solid contact border before its waiting logic, including while stationary. This resolves subpixel clearance left by the planner while preserving waiting at an open-air marker and ordinary once-only death explosions.
+- Added movement regressions that plan a real manual wall/floor/ceiling destination and step the steering with Terraria's native TileCollision. They do not inject a collision callback unless native movement actually clips. Logged wall and floor detonation after 35 movement updates, ceiling after 31, all within 1.1 pixels of the planned contact. A stationary seeker touching a wall also detonates on its next update.
+- RubySeekerRuntimeHarness passed 60 checks, including existing manual waiting, subsequent steering, multiplayer metadata, ordinary arrival/expiry, and upgrade damage behavior. Staged build passed with zero errors. This correction is bundled with the RovaManualLaunch update; no live gameplay validation yet.
+- Installed after user-confirmed game closure. Verified installed SHA256 937FBF45F9ABB94D1D6A5099BE20895FEA57F60E1D60D35DD7BAAA4EDB66955A. Native movement/contact diagnostic records are in Performance/Temporary/Logs/RovaManualLaunch-Seeker.log.

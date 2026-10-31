@@ -27,6 +27,7 @@ namespace SariaMod.Items.Sapphire
             base.DisplayName.SetDefault("Saria");
             ProjectileID.Sets.TrailCacheLength[base.Projectile.type] = 7;
             ProjectileID.Sets.TrailingMode[base.Projectile.type] = 0;
+            ProjectileID.Sets.NoLiquidDistortion[Type] = true;
         }
         public override void SetDefaults()
         {

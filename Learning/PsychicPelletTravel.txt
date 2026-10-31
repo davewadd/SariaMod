@@ -1,0 +1,29 @@
+Psychic pellet outward travel, October 19, 2026
+
+Request: fired orbs return too quickly and should travel farther before recall.
+
+The missed-shot distance was capped at the aim distance plus 160 pixels.
+It now allows 800 pixels beyond the aim, with a 1200-pixel minimum outward
+trip for close aim points. The existing 4000-pixel aim-distance cap remains,
+so the longest requested trip is 4800 pixels and completes within the
+unchanged 120-update timeout. Position travel is accurate to one AI update.
+
+Only these travel limits changed in LocatorPellet.Psychic.cs. Acceleration,
+maximum speed, hits, sounds, recall movement/fade, volley grouping and orbit
+visuals remain unchanged. Charged Locator pellets retain their existing AI.
+
+Verification:
+- Staged mod build: zero errors, 116 existing warnings.
+- Psychic runtime harness: 1070 assertions passed.
+- Miss tests cover manual aim at 0, 100, 1800, 3800 and 6000 pixels, plus
+  an automatic 300-pixel enemy target. Each shot continues past its former
+  turnaround, recalls at its longer bounded distance, synchronizes the
+  limit and restores one stored pellet after recovery.
+- Existing hit, sound, cadence, volley and orbit checks also passed.
+- Live gameplay has not been observed for this change.
+
+Staged package: Performance/Temporary/Builds/PsychicPelletTravel/
+  tModLoader-1.4.3/Mods/SariaMod.tmod
+Installed after the package lock cleared. Previous installed package saved
+as Previous-SariaMod.tmod in the build folder. Installed SHA256 verified:
+65DA40831F6CDA5C7664831E6C0E700669FB4C5D3C8E302379FA053D16A7B24B

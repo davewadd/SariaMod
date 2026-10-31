@@ -1,0 +1,321 @@
+MEMORY SCROLL - SariaMod working context for a new Claude session
+================================================================
+Written 2026-10-31 (afternoon, America/Chicago) at the end of a long session in
+the Claude chat app (not Claude Code). Read this whole file first. Everything
+below is what the previous session knew; trust the files on disk over this
+scroll if they disagree, and say so.
+
+----------------------------------------------------------------
+0. HOW TO USE THIS SCROLL
+----------------------------------------------------------------
+- The project: SariaMod, a Terraria tModLoader 1.4.3.6 mod (C#, .NET 6, FNA).
+  Folder: C:\Users\david\OneDrive\Documents\My Games\Terraria\tModLoader\ModSources\SariaMod
+- The user (David) builds and tests in Visual Studio and reports results.
+- The user's goal (project description): "My most beloved project. A platonic
+  companion mod for Terraria with actual stakes, diverse abilities and fun
+  mechanics. Small details matter, performance and fun are just as important.
+  Saria is the focal point of the mod."
+- Detailed records from this session are in:
+    Learning/Performance/PsychicPelletSwarmPieceA/   (design brief, inventories,
+      ledger, build report, review - see section 6)
+    Learning/Performance/PsychicBarrierGpuOptimization20261031.txt
+    Learning/Performance/PsychicPelletSwarmPieceA20261031.txt
+    Learning/Performance/PsychicPelletPerformance.txt (long pellet history)
+    Learning/TestSaria.txt, Learning/PsychicEnemyMovement.txt,
+    Learning/FormChangeWheelUI.txt, Learning/MapAreas.txt
+    Performance/README.md (recorder and tools)
+
+----------------------------------------------------------------
+1. THE USER'S STANDING PREFERENCES (must keep)
+----------------------------------------------------------------
+- No generative AI art or assets. Recolouring the user's own sprites by code
+  (e.g. a hue shift) was accepted.
+- Optimization is very important: no per-tick allocations, no LINQ, no boxing in
+  hot loops; measure before and after.
+- Follow the existing naming schemes of earlier work.
+- Temporary/unneeded files go in Performance/Temporary (Logs, Builds,
+  LiveCapture; Reports holds test reference data and is kept). Feature files go
+  in their proper folders. Always tell the user where files went and why.
+- Pay close attention to exactly what is asked. Do not remove or change a feature
+  that was not mentioned without asking. When a change affects other conditions
+  (e.g. "change this while she sleeps" -> check everything else sleep touches),
+  evaluate the side effects and ASK if another feature would need to change.
+- Ask before making a decision that is the user's (visuals, behaviour changes).
+  Don't re-ask things the user already answered (they got annoyed once:
+  "i already told you when the buzzing started").
+- Subagents/helpers must be asked for in advance. If used: one supervisor named
+  Whis, one named Omega Shenron who keeps the ledger of all past fix ideas and
+  makes sure new attempts don't repeat old patterns; every other helper gets a
+  DragonBall character name (used so far: Krillin, Gohan, Piccolo, Bulma, Vegeta).
+  Helpers were approved for the pellet swarm work.
+- DEBUG button (right side of screen): LEFT-click = A/B "aggressive mode"
+  (Performance/Calls/PsychicPelletFastMode.cs, default ON). RIGHT-click = packet
+  inspector - never touch it.
+- Saria's ATTACK pellets must stay a separate system from the normal (barrier /
+  staff) pellets. The user insisted on this.
+- Saria is NOT a pet (the pet flag was removed; her touch damage must stay the
+  same as before).
+- The user likes to learn: explain in plain words ("layman's terms") when asked.
+- Line endings: many files are CRLF, some LF, some mixed. Preserve each file's
+  endings when editing.
+- The user's Visual Studio saves open files before building. If a file was
+  changed outside VS while open, VS can write its OLD copy back over the change
+  (this happened with SillyStick.cs). Tell the user to close or reload changed
+  files before building.
+
+----------------------------------------------------------------
+2. HOW THE PREVIOUS (CHAT-APP) SESSION WORKED, AND WHAT CHANGES IN CODE
+----------------------------------------------------------------
+- The chat app could only read files from the PC and write copies back; it could
+  not move/delete files or run commands on the PC, and had no C# compiler. So
+  nothing was compiled before the user built it.
+- In Claude Code you should be able to run commands in the mod folder: build
+  (e.g. `dotnet build SariaMod.csproj`, or however the user's setup builds),
+  move/rename files, and run the PowerShell tools in Tools/. Confirm with the
+  user before deleting anything (prefer the Recycle Bin, like CleanTemporary).
+- No git commits/pushes unless the user asks.
+- fxc (shader compiler) is at:
+  C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\fxc.exe
+  Shaders: .fx compiled with `fxc /T fx_2_0`, wrapped as XNB5 with reader
+  "Microsoft.Xna.Framework.Content.EffectReader, FNA"
+  (see Tools/Assets/BuildLocatorTails.ps1). Loaded with
+  ModContent.Request<Effect>(path, AssetRequestMode.ImmediateLoad).
+- Tools/CleanTemporary.ps1 (+ .cmd): lists Performance/Temporary Logs (top-level
+  files), Builds and LiveCapture, asks Y/N, sends to the Recycle Bin, keeps
+  Reports. The user learned to run PowerShell scripts manually.
+- Recordings: Performance/Temporary/Logs/performance-samples-*.csv and
+  performance-spikes-*.jsonl (frames have compact categoryMs arrays named by
+  categoryOrder; frameContext has drawMs, presentationMs, etc.).
+
+----------------------------------------------------------------
+3. WHAT WAS DONE (all written to the PC unless marked otherwise)
+----------------------------------------------------------------
+Earlier in the session (details in the Learning notes named above):
+- Test Saria spawner: first Testing Staff option; modes Sentry / Attack /
+  Stand / Follow; attached-player cycling in multiplayer; Remove all
+  (Items/Strange/Saria.TestSpawn.cs, Netcode/TestSariaNetworking.cs packet 29).
+- Pet flag removed from Saria (touch damage kept identical via a cached
+  CanHitNPC rule).
+- Psychic gravity jitter fix (NPCs/PsychicEnemyMovement.cs, Psychic.cs).
+- Animation fix: running and flying fighting each other -> running wins.
+- Form-change wheel rebuilt as a real screen UI (UI/SariaFormChangeUISystem.cs,
+  UI/SariaFormChangeUIPanel.cs): larger, open/close animation, vignette, exact
+  orb hit, no input while animating, UI sounds, immune to UI scale.
+  Items/FormChangeOverlay.cs was deleted by the user; draw helpers kept (used by
+  Items/zDinner/DinnerUI.cs).
+- Dialogue and form-wheel sounds play as UI sounds (no world position).
+- Map: psychic field areas and heated-tile red tint on the map
+  (UI/SariaMapAreas.cs); sentry panel opens/closes naturally with the map.
+- GPU pellet tails (Effects/LocatorTails.fx/.xnb, compiled by the user) and the
+  pre-drawn pellet heads atlas - both behind DEBUG.
+
+This afternoon (2026-10-31):
+- PC buzzing / fan noise: caused by the psychic BARRIERS (psychic fields) filling
+  ~9 full screens of see-through pixels each per frame. Fixed with three changes,
+  first tested behind DEBUG, then MADE PERMANENT on the user's confirmation
+  ("the buzz did go away when i turned it on"):
+    1. Stacked barriers (centres within 224 px) draw only their first 2
+       (lowest field id), at stack/2 strength (Effects/Saria/PsychicFieldDrawSystem.cs,
+       ThinDenseField).
+    2. Low-resolution glow layer: the 4 huge rear glows of each barrier are drawn
+       into a 256x256 cell of a 1024x1024 render target in Main.OnPreDraw and
+       composited as one image (Effects/Saria/PsychicFieldDrawSystem.GlowLayer.cs).
+    3. Ring/disc shaped meshes for large sprites and the eruption ripple instead
+       of squares - exact same picture (Effects/Saria/PsychicSpriteBatch.ShapeMesh.cs).
+  Measured (recording 20261031-125425, 6 barriers): GPU 86% -> 29%, fps steady 60.
+  Record: Learning/Performance/PsychicBarrierGpuOptimization20261031.txt
+- GPU usage recorder: Performance/Calls/PerformanceGpuDiagnostics.cs. While
+  recording (Windows), once a second on a background timer: "GPU 3D use, this
+  game (%)", "GPU 3D use, all apps on this graphics card (%)", "GPU dedicated
+  memory, this game (MB)" (-1 when unknown). In the samples CSV as
+  counter_GpuGameUsage / counter_GpuTotalUsage / counter_GpuGameMemoryMegabytes.
+  It works (the user's recording showed real values).
+- The GPU pellet paths (tails/heads) were measured with the new counters:
+  585 pellets kept GPU under 30%, so they are not the noise cause.
+- Pellet swarm PIECE A (see section 5). Compiled successfully in the user's
+  build at 14:51 (obj/Debug/net6.0/SariaMod.dll), NOT yet tested in game.
+- Silly Stick (Items/Strange/SillyStick.cs + SillyStick.png): a testing tool.
+  Use = fan + ring of vanilla confetti shots (ProjectileID.ConfettiGun, harmless,
+  synced) and an instant real death ("<name> got way too silly."), Hardcore and
+  Mediumcore included (the user's choice). Dying while holding it plays one of
+  the King's Dinner death lines at random ("SariaMod/Sounds/ThisIsAwful" or
+  "SariaMod/Sounds/LetsGetOutOfHere") - added in FairyPlayers/FairyPlayer.cs
+  Kill(), after the KingsDinner block (no dinner gore). Sprite = TestingStaff.png
+  hue-shifted by 240 degrees (purple shaft, cyan crystal). Recipe: no ingredients,
+  no station (currently AddRecipes in SillyStick.cs; plan: move it into
+  TestItemRecipes.cs to match the other test items). Note: ProjectileID.Confetti
+  does NOT exist; the name is ProjectileID.ConfettiGun. The latest SillyStick
+  changes (sound, sprite, recipe) were written but not yet built/confirmed.
+
+----------------------------------------------------------------
+4. OPEN / NEXT STEPS (in the order the user was heading)
+----------------------------------------------------------------
+A. STAFFS FOLDER MOVE - the user asked for it; the full list below was given and
+   the user had not yet said "go" (they switched to Claude Code to do it with real
+   file moves). Ask them to confirm, and whether to update the 9 test files.
+   Move from Items/Strange to a new Items/Staffs, namespace
+   SariaMod.Items.Strange -> SariaMod.Items.Staffs (tModLoader finds textures by
+   namespace path, so the .png files move with them). Saved items are kept
+   (tModLoader saves items by mod + class name, not folder).
+   Files to move (36):
+     Testing Staff (17): TestingStaff.cs, TestingStaff.png,
+       ITestingStaffSceneProjectile.cs, TestingStaffFieldOptions.cs,
+       TestingStaffPelletOptions.cs, TestingStaffSariaOptions.cs,
+       TestingStaffSceneOptions.cs, TestingStaffRovaBeam.cs,
+       TestingStaffRovaCenter.cs, TestingStaffWaterBarrier.cs,
+       TestingStaffWaterSummon.cs, TestingStaffUIPanel.cs,
+       TestingStaffUIPanel.Pellets.cs, TestingStaffUIPanel.PsychicField.cs,
+       TestingStaffUIPanel.Saria.cs, TestingStaffUIPanel.Scene.cs,
+       TestingStaffUISystem.cs
+     Derpy Rod (13): DerpyRod.cs, DerpyRod.png, DerpyRodFrozenSpawns.cs,
+       DerpyRodGlobalNPC.cs, DerpyRodGlobalNPC.Behaviours.cs,
+       DerpyRodGlobalNPC.Loot.cs, DerpyRodGlobalNPC.NativeBosses.cs,
+       DerpyRodGlobalNPC.NativeDrawing.cs, DerpyRodGlobalNPC.NativePlants.cs,
+       DerpyRodGlobalNPC.Sentry.cs, DerpyRodGlobalProjectile.cs,
+       DerpyRodUIPanel.cs, DerpyRodUISystem.cs
+     Feeling Rod (4): FeelingRod.cs, FeelingRod.png, FeelingRodUIPanel.cs,
+       FeelingRodUISystem.cs
+     Silly Stick (2): SillyStick.cs, SillyStick.png
+   Moved files that use Strange types need `using SariaMod.Items.Strange;`.
+   Files to edit (28) - they reference staff types (found by scanning the
+   compiled DLL); most just need `using SariaMod.Items.Staffs;`, some use full
+   names like Items.Strange.TestingStaff that must change:
+     SariaMod.cs, FairyProjectile.cs, TestItemRecipes.cs (uses
+       Items.Strange.DerpyRod / FeelingRod / TestingStaff in full),
+     FairyPlayers/FairyPlayer.cs,
+     Items/Ruby/RovaBeam.cs, Items/Ruby/RovaCenter.cs,
+       Items/Ruby/RovaCenter.TestingStaff.cs,
+     Items/Sapphire/WaterSummon.cs,
+     Items/Strange/LocatorPellet.StaffScreen.cs,
+       Items/Strange/PsychicPelletSwarm.Update.cs, Items/Strange/Saria.AI.cs,
+       Items/Strange/Ztarget3.cs, Ztarget4.cs, Ztarget6.cs,
+     NPCs/FairyGlobalNPC.cs,
+     Netcode/DerpyRodNetworking.cs, Netcode/TestingStaffBarrierNetworking.cs,
+       Netcode/TestSariaNetworking.cs, Netcode/PsychicFieldAuthority.cs,
+       Netcode/PsychicFieldAuthority.TestingStaff.cs,
+       Netcode/PsychicFieldAuthority.TestingStaffScene.cs,
+       Netcode/PsychicFieldNetworking.TestingStaffScene.cs,
+       Netcode/PsychicPelletAuthority.cs, Netcode/RovaLifecycleNetworking.cs,
+     Performance/UI/TrainingDimensionOverlay.cs,
+     SubWorlds/TrainingDimension/TrainingDimensionCourse.Sections.cs,
+       SubWorlds/TrainingDimension/TrainingDimensionSession.cs,
+     UI/SariaSentryUISystem.cs
+   Optional (Tests folder, not part of the mod build; the separate test project
+   needs them): LocatorPelletCombatTests, LocatorPelletSpawnTests,
+   LocatorShimmerRuntimeTests, PsychicFieldStaffRuntimeTests,
+   PsychicPelletRuntimeTests, SariaBarrierShotMultiplayerRuntimeTests,
+   SariaTargetVisualRuntimeTests, TestingStaffCountRuntimeTests,
+   TestingStaffSceneRuntimeTests.
+   With a working build you can simply move, fix namespaces, and let the compiler
+   point at anything missed. Learning notes mention old paths; update if wanted.
+   BarrierTestBolt.cs and PlaceableShadowOrb.cs were NOT named by the user as
+   staffs - leave them unless asked.
+
+B. REST OF THE STRANGE FOLDER CLEANUP - the user wants the unrelated mix in
+   Items/Strange fixed (197 code files in namespace SariaMod.Items.Strange,
+   125 files elsewhere use it, 18 files use "SariaMod/Items/Strange/..." asset
+   paths). Suggested groups (not yet approved; recommended one group per round,
+   build and test between):
+     Items/Saria: Saria herself (Saria*.cs, animations folders, SariaBuff,
+       helpers), HealBall (her summon item), ReturnBall, EmptyCup, Ztargets
+     Items/Psychic: psychic attack, fields, pellets, swarm, trails
+     Items/Locators: Locator weapon projectiles (Locator, Locator2, LocatorR,
+       LocatorRapid, LocatorSmall, LocatorBeam, LocatorLoop, LocatorTurret)
+     Utilities: MiscUtilities, SariaModUtilities, TextureColorSwap
+   Ask the user to confirm the grouping first.
+
+C. TEST SWARM PIECE A in game (record each with DEBUG ON and OFF):
+   1. Testing Staff 999 volley into a group of enemies.
+   2. Barrier fight incl. a recall of pellets from psychic hits (StoredPower
+      should go up).
+   3. Die mid-volley with the Silly Stick, respawn, fire a full volley again
+      (checks pellet slots are released); leave and re-enter the world; toggle
+      DEBUG mid-volley.
+   Compare fps / update / ProjectilesPhase / draw times and the new
+   "Swarm pellets" counter (CSV/JSON only; not in the in-game profiler panel yet).
+
+D. Later pellet work (agreed plan): piece B = swarm in multiplayer; then Saria's
+   attack pellets as their OWN separate system. Other known costs: Hookshot dash
+   (~190 hits per dash cost 12-17 ms; idea: spread hits over ticks); loot pickup
+   PlayersPhase spikes (108-206 ms with loot on) need a breakdown;
+   FieldPelletSpawn 3-5.5 ms per hit.
+
+----------------------------------------------------------------
+5. PELLET SWARM PIECE A - what it is
+----------------------------------------------------------------
+- Governed pellets (Testing Staff "Ordinary", barrier "FieldExtra",
+  "PsychicBonus") stop being Projectiles and live in a struct-of-arrays system
+  that runs both of their updates in one pass per tick.
+- Only in single player and only for pellets spawned while DEBUG is ON.
+  Multiplayer and DEBUG OFF use the old projectile path unchanged.
+  Saria's attack pellets are untouched.
+- Files: Items/Strange/PsychicPelletSwarm.cs, .Update.cs, .Hits.cs,
+  PsychicPelletSwarmCarrier.cs, LocatorPellet.Swarm.cs,
+  Effects/Saria/PsychicPelletSwarm.Draw.cs; edits in LocatorPellet.cs,
+  LocatorPelletFastPath.cs, LocatorPelletVisualBudget.cs,
+  LocatorLightShapeVisuals.cs, LocatorShimmerVisuals.cs, PsychicPelletAccounts.cs,
+  Netcode/PsychicPelletAuthority.cs, Performance/Calls/LocatorVisualDiagnostics.cs,
+  PerformanceTypes.cs / PerformanceProfiler.cs (counter "Swarm pellets").
+- Hits go through a hidden "stand-in" LocatorPellet Projectile (whoAmI 1000, never
+  in Main.projectile, never Kill()ed - Kill would erase a real projectile's
+  identity entry) and vanilla Projectile.Damage(), so all hit hooks still run.
+- Drawing: one carrier projectile (not a pellet type, owned by 255, never culled)
+  draws all visible records through the unchanged flight batch.
+- Deliberate behaviour changes (SP + DEBUG ON): swept hits (slightly more hits);
+  swarm pellets draw together at the carrier's slot; spark random order changes;
+  other mods' per-update/draw hooks no longer run on them (hit hooks still do);
+  they no longer count as minions (used to shift other minions' line-up - the
+  user was told and may want the old counting back); old projectile pellets push
+  swarm pellets but not the reverse; 999 volleys really spawn 999.
+- Risks: other mods' hit hooks see the stand-in; if all projectile slots are
+  full the carrier can't spawn (pellets fly/hit but aren't drawn).
+- Full details: Learning/Performance/PsychicPelletSwarmPieceA20261031.txt and
+  the folder Learning/Performance/PsychicPelletSwarmPieceA/.
+
+----------------------------------------------------------------
+6. THE LEDGER (Omega Shenron) - invariants and rejected ideas
+----------------------------------------------------------------
+Full ledger: Learning/Performance/PsychicPelletSwarmPieceA/OmegaShenronLedger.md
+(25 accepted, 22 rejected, 5 deferred ideas; 12 invariants; a review checklist).
+Key invariants:
+- A pellet account commit needs a unique slot + identity (swarm uses its own
+  table, slot 1000 + swarm slot).
+- WorldPelletCapacity 105; StaffPelletCapacity 1000.
+- At most 4 pellet sounds per kind per tick (LocatorPelletFastPath.AdmitSound),
+  shared by all pellets; every pellet still requests its launch sound.
+- Governed pellets need authority tickets/grants; never raw client spawns.
+- Saria attack pellets stay separate.
+- Rejected before (don't bring back): SIMD vertex writing (slower), IL-patching
+  GetAlpha, iterator rewrites, caching head trig.
+Other folder files: DesignBrief.md (swarm brief), KrillinPelletInventory.md
+(exact LocatorPellet behaviour), GohanPelletReaders.md (every code path that
+assumes a pellet is a Projectile), VegetaBuildReport.md, WhisReview.md.
+
+----------------------------------------------------------------
+7. USEFUL TECHNICAL FACTS
+----------------------------------------------------------------
+- LocatorPellet has extraUpdates = 1 (2 updates per tick); timers count updates
+  (PelletLifetime 600 updates = 300 ticks); some blocks run only when
+  numUpdates == 0 (the FIRST update of the tick).
+- Pellet hits: FairyProjectile.OnHitNPC -> PsychicFieldSystem.SpawnPelletsForProjectileHit
+  -> PsychicPelletAuthority.RequestHit. Packets 253 subtypes 9-15.
+- Packet registry in SariaMod.cs ("verified 2026-10-30"); free range 30-199;
+  test Saria packet 29.
+- Psychic field radius 640; MaximumLinkedFields 6.
+- PsychicSpriteBatch: one atlas + PsychicSprites.fx; Sprite() -> Quad(); indexed
+  geometry with a dynamic stream; mask 4 = eruption ripple shader branch.
+- The mod already uses render targets in Main.OnPreDraw
+  (Tiles/TileGlow/PsychicFieldTileVisuals.Cache.cs, and now the barrier glow layer).
+- The frame cap hides GPU load in frame times; use the GPU counters.
+- buildIgnore in build.txt excludes Learning\*, *.md, Tests\*, Tools\*,
+  Performance\Temporary\* etc., so notes there never enter the .tmod.
+
+----------------------------------------------------------------
+8. FIRST THING TO DO IN THE NEW SESSION
+----------------------------------------------------------------
+1. Greet the user, confirm you read the MemoryScroll.
+2. Check the build works (the last Silly Stick edits - sound, sprite, recipe -
+   were not built yet).
+3. Ask whether to go ahead with the staffs move (section 4A) exactly as listed,
+   and whether to update the 9 test files. Then do it with real file moves and a
+   build.

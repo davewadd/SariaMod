@@ -15,7 +15,7 @@ namespace SariaMod.Items.Strange
         public override void Update(Player player, ref int buffIndex)
         {
             FairyPlayer modPlayer = player.Fairy();
-            if (player.ownedProjectileCounts[ModContent.ProjectileType<Saria>()] > 0)
+            if (Saria.CountRealSarias(player) > 0)
             {
                 if (modPlayer.Sarialevel == 0)
                 {

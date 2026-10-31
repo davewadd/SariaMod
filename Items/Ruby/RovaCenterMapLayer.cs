@@ -15,6 +15,7 @@ namespace SariaMod.Items.Ruby
     {
         public override void Draw(ref MapOverlayDrawContext context, ref string text)
         {
+            if (UI.SariaSentryUISystem.ShowMapMarkers) return;
             Texture2D icon = TextureAssets.Extra[98].Value;
 
             for (int i = 0; i < Main.maxProjectiles; i++)

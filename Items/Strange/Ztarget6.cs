@@ -13,6 +13,9 @@ namespace SariaMod.Items.Strange
 {
     public class Ztarget6 : ModProjectile
     {
+        public override Color? GetAlpha(Color lightColor)
+            => Color.White * MathHelper.Clamp(Projectile.Opacity, 0f, 1f);
+
         public override void SetStaticDefaults()
         {
             base.DisplayName.SetDefault("Saria");
@@ -24,6 +27,7 @@ namespace SariaMod.Items.Strange
         private int SoundTimer;
         private int SoundTimer2;
         public int Stage;
+        internal WaterSummonChargeCore ChargeCore { get; } = new WaterSummonChargeCore();
         public override void SendExtraAI(BinaryWriter writer)
         {
             writer.Write(ChannelTimer);
@@ -88,37 +92,39 @@ namespace SariaMod.Items.Strange
                 if (Main.projectile[i].active && Main.projectile[i].ModProjectile is Saria modProjectile && modProjectile.IsCharging >= 1 && modProjectile.Transform == 1 && i != base.Projectile.whoAmI && ((Main.projectile[i].owner == owner)))
                 {
                     Projectile.timeLeft = 300;
-                    if (ChannelTimer <= 200 && Stage <= 0)
+                    if (ChannelTimer <= 133 && Stage <= 0)
+                    {
+                        ChannelTimer++;
+                        // Begin the original water loop with the first stage, then keep its normal repeat interval.
+                        if (ChannelTimer == 134) SoundTimer2 = 200;
+                    }
+                    if (ChannelTimer <= 366 && Stage == 1)
                     {
                         ChannelTimer++;
                     }
-                    if (ChannelTimer <= 550 && Stage == 1)
-                    {
-                        ChannelTimer++;
-                    }
-                    if (ChannelTimer <= 899 && Stage == 2)
+                    if (ChannelTimer <= 599 && Stage == 2)
                     {
                         ChannelTimer++;
                     }
                     if (Stage == 3)
                     {
-                        ChannelTimer = 901;
+                        ChannelTimer = 601;
                     }
                 }
             }
-            if (player.ownedProjectileCounts[ModContent.ProjectileType<WaterSummon>()] > 0f && ChannelTimer < 899)
+            if (player.ownedProjectileCounts[ModContent.ProjectileType<WaterSummon>()] > 0f && ChannelTimer < 599)
             {
-                ChannelTimer = 899;
+                ChannelTimer = 599;
                 Stage = 2;
                 SoundTimer2 = 200;
             }
             SoundTimer2++;
-            if (SoundTimer2 > 200 && ChannelTimer > 200)
+            if (SoundTimer2 > 200 && ChannelTimer > 133)
             {
                 SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/WaterFormLoop"), Projectile.Center);
                 SoundTimer2 = 0;
             }
-            if (ChannelTimer == 201)
+            if (ChannelTimer == 134)
             {
                 if (player.statMana >= player.statManaMax2 / 8)
                 {
@@ -128,7 +134,7 @@ namespace SariaMod.Items.Strange
                     Stage = 1;
                 }
             }
-            if (ChannelTimer == 551)
+            if (ChannelTimer == 367)
             {
                 if (player.statMana >= player.statManaMax2 / 4)
                 {
@@ -138,7 +144,7 @@ namespace SariaMod.Items.Strange
                     Stage = 2;
                 }
             }
-            if (ChannelTimer == 900)
+            if (ChannelTimer == 600)
             {
                 if (player.statMana >= player.statManaMax2 / 2)
                 {
@@ -148,7 +154,7 @@ namespace SariaMod.Items.Strange
                     Stage = 3;
                 }
             }
-            if (ChannelTimer > 200)
+            if (ChannelTimer > 133)
             {
                 if (Main.rand.NextBool(8))
                 {
@@ -159,7 +165,7 @@ namespace SariaMod.Items.Strange
                     }
                 }
             }
-            if (ChannelTimer > 600)
+            if (ChannelTimer > 400)
             {
                 if (Main.rand.NextBool(8))
                 {
@@ -170,36 +176,21 @@ namespace SariaMod.Items.Strange
                     }
                 }
             }
-            if (ChannelTimer > 200 && ChannelTimer <= 550 && SoundTimer >= 62)
+            if (ChannelTimer > 133 && ChannelTimer <= 366 && SoundTimer >= 62)
             {
-                for (int i = 0; i < 50; i++)
-                {
-                    Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
-                    Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<BubbleDust2>(), speed * -7, Scale: 2.7f);
-                    d.noGravity = true;
-                }
+                WaterSummonChargeRing.Emit(Projectile, 1);
                 SoundTimer = 0;
             }
-            if (ChannelTimer > 550 && ChannelTimer <= 900 && SoundTimer >= 28)
+            if (ChannelTimer > 366 && ChannelTimer <= 600 && SoundTimer >= 28)
             {
-                for (int i = 0; i < 50; i++)
-                {
-                    Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
-                    Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<BubbleDust2>(), speed * -9, Scale: 3.0f);
-                    d.noGravity = true;
-                }
+                WaterSummonChargeRing.Emit(Projectile, 2);
                 SoundTimer = 0;
             }
             if (Stage >= 3)
             {
                 if (SoundTimer >= 18)
                 {
-                    for (int i = 0; i < 50; i++)
-                    {
-                        Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
-                        Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<BubbleDust2>(), speed * -11, Scale: 3.5f);
-                        d.noGravity = true;
-                    }
+                    WaterSummonChargeRing.Emit(Projectile, 3);
                     SoundTimer = 0;
                 }
                 int VeilBubble = ModContent.ProjectileType<WaterCheck>();
@@ -208,27 +199,25 @@ namespace SariaMod.Items.Strange
                     if (Main.projectile[b].active && b != base.Projectile.whoAmI && ((Main.projectile[b].type == VeilBubble && Main.projectile[b].owner == owner)))
                     {
                         {
-                            if (player.ownedProjectileCounts[ModContent.ProjectileType<WaterSummon>()] <= 0f && Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 40, Projectile.position.Y + 40, 0, 0, ModContent.ProjectileType<WaterSummon>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
-                            else if (player.ownedProjectileCounts[ModContent.ProjectileType<WaterSummon>()] > 0f)
+                            if (Main.myPlayer == Projectile.owner)
                             {
-                                int VeilBubble2 = ModContent.ProjectileType<WaterSummon>();
-                                for (int l = 0; l < 1000; l++)
+                                for (int l = 0; l < Main.maxProjectiles; l++)
                                 {
-                                    if (Main.projectile[l].active && l != base.Projectile.whoAmI && ((Main.projectile[l].type == VeilBubble2 && Main.projectile[l].owner == owner)))
-                                    {
-                                        {
-                                            Main.projectile[l].Kill();
-                                            if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 40, Projectile.position.Y + 40, 0, 0, ModContent.ProjectileType<WaterSummon>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
-                                        }
-                                    }
+                                    Projectile oldSummon = Main.projectile[l];
+                                    if (oldSummon.active && oldSummon.owner == owner
+                                        && oldSummon.ModProjectile is WaterSummon waterSummon && waterSummon is not TestingStaffWaterSummon && !waterSummon.IsExpiring)
+                                        oldSummon.Kill();
                                 }
+                                Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 40, Projectile.position.Y + 40, 0, 0, ModContent.ProjectileType<WaterSummon>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
                             }
+                            ChargeCore.Release();
                             Main.projectile[b].Kill();
                             Projectile.netUpdate = true;
                         }
                     }
                 }
             }
+            ChargeCore.Update(Stage);
             FairyProjectile.HomeInOnNPC(base.Projectile, ignoreTiles: true, 600f, 25f, 20f);
             {
                 float distanceFromTarget = 10f;

@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TmlInstall Condition="'$(TmlInstall)' == ''">C:\Program Files (x86)\Steam\steamapps\common\tModLoader</TmlInstall>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="IceGore3RuntimeTests.cs" />
+    <Compile Include="IceWaterBallEmissionRuntimeTests.cs" />
+    <Compile Include="SnowfallDustRuntimeTests.cs" />
+    <Compile Include="IceTileRechargeRuntimeTests.cs" />
+    <Compile Include="IceEdgeRechargeRuntimeTests.cs" />
+    <Compile Include="IceTileVisualTransitionRuntimeTests.cs" />
+    <Compile Include="IceTileFogRuntimeTests.cs" />
+    <Compile Include="FrostWaveRuntimeTests.cs" />
+    <Compile Include="Cold4LightRuntimeTests.cs" />
+    <Compile Include="IceFrostCoverageRuntimeTests.cs" />
+    <Compile Include="IceFrostProducerRuntimeTests.cs" />
+    <Compile Include="IceWallGlowRuntimeTests.cs" />
+    <Compile Include="IceFrostCapacityRuntimeTests.cs" />
+    <Compile Include="IceFrostBreathRuntimeTests.cs" />
+    <Compile Include="WaterBallVisualLinkRuntimeTests.cs" />
+    <Compile Include="SariaAttachmentSyncRuntimeTests.cs" />
+    <Compile Include="IceFrostSnapshotRuntimeTests.cs" />
+    <Compile Include="IceGoreLightRuntimeTests.cs" />
+    <Compile Include="DerpyRodNpcRuntimeTests.cs" />
+    <Compile Include="TileHeatSnapshotRuntimeTests.cs" />
+    <Compile Include="HookshotGrabRadiusRuntimeTests.cs" />
+    <Compile Include="TileThermalInteractionRuntimeTests.cs" />
+    <Compile Include="HeatScreenVisualRuntimeTests.cs" />
+    <Compile Include="HeatObjectSpriteRuntimeTests.cs" />
+    <Compile Include="HeatEnvironmentRuntimeTests.cs" />
+    <Compile Include="HeatHazardFogRuntimeTests.cs" />
+    <Compile Include="HeatArtworkHazardRuntimeTests.cs" />
+    <Compile Include="HeatMoltenTerrainRuntimeTests.cs" />
+    <Compile Include="HeatArtworkPersistenceRuntimeTests.cs" />
+    <Compile Include="ThermalArtworkAuthorityRuntimeTests.cs" />
+    <Compile Include="ThermalArtworkClockRuntimeTests.cs" />
+    <Compile Include="TerrainArtworkIdentityRuntimeTests.cs" />
+    <Compile Include="ThermalArtworkSyncRuntimeTests.cs" />
+    <Compile Include="ThermalEnvironmentProfilerRuntimeTests.cs" />
+    <Compile Include="IceWallSpriteRuntimeTests.cs" />
+    <Compile Include="IceTileNativeLightingRuntimeTests.cs" />
+    <Compile Include="IceFrostMaterialRuntimeTests.cs" />
+    <Compile Include="IceFrostDrawRuntimeTests.cs" />
+    <Compile Include="IceFrostCoatingIntegrationTests.cs" />
+    <Compile Include="IceFrostTransitionRuntimeTests.cs" />
+    <Compile Include="IceObjectFrostMathRuntimeTests.cs" />
+    <Compile Include="IceObjectGuardRuntimeTests.cs" />
+    <Compile Include="IceObjectEffectAssetRuntimeTests.cs" />
+    <Compile Include="IceObjectSpriteRuntimeTests.cs" />
+    <Reference Include="../obj/Debug/net6.0/SariaMod.dll" />
+    <Reference Include="$(TmlInstall)/tModLoader.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/FNA/1.0.0/FNA.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/ReLogic/1.0.0/ReLogic.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/monomod.runtimedetour/22.5.31.2/lib/net5.0/MonoMod.RuntimeDetour.dll" Private="false" />
+  </ItemGroup>
+</Project>

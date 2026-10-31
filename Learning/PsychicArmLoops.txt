@@ -1,0 +1,43 @@
+Psychic head expansion and arm loops, October 18, 2026
+
+Requested scope: bigger head effect, an expanding/fading rear rim, a light
+pink-purple overlay on the face, and vertical loops around the arm during
+extension which fly off while successive loops form. Keep attack pacing.
+
+Head effect now renders at 1.28 times the prior scale. Its rear outer ring
+adds up to 35 percent expansion during the existing fade. A low-opacity
+pink-purple disk uses normal alpha blending over the face; the edge, inner
+rings and shimmer retain their existing glow blending. Lifetime remains
+24 ticks, with the same authored head positions and half-turn of the rim.
+
+Arm loops use three fixed struct slots per Saria. Their starts are keyed to
+frames 45, 47 and 49 of the existing normal Psychic cast. They attach six
+pixels behind the authored hand marker, then detach at frames 47, 49 and 50.
+Released loops travel independently outward for 16 ticks while fading.
+The rear semicircles draw before Saria's body/arms, and the front semicircles
+after the attack arm. All active halves share one batch per pass. No new
+projectiles, particles, sounds, attack frame changes or recurring allocations.
+The existing later hand effect and feet remain intact.
+
+The user also raised a difference between Psychic and the other attack arms.
+Existing soft-edge processing already routes through each colored arm's own
+texture, including 6SariaAttackArmLeft. The user clarified that their concern
+is an observed visual difference and will provide pictures. Per that direction,
+leave other arm rendering unchanged and continue this original visual task.
+
+Regression coverage includes formation without frame-clock changes, authored
+wrist positions in both facings with scaling and rotation, independent flight,
+successive formation, finite cleanup, form/charged-cast exclusion, no sounds or
+projectiles, complementary rendered halves and bounded allocation-free drawing.
+All captures and editable references remain under Performance/Temporary/Reports.
+
+Validation: mod build completed with zero errors and 116 existing warnings.
+Psychic runtime harness passed 1,042 assertions. Native GPU harness passed
+1,337 checks. Inspected actual-art head and arm-loop preview captures. This
+is renderer/behavior harness verification, not a live gameplay observation.
+Current tested mod package SHA256:
+3BC352F9C1A6EF1E26536C52F49112CB9A3451F28783A809A2A28B7F74ACA028
+Staged at Performance/Temporary/Builds/PsychicArmLoops/tModLoader-1.4.3/Mods.
+Installed after the user closed tModLoader. Verified the installed hash against
+the tested staged package and preserved the previous package in this build's
+Previous-SariaMod.tmod backup.

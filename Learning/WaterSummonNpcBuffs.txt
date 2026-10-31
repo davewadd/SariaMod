@@ -1,0 +1,35 @@
+2026-10-13: Water Summon pulse protection for friendly NPCs
+
+The pulse previously gave LifeDew only after a successful direct NPC heal and
+never gave NPCs Veil. Veil had only a Player.Update implementation. Native NPC
+drowning consumes NPC.breath independently of player gills, so a healthy town
+NPC entering the persistent field could eventually drown.
+
+Water pulses now grant Veil and LifeDew to living, vulnerable friendly/town NPCs
+even at full health. A per-NPC 30-tick cooldown prevents the 24-tick projectile
+from stacking LifeDew every AI tick. The normal summon pulse's buff radius covers
+its full 304-pixel field, while its original damage and direct-healing ranges
+remain unchanged. Hostiles do not receive these beneficial buffs.
+
+Veil.Update(NPC) replenishes native breath and grants temporary lava immunity.
+VeilNPC restores prior lava immunity at the next ResetEffects before buffs run,
+so expiry removes the added protection without removing pre-existing immunity.
+No player freeze or movement logic is used by the NPC buff.
+
+Verification: mod build passed with zero errors and 127 existing warnings.
+Runtime harness passed 348 water checks, 154 layer-link checks, 200 captured draw
+checks and 19 thundercloud checks. New coverage executes actual pulse AI, native
+NPC buff dispatch and native CheckDrowning for a minute underwater; covers
+full-health and wounded allies, field edge, exclusions, repeat application,
+expiry, ordinary world water, existing lava immunity and server synchronization.
+Harness setup needed two corrections: installed-version packet/Tile APIs and
+explicit HealEffect overload selection. The expiry test then used AddBuff to
+reapply, because native FindBuffIndex correctly rejects expired slots. These
+fixture failures and final results are recorded under Performance/Temporary/Logs
+as NpcVeil-*. No gameplay changes were needed after the initial build.
+
+Installed package MVID: a77acf8e-1f8b-44b1-a66b-ee83a1c29aa7.
+Installed package SHA256:
+23740512CD8FF99F9D8E546E0DE577CBC54229D1A41FCAB274622E84F445A92D
+Stage and old-package backup: Performance/Temporary/Builds/NpcVeil/.
+No manual in-game session was run for this change.

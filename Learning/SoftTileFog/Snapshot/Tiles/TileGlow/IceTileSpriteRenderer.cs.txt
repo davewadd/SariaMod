@@ -1,0 +1,187 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Terraria;
+using Terraria.ModLoader;
+using Terraria.UI;
+
+namespace SariaMod.TileGlow
+{
+    // Retain the class name for compatibility. This now draws procedural fog,
+    // not intercepted sprites or reconstructed native tile artwork.
+    public sealed class IceTileSpriteRenderer : ModSystem
+    {
+        private const int TextureSize = 64;
+        private const float BodySize = 32f;
+        private const float HazeSize = 48f;
+        private const float BodyIntensity = 0.24f;
+        private const float HazeIntensity = 0.015f;
+        private static readonly float VignetteBlend = 1f - MathF.Exp(-1f / 18f);
+        private Texture2D kernelTexture;
+        private Texture2D vignetteTexture;
+        private LegacyGameInterfaceLayer vignetteLayer;
+        private float vignetteStrength;
+
+        public override void PostDrawTiles()
+        {
+            if (Main.dedServ || Main.gameMenu)
+                return;
+
+            var tiles = TileGlowManager.VisibleTiles;
+            if (tiles == null || tiles.Count == 0)
+                return;
+
+            // Texture creation and upload happen only in the graphics draw callback.
+            if (kernelTexture == null)
+                kernelTexture = CreateTexture(false);
+
+            float blend = MathHelper.Clamp(TileGlowManager.VisualFrameBlend, 0f, 1f);
+            Vector2 origin = new Vector2(TextureSize * 0.5f);
+            SpriteBatch batch = Main.spriteBatch;
+            batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend,
+                SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullNone,
+                null, Main.GameViewMatrix.TransformationMatrix);
+            try
+            {
+                // The manager owns the bounded list and samples. No tile scans or caches here.
+                for (int i = 0; i < tiles.Count; i++)
+                {
+                    var tile = tiles[i];
+                    Vector4 visual = Vector4.Lerp(tile.Previous, tile.Current, blend);
+                    Vector3 rgb = new Vector3(visual.X, visual.Y, visual.Z);
+                    if (rgb.X <= 0f && rgb.Y <= 0f && rgb.Z <= 0f)
+                        continue;
+
+                    Vector2 position = new Vector2(tile.X * 16f + 8f, tile.Y * 16f + 8f)
+                        - Main.screenPosition;
+                    // RGB already contains the filtered intensity. Zero vertex alpha adds
+                    // the soft field without attenuating the previously drawn terrain.
+                    Color body = new Color(rgb * BodyIntensity);
+                    body.A = 0;
+                    batch.Draw(kernelTexture, position, null, body, 0f, origin,
+                        BodySize / TextureSize, SpriteEffects.None, 0f);
+                    if (tile.Depth == 0)
+                    {
+                        Color haze = new Color(rgb * HazeIntensity);
+                        haze.A = 0;
+                        batch.Draw(kernelTexture, position, null, haze, 0f, origin,
+                            HazeSize / TextureSize, SpriteEffects.None, 0f);
+                    }
+                }
+            }
+            finally
+            {
+                batch.End();
+            }
+        }
+
+        public override void PostUpdateEverything()
+        {
+            if (Main.dedServ || Main.gameMenu)
+            {
+                vignetteStrength = 0f;
+                return;
+            }
+
+            float target = MathHelper.Clamp(TileGlowManager.NearbyFrost, 0f, 1f);
+            vignetteStrength += (target - vignetteStrength) * VignetteBlend;
+            if (target == 0f && vignetteStrength < 0.0001f)
+                vignetteStrength = 0f;
+        }
+
+        public override void ModifyInterfaceLayers(List<GameInterfaceLayer> layers)
+        {
+            if (Main.dedServ || Main.gameMenu || vignetteStrength <= 0f)
+                return;
+
+            // The interface system owns this batch; None makes the destination screen
+            // pixels independent of UI scale. First places the fog behind interface art.
+            vignetteLayer ??= new LegacyGameInterfaceLayer("SariaMod: Frost Vignette",
+                DrawVignette, InterfaceScaleType.None);
+            layers.Insert(0, vignetteLayer);
+        }
+
+        private bool DrawVignette()
+        {
+            if (Main.dedServ || Main.gameMenu || vignetteStrength <= 0f)
+                return true;
+
+            if (vignetteTexture == null)
+                vignetteTexture = CreateTexture(true);
+            Main.spriteBatch.Draw(vignetteTexture,
+                new Rectangle(0, 0, Main.screenWidth, Main.screenHeight),
+                Color.White * vignetteStrength);
+            return true;
+        }
+
+        private static Texture2D CreateTexture(bool vignette)
+        {
+            var pixels = new Color[TextureSize * TextureSize];
+            for (int y = 0; y < TextureSize; y++)
+            {
+                for (int x = 0; x < TextureSize; x++)
+                {
+                    float normalizedX = (x + 0.5f) * 2f / TextureSize - 1f;
+                    float normalizedY = (y + 0.5f) * 2f / TextureSize - 1f;
+                    pixels[y * TextureSize + x] = vignette
+                        ? new Color(0.9f, 0.98f, 1f, 1f) * VignetteOpacity(normalizedX, normalizedY)
+                        : Color.White * EvaluateKernel(normalizedX, normalizedY, 1f);
+                }
+            }
+
+            var texture = new Texture2D(Main.instance.GraphicsDevice, TextureSize, TextureSize);
+            try
+            {
+                texture.SetData(pixels);
+                return texture;
+            }
+            catch
+            {
+                texture.Dispose();
+                throw;
+            }
+        }
+
+        // Radius is the half-width in the same units as the offsets. Adjacent body
+        // tents at 16-pixel spacing sum to one; even nine haze overlaps stay faint.
+        internal static float EvaluateKernel(float offsetX, float offsetY, float radius)
+        {
+            if (radius <= 0f)
+                return 0f;
+            return Math.Max(0f, 1f - Math.Abs(offsetX) / radius)
+                * Math.Max(0f, 1f - Math.Abs(offsetY) / radius);
+        }
+
+        // Coordinates span -1 to 1 across the screen. A superellipse preserves a
+        // clear center and a broad soft edge, with at most seven percent opacity.
+        internal static float VignetteOpacity(float normalizedX, float normalizedY)
+        {
+            float x2 = normalizedX * normalizedX;
+            float y2 = normalizedY * normalizedY;
+            float radius = MathF.Sqrt(MathF.Sqrt(x2 * x2 + y2 * y2));
+            float edge = MathHelper.Clamp((radius - 0.48f) / 0.52f, 0f, 1f);
+            return 0.07f * edge * edge * (3f - 2f * edge);
+        }
+
+        public override void OnWorldUnload() => vignetteStrength = 0f;
+
+        public override void Unload()
+        {
+            vignetteStrength = 0f;
+            vignetteLayer = null;
+            Texture2D kernel = kernelTexture;
+            Texture2D vignette = vignetteTexture;
+            kernelTexture = null;
+            vignetteTexture = null;
+            if (kernel != null || vignette != null)
+            {
+                Main.QueueMainThreadAction(() =>
+                {
+                    kernel?.Dispose();
+                    vignette?.Dispose();
+                });
+            }
+        }
+    }
+}

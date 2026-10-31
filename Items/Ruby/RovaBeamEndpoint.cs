@@ -17,8 +17,14 @@ namespace SariaMod.Items.Ruby
     {
         private const int MaxCapGlobs = 16;
         private const int MaxFlyingGlobs = 36;
+        // Keep endpoint droplets 20 percent larger than their previous 0.85 scale,
+        // independently of the thinner beam. The beam's fade still scales them down.
+        private const float GlobSizeScale = 1.02f;
         private const int MinimumCeilingEmberDelay = 14;
         private const int MaximumCeilingEmberDelay = 24;
+        // Upgraded ceiling embers erupt on contact, so they need about three
+        // tiles of open fall below them before they may spawn.
+        private const int CeilingEmberFallRoom = 48;
         private const int ParentResolveGraceTicks = 15;
         private readonly List<EndpointCapGlob> CapGlobs = new List<EndpointCapGlob>();
         private readonly List<EndpointFlyingGlob> FlyingGlobs = new List<EndpointFlyingGlob>();
@@ -157,8 +163,13 @@ namespace SariaMod.Items.Ruby
             Vector2 spawnPosition = Projectile.Center
                 + surfaceNormal * 4f
                 + surfaceTangent * Main.rand.NextFloat(-11f, 11f);
+            bool eruptingEmber = RovaEmber.HasBeamEmberUpgrade(ParentOwner);
+            if (eruptingEmber && !HasCeilingEmberFallRoom(spawnPosition))
+                return;
+
+            float spread = eruptingEmber ? 0.35f : 0.75f;
             Vector2 velocity = surfaceNormal * Main.rand.NextFloat(1.5f, 2.8f)
-                + surfaceTangent * Main.rand.NextFloat(-0.75f, 0.75f);
+                + surfaceTangent * Main.rand.NextFloat(-spread, spread);
             int damage = Math.Max(1, beam.Projectile.damage / 4);
 
             int emberIndex = Projectile.NewProjectile(
@@ -177,7 +188,21 @@ namespace SariaMod.Items.Ruby
             }
         }
 
+        // Covers the ember's width from its center down through the fall room,
+        // so a center buried in tiles never produces an eruption.
+        private static bool HasCeilingEmberFallRoom(Vector2 spawnPosition)
+            => !Collision.SolidCollision(new Vector2(spawnPosition.X - 7f, spawnPosition.Y),
+                14, 7 + CeilingEmberFallRoom);
+
         public override bool PreDraw(ref Color lightColor)
+            => false;
+
+        internal void DrawWithBeam(RovaBeam beam)
+        {
+            if (MatchesParent(beam)) DrawImpact(beam);
+        }
+
+        private RovaBeam GetParentBeam()
         {
             int beamHandle = (int)Projectile.ai[0];
             Projectile beamProjectile = RovaProjectileLink.Find<RovaBeam>(
@@ -188,18 +213,26 @@ namespace SariaMod.Items.Ruby
                 || beamProjectile.ModProjectile is not RovaBeam beam
                 || !MatchesParent(beam))
             {
-                return false;
+                return null;
             }
+
+            return beam;
+        }
+
+        private bool DrawImpact(RovaBeam beam)
+        {
+            if (beam == null)
+                return false;
 
             float alpha = beam.GetBeamEndpointAlpha();
             if (alpha <= 0.005f)
                 return false;
 
             Texture2D pixel = TextureAssets.MagicPixel.Value;
-            Vector2 drawPosition = Projectile.Center - Main.screenPosition;
+            Vector2 drawPosition = beam.GetBeamEndpointPosition() - Main.screenPosition;
             float widthScale = beam.GetBeamEndpointWidthScale();
             Vector2 direction = beam.GetBeamDirection().SafeNormalize(Vector2.UnitX);
-            bool attachedToSurface = beam.HasSurfaceContact();
+            bool attachedToSurface = beam.HasVisualSurfaceContact();
             Vector2 surfaceNormal = attachedToSurface
                 ? ResolveVisualSurfaceNormal(beam, direction)
                 : -direction;
@@ -212,25 +245,8 @@ namespace SariaMod.Items.Ruby
             Vector2 capCenter = drawPosition
                 + surfaceNormal * (attachedToSurface ? surfaceOffset * widthScale : 0f);
 
-            // Keep a solid rounded plug directly over the beam's flat final
-            // segment. The larger molten buildup is allowed to sink into a
-            // ground tile below it without exposing the beam end.
-            DrawBeamEndcap(
-                pixel,
-                drawPosition,
-                widthScale,
-                alpha,
-                time);
-
-            DrawPersistentCap(
-                pixel,
-                capCenter,
-                surfaceTangent,
-                surfaceNormal,
-                attachedToSurface,
-                widthScale,
-                alpha,
-                time);
+            if (attachedToSurface)
+                DrawSurfaceCover(pixel, drawPosition, surfaceTangent, surfaceNormal, widthScale, alpha, time);
 
             DrawCapGlobs(
                 pixel,
@@ -272,27 +288,6 @@ namespace SariaMod.Items.Ruby
                     || (beam.CenterEpochValue == ParentCenterEpoch
                         && beam.ShotSequence == ParentShotSequence
                         && (int)Projectile.ai[1] == ParentShotSequence));
-        }
-
-        private static void DrawBeamEndcap(
-            Texture2D pixel,
-            Vector2 center,
-            float widthScale,
-            float alpha,
-            float time)
-        {
-            float pulse = 0.94f + (float)Math.Sin(time * 0.27f) * 0.06f;
-            float radius = 10.5f * widthScale * pulse;
-            RovaLavaGlobVisual.DrawSoftGlob(
-                pixel,
-                center,
-                radius,
-                new Color(255, 205, 38) * (0.98f * alpha));
-            RovaLavaGlobVisual.DrawSoftGlob(
-                pixel,
-                center,
-                radius * 0.5f,
-                new Color(255, 239, 86) * alpha);
         }
 
         private void UpdateCapGlobs(RovaBeam beam, Vector2 endpointMovement)
@@ -347,7 +342,7 @@ namespace SariaMod.Items.Ruby
                 {
                     FlyingGlobSpawnTimer = 0;
                     Vector2 beamDirection = beam.GetBeamDirection().SafeNormalize(Vector2.UnitX);
-                    Vector2 surfaceNormal = beam.HasSurfaceContact()
+                    Vector2 surfaceNormal = beam.HasVisualSurfaceContact()
                         ? ResolveVisualSurfaceNormal(beam, beamDirection)
                         : -beamDirection;
                     Vector2 surfaceTangent = surfaceNormal.RotatedBy(MathHelper.PiOver2);
@@ -522,7 +517,7 @@ namespace SariaMod.Items.Ruby
                 float bubbleWave = 0.5f
                     + (float)Math.Sin(glob.Age * 0.19f + glob.PulsePhase) * 0.5f;
                 float pulse = 0.78f + bubbleWave * 0.34f;
-                float globRadius = glob.MaxRadius * envelope * pulse * widthScale;
+                float globRadius = glob.MaxRadius * envelope * pulse * widthScale / RovaBeam.SpriteScale * GlobSizeScale;
                 if (globRadius < 0.5f)
                     continue;
 
@@ -600,7 +595,7 @@ namespace SariaMod.Items.Ruby
                     1f);
                 float pulse = 0.88f
                     + (float)Math.Sin(glob.Age * 0.23f + glob.PulsePhase) * 0.12f;
-                float radius = glob.MaxRadius * envelope * pulse * widthScale;
+                float radius = glob.MaxRadius * envelope * pulse * widthScale / RovaBeam.SpriteScale * GlobSizeScale;
                 if (radius < 0.5f)
                     continue;
 
@@ -626,71 +621,20 @@ namespace SariaMod.Items.Ruby
             }
         }
 
-        private void DrawPersistentCap(
-            Texture2D pixel,
-            Vector2 capCenter,
-            Vector2 surfaceTangent,
-            Vector2 surfaceNormal,
-            bool attachedToSurface,
-            float widthScale,
-            float alpha,
-            float time)
+        private void DrawSurfaceCover(Texture2D pixel, Vector2 center, Vector2 tangent, Vector2 normal,
+            float scale, float alpha, float time)
         {
-            Color centerColor = PersistentCapCenterColor.A > 0
-                ? PersistentCapCenterColor
-                : new Color(255, 229, 66);
-            if (!attachedToSurface)
-            {
-                float pulse = 0.9f + (float)Math.Sin(time * 0.18f) * 0.12f;
-                float radius = 14.5f * widthScale * pulse;
-                RovaLavaGlobVisual.DrawSoftGlob(
-                    pixel,
-                    capCenter,
-                    radius,
-                    centerColor * (0.96f * alpha));
-                RovaLavaGlobVisual.DrawSoftGlob(
-                    pixel,
-                    capCenter,
-                    radius * 0.43f,
-                    RovaBeam.CoreSplashInnerColor * (0.88f * alpha));
-                return;
-            }
-
-            float centerPulse = 0.92f + (float)Math.Sin(time * 0.18f) * 0.09f;
-            DrawBubblingSurfaceGlob(
-                pixel,
-                capCenter,
-                surfaceTangent,
-                surfaceNormal,
-                10.8f * widthScale * centerPulse,
-                time,
-                0.35f,
-                centerColor,
-                0.96f * alpha);
-
+            Color centerColor = PersistentCapCenterColor.A > 0 ? PersistentCapCenterColor : new Color(255, 229, 66);
+            float pulse = 0.98f + (float)Math.Sin(time * 0.18f) * 0.04f;
+            DrawBubblingSurfaceGlob(pixel, center, tangent, normal, 34f * scale * pulse,
+                time, 0.35f, centerColor, alpha);
             for (int side = -1; side <= 1; side += 2)
             {
-                float sideWave = (float)Math.Sin(time * 0.16f + side * 1.7f);
-                float sideRadius = 8.8f * widthScale * (0.92f + sideWave * 0.1f);
-                Vector2 sidePosition = capCenter
-                    + surfaceTangent * (side * (10.5f + sideWave * 1.1f) * widthScale)
-                    + surfaceNormal * ((0.65f + (sideWave + 1f) * 0.45f) * widthScale);
-                Color sideColor = side < 0
-                    ? PersistentCapNegativeColor
-                    : PersistentCapPositiveColor;
-                if (sideColor.A <= 0)
-                    sideColor = new Color(255, 229, 66);
-
-                DrawBubblingSurfaceGlob(
-                    pixel,
-                    sidePosition,
-                    surfaceTangent,
-                    surfaceNormal,
-                    sideRadius,
-                    time,
-                    side * 1.85f,
-                    sideColor,
-                    0.9f * alpha);
+                Color color = side < 0 ? PersistentCapNegativeColor : PersistentCapPositiveColor;
+                if (color.A <= 0) color = centerColor;
+                Vector2 position = center + tangent * (side * 18f * scale);
+                DrawBubblingSurfaceGlob(pixel, position, tangent, normal, 18f * scale,
+                    time, side * 1.85f, color, alpha);
             }
         }
 

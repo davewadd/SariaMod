@@ -80,6 +80,7 @@ namespace SariaMod.Items.Strange
         private int exitFrame;
         private int lastParentFrame = -1;
         private int parentLookupTicks;
+        private bool pendingInitialSync;
 
         public override bool InstancePerEntity => true;
 
@@ -112,6 +113,7 @@ namespace SariaMod.Items.Strange
             parentLookupTicks = 0;
             _releasePosition = Vector2.Zero;
             _hasReleasePosition = false;
+            pendingInitialSync = true;
             effect.netUpdate = true;
             IceWaterBallStuckDiagnostics.LogAttachment(
                 effect,
@@ -134,6 +136,14 @@ namespace SariaMod.Items.Strange
 
         public override bool PreAI(Projectile projectile)
         {
+            // NewProjectile sends before Configure, and Update clears netUpdate
+            // before AI. Request the configured snapshot from inside the first AI.
+            if (pendingInitialSync && IsLifecycleAuthority(projectile))
+            {
+                pendingInitialSync = false;
+                projectile.netUpdate = true;
+            }
+
             if (phase != SariaAttackAttachmentPhase.FollowingHand)
                 return true;
 
@@ -214,6 +224,7 @@ namespace SariaMod.Items.Strange
             BitReader bitReader,
             BinaryReader binaryReader)
         {
+            pendingInitialSync = false;
             if (!bitReader.ReadBit())
             {
                 Reset();
@@ -345,6 +356,7 @@ namespace SariaMod.Items.Strange
 
         private void Reset()
         {
+            pendingInitialSync = false;
             phase = SariaAttackAttachmentPhase.None;
             parentOwner = -1;
             parentIdentity = -1;

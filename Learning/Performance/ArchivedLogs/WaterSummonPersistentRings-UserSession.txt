@@ -1,0 +1,545 @@
+=== SariaMod general log -- 2026-10-11 08:05:58 ===
+[08:06:02.289] [SP] [WaterBallLiquidReads] Shared tile-liquid readers installed: assembly=tModLoader, methods=68; writable references, map storage, native light scanning and terrain drawing stay native.
+[08:06:02.314] [SP] [WaterBallLiquidReads] Shared tile-liquid readers installed: assembly=AlchemistNPCLite, methods=2; writable references, map storage, native light scanning and terrain drawing stay native.
+[08:06:02.489] [SP] [WaterBallLiquidReads] Shared tile-liquid readers installed: assembly=SariaMod, methods=12; writable references, map storage, native light scanning and terrain drawing stay native.
+[08:06:25.296] [SP] [WaterSummonStartup] world graphics preparation: 275.31 ms.
+[08:06:25.459] [SP] [WaterBallLiquidReads] Liquid volume snapshot rebuilt: volumes=0, coveredCells=0; unchanged volumes reuse the previous snapshot.
+[08:06:25.564] [SP] [PlayerVisuals] PLAYER_FADE_INIT tick=0 mainMaxPlayers=255 playerArrayLength=256 fadeArrayLength=255 activePlayers=1
+[08:06:25.564] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="no active Saria projectile in world" activeSariaProjectiles=0 | worldCap=0 globalSlots=0.0 capState=AT/OVER newSpawnsThisCall=0
+[08:06:25.566] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:06:30.786] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="no active Saria projectile in world" activeSariaProjectiles=0 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:06:30.804] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:06:35.786] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="no active Saria projectile in world" activeSariaProjectiles=0 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:06:35.820] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:06:40.787] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="no active Saria projectile in world" activeSariaProjectiles=0 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:06:40.837] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:06:45.786] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="no active Saria projectile in world" activeSariaProjectiles=0 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:06:45.853] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:06:50.786] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="no active Saria projectile in world" activeSariaProjectiles=0 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:06:50.870] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:06:55.786] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="no active Saria projectile in world" activeSariaProjectiles=0 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:06:55.886] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:07:00.787] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="no active Saria projectile in world" activeSariaProjectiles=0 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:07:00.903] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:07:03.356] [SP] [Form2Glow] target=off, authority=owner, transform=0, rain=False, strength=0.000
+[08:07:03.453] [SP] [SariaSentryUI] title='Saria Sentries', box={X:1385 Y:512 Width:180 Height:36}, brownInterior={X:1393 Y:519 Width:162 Height:21}, glyphBounds={X:0 Y:2 Width:114 Height:15}, fontScale=1.15, visibleSize={X:131.09999 Y:17.25}, visibleTopLeft={X:1408.45 Y:520.875}, center={X:1474 Y:529.5}, color={R:164 G:20 B:38 A:255}; centered cropped glyphs without a black outline.
+[08:07:05.853] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:07:05.987] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:07:07.753] [SP] [WalkStartup] tick=2515, identity=1, shown=True, frame=0, syncedFrame=0, timer=16, vx=-0.06160111->-0.09227905, peak=0, vy=0, goalX=-1.1679688, manual=False, intended=True, available=True
+[08:07:07.887] [SP] [WalkStartup] tick=2523, identity=1, shown=False, frame=36, syncedFrame=36, timer=2, vx=-0.5304489->-0.615575, peak=0.5304489, vy=0, goalX=-6.4765625, manual=False, intended=True, available=True
+[08:07:10.854] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:07:11.004] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:07:13.353] [SP] [WalkStartup] tick=2851, identity=1, shown=True, frame=2, syncedFrame=2, timer=12, vx=-0.04426795->-0.077472374, peak=0, vy=0, goalX=-1.0625, manual=False, intended=True, available=True
+[08:07:13.520] [SP] [WalkStartup] tick=2861, identity=1, shown=False, frame=36, syncedFrame=36, timer=2, vx=-0.7007548->-0.793423, peak=0.7007548, vy=0, goalX=-8.160156, manual=False, intended=True, available=True
+[08:07:15.853] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:07:16.020] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:07:20.853] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:07:21.036] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:07:25.853] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:07:26.053] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:07:30.853] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:07:31.069] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:07:35.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:07:36.086] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:07:36.397] [SP] [WaterSummonLayout] core owner=0, identity=8, center={X:33718 Y:3749}, size=30x30, scale=1.12; native WaterBall world layers.
+[08:07:36.397] [SP] [WaterBallVisualLink] stage=Bound, layer=1130, slot=9, owner=0, parentIdentity=8, parentSlot=8, wait=0, netMode=0.
+[08:07:36.397] [SP] [WaterBallVisualLink] stage=Bound, layer=1129, slot=10, owner=0, parentIdentity=8, parentSlot=8, wait=0, netMode=0.
+[08:07:36.397] [SP] [WaterBallVisualLink] stage=Bound, layer=1128, slot=11, owner=0, parentIdentity=8, parentSlot=8, wait=0, netMode=0.
+[08:07:36.570] [SP] [WaterBall] WaterBall entered active phase who=8 center={X:33718 Y:3749} velocity={X:0 Y:0} timeLeft=1600.
+[08:07:36.589] [SP] [WaterBallLiquidReads] Liquid volume snapshot rebuilt: volumes=1, coveredCells=13; unchanged volumes reuse the previous snapshot.
+[08:07:37.353] [SP] [WalkStartup] tick=4291, identity=1, shown=True, frame=0, syncedFrame=0, timer=12, vx=-0.04426546->-0.07747101, peak=0, vy=0, goalX=-1.0625, manual=False, intended=True, available=True
+[08:07:37.437] [SP] [WalkStartup] tick=4296, identity=1, shown=False, frame=0, syncedFrame=0, timer=22, vx=-0.3029891->-0.39555025, peak=0.3029891, vy=-1.2559012, goalX=-4.578125, manual=False, intended=True, available=True
+[08:07:39.071] [SP] [WaterSummonLayout] pulse core=8, coreCenter={X:33718 Y:3749}, requested={X:33723 Y:3747}, actual={X:33723 Y:3747}, offset={X:5 Y:-2}, expectedOffset=(5,-2).
+[08:07:39.071] [SP] [WaterSummonLayout] field owner=0, identity=7, core=8, center={X:33723 Y:3747}, targetScale=10.857142; native water, three caustic layers, dust-paced growth=64 ticks after 2 tick delay, local edge ripples, stable body.
+[08:07:39.086] [SP] [WaterSummonRipples] Pulse front started: identity=0, center={X:33723 Y:3747}, visualLifetime=73, damageLifetime=24; native wave follows the bubble edge beyond projectile expiration.
+[08:07:39.095] [SP] [Form2Glow] target=on, authority=owner, transform=1, rain=False, strength=0.000
+[08:07:39.098] [SP] [WaterSummonRipples] Native distortion mask composed: fields=1, size=2304x1393, waveQuality=3, waterOrigin={X:32814 Y:2962}.
+[08:07:39.104] [SP] [WaterSummonRipples] Native distortion mask composed: fields=1, size=2304x1393, waveQuality=3, waterOrigin={X:32814 Y:2962}.
+[08:07:39.121] [SP] [WaterSummonFieldProgress] identity=7, age=3, active=True, radius=24.437614, targetRadius=304, backgroundDrawn=False, foregroundDrawn=False, lastBackFrame=0, lastFrontFrame=0, now=4397.
+[08:07:39.122] [SP] [WaterSummonBodyWaves] entity=Projectile, center={X:33723 Y:3747}, velocity={X:0 Y:0}; repeated native body stamp suppressed inside summon field, boundary and pulse waves retained.
+[08:07:39.122] [SP] [WaterSummonBodyWaves] entity=Projectile, center={X:33721 Y:3752}, velocity={X:0 Y:0}; repeated native body stamp suppressed inside summon field, boundary and pulse waves retained.
+[08:07:39.122] [SP] [WaterSummonBodyWaves] entity=Projectile, center={X:33723 Y:3747}, velocity={X:0 Y:0}; repeated native body stamp suppressed inside summon field, boundary and pulse waves retained.
+[08:07:39.122] [SP] [WaterSummonBodyWaves] entity=Projectile, center={X:33718 Y:3749}, velocity={X:0 Y:0}; repeated native body stamp suppressed inside summon field, boundary and pulse waves retained.
+[08:07:39.122] [SP] [WaterSummonBodyWaves] entity=Projectile, center={X:33718 Y:3749}, velocity={X:0 Y:0}; repeated native body stamp suppressed inside summon field, boundary and pulse waves retained.
+[08:07:39.122] [SP] [WaterSummonBodyWaves] entity=Projectile, center={X:33718 Y:3749}, velocity={X:0 Y:0}; repeated native body stamp suppressed inside summon field, boundary and pulse waves retained.
+[08:07:39.126] [SP] [WaterSummonRipples] Native distortion mask composed: fields=2, size=2304x1393, waveQuality=3, waterOrigin={X:32814 Y:2962}.
+[08:07:39.128] [SP] [WaterSummonLiquidJoin] identity=7, overlap=True, center={X:33723 Y:3747}, mask=86x86; local rim fade, retained body and caustics, shared back/front mask.
+[08:07:39.128] [SP] [WaterSummonStartup] first field draw: 1.46 ms.
+[08:07:39.129] [SP] [WaterSummonFieldDraw] identity=7, foreground=False, radius=24.437614; native liquid edge sprite, two overlapping six-second blue body cycles, caustics 56-84 pixels using 52-pixel source with blended frames and staggered fades, flips and shared flow, main alpha=0.72, foreground tint=0.17.
+[08:07:39.129] [SP] [WaterSummonStartup] first field draw: 0.02 ms.
+[08:07:39.129] [SP] [WaterSummonFieldDraw] identity=7, foreground=True, radius=24.437614; native liquid edge sprite, two overlapping six-second blue body cycles, caustics 56-84 pixels using 52-pixel source with blended frames and staggered fades, flips and shared flow, main alpha=0.72, foreground tint=0.17.
+[08:07:39.136] [SP] [WaterBallLiquidReads] Liquid volume snapshot rebuilt: volumes=2, coveredCells=13; unchanged volumes reuse the previous snapshot.
+[08:07:39.137] [SP] [WaterBallLiquidReads] Liquid volume snapshot rebuilt: volumes=2, coveredCells=34; unchanged volumes reuse the previous snapshot.
+[08:07:39.138] [SP] [WaterSummonStartup] first field draw: 0.20 ms.
+[08:07:39.139] [SP] [WaterSummonStartup] first field draw: 0.01 ms.
+[08:07:39.153] [SP] [WaterBallLiquidReads] Liquid volume snapshot rebuilt: volumes=2, coveredCells=65; unchanged volumes reuse the previous snapshot.
+[08:07:39.170] [SP] [WaterBallLiquidReads] Liquid volume snapshot rebuilt: volumes=2, coveredCells=105; unchanged volumes reuse the previous snapshot.
+[08:07:39.170] [SP] [WaterBallNativeLiquid] Submerged light: tile=2105,237, type=4; emission and flame disabled, original tile retained.
+[08:07:39.186] [SP] [WaterBallLiquidReads] Liquid volume snapshot rebuilt: volumes=2, coveredCells=148; unchanged volumes reuse the previous snapshot.
+[08:07:39.203] [SP] [WaterBallLiquidReads] Liquid volume snapshot rebuilt: volumes=2, coveredCells=194; unchanged volumes reuse the previous snapshot.
+[08:07:39.238] [SP] [WaterBallNativeLiquid] Submerged light: tile=2105,242, type=4; emission and flame disabled, original tile retained.
+[08:07:39.238] [SP] [WaterBallNativeLiquid] Submerged light: tile=2110,242, type=4; emission and flame disabled, original tile retained.
+[08:07:39.303] [SP] [WaterBallNativeLiquid] Saria water transition: identity=1, owner=0, viewer=0, field=True, wet=False, lava=False, shoulders=False, grounded=True, swimming=False, frame=1, position={X:33886.13 Y:3604.9895}.
+[08:07:39.304] [SP] [WaterBallNativeLiquid] Submerged light: tile=2105,237, type=4; emission and flame disabled, original tile retained.
+[08:07:39.304] [SP] [WaterBallNativeLiquid] Submerged light: tile=2105,242, type=4; emission and flame disabled, original tile retained.
+[08:07:39.304] [SP] [WaterBallNativeLiquid] Submerged light: tile=2110,242, type=4; emission and flame disabled, original tile retained.
+[08:07:39.353] [SP] [WaterBallNativeLiquid] Saria water transition: identity=1, owner=0, viewer=0, field=True, wet=True, lava=False, shoulders=False, grounded=True, swimming=False, frame=1, position={X:33886.117 Y:3604.9934}.
+[08:07:39.369] [SP] [WaterBallNativeLiquid] Saria water transition: identity=1, owner=0, viewer=0, field=True, wet=True, lava=False, shoulders=True, grounded=True, swimming=False, frame=1, position={X:33886.113 Y:3604.9944}.
+[08:07:39.436] [SP] [WaterBallNativeLiquid] inside=True, wet=False, honey=False, lava=False, head=False, breath=200, breathCD=0, gills=True, merman=False, flipper=True, waterWalk=True; shared native water queries active.
+[08:07:40.173] [SP] [WaterSummonFieldProgress] identity=7, age=66, active=True, radius=304, targetRadius=304, backgroundDrawn=True, foregroundDrawn=True, lastBackFrame=4459, lastFrontFrame=4459, now=4460.
+[08:07:40.586] [SP] [WaterBallNativeLiquid] Saria water transition: identity=1, owner=0, viewer=0, field=True, wet=True, lava=False, shoulders=True, grounded=False, swimming=True, frame=2, position={X:33922.34 Y:3602.493}.
+[08:07:40.670] [SP] [WaterSummonSurface] identity=7, point={X:33980.27 Y:3585.047}, rippleWidth=35.3, amplitude=2.736236, droplets=3; localized crossing, stable field.
+[08:07:40.670] [SP] [WaterSummonSurface] identity=7, point={X:33980.27 Y:3585.047}, rippleWidth=65.2, amplitude=4.346236, droplets=5; localized crossing, stable field.
+[08:07:40.686] [SP] [WaterBallNativeLiquid] Saria water transition: identity=1, owner=0, viewer=0, field=True, wet=True, lava=False, shoulders=False, grounded=False, swimming=False, frame=2, position={X:33975.24 Y:3581.727}.
+[08:07:40.686] [SP] [WaterSummonSurface] identity=7, point={X:33999.285 Y:3620.1858}, rippleWidth=58.699997, amplitude=4.002605, droplets=4; localized crossing, stable field.
+[08:07:40.719] [SP] [WaterBallNativeLiquid] inside=False, wet=False, honey=False, lava=False, head=False, breath=200, breathCD=0, gills=True, merman=False, flipper=True, waterWalk=True; shared native water queries active.
+[08:07:40.719] [SP] [Form2Glow] target=off, authority=owner, transform=1, rain=False, strength=1.000
+[08:07:40.737] [SP] [WaterBallNativeLiquid] Saria water transition: identity=1, owner=0, viewer=0, field=True, wet=False, lava=False, shoulders=False, grounded=False, swimming=False, frame=41, position={X:33991.957 Y:3563.0173}.
+[08:07:40.786] [SP] [WaterBallNativeLiquid] Saria water transition: identity=1, owner=0, viewer=0, field=False, wet=False, lava=False, shoulders=False, grounded=False, swimming=False, frame=41, position={X:34005.4 Y:3542.6008}.
+[08:07:40.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:07:41.103] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:07:41.570] [SP] [WaterSummonLayout] pulse core=8, coreCenter={X:33718 Y:3749}, requested={X:33723 Y:3747}, actual={X:33723 Y:3747}, offset={X:5 Y:-2}, expectedOffset=(5,-2).
+[08:07:41.586] [SP] [WaterSummonRipples] Pulse front started: identity=0, center={X:33723 Y:3747}, visualLifetime=73, damageLifetime=24; native wave follows the bubble edge beyond projectile expiration.
+[08:07:41.819] [SP] [WaterBallNativeLiquid] Saria water transition: identity=1, owner=0, viewer=0, field=True, wet=False, lava=False, shoulders=False, grounded=False, swimming=False, frame=98, position={X:34026.27 Y:3724.9688}.
+[08:07:41.853] [SP] [Form2Glow] target=on, authority=owner, transform=1, rain=False, strength=0.000
+[08:07:41.920] [SP] [WaterBallNativeLiquid] Saria water transition: identity=1, owner=0, viewer=0, field=True, wet=True, lava=False, shoulders=False, grounded=False, swimming=False, frame=98, position={X:33997.703 Y:3784.5662}.
+[08:07:41.953] [SP] [WaterBallNativeLiquid] Saria water transition: identity=1, owner=0, viewer=0, field=True, wet=True, lava=False, shoulders=True, grounded=False, swimming=True, frame=98, position={X:33987.54 Y:3803.5662}.
+[08:07:42.019] [SP] [WaterBallNativeLiquid] inside=True, wet=False, honey=False, lava=False, head=False, breath=200, breathCD=0, gills=True, merman=False, flipper=True, waterWalk=True; shared native water queries active.
+[08:07:42.136] [SP] [WaterBallNativeLiquid] Saria water transition: identity=1, owner=0, viewer=0, field=True, wet=True, lava=False, shoulders=True, grounded=True, swimming=False, frame=97, position={X:33930.18 Y:3856.5146}.
+[08:07:43.053] [SP] [WalkStartup] tick=4633, identity=1, shown=True, frame=1, syncedFrame=1, timer=12, vx=-0.044683956->-0.07945899, peak=0, vy=0, goalX=-1.0976562, manual=False, intended=True, available=True
+[08:07:43.186] [SP] [WalkStartup] tick=4641, identity=1, shown=False, frame=1, syncedFrame=1, timer=28, vx=-0.4359913->-0.43081084, peak=0.4359913, vy=0, goalX=-3.8203125, manual=False, intended=True, available=True
+[08:07:43.503] [SP] [WalkStartup] tick=4660, identity=1, shown=True, frame=0, syncedFrame=0, timer=6, vx=-0.06722653->-0.097912095, peak=0, vy=0, goalX=-1.21875, manual=False, intended=True, available=True
+[08:07:43.719] [SP] [WalkStartup] tick=4673, identity=1, shown=False, frame=36, syncedFrame=36, timer=2, vx=-1.0497953->-1.1537546, peak=1.0497953, vy=0, goalX=-11.527344, manual=False, intended=True, available=True
+[08:07:44.070] [SP] [WaterSummonLayout] pulse core=8, coreCenter={X:33718 Y:3749}, requested={X:33723 Y:3747}, actual={X:33723 Y:3747}, offset={X:5 Y:-2}, expectedOffset=(5,-2).
+[08:07:44.086] [SP] [WaterSummonRipples] Pulse front started: identity=0, center={X:33723 Y:3747}, visualLifetime=73, damageLifetime=24; native wave follows the bubble edge beyond projectile expiration.
+[08:07:44.252] [SP] [WalkStartup] tick=4705, identity=1, shown=True, frame=0, syncedFrame=0, timer=6, vx=-0.07214091->-0.09299781, peak=0, vy=0, goalX=-1.0664062, manual=False, intended=True, available=True
+[08:07:44.270] [SP] [WalkStartup] tick=4706, identity=1, shown=False, frame=0, syncedFrame=0, timer=8, vx=-0.09299781->-0.10095348, peak=0.09299781, vy=0, goalX=-0.99609375, manual=False, intended=False, available=True
+[08:07:44.669] [SP] [WalkStartup] tick=4730, identity=1, shown=True, frame=1, syncedFrame=1, timer=26, vx=-0.0023881616->2.8037648, peak=0, vy=0, goalX=56.101562, manual=False, intended=True, available=True
+[08:07:44.686] [SP] [WalkStartup] tick=4731, identity=1, shown=False, frame=1, syncedFrame=1, timer=28, vx=2.8037648->4.358477, peak=2.8037648, vy=0, goalX=56.328125, manual=False, intended=True, available=True
+[08:07:45.070] [SP] [WaterSummonFieldProgress] identity=7, age=360, active=True, radius=304, targetRadius=304, backgroundDrawn=True, foregroundDrawn=True, lastBackFrame=4753, lastFrontFrame=4753, now=4754.
+[08:07:45.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:07:46.119] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:07:46.586] [SP] [WaterSummonRipples] Pulse front started: identity=6, center={X:33723 Y:3747}, visualLifetime=73, damageLifetime=24; native wave follows the bubble edge beyond projectile expiration.
+[08:07:50.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:07:51.070] [SP] [WaterSummonFieldProgress] identity=7, age=720, active=True, radius=304, targetRadius=304, backgroundDrawn=True, foregroundDrawn=True, lastBackFrame=5113, lastFrontFrame=5113, now=5114.
+[08:07:51.136] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:07:55.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:07:56.152] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:08:00.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:08:01.169] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:08:05.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:08:06.185] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:08:07.836] [SP] [WaterBallNativeLiquid] Saria water transition: identity=1, owner=0, viewer=0, field=True, wet=True, lava=False, shoulders=True, grounded=False, swimming=True, frame=2, position={X:33890.773 Y:3853.4321}.
+[08:08:10.836] [SP] [WalkStartup] tick=6300, identity=1, shown=True, frame=1, syncedFrame=1, timer=20, vx=0.04502284->0.07984069, peak=0, vy=0, goalX=1.1015625, manual=False, intended=True, available=True
+[08:08:10.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:08:10.936] [SP] [WalkStartup] tick=6306, identity=1, shown=False, frame=36, syncedFrame=36, timer=2, vx=0.38901415->0.4717703, peak=0.38901415, vy=0, goalX=5.15625, manual=False, intended=True, available=True
+[08:08:11.202] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:08:12.869] [SP] [WalkStartup] tick=6422, identity=1, shown=True, frame=1, syncedFrame=1, timer=24, vx=0.045117974->0.079893015, peak=0, vy=0, goalX=1.1015625, manual=False, intended=True, available=True
+[08:08:13.185] [SP] [WalkStartup] tick=6441, identity=1, shown=False, frame=36, syncedFrame=36, timer=2, vx=1.6910397->1.8007749, peak=1.6910397, vy=0, goalX=17.414062, manual=False, intended=True, available=True
+[08:08:14.736] [SP] [WalkStartup] tick=6534, identity=1, shown=True, frame=3, syncedFrame=3, timer=8, vx=0.023914931->0.08385634, peak=0, vy=0, goalX=1.4140625, manual=False, intended=True, available=True
+[08:08:14.819] [SP] [WalkStartup] tick=6539, identity=1, shown=False, frame=3, syncedFrame=3, timer=18, vx=0.27698016->0.27519065, peak=0.27698016, vy=0, goalX=2.4570312, manual=False, intended=True, available=True
+[08:08:15.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:08:16.219] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:08:16.436] [SP] [Form2Glow] target=off, authority=owner, transform=1, rain=False, strength=1.000
+[08:08:16.502] [SP] [WaterBallNativeLiquid] inside=False, wet=False, honey=False, lava=False, head=False, breath=200, breathCD=0, gills=True, merman=False, flipper=True, waterWalk=True; shared native water queries active.
+[08:08:16.769] [SP] [Form2Glow] target=on, authority=owner, transform=1, rain=False, strength=0.333
+[08:08:16.836] [SP] [WaterBallNativeLiquid] inside=True, wet=False, honey=False, lava=False, head=False, breath=200, breathCD=0, gills=True, merman=False, flipper=True, waterWalk=True; shared native water queries active.
+[08:08:19.169] [SP] [WalkStartup] tick=6800, identity=1, shown=True, frame=3, syncedFrame=3, timer=8, vx=-0.04502284->-0.07984069, peak=0, vy=5.4253476E-05, goalX=-1.1015625, manual=False, intended=True, available=True
+[08:08:19.369] [SP] [WalkStartup] tick=6812, identity=1, shown=False, frame=36, syncedFrame=36, timer=2, vx=-0.94511443->-1.0563364, peak=0.94511443, vy=-0.9702345, goalX=-10.730469, manual=False, intended=True, available=True
+[08:08:19.802] [SP] [WaterBallNativeLiquid] inside=False, wet=False, honey=False, lava=False, head=False, breath=200, breathCD=0, gills=True, merman=False, flipper=True, waterWalk=True; shared native water queries active.
+[08:08:19.869] [SP] [Form2Glow] target=off, authority=owner, transform=1, rain=False, strength=1.000
+[08:08:20.469] [SP] [WaterBallNativeLiquid] inside=True, wet=False, honey=False, lava=False, head=False, breath=200, breathCD=0, gills=True, merman=False, flipper=True, waterWalk=True; shared native water queries active.
+[08:08:20.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:08:20.919] [SP] [Form2Glow] target=on, authority=owner, transform=1, rain=False, strength=0.000
+[08:08:21.235] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:08:25.685] [SP] [WalkStartup] tick=7191, identity=1, shown=True, frame=2, syncedFrame=2, timer=12, vx=0.04502284->0.07984069, peak=0, vy=0, goalX=1.1015625, manual=False, intended=True, available=True
+[08:08:25.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:08:25.852] [SP] [WalkStartup] tick=7201, identity=1, shown=False, frame=36, syncedFrame=36, timer=2, vx=0.74631065->0.84445524, peak=0.74631065, vy=0, goalX=8.6796875, manual=False, intended=True, available=True
+[08:08:26.252] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:08:30.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:08:30.852] [SP] [WalkStartup] tick=7501, identity=1, shown=True, frame=2, syncedFrame=2, timer=4, vx=0.045023672->0.079841144, peak=0, vy=0, goalX=1.1015625, manual=False, intended=True, available=True
+[08:08:30.985] [SP] [WalkStartup] tick=7509, identity=1, shown=False, frame=2, syncedFrame=2, timer=20, vx=0.4359971->0.43081403, peak=0.4359971, vy=0, goalX=3.8203125, manual=False, intended=True, available=True
+[08:08:31.269] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:08:31.519] [SP] [WalkStartup] tick=7541, identity=1, shown=True, frame=0, syncedFrame=0, timer=24, vx=0.045355435->0.08002362, peak=0, vy=0, goalX=1.1015625, manual=False, intended=True, available=True
+[08:08:31.652] [SP] [WalkStartup] tick=7549, identity=1, shown=False, frame=1, syncedFrame=1, timer=10, vx=0.43599987->0.43081555, peak=0.43599987, vy=0, goalX=3.8203125, manual=False, intended=True, available=True
+[08:08:33.136] [SP] [WalkStartup] tick=7638, identity=1, shown=True, frame=0, syncedFrame=0, timer=18, vx=-0.01675293->3.2318017, peak=0, vy=0, goalX=64.82031, manual=False, intended=True, available=True
+[08:08:33.152] [SP] [WalkStartup] tick=7639, identity=1, shown=False, frame=0, syncedFrame=0, timer=20, vx=3.2318017->5.030421, peak=3.2318017, vy=0, goalX=65.05859, manual=False, intended=True, available=True
+[08:08:34.302] [SP] [WalkStartup] tick=7708, identity=1, shown=True, frame=2, syncedFrame=2, timer=10, vx=0.045022845->0.07984069, peak=0, vy=0, goalX=1.1015625, manual=False, intended=True, available=True
+[08:08:34.402] [SP] [WalkStartup] tick=7714, identity=1, shown=False, frame=2, syncedFrame=2, timer=22, vx=0.26584035->0.25793096, peak=0.26584035, vy=0, goalX=2.234375, manual=False, intended=True, available=True
+[08:08:35.019] [SP] [WalkStartup] tick=7751, identity=1, shown=True, frame=0, syncedFrame=0, timer=12, vx=0.04502781->0.079843424, peak=0, vy=0, goalX=1.1015625, manual=False, intended=True, available=True
+[08:08:35.135] [SP] [WalkStartup] tick=7758, identity=1, shown=False, frame=0, syncedFrame=0, timer=26, vx=0.3486556->0.3401981, peak=0.3486556, vy=0, goalX=2.96875, manual=False, intended=True, available=True
+[08:08:35.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:08:36.285] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:08:40.669] [SP] [JumpPeak] tick=8090, identity=1, pose=1, frame=0, syncedFrame=40, timer=0, vy=-0.0447701, ownerVy=0, goalY=-1.7905273, following=True, manual=False, landed=False
+[08:08:40.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:08:41.202] [SP] [WalkStartup] tick=8122, identity=1, shown=True, frame=2, syncedFrame=2, timer=4, vx=0.053421296->0.10965516, peak=0, vy=-0.4203589, goalX=1.6054688, manual=False, intended=True, available=True
+[08:08:41.285] [SP] [JumpPeak] tick=8127, identity=1, pose=0, frame=2, syncedFrame=2, timer=14, vy=0.056858946, ownerVy=1.6000001, goalY=1.3955078, following=True, manual=False, landed=True
+[08:08:41.302] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:08:41.385] [SP] [WalkStartup] tick=8133, identity=1, shown=False, frame=2, syncedFrame=2, timer=26, vx=1.5535533->1.6446888, peak=1.5535533, vy=1.0086974, goalX=15.8046875, manual=False, intended=True, available=True
+[08:08:45.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:08:46.318] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:08:50.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:08:51.335] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:08:53.502] [SP] [WaterBallNativeLiquid] inside=False, wet=False, honey=False, lava=False, head=False, breath=200, breathCD=0, gills=True, merman=False, flipper=True, waterWalk=True; shared native water queries active.
+[08:08:53.902] [SP] [WaterBallNativeLiquid] inside=True, wet=False, honey=False, lava=False, head=False, breath=200, breathCD=0, gills=True, merman=False, flipper=True, waterWalk=True; shared native water queries active.
+[08:08:55.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:08:56.352] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:09:00.536] [SP] [Form2Glow] target=off, authority=owner, transform=1, rain=False, strength=1.000
+[08:09:00.568] [SP] [WaterBallNativeLiquid] inside=False, wet=False, honey=False, lava=False, head=False, breath=200, breathCD=0, gills=True, merman=False, flipper=True, waterWalk=True; shared native water queries active.
+[08:09:00.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:09:01.369] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:09:03.338] [SP] [SariaSentrySlide] collapsing=False, openAmount=0.28, clip={X:1385 Y:538 Width:220 Height:10}, headerGap=4, gapCovered=True
+[08:09:03.421] [SP] [SariaSentryPreview] type=SariaMod/WaterSummon, owner=0, identity=8, composition=native water base, front=True, foamUnderlay=True, foam=True, live droplets.
+[08:09:03.485] [SP] [WalkStartup] tick=9459, identity=1, shown=True, frame=1, syncedFrame=1, timer=10, vx=0.049468618->0.08169993, peak=0, vy=0, goalX=1.0898438, manual=False, intended=True, available=True
+[08:09:03.668] [SP] [WalkStartup] tick=9470, identity=1, shown=False, frame=36, syncedFrame=36, timer=2, vx=0.79431736->0.88941365, peak=0.79431736, vy=0, goalX=9.050781, manual=False, intended=True, available=True
+[08:09:05.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:09:06.385] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:09:08.885] [SP] [WaterBallExpiration] Started trigger=Unsummon, projectile=8, timeLeft=1499, visualCreated=True.
+[08:09:08.885] [SP] [WaterBallExpiration] Started trigger=FieldUnsummon, projectile=7, timeLeft=1, visualCreated=True.
+[08:09:08.885] [SP] [WaterSummonLifecycle] burst type=WaterSummonField, owner=0, identity=7, scale=10.857142, duration=62 ticks.
+[08:09:08.885] [SP] [WaterSummonLifecycle] burst type=WaterSummon, owner=0, identity=8, scale=1, duration=62 ticks.
+[08:09:08.886] [SP] [WaterSummonLifecycle] expiration identity=8, localTick=1, numUpdates=-1, extraUpdates=0, burst=False, complete=False, active=True.
+[08:09:09.236] [SP] [WalkStartup] tick=9804, identity=1, shown=True, frame=2, syncedFrame=2, timer=14, vx=-0.04426546->-0.07747101, peak=0, vy=8.138021E-05, goalX=-1.0625, manual=False, intended=True, available=True
+[08:09:09.336] [SP] [WaterSummonLifecycle] expiration identity=8, localTick=28, numUpdates=-1, extraUpdates=0, burst=True, complete=False, active=True.
+[08:09:09.385] [SP] [WalkStartup] tick=9813, identity=1, shown=False, frame=36, syncedFrame=36, timer=2, vx=-0.6111026->-0.7007548, peak=0.6111026, vy=8.138021E-05, goalX=-7.2929688, manual=False, intended=True, available=True
+[08:09:09.902] [SP] [WaterSummonLifecycle] expiration identity=8, localTick=62, numUpdates=-1, extraUpdates=0, burst=True, complete=True, active=False.
+[08:09:10.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:09:11.402] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:09:13.805] [SP] [SariaSentrySlide] collapsing=True, openAmount=0.72, clip={X:1385 Y:538 Width:220 Height:10}, headerGap=4, gapCovered=True
+[08:09:15.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:09:16.418] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:09:20.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:09:21.435] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:09:25.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:09:26.451] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:09:30.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:09:31.468] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:09:35.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:09:36.484] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:09:40.302] [SP] [JumpPeak] tick=11668, identity=1, pose=0, frame=0, syncedFrame=42, timer=0, vy=0, ownerVy=-5.5850005, goalY=-81.79492, following=True, manual=False, landed=True
+[08:09:40.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:09:41.501] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:09:45.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:09:46.518] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:09:50.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:09:51.535] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:09:53.735] [SP] [JumpPeak] tick=12474, identity=1, pose=1, frame=0, syncedFrame=40, timer=0, vy=-0.8773748, ownerVy=2.2400005, goalY=-3.6420898, following=True, manual=False, landed=False
+[08:09:54.001] [SP] [JumpPeak] tick=12490, identity=1, pose=0, frame=97, syncedFrame=97, timer=2, vy=0.81075555, ownerVy=-1.7099991, goalY=3.9711914, following=True, manual=False, landed=False
+[08:09:55.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:09:56.235] [SP] [WalkStartup] tick=12624, identity=1, shown=True, frame=0, syncedFrame=97, timer=0, vx=0.119757496->0.17055413, peak=0, vy=0.57374233, goalX=2.09375, manual=False, intended=True, available=True
+[08:09:56.501] [SP] [WalkStartup] tick=12640, identity=1, shown=False, frame=36, syncedFrame=36, timer=2, vx=1.4987923->1.6048046, peak=1.4987923, vy=0.0069144964, goalX=15.609375, manual=False, intended=True, available=True
+[08:09:56.551] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:10:00.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:10:01.568] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:10:05.851] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:10:06.584] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:10:10.852] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:11:03.051] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:11:07.301] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:11:08.067] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:11:08.784] [SP] [HookshotLaserPassThrough] leftLength=26.0 rightLength=26.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:11:09.284] [SP] [HookshotLaserPassThrough] leftLength=110.0 rightLength=110.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:11:12.317] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Testing Staff)" activeSariaProjectiles=1 | worldCap=0 globalSlots=1.0 capState=AT/OVER newSpawnsThisCall=0
+[08:11:13.102] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:11:15.167] [SP] [WalkStartup] tick=14272, identity=1, shown=True, frame=0, syncedFrame=0, timer=10, vx=-0.22594407->-0.33715987, peak=0, vy=-0.7378565, goalX=-4.2578125, manual=False, intended=True, available=True
+[08:11:15.350] [SP] [WalkStartup] tick=14283, identity=1, shown=False, frame=36, syncedFrame=36, timer=2, vx=-1.5702732->-1.7458767, peak=1.5702732, vy=0.73554075, goalX=-17.644531, manual=False, intended=True, available=True
+[08:11:17.350] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Testing Staff)" activeSariaProjectiles=1 | worldCap=6 globalSlots=2.8 capState=UNDER newSpawnsThisCall=0
+[08:11:18.150] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:11:22.367] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Testing Staff)" activeSariaProjectiles=1 | worldCap=8 globalSlots=2.8 capState=UNDER newSpawnsThisCall=0
+[08:11:22.750] [SP] [WalkStartup] tick=14724, identity=1, shown=True, frame=1, syncedFrame=1, timer=16, vx=0.23749606->0.31031033, peak=0, vy=-0.7766106, goalX=3.59375, manual=False, intended=True, available=True
+[08:11:22.767] [SP] [WalkStartup] tick=14725, identity=1, shown=False, frame=1, syncedFrame=1, timer=18, vx=0.31031033->0.40211603, peak=0.31031033, vy=-1.3248898, goalX=4.6289062, manual=False, intended=True, available=True
+[08:11:23.184] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:11:25.134] [SP] [WalkStartup] tick=14866, identity=1, shown=True, frame=3, syncedFrame=3, timer=2, vx=0.0013020897->-2.8127604, peak=0, vy=-0.00095214846, goalX=-56.26953, manual=False, intended=True, available=True
+[08:11:25.167] [SP] [WalkStartup] tick=14868, identity=1, shown=False, frame=3, syncedFrame=3, timer=6, vx=-3.9124482->-4.321573, peak=3.9124482, vy=-0.80289423, goalX=-43.39453, manual=False, intended=True, available=True
+[08:11:27.384] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Testing Staff)" activeSariaProjectiles=1 | worldCap=8 globalSlots=2.8 capState=UNDER newSpawnsThisCall=0
+[08:11:28.217] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:11:31.267] [SP] [IceBarrierVisuals] projectile=0, radius=125.0, openingRingDust=100/100, ringScale=5.1, gustScaleMultiplier=0.85, shimmerScale=0.65..1.05; particle sizes are independent of radius.
+[08:11:31.268] [SP] [IceBarrierGustBounds] projectile=0, frame={X:98 Y:98}, scale=1.330, centerDistance=13.6, maximumExtent=105.8, barrierRadius=125.0, inset=4, centeredDraw=True.
+[08:11:31.268] [SP] [IceGoreTrace] NPC_EVENT tick=15234 stage=FairyGlobalNPC.HitEffect npc=3 active=True life=-61860 type=49 chilled=True details=hitDirection=1 damage=61908.0 frozenBuff=True immortal=False
+[08:11:31.268] [SP] [IceGoreTrace] NPC_EVENT tick=15234 stage=FairyGlobalNPC.DeathGores npc=3 active=True life=-61860 type=49 chilled=True details=hitDirection=1 damage=61908.0
+[08:11:31.300] [SP] [FrozenIceSprites] npcType=49 pieces=1 large=0 small=1 seeds=1 maxScale=0.538 maxSameKindRatio=1.000 pieceCapReached=False source=44x32 nativeSubmissions=1
+[08:11:31.301] [SP] [FrozenIceFitting] npcType=49 candidates=124 covered=62/124 outsideSamples=1 smallAdded=0 largeAdded=0 exteriorBudget=41 exteriorRejected=0 gainRejected=0 templateRasters=48 denseLargeRejected=0 removedSeeds=0 redundant=0 minUnique=1.000 tripleSamples=0 meanDepth=0.500 maxDepth=1 translatedFootprints=1488 grid=44x30 sampleStep=1 footprintBytes=4752 preparationMs=1.307
+[08:11:31.883] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=NoMatchingChildAtRelease, saria=1, sariaIdentity=1, owner=0, sequence=3, frame=51, sariaAi0=2, transform=1, channelAttack=0, scannedProjectiles=1000, netMode=0.
+[08:11:31.984] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=NoMatchingChildAtRelease, saria=1, sariaIdentity=1, owner=0, sequence=3, frame=52, sariaAi0=2, transform=1, channelAttack=0, scannedProjectiles=1000, netMode=0.
+[08:11:32.084] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=NoMatchingChildAtRelease, saria=1, sariaIdentity=1, owner=0, sequence=3, frame=53, sariaAi0=2, transform=1, channelAttack=0, scannedProjectiles=1000, netMode=0.
+[08:11:32.184] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=NoMatchingChildAtRelease, saria=1, sariaIdentity=1, owner=0, sequence=3, frame=54, sariaAi0=2, transform=1, channelAttack=0, scannedProjectiles=1000, netMode=0.
+[08:11:32.317] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=NoMatchingChildAtRelease, saria=1, sariaIdentity=1, owner=0, sequence=3, frame=55, sariaAi0=2, transform=1, channelAttack=0, scannedProjectiles=1000, netMode=0.
+[08:11:32.417] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Testing Staff)" activeSariaProjectiles=1 | worldCap=8 globalSlots=3.0 capState=UNDER newSpawnsThisCall=0
+[08:11:32.450] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=NoMatchingChildAtRelease, saria=1, sariaIdentity=1, owner=0, sequence=3, frame=56, sariaAi0=2, transform=1, channelAttack=0, scannedProjectiles=1000, netMode=0.
+[08:11:33.267] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:11:34.517] [SP] [WalkStartup] tick=15427, identity=1, shown=True, frame=1, syncedFrame=1, timer=6, vx=0.050681423->0.1093201, peak=0, vy=-0.5456397, goalX=1.6289062, manual=False, intended=True, available=True
+[08:11:34.534] [SP] [WalkStartup] tick=15428, identity=1, shown=False, frame=1, syncedFrame=1, timer=8, vx=0.1093201->0.19215731, peak=0.1093201, vy=-1.0564007, goalX=2.640625, manual=False, intended=True, available=True
+[08:11:37.417] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=8 globalSlots=4.1 capState=UNDER newSpawnsThisCall=0
+[08:11:37.635] [SP] [WaterBall] Saria startup spawn frame=45 marked=True hand={X:33721.2 Y:8952.996} requestedCenter={X:33755.7 Y:8960.496}.
+[08:11:37.635] [SP] [WaterBallVisualLink] stage=Bound, layer=1130, slot=7, owner=0, parentIdentity=6, parentSlot=6, wait=0, netMode=0.
+[08:11:37.635] [SP] [WaterBallVisualLink] stage=Bound, layer=1129, slot=8, owner=0, parentIdentity=6, parentSlot=6, wait=0, netMode=0.
+[08:11:37.635] [SP] [WaterBallVisualLink] stage=Bound, layer=1128, slot=9, owner=0, parentIdentity=6, parentSlot=6, wait=0, netMode=0.
+[08:11:37.635] [SP] [WaterBall] Synchronized attached visual centers for projectile=6, center={X:33755.7 Y:8960.496}, front=True, underlay=True, foam=True.
+[08:11:37.635] [SP] [IceWaterBallStuckDiag] event=Attachment, event=Configure, projectile=6, identity=6, owner=0, center={X:33755.7 Y:8960.496}, position={X:33711.7 Y:8916.496}, velocity={X:0 Y:0}, ai0=1, ai1=1, timeLeft=108, details=parent=1, parentWhoAmI=1, sequence=4, spawnFrame=45, exitFrame=51, sariaFrame=45., netMode=0.
+[08:11:37.635] [SP] [SariaAttackAttachment] Attached effect type=1125, identity=6, parent=1, sequence=4, frames=45->51.
+[08:11:37.635] [SP] [WaterBall] Saria startup WaterBall spawned index=6 actualCenter={X:33755.7 Y:8960.496} centerDelta={X:0 Y:0}.
+[08:11:37.635] [SP] [IceWaterBallStuckDiag] event=Spawn, saria=1, sariaIdentity=1, waterBall=6, waterBallIdentity=6, owner=0, spawnFrame=45, exitFrame=51, ai0=1, ai1=1, center={X:33755.7 Y:8960.496}, position={X:33711.7 Y:8916.496}, velocity={X:0 Y:0}, timeLeft=108, netMode=0.
+[08:11:37.635] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=StillFollowingHand, saria=1, sariaIdentity=1, sequence=4, sariaFrame=45, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=True, releaseCommitted=False, starting=True, expiring=False, center={X:33755.7 Y:8960.496}, position={X:33711.7 Y:8916.496}, velocity={X:0 Y:0}, speed=0, timeLeft=108, frame=0, frameCounter=0, ai0=1, ai1=1, netMode=0.
+[08:11:37.636] [SP] [IceWaterBallStuckDiag] event=ProjectileState, checkpoint=BeforeAI, projectile=6, identity=6, owner=0, sariaManaged=True, attachmentFollowing=True, releaseCommitted=False, starting=True, expiring=False, center={X:33744.95 Y:8971.546}, position={X:33700.95 Y:8927.546}, velocity={X:0 Y:0}, speed=0, timeLeft=108, frame=0, frameCounter=0, ai0=1, ai1=1, parentActive=True, parent=1, parentFrame=45, parentAi0=2, diagnosticCooldown=0, netMode=0.
+[08:11:37.637] [SP] [IceWaterBallSnowDustEmission] First eligible tick=15614, projectile=6, numUpdates=-1, extraUpdates=0, phase=Startup, rollsPerTick=2.
+[08:11:37.651] [SP] [IceBarrierVisuals] projectile=0, radius=125.0, openingRingDust=100/100, ringScale=5.1, gustScaleMultiplier=0.85, shimmerScale=0.65..1.05; particle sizes are independent of radius.
+[08:11:37.651] [SP] [IceBarrierGustBounds] projectile=0, frame={X:98 Y:98}, scale=1.360, centerDistance=11.5, maximumExtent=105.7, barrierRadius=125.0, inset=4, centeredDraw=True.
+[08:11:37.685] [SP] [IceWaterBallSnowDustEmission] First live snow dust tick=15617, projectile=6, rolls=7, dustType=373, dustSlots=3, velocity={X:-0.71902776 Y:-12.684994}, scale=1.3873702, alpha=255.
+[08:11:37.751] [SP] [IceWaterBallStuckDiag] event=ProjectileState, checkpoint=AfterBaseAI, projectile=6, identity=6, owner=0, sariaManaged=True, attachmentFollowing=True, releaseCommitted=False, starting=True, expiring=False, center={X:33744.555 Y:8973.496}, position={X:33700.555 Y:8929.496}, velocity={X:0 Y:0}, speed=0, timeLeft=108, frame=1, frameCounter=0, ai0=1, ai1=1, parentActive=True, parent=1, parentFrame=45, parentAi0=2, diagnosticCooldown=0, netMode=0.
+[08:11:37.751] [SP] [IceWaterBallVisuals] Frozen-tile shimmer sample projectile=6, activeDepth01Tiles=0, spawnedThisWave=0, neighborhood=5x5.
+[08:11:37.818] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=StillFollowingHand, saria=1, sariaIdentity=1, sequence=4, sariaFrame=46, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=True, releaseCommitted=False, starting=True, expiring=False, center={X:33744.906 Y:8973.496}, position={X:33700.906 Y:8929.496}, velocity={X:0 Y:0}, speed=0, timeLeft=107, frame=1, frameCounter=3, ai0=1, ai1=1, netMode=0.
+[08:11:37.884] [SP] [IceWaterBallStuckDiag] event=ProjectileState, checkpoint=BeforeAI, projectile=6, identity=6, owner=0, sariaManaged=True, attachmentFollowing=True, releaseCommitted=False, starting=True, expiring=False, center={X:33725.266 Y:8985.495}, position={X:33681.266 Y:8941.495}, velocity={X:0 Y:0}, speed=0, timeLeft=107, frame=1, frameCounter=7, ai0=1, ai1=1, parentActive=True, parent=1, parentFrame=46, parentAi0=2, diagnosticCooldown=0, netMode=0.
+[08:11:37.902] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=StillFollowingHand, saria=1, sariaIdentity=1, sequence=4, sariaFrame=47, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=True, releaseCommitted=False, starting=True, expiring=False, center={X:33725.266 Y:8985.495}, position={X:33681.266 Y:8941.495}, velocity={X:0 Y:0}, speed=0, timeLeft=107, frame=2, frameCounter=0, ai0=1, ai1=1, netMode=0.
+[08:11:37.984] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=StillFollowingHand, saria=1, sariaIdentity=1, sequence=4, sariaFrame=48, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=True, releaseCommitted=False, starting=True, expiring=False, center={X:33713.453 Y:8983.496}, position={X:33669.453 Y:8939.496}, velocity={X:0 Y:0}, speed=0, timeLeft=107, frame=2, frameCounter=5, ai0=1, ai1=1, netMode=0.
+[08:11:38.001] [SP] [IceWaterBallStuckDiag] event=ProjectileState, checkpoint=AfterBaseAI, projectile=6, identity=6, owner=0, sariaManaged=True, attachmentFollowing=True, releaseCommitted=False, starting=True, expiring=False, center={X:33701.77 Y:8979.586}, position={X:33657.77 Y:8935.586}, velocity={X:0 Y:0}, speed=0, timeLeft=108, frame=2, frameCounter=7, ai0=1, ai1=1, parentActive=True, parent=1, parentFrame=48, parentAi0=2, diagnosticCooldown=0, netMode=0.
+[08:11:38.067] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=StillFollowingHand, saria=1, sariaIdentity=1, sequence=4, sariaFrame=49, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=True, releaseCommitted=False, starting=True, expiring=False, center={X:33701.555 Y:8979.496}, position={X:33657.555 Y:8935.496}, velocity={X:0 Y:0}, speed=0, timeLeft=107, frame=3, frameCounter=2, ai0=1, ai1=1, netMode=0.
+[08:11:38.134] [SP] [IceWaterBallStuckDiag] event=ProjectileState, checkpoint=BeforeAI, projectile=6, identity=6, owner=0, sariaManaged=True, attachmentFollowing=True, releaseCommitted=False, starting=True, expiring=False, center={X:33692.61 Y:8972.497}, position={X:33648.61 Y:8928.497}, velocity={X:0 Y:0}, speed=0, timeLeft=107, frame=3, frameCounter=6, ai0=1, ai1=1, parentActive=True, parent=1, parentFrame=49, parentAi0=2, diagnosticCooldown=0, netMode=0.
+[08:11:38.150] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=StillFollowingHand, saria=1, sariaIdentity=1, sequence=4, sariaFrame=50, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=True, releaseCommitted=False, starting=True, expiring=False, center={X:33692.61 Y:8972.497}, position={X:33648.61 Y:8928.497}, velocity={X:0 Y:0}, speed=0, timeLeft=107, frame=3, frameCounter=7, ai0=1, ai1=1, netMode=0.
+[08:11:38.234] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=ReleaseEligible, saria=1, sariaIdentity=1, sequence=4, sariaFrame=51, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=True, releaseCommitted=False, starting=True, expiring=False, center={X:33691.637 Y:8970.496}, position={X:33647.637 Y:8926.496}, velocity={X:0 Y:0}, speed=0, timeLeft=107, frame=0, frameCounter=4, ai0=1, ai1=1, netMode=0.
+[08:11:38.234] [SP] [IceWaterBallPlan] Release projectile=6 destination={X:33881 Y:9413} useful=1 direct=0 tile=True burstTick=63.
+[08:11:38.234] [SP] [IceWaterBallStuckDiag] event=ReleaseCommand, source=ReleaseAtVelocity, projectile=6, identity=6, requestedVelocity={X:2.3605537 Y:5.516139}, requestedSpeed=6.0000005, existingVelocity={X:0 Y:0}, existingSpeed=0, releaseCommitted=False, expiring=False, center={X:33691.637 Y:8970.496}, timeLeft=107, netMode=0.
+[08:11:38.234] [SP] [WaterBall] Ice WaterBall velocity write reason=SariaRelease, projectile=6, owner=0, old={X:0 Y:0}, new={X:2.3605537 Y:5.516139}, released=True, starting=True, expiring=False, netMode=0.
+[08:11:38.234] [SP] [WaterBall] Ice WaterBall released projectile=6, center={X:33691.637 Y:8970.496}, velocity={X:2.3605537 Y:5.516139}, speed=6.0000005, releaseSpeedLimit=6.
+[08:11:38.234] [SP] [IceWaterBallTargeting] Committed Ice WaterBall release. projectile=6, saria=1, sequence=4, targetAvailable=True, targetCenter={X:33881 Y:9413}, mode=CurrentTarget, aimPoint={X:33881 Y:9413}, origin={X:33691.637 Y:8970.496}, velocity={X:2.3605537 Y:5.516139}, speed=6.0000005, attached=True, frame=51, netMode=0.
+[08:11:38.234] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=ReleaseCommandIssued, saria=1, sariaIdentity=1, sequence=4, sariaFrame=51, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=True, releaseCommitted=True, starting=True, expiring=False, center={X:33691.637 Y:8970.496}, position={X:33647.637 Y:8926.496}, velocity={X:2.3605537 Y:5.516139}, speed=6.0000005, timeLeft=107, frame=0, frameCounter=4, ai0=1, ai1=1, netMode=0.
+[08:11:38.234] [SP] [IceWaterBallStuckDiag] event=Attachment, event=Detach, projectile=6, identity=6, owner=0, center={X:33692.64 Y:8972.496}, position={X:33648.64 Y:8928.496}, velocity={X:2.3605537 Y:5.516139}, ai0=1, ai1=1, timeLeft=107, details=reason=AttackInterrupted, parent=1, parentWhoAmI=1, sequence=4, spawnFrame=45, exitFrame=51, releasePositionCached=True., netMode=0.
+[08:11:38.234] [SP] [SariaAttackAttachment] Detached effect type=1125, identity=6, reason=AttackInterrupted, center={X:33692.64 Y:8972.496}, velocity={X:2.3605537 Y:5.516139}.
+[08:11:38.234] [SP] [IceWaterBallStuckDiag] event=ProjectileState, checkpoint=BeforeAI, projectile=6, identity=6, owner=0, sariaManaged=True, attachmentFollowing=False, releaseCommitted=True, starting=True, expiring=False, center={X:33692.64 Y:8972.496}, position={X:33648.64 Y:8928.496}, velocity={X:2.3605537 Y:5.516139}, speed=6.0000005, timeLeft=107, frame=0, frameCounter=4, ai0=1, ai1=1, parentActive=True, parent=1, parentFrame=51, parentAi0=2, diagnosticCooldown=3, netMode=0.
+[08:11:38.234] [SP] [WaterBall] WaterBall entered active phase who=6 center={X:33692.64 Y:8972.496} velocity={X:2.3605537 Y:5.516139} timeLeft=108.
+[08:11:38.234] [SP] [IceWaterBallStuckDiag] event=ProjectileState, checkpoint=AfterBaseAI, projectile=6, identity=6, owner=0, sariaManaged=True, attachmentFollowing=False, releaseCommitted=True, starting=False, expiring=False, center={X:33692.64 Y:8972.496}, position={X:33648.64 Y:8928.496}, velocity={X:2.3605537 Y:5.516139}, speed=6.0000005, timeLeft=108, frame=0, frameCounter=0, ai0=1, ai1=0, parentActive=True, parent=1, parentFrame=51, parentAi0=2, diagnosticCooldown=14, netMode=0.
+[08:11:38.234] [SP] [IceWaterBallLifetime] Released projectile=6, expected=108, observedTimeLeft=108, retainedChilledLifetime=True.
+[08:11:38.251] [SP] [WaterBallNativeLiquid] inside=True, wet=True, honey=False, lava=False, head=True, breath=200, breathCD=0, gills=True, merman=False, flipper=True, waterWalk=True; shared native water queries active.
+[08:11:38.252] [SP] [WaterBall] Ice WaterBall velocity write reason=PlannedTravel, projectile=6, owner=0, old={X:2.3605537 Y:5.516139}, new={X:2.3589814 Y:5.5168114}, released=True, starting=False, expiring=False, netMode=0.
+[08:11:38.284] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:11:38.335] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=AlreadyCommitted, saria=1, sariaIdentity=1, sequence=4, sariaFrame=52, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=False, releaseCommitted=True, starting=False, expiring=False, center={X:33706.797 Y:9005.596}, position={X:33662.797 Y:8961.596}, velocity={X:2.3589814 Y:5.5168114}, speed=6, timeLeft=102, frame=0, frameCounter=5, ai0=1, ai1=0, netMode=0.
+[08:11:38.401] [SP] [WaterBallNativeLiquid] inside=False, wet=False, honey=False, lava=False, head=False, breath=200, breathCD=0, gills=True, merman=False, flipper=True, waterWalk=True; shared native water queries active.
+[08:11:38.434] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=AlreadyCommitted, saria=1, sariaIdentity=1, sequence=4, sariaFrame=53, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=False, releaseCommitted=True, starting=False, expiring=False, center={X:33720.953 Y:9038.695}, position={X:33676.953 Y:8994.695}, velocity={X:2.3589814 Y:5.5168114}, speed=6, timeLeft=96, frame=0, frameCounter=11, ai0=1, ai1=0, netMode=0.
+[08:11:38.534] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=AlreadyCommitted, saria=1, sariaIdentity=1, sequence=4, sariaFrame=54, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=False, releaseCommitted=True, starting=False, expiring=False, center={X:33735.11 Y:9071.795}, position={X:33691.11 Y:9027.795}, velocity={X:2.3589814 Y:5.5168114}, speed=6, timeLeft=90, frame=1, frameCounter=2, ai0=1, ai1=0, netMode=0.
+[08:11:38.668] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=AlreadyCommitted, saria=1, sariaIdentity=1, sequence=4, sariaFrame=55, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=False, releaseCommitted=True, starting=False, expiring=False, center={X:33753.984 Y:9115.928}, position={X:33709.984 Y:9071.928}, velocity={X:2.3589814 Y:5.5168114}, speed=6, timeLeft=82, frame=1, frameCounter=10, ai0=1, ai1=0, netMode=0.
+[08:11:38.801] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=AlreadyCommitted, saria=1, sariaIdentity=1, sequence=4, sariaFrame=56, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=False, releaseCommitted=True, starting=False, expiring=False, center={X:33772.86 Y:9160.061}, position={X:33728.86 Y:9116.061}, velocity={X:2.3589814 Y:5.5168114}, speed=6, timeLeft=74, frame=2, frameCounter=3, ai0=1, ai1=0, netMode=0.
+[08:11:38.834] [SP] [WaterBall] Ice WaterBall velocity write reason=ActiveFlightCircularTileContact, projectile=6, owner=0, old={X:2.3589814 Y:5.5168114}, new={X:0 Y:0}, released=True, starting=False, expiring=False, netMode=0.
+[08:11:38.834] [SP] [WaterBallExpiration] Started trigger=ActiveFlightCircularTileContact, projectile=6, timeLeft=72, visualCreated=True.
+[08:11:38.834] [SP] [IceWaterBallCollision] Stopped active-flight chilled projectile=6 at its current position after the circular inner hitbox touched a non-passable tile; radius=10.0px, currentContact=False, nextContact=True, velocityBeforeStop={X:2.3589814 Y:5.5168114}.
+[08:11:38.834] [SP] [IceWaterBallStuckDiag] event=ProjectileState, checkpoint=AfterBaseAI, projectile=6, identity=6, owner=0, sariaManaged=True, attachmentFollowing=False, releaseCommitted=True, starting=False, expiring=True, center={X:33777.58 Y:9171.094}, position={X:33733.58 Y:9127.094}, velocity={X:0 Y:0}, speed=0, timeLeft=61, frame=2, frameCounter=6, ai0=1, ai1=0, parentActive=True, parent=1, parentFrame=56, parentAi0=2, diagnosticCooldown=0, netMode=0.
+[08:11:38.834] [SP] [IceWaterBallVisuals] Flight visuals ended projectile=6, snowDusts=11, snowDustRolls=146, snowDustSpawnFailures=0, ballShimmers=42/120, tileShimmers=0.
+[08:11:38.934] [SP] [IceWaterBallStuckDiag] event=Handoff, checkpoint=AlreadyCommitted, saria=1, sariaIdentity=1, sequence=4, sariaFrame=57, sariaAi0=2, waterBall=6, waterBallIdentity=6, attachmentFollowing=False, releaseCommitted=True, starting=False, expiring=True, center={X:33777.58 Y:9171.094}, position={X:33733.58 Y:9127.094}, velocity={X:0 Y:0}, speed=0, timeLeft=55, frame=2, frameCounter=11, ai0=1, ai1=0, netMode=0.
+[08:11:39.284] [SP] [IceWaterBallBurst] Spawned IceBurst index=11, waterBall=6, center={X:33777.58 Y:9171.094}, trigger=SplashGlobLaunch, burstTick=28, netMode=0.
+[08:11:39.284] [SP] [WaterBall] Ice WaterBall velocity write reason=FinalPhaseCircularTileContact, projectile=6, owner=0, old={X:0 Y:0}, new={X:0 Y:0}, released=True, starting=False, expiring=True, netMode=0.
+[08:11:39.284] [SP] [IceWaterBallCollision] Stopped final-phase chilled projectile=6 after its circular hitbox touched a non-passable tile; radius=28.0px, center={X:33777.58 Y:9171.094}.
+[08:11:39.292] [SP] [IceGoreTrace] NPC_EVENT tick=15713 stage=FairyGlobalNPC.HitEffect npc=3 active=True life=175 type=201 chilled=True details=hitDirection=1 damage=1.0 frozenBuff=True immortal=False
+[08:11:39.292] [SP] [IceGoreTrace] NPC_EVENT tick=15713 stage=FairyGlobalNPC.SpawnChilledHitGore npc=3 active=True life=175 type=201 chilled=True details=hitDirection=1
+[08:11:39.292] [SP] [IceGoreTrace] GORE_CREATED tick=15713 stage=FrozenGoreSystem.RecordGoreCreation goreType=1275 position={X:33881.082 Y:9483.132} source=EntitySource_Parent
+[08:11:39.312] [SP] [FrozenIceSprites] npcType=201 pieces=11 large=6 small=5 seeds=3 maxScale=0.482 maxSameKindRatio=1.000 pieceCapReached=False source=40x56 nativeSubmissions=11
+[08:11:39.312] [SP] [FrozenIceFitting] npcType=201 candidates=192 covered=1236/1250 outsideSamples=328 smallAdded=3 largeAdded=5 exteriorBudget=416 exteriorRejected=0 gainRejected=776 templateRasters=144 denseLargeRejected=0 removedSeeds=0 redundant=0 minUnique=0.215 tripleSamples=5 meanDepth=1.294 maxDepth=3 translatedFootprints=6912 grid=71x88 sampleStep=1 footprintBytes=70248 preparationMs=3.871
+[08:11:39.435] [SP] [IceBurstVisuals] Spawned bounded late gust wave at activeTick=8, outerCount=6, edgeCount=7, projectile=11.
+[08:11:42.433] [SP] [IceTileFog] active=560, visible=504, activeCapHits=0, visibleCapHits=0, depthChecks=3000, maxDepthAge=6, edgeLights=50, shimmers=12, nativeTints=22978, materialDraws=330368, oldDust=64, snow2=58, cold4=6, snowfall=10, snowNoAir=14, snowRejected=0, fringe=4, walls=4/4, fogDraws=14931, pressureFades=0/0, targets=3584/1792, caps=8192/6144.
+[08:11:42.434] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=8 globalSlots=4.1 capState=UNDER newSpawnsThisCall=0
+[08:11:42.434] [SP] [IceObjectFrost] sprites=1636, heat=0, walls=0, flushes=47, skipped=0, negativeBatches=0, capHits=0, heatRollovers=0, frostRollovers=0, wallPasses=75, wallCells=28125, wallMatches=0, nativeWallCommands=3390, matchedCommands=0, queuedCoats=0, wallEnds=1386, endPending=0, afterEndPending=0, ownerRecoveries=0, ownerDrops=0.
+[08:11:43.316] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:11:47.434] [SP] [IceTileFog] active=560, visible=504, activeCapHits=0, visibleCapHits=0, depthChecks=5000, maxDepthAge=6, edgeLights=50, shimmers=21, nativeTints=36975, materialDraws=537612, oldDust=110, snow2=100, cold4=10, snowfall=18, snowNoAir=21, snowRejected=0, fringe=4, walls=4/4, fogDraws=25254, pressureFades=0/0, targets=3584/1792, caps=8192/6144.
+[08:11:47.434] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=8 globalSlots=6.1 capState=UNDER newSpawnsThisCall=0
+[08:11:47.435] [SP] [IceObjectFrost] sprites=2625, heat=0, walls=0, flushes=75, skipped=0, negativeBatches=0, capHits=0, heatRollovers=0, frostRollovers=0, wallPasses=75, wallCells=28125, wallMatches=0, nativeWallCommands=31, matchedCommands=0, queuedCoats=0, wallEnds=1500, endPending=0, afterEndPending=0, ownerRecoveries=0, ownerDrops=0.
+[08:11:48.334] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:11:52.434] [SP] [IceTileFog] active=560, visible=503, activeCapHits=0, visibleCapHits=0, depthChecks=5000, maxDepthAge=6, edgeLights=50, shimmers=15, nativeTints=36954, materialDraws=537308, oldDust=110, snow2=100, cold4=10, snowfall=18, snowNoAir=17, snowRejected=0, fringe=3, walls=4/4, fogDraws=25308, pressureFades=0/0, targets=3584/1792, caps=8192/6144.
+[08:11:52.434] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=8 globalSlots=6.1 capState=UNDER newSpawnsThisCall=0
+[08:11:52.435] [SP] [IceObjectFrost] sprites=2625, heat=0, walls=0, flushes=75, skipped=0, negativeBatches=0, capHits=0, heatRollovers=0, frostRollovers=0, wallPasses=75, wallCells=28125, wallMatches=0, nativeWallCommands=101, matchedCommands=0, queuedCoats=0, wallEnds=1500, endPending=0, afterEndPending=0, ownerRecoveries=0, ownerDrops=0.
+[08:11:53.350] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:11:57.434] [SP] [IceTileFog] active=560, visible=500, activeCapHits=0, visibleCapHits=0, depthChecks=5000, maxDepthAge=6, edgeLights=50, shimmers=18, nativeTints=36609, materialDraws=530460, oldDust=110, snow2=100, cold4=10, snowfall=19, snowNoAir=19, snowRejected=0, fringe=0, walls=4/4, fogDraws=24729, pressureFades=0/0, targets=3584/1792, caps=8192/6144.
+[08:11:57.434] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=HealBall)" activeSariaProjectiles=1 | worldCap=8 globalSlots=9.1 capState=AT/OVER newSpawnsThisCall=0
+[08:11:57.435] [SP] [IceObjectFrost] sprites=2625, heat=0, walls=0, flushes=75, skipped=0, negativeBatches=0, capHits=0, heatRollovers=0, frostRollovers=0, wallPasses=75, wallCells=28125, wallMatches=0, nativeWallCommands=144, matchedCommands=0, queuedCoats=0, wallEnds=1500, endPending=0, afterEndPending=0, ownerRecoveries=0, ownerDrops=0.
+[08:11:58.083] [SP] [WaterSummonLayout] core owner=0, identity=7, center={X:33877 Y:8936}, size=30x30, scale=1.12; native WaterBall world layers.
+[08:11:58.083] [SP] [WaterBallVisualLink] stage=Bound, layer=1130, slot=8, owner=0, parentIdentity=7, parentSlot=7, wait=0, netMode=0.
+[08:11:58.083] [SP] [WaterBallVisualLink] stage=Bound, layer=1129, slot=10, owner=0, parentIdentity=7, parentSlot=7, wait=0, netMode=0.
+[08:11:58.083] [SP] [WaterBallVisualLink] stage=Bound, layer=1128, slot=11, owner=0, parentIdentity=7, parentSlot=7, wait=0, netMode=0.
+[08:11:58.267] [SP] [WaterBall] WaterBall entered active phase who=7 center={X:33877 Y:8936} velocity={X:0 Y:0} timeLeft=1600.
+[08:11:58.367] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:11:59.150] [SP] [WalkStartup] tick=16904, identity=1, shown=True, frame=0, syncedFrame=0, timer=24, vx=2.284644->3.641857, peak=0, vy=0, goalX=38.07422, manual=False, intended=True, available=True
+[08:11:59.183] [SP] [WalkStartup] tick=16906, identity=1, shown=False, frame=0, syncedFrame=0, timer=28, vx=3.7702653->3.5169702, peak=3.7702653, vy=0, goalX=30.664062, manual=False, intended=True, available=True
+[08:11:59.417] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:11:59.917] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:00.417] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:00.767] [SP] [WaterSummonLayout] pulse core=7, coreCenter={X:33877 Y:8936}, requested={X:33882 Y:8934}, actual={X:33882 Y:8934}, offset={X:5 Y:-2}, expectedOffset=(5,-2).
+[08:12:00.767] [SP] [WaterSummonLayout] field owner=0, identity=16, core=7, center={X:33882 Y:8934}, targetScale=10.857142; native water, three caustic layers, dust-paced growth=64 ticks after 2 tick delay, local edge ripples, stable body.
+[08:12:00.788] [SP] [Form2Glow] target=on, authority=owner, transform=1, rain=False, strength=0.000
+[08:12:00.800] [SP] [WaterSummonFieldProgress] identity=16, age=3, active=True, radius=24.437614, targetRadius=304, backgroundDrawn=False, foregroundDrawn=False, lastBackFrame=0, lastFrontFrame=0, now=17003.
+[08:12:00.805] [SP] [WaterSummonLiquidJoin] identity=16, overlap=True, center={X:33882 Y:8934}, mask=86x86; local rim fade, retained body and caustics, shared back/front mask.
+[08:12:00.805] [SP] [WaterSummonFieldDraw] identity=16, foreground=False, radius=24.437614; native liquid edge sprite, two overlapping six-second blue body cycles, caustics 56-84 pixels using 52-pixel source with blended frames and staggered fades, flips and shared flow, main alpha=0.72, foreground tint=0.17.
+[08:12:00.806] [SP] [WaterSummonFieldDraw] identity=16, foreground=True, radius=24.437614; native liquid edge sprite, two overlapping six-second blue body cycles, caustics 56-84 pixels using 52-pixel source with blended frames and staggered fades, flips and shared flow, main alpha=0.72, foreground tint=0.17.
+[08:12:00.917] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:00.985] [SP] [WaterSummonLiquidJoin] native surface blended: type=0, source={X:16 Y:1280 Width:16 Height:8}, position={X:33808 Y:9112}, legacy=False.
+[08:12:00.985] [SP] [WaterSummonLiquidJoin] native surface blended: type=0, source={X:16 Y:1280 Width:16 Height:8}, position={X:33824 Y:9112}, legacy=False.
+[08:12:00.985] [SP] [WaterSummonLiquidJoin] native surface blended: type=0, source={X:16 Y:1280 Width:16 Height:8}, position={X:33840 Y:9112}, legacy=False.
+[08:12:00.985] [SP] [WaterSummonLiquidJoin] native surface blended: type=0, source={X:16 Y:1280 Width:16 Height:8}, position={X:33856 Y:9112}, legacy=False.
+[08:12:01.417] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:01.850] [SP] [WaterSummonFieldProgress] identity=16, age=66, active=True, radius=304, targetRadius=304, backgroundDrawn=True, foregroundDrawn=True, lastBackFrame=17065, lastFrontFrame=17065, now=17066.
+[08:12:01.917] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:02.417] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:02.434] [SP] [IceTileFog] active=560, visible=500, activeCapHits=0, visibleCapHits=0, depthChecks=5000, maxDepthAge=6, edgeLights=50, shimmers=15, nativeTints=35278, materialDraws=507396, oldDust=76, snow2=74, cold4=2, snowfall=8, snowNoAir=16, snowRejected=0, fringe=0, walls=4/4, fogDraws=18349, pressureFades=0/0, targets=3584/1792, caps=8192/6144.
+[08:12:02.434] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=7.1 capState=UNDER newSpawnsThisCall=0
+[08:12:02.435] [SP] [IceObjectFrost] sprites=2604, heat=0, walls=0, flushes=75, skipped=0, negativeBatches=0, capHits=0, heatRollovers=0, frostRollovers=0, wallPasses=75, wallCells=28125, wallMatches=0, nativeWallCommands=1, matchedCommands=0, queuedCoats=0, wallEnds=1500, endPending=0, afterEndPending=0, ownerRecoveries=0, ownerDrops=0.
+[08:12:02.917] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:03.267] [SP] [WaterSummonLayout] pulse core=7, coreCenter={X:33877 Y:8936}, requested={X:33882 Y:8934}, actual={X:33882 Y:8934}, offset={X:5 Y:-2}, expectedOffset=(5,-2).
+[08:12:03.383] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:12:03.417] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:03.916] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:04.417] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:04.916] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:05.417] [SP] [HookshotLaserPassThrough] leftLength=370.0 rightLength=370.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:05.767] [SP] [WaterSummonLayout] pulse core=7, coreCenter={X:33877 Y:8936}, requested={X:33882 Y:8934}, actual={X:33882 Y:8934}, offset={X:5 Y:-2}, expectedOffset=(5,-2).
+[08:12:05.916] [SP] [HookshotLaserPassThrough] leftLength=366.0 rightLength=366.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:06.417] [SP] [HookshotLaserPassThrough] leftLength=238.0 rightLength=238.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:06.750] [SP] [WaterSummonFieldProgress] identity=16, age=360, active=True, radius=304, targetRadius=304, backgroundDrawn=True, foregroundDrawn=True, lastBackFrame=17359, lastFrontFrame=17359, now=17360.
+[08:12:06.916] [SP] [HookshotLaserPassThrough] leftLength=178.0 rightLength=178.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:07.417] [SP] [HookshotLaserPassThrough] leftLength=114.0 rightLength=114.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:07.433] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=8.1 capState=AT/OVER newSpawnsThisCall=0
+[08:12:07.434] [SP] [IceObjectFrost] sprites=837, heat=0, walls=0, flushes=31, skipped=0, negativeBatches=0, capHits=0, heatRollovers=0, frostRollovers=0, wallPasses=75, wallCells=26708, wallMatches=0, nativeWallCommands=0, matchedCommands=0, queuedCoats=0, wallEnds=1338, endPending=0, afterEndPending=0, ownerRecoveries=0, ownerDrops=0.
+[08:12:07.916] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:07.950] [SP] [JumpPeak] tick=17432, identity=1, pose=0, frame=0, syncedFrame=40, timer=0, vy=0.019264726, ownerVy=0, goalY=0.16113281, following=False, manual=False, landed=False
+[08:12:08.400] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:12:08.417] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:08.916] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:09.417] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:09.916] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:10.417] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:10.916] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:11.417] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:11.917] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:12.417] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:12.433] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=8.8 capState=AT/OVER newSpawnsThisCall=0
+[08:12:12.750] [SP] [WaterSummonFieldProgress] identity=16, age=720, active=True, radius=304, targetRadius=304, backgroundDrawn=True, foregroundDrawn=True, lastBackFrame=17719, lastFrontFrame=17719, now=17720.
+[08:12:12.917] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:13.416] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:12:13.417] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:13.916] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:14.417] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:14.916] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:15.417] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:15.918] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:16.417] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:16.916] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:17.417] [SP] [HookshotLaserPassThrough] leftLength=126.0 rightLength=126.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:17.433] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=9.8 capState=AT/OVER newSpawnsThisCall=0
+[08:12:17.917] [SP] [HookshotLaserPassThrough] leftLength=254.0 rightLength=254.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:18.417] [SP] [HookshotLaserPassThrough] leftLength=466.0 rightLength=466.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:12:18.433] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:13:25.233] [SP] [HookshotLaserPassThrough] leftLength=490.0 rightLength=490.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:25.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:26.234] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:26.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:27.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:27.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:28.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:28.734] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:28.749] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=9.8 capState=AT/OVER newSpawnsThisCall=0
+[08:13:29.233] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:29.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:29.766] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:13:30.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:30.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:31.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:31.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:32.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:32.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:33.233] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:33.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:33.749] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=11.8 capState=AT/OVER newSpawnsThisCall=0
+[08:13:34.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:34.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:34.782] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:13:35.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:35.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:36.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:36.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:37.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:37.632] [SP] [IceGoreTrace] SOURCE_EVENT tick=18834 stage=SariaMod.PlayFrozenHitEffect.IceGore2 position={X:33361.5 Y:8599} details=npc=5
+[08:13:37.632] [SP] [IceGoreTrace] GORE_CREATED tick=18834 stage=FrozenGoreSystem.RecordGoreCreation goreType=1277 position={X:33350.5 Y:8590} source=EntitySource_Parent
+[08:13:37.632] [SP] [IceGoreTrace] GORE_CREATED tick=18834 stage=FrozenGoreSystem.RecordGoreCreation goreType=1277 position={X:33350.5 Y:8590} source=EntitySource_Parent
+[08:13:37.632] [SP] [IceGoreTrace] GORE_CREATED tick=18834 stage=FrozenGoreSystem.RecordGoreCreation goreType=1277 position={X:33350.5 Y:8590} source=EntitySource_Parent
+[08:13:37.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:38.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:38.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:38.748] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=10.8 capState=AT/OVER newSpawnsThisCall=0
+[08:13:39.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:39.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:39.799] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:13:40.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:40.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:41.233] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:41.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:42.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:42.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:43.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:43.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:43.749] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=9.8 capState=AT/OVER newSpawnsThisCall=0
+[08:13:44.232] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:44.733] [SP] [HookshotLaserPassThrough] leftLength=482.0 rightLength=482.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:44.815] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:13:45.233] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:45.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:46.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:46.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:47.233] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:47.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:48.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:48.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:48.748] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=9.9 capState=AT/OVER newSpawnsThisCall=0
+[08:13:49.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:49.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:49.832] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:13:50.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:50.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:51.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:51.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:52.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:52.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:53.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:53.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:53.749] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=10.4 capState=AT/OVER newSpawnsThisCall=0
+[08:13:54.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:54.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:54.849] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:13:55.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:55.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:56.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:56.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:57.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:57.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:58.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:58.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:58.749] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=10.4 capState=AT/OVER newSpawnsThisCall=0
+[08:13:59.233] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:59.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:13:59.866] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:14:00.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:00.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:01.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:01.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:02.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:02.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:03.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:03.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:03.748] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=10.3 capState=AT/OVER newSpawnsThisCall=0
+[08:14:04.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:04.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:04.882] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:14:05.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:05.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:06.233] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:06.732] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:07.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:07.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:08.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:08.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:08.748] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=9.3 capState=AT/OVER newSpawnsThisCall=0
+[08:14:09.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:09.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:09.899] [SP] [AggroActivity] Last ~5s: eligibleSamples=0 redirectSamples=0 (samples are per-NPC-per-tick, not distinct NPCs; range=500)
+[08:14:10.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:10.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:11.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:11.732] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:12.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:12.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:13.232] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:13.733] [SP] [HookshotLaserPassThrough] leftLength=478.0 rightLength=478.0 warning=False platformDistance=none platformTile=(-1,-1)
+[08:14:13.748] [SP] [SpawnGate] VANILLA path (split not engaged) — reason="owner[0] LinkCable=False (HeldItem=Longshot)" activeSariaProjectiles=1 | worldCap=8 globalSlots=9.3 capState=AT/OVER newSpawnsThisCall=0

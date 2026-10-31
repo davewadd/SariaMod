@@ -6,21 +6,47 @@ using Terraria;
 using Terraria.ID;
 using Terraria.ModLoader;
 using SariaMod.Diagnostics;
+using SariaMod.Dusts;
 using SariaMod.Items.Strange;
+using SariaMod.TileGlow;
 
 namespace SariaMod.Items.Sapphire
 {
-    public sealed class IceImbuedWaterBall : WaterBall
+    public sealed partial class IceImbuedWaterBall : WaterBall
     {
+        internal const int ChilledLifetimeTicks = 2 * 60 - 12;
         private const float SariaDamageMultiplier = 0.26f;
         internal const float ReleaseSpeed = 6f;
         internal const float InnerCollisionRadius = 10f;
         private const int InnerNpcTouchCooldownTicks = 20;
+        private const int ChilledSnowDustAttemptInterval = 1;
+        private const int FlightSnowDustAttemptsPerTick = 2;
+        private const int FlightIceShimmerInterval = 5;
+        private const int FlightIceShimmerDustPerWave = 3;
+        private const int FlightIceShimmerMaximum = 120;
+        private const float BallShimmerMinimumRadiusMultiplier = 1.05f;
+        private const float BallShimmerMaximumRadiusMultiplier = 1.55f;
+        private const float BallShimmerMinimumScale = 0.45f;
+        private const float BallShimmerMaximumScale = 1.2f;
+        private const int FrozenTileShimmerInterval = 8;
+        private const int FrozenTileShimmerNeighborhood = 2;
+        private const int FrozenTileShimmerPerWave = 2;
+        private const float FrozenTileShimmerMinimumScale = 0.3f;
+        private const float FrozenTileShimmerMaximumScale = 0.55f;
         private const float TargetMovementEpsilonSquared = 0.25f;
         private const float CourseCorrectionStep = 0.75f;
         private const float MaximumCourseCorrection = 2f;
-        private const float TileAvoidanceStep = 1.5f;
         private readonly int[] innerNpcTouchCooldowns = new int[Main.maxNPCs];
+        private enum ChilledVisualPhase
+        {
+            None,
+            Startup,
+            Active,
+            Expiration
+        }
+
+        private ChilledVisualPhase chilledVisualPhase;
+        private int chilledSnowDustAttemptTimer;
         private bool lifecycleInitialized;
         private bool sariaManaged;
         private bool releaseCommitted;
@@ -44,10 +70,27 @@ namespace SariaMod.Items.Sapphire
         private bool stuckDiagnosticLastReleaseCommitted;
         private bool stuckDiagnosticLastStarting;
         private bool stuckDiagnosticLastExpiring;
+        private int flightSnowDustsSpawned;
+        private int flightSnowDustRolls;
+        private int flightSnowDustSpawnFailures;
+        private ulong lastFlightSnowDustAttemptTick = ulong.MaxValue;
+        private int flightIceShimmersSpawned;
+        private int frozenTileShimmersSpawned;
+        private int flightIceShimmerTimer;
+        private int frozenTileShimmerTimer;
+        private bool lifetimeDiagnosticLogged;
+        private bool flightVisualDiagnosticLogged;
+        private bool activeFlightTileContactDiagnosticLogged;
+        private bool finalPhaseTileContactStopped;
+        private bool frozenTileDiagnosticLogged;
 
         public override string Texture => "SariaMod/Items/Sapphire/WaterBall";
 
         protected override bool IsIceImbued => true;
+
+        protected override Color FullyLitTint => new Color(180, 230, 255);
+
+        protected override int ActiveLifetimeTicks => ChilledLifetimeTicks;
 
         internal bool HasReleaseBeenCommitted => releaseCommitted;
 
@@ -111,13 +154,16 @@ namespace SariaMod.Items.Sapphire
                 CommitStandaloneRelease();
 
             UpdateReleaseCollisionState();
+            UpdatePlannedDestination();
             if (IsReleased && IsLifecycleAuthority)
             {
                 UpdateInnerNpcTouchCooldowns();
-                if (IsCourseCorrectionAuthority)
+                if (IsCourseCorrectionAuthority && !hasPlannedDestination)
                     TryApplyLimitedCourseCorrection();
-                TryHandleInnerTileCollision();
-                TryHandleInnerNpcTouch();
+                bool activeFlightTileContact =
+                    TryHandleActiveFlightTileContact();
+                if (!activeFlightTileContact)
+                    TryHandleInnerNpcTouch();
             }
 
             base.AI();
@@ -126,13 +172,305 @@ namespace SariaMod.Items.Sapphire
                 CommitStandaloneRelease();
             UpdateReleaseCollisionState();
 
+            if (base.IsExpirationFinalPhase && IsLifecycleAuthority)
+                TryStopAtFinalPhaseTileContact();
+
+            UpdateChilledVisuals();
+            RecordLifetimeDiagnostic();
             if (!IsReleased)
+            {
+                if (IsExpiring)
+                    LogFlightVisualDiagnostics();
                 return;
+            }
 
             Projectile.SariaBaseDamage();
             Projectile.damage = Math.Max(
                 1,
                 (int)(Projectile.damage * SariaDamageMultiplier));
+        }
+
+        private void UpdateChilledVisuals()
+        {
+            if (Main.dedServ || !Projectile.active)
+                return;
+
+            ChilledVisualPhase currentPhase = GetChilledVisualPhase();
+            if (currentPhase == ChilledVisualPhase.None)
+                return;
+
+            if (currentPhase != chilledVisualPhase)
+            {
+                chilledVisualPhase = currentPhase;
+                chilledSnowDustAttemptTimer = 0;
+                flightIceShimmerTimer = 0;
+                frozenTileShimmerTimer = 0;
+            }
+
+            chilledSnowDustAttemptTimer++;
+            if (chilledSnowDustAttemptTimer >= ChilledSnowDustAttemptInterval)
+            {
+                chilledSnowDustAttemptTimer = 0;
+                SpawnFlightSnowDust();
+            }
+
+            flightIceShimmerTimer++;
+            if (flightIceShimmerTimer >= FlightIceShimmerInterval)
+            {
+                flightIceShimmerTimer = 0;
+                SpawnFlightIceShimmerWave();
+            }
+
+            frozenTileShimmerTimer++;
+            if (frozenTileShimmerTimer >= FrozenTileShimmerInterval)
+            {
+                frozenTileShimmerTimer = 0;
+                SpawnFrozenTileShimmerWave();
+            }
+        }
+
+        private float GetChilledVisualScale()
+        {
+            if (IsExpiring)
+                return ExpirationVisualScale;
+            if (IsStarting)
+                return VisualScale;
+            return Projectile.scale;
+        }
+
+        private ChilledVisualPhase GetChilledVisualPhase()
+        {
+            if (IsExpiring)
+                return ChilledVisualPhase.Expiration;
+            if (IsStarting)
+                return ChilledVisualPhase.Startup;
+            if (IsReleased)
+                return ChilledVisualPhase.Active;
+            return ChilledVisualPhase.None;
+        }
+
+        private void RecordLifetimeDiagnostic()
+        {
+            if (lifetimeDiagnosticLogged || Main.dedServ || !IsReleased)
+                return;
+
+            lifetimeDiagnosticLogged = true;
+            bool retainedChilledLifetime = Projectile.timeLeft <= ChilledLifetimeTicks
+                && Projectile.timeLeft >= ChilledLifetimeTicks - 2;
+            SariaDebug.LogSilent(
+                "IceWaterBallLifetime",
+                $"Released projectile={Projectile.whoAmI}, expected={ChilledLifetimeTicks}, "
+                    + $"observedTimeLeft={Projectile.timeLeft}, "
+                    + $"retainedChilledLifetime={retainedChilledLifetime}.");
+        }
+
+        private void UpdateFlyingIceVisuals()
+        {
+            if (Main.dedServ
+                || !IsReleased
+                || Projectile.velocity.LengthSquared() <= 0.001f)
+            {
+                return;
+            }
+
+            SpawnFlightSnowDust();
+
+            flightIceShimmerTimer++;
+            if (flightIceShimmerTimer >= FlightIceShimmerInterval)
+            {
+                flightIceShimmerTimer = 0;
+                SpawnFlightIceShimmerWave();
+            }
+
+            frozenTileShimmerTimer++;
+            if (frozenTileShimmerTimer >= FrozenTileShimmerInterval)
+            {
+                frozenTileShimmerTimer = 0;
+                SpawnFrozenTileShimmerWave();
+            }
+        }
+
+        private void SpawnFlightSnowDust()
+        {
+            if (Main.dedServ || Main.netMode == NetmodeID.Server)
+                return;
+
+            ulong currentTick = Main.GameUpdateCount;
+            if (lastFlightSnowDustAttemptTick == currentTick)
+                return;
+            lastFlightSnowDustAttemptTick = currentTick;
+
+            if (flightSnowDustRolls == 0)
+            {
+                SariaDebug.LogSilent(
+                    "IceWaterBallSnowDustEmission",
+                    $"First eligible tick={currentTick}, projectile={Projectile.whoAmI}, "
+                        + $"numUpdates={Projectile.numUpdates}, extraUpdates={Projectile.extraUpdates}, "
+                        + $"phase={chilledVisualPhase}, rollsPerTick={FlightSnowDustAttemptsPerTick}.");
+            }
+
+            // ColdWaveCenter rolls once per AI update with extraUpdates = 1.
+            // Use the game tick, not numUpdates: legacy tML reaches AI at -1.
+            for (int attempt = 0; attempt < FlightSnowDustAttemptsPerTick; attempt++)
+            {
+                flightSnowDustRolls++;
+                if (!Main.rand.NextBool(7))
+                    continue;
+
+                if (!SnowfallDust.TrySpawn(Projectile.Center, out Dust snow, spreadRadius: 32f))
+                {
+                    flightSnowDustSpawnFailures++;
+                    if (flightSnowDustSpawnFailures == 1)
+                    {
+                        SariaDebug.LogSilent(
+                            "IceWaterBallSnowDustEmission",
+                            $"First rejected spawn tick={currentTick}, projectile={Projectile.whoAmI}, "
+                                + $"rolls={flightSnowDustRolls}, origin={Projectile.Center}, "
+                                + $"possibleCause=CapacityOrTerrain, requestedDustSlots={SnowfallDust.SlotsPerFlake}, "
+                                + $"activeDustSlots={SnowfallDust.CountActiveSlots()}, "
+                                + $"spawnLimit={SnowfallDust.SpawnLimit}, "
+                                + $"effectiveDustCapacity={SnowfallDust.EffectiveDustCapacity}.");
+                    }
+                    continue;
+                }
+
+                flightSnowDustsSpawned++;
+                if (flightSnowDustsSpawned == 1)
+                {
+                    SariaDebug.LogSilent(
+                        "IceWaterBallSnowDustEmission",
+                        $"First live snow dust tick={currentTick}, projectile={Projectile.whoAmI}, "
+                            + $"rolls={flightSnowDustRolls}, dustType={snow.type}, dustSlots={SnowfallDust.SlotsPerFlake}, "
+                            + $"velocity={snow.velocity}, scale={snow.scale}, alpha={snow.alpha}.");
+                }
+            }
+        }
+
+        private void SpawnFlightIceShimmerWave()
+        {
+            if (flightIceShimmersSpawned >= FlightIceShimmerMaximum)
+                return;
+
+            int remaining = FlightIceShimmerMaximum - flightIceShimmersSpawned;
+            int spawnCount = Math.Min(FlightIceShimmerDustPerWave, remaining);
+            int dustType = ModContent.DustType<IceShimmerDust>();
+            float phaseScale = GetChilledVisualScale();
+            float minimumRadius = Math.Max(
+                2f,
+                ImageRadius
+                    * phaseScale
+                    * BallShimmerMinimumRadiusMultiplier);
+            float maximumRadius = Math.Max(
+                minimumRadius,
+                ImageRadius
+                    * phaseScale
+                    * BallShimmerMaximumRadiusMultiplier);
+            for (int i = 0; i < spawnCount; i++)
+            {
+                if (!VisualDustLimiter.TryReserveChilledWaterBallDustSlot())
+                    break;
+
+                float distance = MathF.Sqrt(MathHelper.Lerp(
+                    minimumRadius * minimumRadius,
+                    maximumRadius * maximumRadius,
+                    Main.rand.NextFloat()));
+                float angle = Main.rand.NextFloat(MathHelper.TwoPi);
+                Dust shimmer = Dust.NewDustPerfect(
+                    Projectile.Center + angle.ToRotationVector2() * distance,
+                    dustType,
+                    Vector2.Zero,
+                    Scale: Main.rand.NextFloat(
+                        BallShimmerMinimumScale,
+                        BallShimmerMaximumScale));
+                shimmer.noGravity = true;
+                shimmer.velocity = Vector2.Zero;
+                shimmer.fadeIn = Math.Max(0.1f, shimmer.scale);
+                flightIceShimmersSpawned++;
+            }
+        }
+
+        private void SpawnFrozenTileShimmerWave()
+        {
+            int centerTileX = (int)(Projectile.Center.X / 16f);
+            int centerTileY = (int)(Projectile.Center.Y / 16f);
+            int activeTileCount = 0;
+            int spawnedCount = 0;
+            int dustType = ModContent.DustType<IceShimmerDust>();
+
+            for (int offsetX = -FrozenTileShimmerNeighborhood;
+                offsetX <= FrozenTileShimmerNeighborhood;
+                offsetX++)
+            {
+                for (int offsetY = -FrozenTileShimmerNeighborhood;
+                    offsetY <= FrozenTileShimmerNeighborhood;
+                    offsetY++)
+                {
+                    if (spawnedCount >= FrozenTileShimmerPerWave)
+                        break;
+
+                    int tileX = centerTileX + offsetX;
+                    int tileY = centerTileY + offsetY;
+                    if (!WorldGen.InWorld(tileX, tileY, 1)
+                        || !TileGlowManager.TryGetActiveGlowTile(
+                            tileX,
+                            tileY,
+                            out int buriedDepth)
+                        || buriedDepth > 1)
+                    {
+                        continue;
+                    }
+
+                    activeTileCount++;
+                    if (!Main.rand.NextBool(3)
+                        || !VisualDustLimiter.TryReserveChilledWaterBallDustSlot())
+                    {
+                        continue;
+                    }
+
+                    Vector2 tileCenter = new Vector2(
+                        tileX * 16f + 8f,
+                        tileY * 16f + 8f);
+                    Dust shimmer = Dust.NewDustPerfect(
+                        tileCenter + Main.rand.NextVector2Circular(5f, 5f),
+                        dustType,
+                        Vector2.Zero,
+                        Scale: Main.rand.NextFloat(
+                            FrozenTileShimmerMinimumScale,
+                            FrozenTileShimmerMaximumScale));
+                    shimmer.noGravity = true;
+                    shimmer.velocity = Vector2.Zero;
+                    shimmer.fadeIn = Math.Max(0.1f, shimmer.scale);
+                    spawnedCount++;
+                    frozenTileShimmersSpawned++;
+                }
+            }
+
+            if (!frozenTileDiagnosticLogged)
+            {
+                frozenTileDiagnosticLogged = true;
+                SariaDebug.LogSilent(
+                    "IceWaterBallVisuals",
+                    $"Frozen-tile shimmer sample projectile={Projectile.whoAmI}, "
+                        + $"activeDepth01Tiles={activeTileCount}, "
+                        + $"spawnedThisWave={spawnedCount}, "
+                        + $"neighborhood={FrozenTileShimmerNeighborhood * 2 + 1}x"
+                        + $"{FrozenTileShimmerNeighborhood * 2 + 1}.");
+            }
+        }
+
+        private void LogFlightVisualDiagnostics()
+        {
+            if (flightVisualDiagnosticLogged || Main.dedServ)
+                return;
+
+            flightVisualDiagnosticLogged = true;
+            SariaDebug.LogSilent(
+                "IceWaterBallVisuals",
+                $"Flight visuals ended projectile={Projectile.whoAmI}, "
+                    + $"snowDusts={flightSnowDustsSpawned}, "
+                    + $"snowDustRolls={flightSnowDustRolls}, snowDustSpawnFailures={flightSnowDustSpawnFailures}, "
+                    + $"ballShimmers={flightIceShimmersSpawned}/{FlightIceShimmerMaximum}, "
+                    + $"tileShimmers={frozenTileShimmersSpawned}.");
         }
 
         internal void ReleaseAtVelocity(Vector2 launchVelocity)
@@ -327,6 +665,7 @@ namespace SariaMod.Items.Sapphire
             writer.Write(hasReleaseVector);
             writer.Write(originalLaunchVelocity.X);
             writer.Write(originalLaunchVelocity.Y);
+            SendPlannedShot(writer);
         }
 
         public override void ReceiveExtraAI(BinaryReader reader)
@@ -348,6 +687,7 @@ namespace SariaMod.Items.Sapphire
             Vector2 remoteOriginalLaunchVelocity = new Vector2(
                 reader.ReadSingle(),
                 reader.ReadSingle());
+            ReceivePlannedShot(reader);
             if (remoteReleaseCommitted)
                 releaseCommitted = true;
 
@@ -439,62 +779,42 @@ namespace SariaMod.Items.Sapphire
                 }
             }
 
-            Vector2 startCenter = Projectile.Center;
-            bool tileThreat = !IsInnerPathClear(
-                startCenter,
-                startCenter + Projectile.velocity,
-                Projectile.scale);
-            if (!targetMoved && !tileThreat)
+            if (!targetMoved)
                 return;
 
             Vector2 lateralDirection = new Vector2(
                 -originalLaunchDirection.Y,
                 originalLaunchDirection.X);
+            float targetLateralMovement = Vector2.Dot(
+                targetMovement,
+                lateralDirection);
+            if (Math.Abs(targetLateralMovement) <= 0.001f)
+                return;
+
             float forwardSpeed = originalLaunchVelocity.Length();
             float currentLateralSpeed = Vector2.Dot(
                 Projectile.velocity,
                 lateralDirection);
-            float desiredLateralSpeed = currentLateralSpeed;
-            if (targetMoved)
-            {
-                float targetLateralMovement = Vector2.Dot(
-                    targetMovement,
-                    lateralDirection);
-                if (Math.Abs(targetLateralMovement) > 0.001f)
-                {
-                    desiredLateralSpeed = MathHelper.Clamp(
-                        currentLateralSpeed
-                            + Math.Sign(targetLateralMovement)
-                                * CourseCorrectionStep,
-                        -MaximumCourseCorrection,
-                        MaximumCourseCorrection);
-                }
-            }
-
-            if (!TryGetClearCourseVelocity(
-                startCenter,
+            float desiredLateralSpeed = MathHelper.Clamp(
+                currentLateralSpeed
+                    + Math.Sign(targetLateralMovement)
+                        * CourseCorrectionStep,
+                -MaximumCourseCorrection,
+                MaximumCourseCorrection);
+            Vector2 correctedVelocity = BuildCourseVelocity(
                 lateralDirection,
                 forwardSpeed,
-                desiredLateralSpeed,
-                currentLateralSpeed,
-                out Vector2 correctedVelocity))
-            {
-                return;
-            }
-
-            if (Vector2.DistanceSquared(
+                desiredLateralSpeed);
+            if (!IsFinite(correctedVelocity)
+                || Vector2.DistanceSquared(
                     correctedVelocity,
                     Projectile.velocity)
-                <= 0.0001f)
+                    <= 0.0001f)
             {
                 return;
             }
 
-            SetVelocity(
-                correctedVelocity,
-                tileThreat && !targetMoved
-                    ? "InnerTileAvoidance"
-                    : "AssignedTargetMoved");
+            SetVelocity(correctedVelocity, "AssignedTargetMoved");
             Projectile.netUpdate = true;
         }
 
@@ -525,86 +845,6 @@ namespace SariaMod.Items.Sapphire
             return true;
         }
 
-        private bool TryGetClearCourseVelocity(
-            Vector2 startCenter,
-            Vector2 lateralDirection,
-            float forwardSpeed,
-            float desiredLateralSpeed,
-            float currentLateralSpeed,
-            out Vector2 correctedVelocity)
-        {
-            Vector2 preferredVelocity = BuildCourseVelocity(
-                lateralDirection,
-                forwardSpeed,
-                desiredLateralSpeed);
-            if (IsInnerPathClear(
-                startCenter,
-                startCenter + preferredVelocity,
-                Projectile.scale))
-            {
-                correctedVelocity = preferredVelocity;
-                return true;
-            }
-
-            float positiveLateralSpeed = MathHelper.Clamp(
-                desiredLateralSpeed + TileAvoidanceStep,
-                -MaximumCourseCorrection,
-                MaximumCourseCorrection);
-            Vector2 positiveVelocity = BuildCourseVelocity(
-                lateralDirection,
-                forwardSpeed,
-                positiveLateralSpeed);
-            if (Math.Abs(positiveLateralSpeed - desiredLateralSpeed)
-                    > 0.001f
-                && IsInnerPathClear(
-                    startCenter,
-                    startCenter + positiveVelocity,
-                    Projectile.scale))
-            {
-                correctedVelocity = positiveVelocity;
-                return true;
-            }
-
-            float negativeLateralSpeed = MathHelper.Clamp(
-                desiredLateralSpeed - TileAvoidanceStep,
-                -MaximumCourseCorrection,
-                MaximumCourseCorrection);
-            Vector2 negativeVelocity = BuildCourseVelocity(
-                lateralDirection,
-                forwardSpeed,
-                negativeLateralSpeed);
-            if (Math.Abs(negativeLateralSpeed - desiredLateralSpeed)
-                    > 0.001f
-                && IsInnerPathClear(
-                    startCenter,
-                    startCenter + negativeVelocity,
-                    Projectile.scale))
-            {
-                correctedVelocity = negativeVelocity;
-                return true;
-            }
-
-            // If the current path was safe before a target-only correction,
-            // keep it rather than steering into a tile. If it was not safe,
-            // the existing inner collision handler will perform its normal
-            // burst transition.
-            Vector2 currentVelocity = BuildCourseVelocity(
-                lateralDirection,
-                forwardSpeed,
-                currentLateralSpeed);
-            if (IsInnerPathClear(
-                startCenter,
-                startCenter + currentVelocity,
-                Projectile.scale))
-            {
-                correctedVelocity = currentVelocity;
-                return true;
-            }
-
-            correctedVelocity = default;
-            return false;
-        }
-
         private Vector2 BuildCourseVelocity(
             Vector2 lateralDirection,
             float forwardSpeed,
@@ -622,78 +862,62 @@ namespace SariaMod.Items.Sapphire
                 && !float.IsInfinity(value.Y);
         }
 
-        private void TryHandleInnerTileCollision()
+        private bool TryHandleActiveFlightTileContact()
         {
+            if (!IsReleased || base.IsExpirationFinalPhase)
+                return false;
+
+            float radius = InnerCollisionRadius * Projectile.scale;
+            Vector2 currentCenter = Projectile.Center;
             Vector2 velocity = Projectile.velocity;
-            float speed = velocity.Length();
-            if (speed <= 0.001f)
-                return;
+            bool currentContact = IntersectsSolidTileCircle(
+                currentCenter,
+                radius);
+            bool nextContact = !currentContact
+                && velocity.LengthSquared() > 0.0001f
+                && IntersectsSolidTileCircle(
+                    currentCenter + velocity,
+                    radius);
+            if (!currentContact && !nextContact)
+                return false;
 
-            Vector2 startCenter = Projectile.Center;
-            Vector2 endCenter = startCenter + velocity;
-            if (!TryGetInnerTileCollisionCenter(
-                startCenter,
-                endCenter,
-                Projectile.scale,
-                out Vector2 collisionCenter))
+            SetVelocity(Vector2.Zero, "ActiveFlightCircularTileContact");
+            BeginExpiration("ActiveFlightCircularTileContact");
+            Projectile.netUpdate = true;
+
+            if (!activeFlightTileContactDiagnosticLogged)
             {
-                return;
+                activeFlightTileContactDiagnosticLogged = true;
+                SariaDebug.LogSilent(
+                    "IceWaterBallCollision",
+                    $"Stopped active-flight chilled projectile={Projectile.whoAmI} "
+                        + "at its current position after the circular inner hitbox "
+                        + $"touched a non-passable tile; radius={radius:0.0}px, "
+                        + $"currentContact={currentContact}, "
+                        + $"nextContact={nextContact}, "
+                        + $"velocityBeforeStop={velocity}.");
             }
 
-            Projectile.Center = collisionCenter;
-            SetVelocity(Vector2.Zero, "InnerTileCollide");
-            Projectile.tileCollide = false;
-            BeginExpiration("InnerTileCollide");
+            return true;
         }
 
-        /// <summary>
-        /// Tests the same swept inner circle used by the released Ice WaterBall.
-        /// This is exposed only as geometry so Saria can reject an impossible
-        /// shot before release. It does not inspect targets or alter projectile
-        /// state.
-        /// </summary>
-        internal static bool IsInnerPathClear(
-            Vector2 startCenter,
-            Vector2 endCenter,
-            float projectileScale)
+        private void TryStopAtFinalPhaseTileContact()
         {
-            return !TryGetInnerTileCollisionCenter(
-                startCenter,
-                endCenter,
-                projectileScale,
-                out _);
-        }
+            if (finalPhaseTileContactStopped)
+                return;
 
-        private static bool TryGetInnerTileCollisionCenter(
-            Vector2 startCenter,
-            Vector2 endCenter,
-            float projectileScale,
-            out Vector2 collisionCenter)
-        {
-            Vector2 travel = endCenter - startCenter;
-            float speed = travel.Length();
-            float radius = InnerCollisionRadius * projectileScale;
-            int sampleCount = Math.Max(
-                1,
-                (int)MathF.Ceiling(
-                    speed / Math.Max(1f, radius * 0.5f)));
+            float radius = HitboxRadius * Projectile.scale;
+            if (!IntersectsSolidTileCircle(Projectile.Center, radius))
+                return;
 
-            for (int sampleIndex = 0; sampleIndex <= sampleCount; sampleIndex++)
-            {
-                float progress = sampleIndex / (float)sampleCount;
-                Vector2 sampleCenter = Vector2.Lerp(
-                    startCenter,
-                    endCenter,
-                    progress);
-                if (!IntersectsInnerSolidTile(sampleCenter, radius))
-                    continue;
-
-                collisionCenter = sampleCenter;
-                return true;
-            }
-
-            collisionCenter = default;
-            return false;
+            finalPhaseTileContactStopped = true;
+            SetVelocity(Vector2.Zero, "FinalPhaseCircularTileContact");
+            Projectile.netUpdate = true;
+            SariaDebug.LogSilent(
+                "IceWaterBallCollision",
+                $"Stopped final-phase chilled projectile={Projectile.whoAmI} "
+                    + "after its circular hitbox touched a non-passable tile; "
+                    + $"radius={radius:0.0}px, center={Projectile.Center}.");
         }
 
         private void TryHandleInnerNpcTouch()
@@ -720,7 +944,7 @@ namespace SariaMod.Items.Sapphire
             }
         }
 
-        private static bool IntersectsInnerSolidTile(Vector2 circleCenter, float radius)
+        internal static bool IntersectsSolidTileCircle(Vector2 circleCenter, float radius)
         {
             int leftTile = (int)MathF.Floor(
                 (circleCenter.X - radius) / 16f);
@@ -730,11 +954,6 @@ namespace SariaMod.Items.Sapphire
                 (circleCenter.Y - radius) / 16f);
             int bottomTile = (int)MathF.Floor(
                 (circleCenter.Y + radius) / 16f);
-            Rectangle circleHitbox = new Rectangle(
-                (int)(circleCenter.X - 44f),
-                (int)(circleCenter.Y - 44f),
-                88,
-                88);
 
             for (int tileX = leftTile; tileX <= rightTile; tileX++)
             {
@@ -749,7 +968,7 @@ namespace SariaMod.Items.Sapphire
                     }
 
                     Tile tile = Main.tile[tileX, tileY];
-                    if (!IsInnerSolidTile(tile))
+                    if (!IsNonPassableSolidTile(tile))
                         continue;
 
                     Rectangle tileHitbox = new Rectangle(
@@ -757,8 +976,8 @@ namespace SariaMod.Items.Sapphire
                         tileY * 16,
                         16,
                         16);
-                    if (SapphireBarrierHealing.IntersectsBarrierCircle(
-                        circleHitbox,
+                    if (CircularHitboxUtility.Intersects(
+                        circleCenter,
                         tileHitbox,
                         radius))
                     {
@@ -770,7 +989,7 @@ namespace SariaMod.Items.Sapphire
             return false;
         }
 
-        private static bool IsInnerSolidTile(Tile tile)
+        private static bool IsNonPassableSolidTile(Tile tile)
         {
             if (!tile.HasTile || tile.IsActuated)
                 return false;
@@ -830,15 +1049,5 @@ namespace SariaMod.Items.Sapphire
                     + $"expiring={IsExpiring}, netMode={Main.netMode}.");
         }
 
-        public override bool OnTileCollide(Vector2 oldVelocity)
-        {
-            if (!IsReleased)
-                return false;
-
-            SetVelocity(Vector2.Zero, "OnTileCollideFallback");
-            Projectile.tileCollide = false;
-            BeginExpiration("TileCollide");
-            return false;
-        }
     }
 }

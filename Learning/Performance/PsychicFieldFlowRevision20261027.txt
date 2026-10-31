@@ -1,0 +1,66 @@
+Psychic field flow revision, October 27, 2026
+
+Approved fallback: PsychicFieldApproved20261027. Keep that checkpoint unchanged.
+
+Scope requested after approval
+1. At most six connected fields. Preserve established groups; a seventh glides clear.
+2. Five native Psychic visual layout recipes. First five distinct; sixth copies the farthest of the other five.
+3. Stored-power spirits just outside the linked outer boundary, with existing ownership, allocation and clump cycle.
+4. Slow swirling background, recurring native Psychic distortion, smooth native inner motion, softer center ring and center connections.
+5. Preserve the approved interior ribbons. Add colored edge highlights, small dark-edge ribbons and traveling buildups.
+6. Thin edge foreground above actors/projectiles; wider edge remains behind them.
+7. Cosmetic startup and harmless implosion/burst when dismissed. No gameplay projectile for the burst.
+
+No changes to base Psychic attack behavior, pellet generation/caps/damage, storage, owned-field capacity, faction access or gravity rules.
+
+Layout admission table
+One field: its existing valid recipe, otherwise recipe 0.
+Two through five fields: retain unique valid choices in FieldId order and fill unused choices from 0 through 4.
+Six fields: the newest FieldId repeats the recipe of the farthest of the first five, measured from canonical field centers; equal distances use the lowest FieldId.
+Reassign only when membership changes. Losing a member restores uniqueness when five or fewer remain. Camera movement does not affect choices.
+
+Recipe plan
+0: upright native ring and incoming-circle arrangement.
+1: diagonal incoming pair with a vertically stretched ring arrangement.
+2: mirrored incoming direction with a wider ring arrangement.
+3: opposite diagonal pair with a tighter center arrangement.
+4: turned arrangement using the other incoming-circle pair.
+These are fixed transform/time recipes over existing Psychic sprites and effects. They do not add five simultaneous compositions. The approved three interior ribbons retain their existing motion.
+
+Section 1 validation
+Compile: 116 existing warnings, zero errors.
+Runtime: 2760 checks passed, including stable 6+1, simultaneous 7, low native slots, 4+4, 5+2, 3+4, 6+6, split/rejoin, retirement, duplicate client identities, partial metadata, invalid teams and unchanged pellet/mark rules.
+Grouping update: about 0.01 ms for nine fields, zero warm allocations. Deliberate 709-field extreme: 6.338 ms, zero warm allocations. These are focused harness timings, not live multiplayer FPS.
+
+Sections 2 through 4 validation
+Five stable canonical layout recipes are carried in existing native ExtraAI. First five unique, sixth repeats the farthest lower-ID member. Clients wait for complete accepted membership. Owner-authored layout and group bytes cannot override the authority.
+Reserve heads now follow exposed outer circle arcs, at radius714 with bounded lanes/waves. They keep the existing clump cycle and30-point native tails. Current heads stay outside the union during drift; historical tail points remain world-space history and are not guaranteed outside a newly moved boundary.
+Full route fixture:610269 checks passed, including210spirits through chains, U shapes, holes, coincidence, near-coincidence and6px/tick translation. Separate transition fixture:3144 checks passed for incomplete snapshots, disconnected/rejoined positions, retired owners and clock boundaries.
+Route arrays, bounded loops and phase histories are fixed. Replacing vector path history with phase history saves about320KiB; per-cluster route geometry is additional bounded storage, so total memory is not claimed to decrease in every artificial scenario.
+
+Art uses only existing Psychic sprites, native masks and the expressly authorized pellet trail renderer. The original three interior ribbons are unchanged. Background has slow continuous rotation and two staggered native distortion waves. Small native rings grow, split and ripple around stable anchors. Center links form a deterministic spatial tree with at most five connections per accepted group, using independent curve visibility bounds. The edge has blue/pink/magenta/purple variation, white traveling buildups and two small dark-edge tails.
+The new thin late edge draws before native DrawInfernoRings, after players, NPCs and over-wires projectiles. The wider edge is behind terrain. Borrowed batch and device state are restored. Fixture measured a9px widest front strip across an opaque actor.
+Stage4 final link fixture:2807 checks passed. Nine fields plus210reserves CPU5.358ms median/6.020ms p95,42field batches, zero warm allocation. These are harness drawing measurements; they do not establish live gameplay FPS or multiplayer throughput.
+Native Psychic comparison:106frames,62521344pixels,maximum channel difference2/255,190pixels differing by more than1,mean channel difference0.0001087. Native attack behavior and default ribbon palette were not changed.
+
+Lifecycle implementation
+Startup scales/fades only the visual composition over72ticks. Canonical age is capped to72 and appended as one byte to existing native synchronization; no periodic packet is added. Same-lifetime client ages never rewind. Late joins do not replay opening for mature fields.
+Retirement copies values into a fixed64-entry client visual pool, keyed by world/session/FieldId, with90tick expiry and deterministic oldest replacement at saturation. Both native Kill and typed retirement capture once. Unaccepted fields, dedicated servers and world cleanup do not create effects. The36tick collapse starts from the current opening scale, then the original Psychic eruption submits draw-only sprites for54ticks. Gameplay retirement remains immediate. No damage, attack projectile, dust entity, sound or stored-power action is added.
+The106-frame original Psychic parity run and stage4 specialist source reviews passed. Lifecycle initial rules:2790 checks passed. Further lifecycle rendering and final combined results follow below.
+
+
+Final invisible-work optimization
+Accepted: FieldEdge skips a point only when its exposure and both clamped adjacent exposures are exactly zero. The emitted segments are unchanged, including zero-alpha rows beside visible geometry. Native empty-exposure Ribbon, FieldTail and ClosedRibbon paths are unchanged.21 frozen open/closed/colored exposure images matched exactly before and after.
+Rejected after one tested attempt: cropping mask4 waves to known-alpha artwork bounds. Despite blank source margins, changed quad interpolation affected the native shader's quantized grain: atphase0.125,6pixels differed by more than1 and maximum channel difference was56/255. TrimParity.log records the failure. Both mask4 crop opt-in and its call-site change were reverted. Do not repeat that crop as an assumed pixel-preserving optimization; preserve the original full quad and shader. No alpha, size, timing, density or composition was reduced to improve timing.
+Lifecycle render run:2830 checks passed. Nine live plus nine closing fields and210reserves drew with zero warm allocation, CPU9.034/9.710ms median/p95; completed GPU/readback19.831/20.680ms. This transient overload result does not support a60FPS guarantee.64offscreen retirements added no pixels. Startup, no-active-field eruption,90tick clearing and graphics-state restoration passed.
+
+Final verification and installation
+FinalRuntime.log:610698 checks passed on the final source, including all route, layout, separation, origin/pellet, storage, lifecycle and visual fixtures. Updated age tests cover uint tick wrap, same-slot new lifetime, server age spoof rejection and a stale real ExtraAI packet.27 fractional-position/zoom/collapse mask4 comparisons are exact after the rejected crop was removed.21 hidden-trail exposure comparisons remain exact.
+Nine fields plus210spirits:4.657ms drawing CPU median,4.853ms p95; completed render/readback10.242/10.975ms,zero warm allocation. Nine live plus nine closing fields and210spirits:8.503/8.844ms CPU,19.157/19.718ms completed,zero warm allocation. These are focused local FNA harness results under the current graphics workload, not live game FPS or a multiplayer playtest. The final retained hidden-edge trim reduced steady drawing CPU from5.172 to4.657ms in the recorded runs; no50percent claim.
+Final native Psychic106-frame parity remains maximum2/255,190pixels over1,mean0.0001087. Approved interior ribbon code was compared against the immutable checkpoint and matches. Checkpoint ZIP and tmod hashes remain unchanged.
+Full dotnet build completed with116 existing warnings and0 errors. Installed package was reopened and verified to contain the exact tested DLL.
+Tested DLL SHA256:911254EE8655506CA91D41C82744B5A50FE5022E03B5F72E5166B1DCC2EF7CDC
+Installed tmod SHA256:C4DD23CFEAF4736FF322EB3C88000101A422E94528F9483DD43EB4844CA7F449
+Installed location:C:/Users/david/OneDrive/Documents/My Games/Terraria/tModLoader-1.4.3/Mods/SariaMod.tmod
+Review gates:Whis supervised all sections. Piccolo approved multiplayer/lifetime source, Bulma approved performance/source and measured fixtures, Gohan approved exception/lifetime and graphics restoration. Root made all edits/builds/tests. No live client multiplayer session was run.
+Previews in Performance/Temporary/Reports/PsychicFieldFlow:BarrierDayAndNight.gif and BarrierOpeningAndClosing.gif, generated from the actual renderer using existing game sprites. They are disposable diagnostic previews, not new mod assets.

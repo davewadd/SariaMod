@@ -1,0 +1,11 @@
+Psychic foreground layering, 2026-10-24
+
+Requested change: the Psychic layer already drawn over the enemy should also overlap players and other projectiles.
+
+PsychicVisuals keeps the rear artwork in its existing NPC/background pass and queues the existing front half for PsychicVisualSystem. The front half is rendered after Terraria's final DrawCacheProjsOverWiresUI projectile pass, after players and the ordinary/over-player projectile layers, before screen effects and UI. Colors, opacity, artwork, timing, NPC tint, sounds and gameplay are unchanged. SlowedPsychic uses the same shared drawing path. No new mod images were added.
+
+The bounded queue reuses the existing visual/owner registry and adds each projectile slot only once. The final pass validates projectile identity and activity, clears the queue, and restores the caller's sprite batch. The game's DrawCapture path, which opens and closes its own batch, is handled separately. World unload clears queued entries and mod unload removes the hook. The former drawing path remains available when the hook has not been loaded.
+
+Validation: mod build succeeded with 116 existing warnings and no errors. The full graphics harness passed 2780 existing assertions before the new fixture encountered an ambiguous reflection lookup for Register, inherited from ModType. The fixture was corrected to select the declared method. All 11 targeted foreground GPU checks then passed using the actual hooked native draw method. They verify pixel-for-pixel preservation of the original foreground artwork, overlap of later actor/projectile markers, queue deduplication, correct final-pass selection, targetless fallback, capture batch handling, expiry and unload cleanup. Rendered comparisons are diagnostic records under Performance/Temporary/Reports/PsychicForeground, not mod assets. No live in-game playtest was performed.
+
+Installed package SHA256: 1DCDBB034AFD4E7AB14D743AD249E63ED1DB277C064D0AA5499234EED611C678. The installed file matches the staged package. Source snapshots and the previous installed package are retained in Performance/Temporary/Builds/PsychicForeground.

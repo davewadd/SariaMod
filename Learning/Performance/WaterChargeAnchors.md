@@ -1,0 +1,15 @@
+# Charging ring origins and performance recording placement, 2026-10-11
+
+The user reported that previously emitted charge rings followed the target instead of staying where they had been emitted. `WaterSummonChargeRing.Place` read the live source position each dust update. Each ring now stores its world-space origin when emitted. Existing stage radii, outward travel, surface shape, bubble sizes, frequency and retirement fade are preserved. Later emissions use the target's new position. The actual native dust update regression moves the target during all three stages of both Ztarget variants, checks positions against the original origin, and verifies that a second emission receives the new origin.
+
+The forming ball used a fixed position offset of (40,40), while both Ztarget projectile hitboxes are 86 by 86. Its body and incoming droplets now use the projectile's actual center. The gradual fill, sizes and absorption animation are unchanged. The GPU fixture now uses the actual Ztarget dimensions and center as well.
+
+Performance recordings now resolve to the verified source checkout's `Performance/Temporary/Logs/` directory. `PerformanceRecordingPaths` lives in `Performance/Calls/` and obtains this checkout from its compiler-provided source path. This handles the user's distinct `tModLoader` source and `tModLoader-1.4.3` save roots without guessing a second source tree. Distributed installs without that checkout write to `<save root>/SariaMod/Performance/Temporary/Logs/`. The change applies to the telemetry writer's sample, spike, entity and hookshot files. Existing logs are not moved, and other existing runtime log services are unchanged. Standalone profiler fixtures remain under `Performance/Temporary/Reports/`.
+
+The user also suspected a build error, then noted it might have been unfinished work. A fresh restricted restore encountered NU1101/NU1801 because NuGet could not be reached for the floating tModLoader.CodeAssist dependency. A network-enabled restore succeeded without changing the project or dependency version constraint. The subsequent staged build succeeded with zero errors and 127 existing warnings.
+
+Before-edit copies are under `Performance/Temporary/Reports/WaterChargeAnchors/Before/`. Build and test logs use the `Performance/Temporary/Logs/WaterChargeAnchors-` prefix. No subagents or new mod image assets were used.
+
+Validation passed: 334 water runtime checks, 154 visual-link checks, 200 captured draw checks, 19 thundercloud sentry checks, 269 profiler registration/export checks, 20 profiler gameplay/entity/writer checks, 21 automatic recording and path checks, and 170 GPU checks. The GPU checks are offline rendering, not a live gameplay review.
+
+Installed the package with verified MVID `2a999493-1511-4cf1-ba9b-3dd627909035` and SHA256 `D25E46467A299984F152E69424B41BAFADF6F0B1AF94DA56BDE3208A1D74913D`. The installed file matches the verified stage. The prior package is backed up under `Performance/Temporary/Builds/WaterChargeAnchors/SariaMod-beforeWaterChargeAnchors.tmod`.

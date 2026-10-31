@@ -1,0 +1,9 @@
+Water charge sound alignment, 2026-10-18
+
+The 15-to-10-second charge change shortened the ChannelTimer thresholds in Ztarget3 and Ztarget6 to 134, 367 and 600 updates, but left the independently running WaterFormLoop timer unchanged. The first stage consequently played Switch1 at update 134 while WaterFormLoop waited until update 201. Previously both cues started together at update 201. No sound asset had changed.
+
+At the first charge boundary, prime SoundTimer2 to its original repeat threshold before the existing audio block runs. This restores WaterFormLoop followed by Switch1 in the same update, while retaining the 201-update repeating cadence. A first-stage mana stall does not repeatedly prime the timer because the charge clock cannot increment past that boundary until mana is available. Existing-summon recast behavior remains intact.
+
+The real-AI regression fixture reproduced the failure against the previous staged DLL. Before trace: 1 ZtargetDeep, 134 Switch1, 201 WaterFormLoop. Corrected trace: 1 ZtargetDeep, 134 WaterFormLoop and Switch1, 335 WaterFormLoop, 367 Switch2, 536 WaterFormLoop, 600 Switch3. Both water paths and insufficient-mana cases passed. Original sound styles, mana costs and the 10-second final charge were checked. Test-only traces remain under Performance/Temporary/Logs/WaterChargeAudio-*; no runtime diagnostic output was added.
+
+Validation: build passed with 115 warnings and zero errors; 401 water runtime checks, 200 captured draw checks and 19 thundercloud checks passed. No manual in-game audio audition. Package assembly MVID bea83905-e392-4eef-96af-c20ee8f886f3 matches the tested assembly. Installed package SHA256 D1B3D2002B7F8B7E94D67B27606F5C15115F692E6381CD926EBD7956C1247EE9 matches the staged package in Performance/Temporary/Builds/WaterChargeAudio. The user closed tModLoader before installation. No subagents were used.

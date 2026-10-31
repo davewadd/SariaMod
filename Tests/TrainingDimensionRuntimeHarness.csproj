@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TmlInstall>C:\Program Files (x86)\Steam\steamapps\common\tModLoader</TmlInstall>
+    <BaseIntermediateOutputPath>../Performance/Temporary/Builds/TrainingDimensionHarness/obj/</BaseIntermediateOutputPath>
+    <OutputPath>../Performance/Temporary/Builds/TrainingDimensionHarness/bin/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="TrainingDimensionRuntimeTests.cs" />
+    <Compile Include="TrainingDimensionTestFiles.cs" />
+    <Compile Include="TrainingDimensionLifecycleRuntimeTests.cs" />
+    <Compile Include="TrainingFollowSessionRuntimeTests.cs" />
+    <Compile Include="TrainingDimensionCourseFlowRuntimeTests.cs" />
+    <Compile Include="TrainingDimensionExpandedCourseRuntimeTests.cs" />
+    <Compile Include="TrainingDimensionSchematicRuntimeTests.cs" />
+    <Reference Include="../bin/Debug/net6.0/SariaMod.dll" />
+    <Reference Include="$(TmlInstall)/tModLoader.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/FNA/1.0.0/FNA.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/ReLogic/1.0.0/ReLogic.dll" Private="false" />
+    <Reference Include="../bin/Debug/net6.0/MonoMod.RuntimeDetour.dll" Private="false" />
+  </ItemGroup>
+</Project>

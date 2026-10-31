@@ -5,15 +5,18 @@ using ReLogic.Graphics;
 using System;
 using Terraria;
 using Terraria.GameContent;
+using Terraria.GameInput;
 using Terraria.ModLoader;
 using Terraria.UI;
 using SariaMod.Items.Strange;
+using SariaMod.UI;
+using SariaMod.Diagnostics;
 
 namespace SariaMod.Items.zTalking
 {
     /// <summary>
     /// Draggable meter bar that shows Saria's sneeze cooldown as a 0–100% fill.
-    /// Visible only while the dialogue UI is open.
+    /// Visible while Saria is active and the dialogue UI is closed.
     ///
     /// MeterBar.png is a 3-frame vertical spritesheet:
     ///   Frame 0 (top)    — decorative border drawn last (on top of everything)
@@ -50,6 +53,79 @@ namespace SariaMod.Items.zTalking
         private Vector2 _dragStartPanel;
         private bool    _prevMouseDown;
         private bool    _isHovered;
+        internal bool IsDragging => _isDragging;
+
+        private static Vector2 MousePosition => Vector2.Transform(new Vector2(PlayerInput.MouseX, PlayerInput.MouseY),
+            Matrix.Invert(Main.UIScaleMatrix));
+
+        private static Vector2 ScreenSize
+        {
+            get
+            {
+                Vector2 size = new Vector2(PlayerInput.OriginalScreenSize.X, PlayerInput.OriginalScreenSize.Y);
+                if (size.X <= 0f || size.Y <= 0f) size = new Vector2(Main.screenWidth, Main.screenHeight);
+                return Vector2.Transform(size, Matrix.Invert(Main.UIScaleMatrix));
+            }
+        }
+
+        private static Rectangle ScreenBounds => new Rectangle(0, 0, (int)ScreenSize.X, (int)ScreenSize.Y);
+
+        internal bool CapturesMouse
+        {
+            get
+            {
+                PrepareLayout();
+                return _isDragging || GetPanelBounds(GetTex()).Contains(MousePosition.ToPoint());
+            }
+        }
+
+        internal Rectangle GetBounds()
+        {
+            SyncPosition();
+            return GetPanelBounds(GetTex());
+        }
+
+        private void PrepareLayout()
+        {
+            SyncPosition();
+            if (!SariaSentryUISystem.TryGetHeaderBounds(out Rectangle header)) return;
+            Texture2D tex = GetTex();
+            Rectangle desired = GetPanelBounds(tex);
+            Rectangle resolved = SariaPanelCollision.KeepClear(desired, header, ScreenBounds);
+            if (resolved == desired) return;
+            SetPanelPosition(resolved.Location, tex, true);
+            SariaPanelCollisionDiagnostics.Record(false, false, desired, resolved, header);
+        }
+
+        private void SetPanelPosition(Point topLeft, Texture2D tex, bool persist)
+        {
+            _currentPos = topLeft.ToVector2() - ScreenSize / 2f + new Vector2(tex.Width * Scale, tex.Height / 3 * Scale) / 2f;
+            _savedPos = _currentPos;
+            if (!persist) return;
+            var fp = Main.LocalPlayer?.GetModPlayer<FairyPlayer>();
+            if (fp == null) return;
+            fp.MeterBarPosX = _savedPos.X;
+            fp.MeterBarPosY = _savedPos.Y;
+        }
+
+        private void SyncPosition()
+        {
+            if (_isDragging) return;
+            var fp = Main.LocalPlayer?.GetModPlayer<FairyPlayer>();
+            if (fp != null) _currentPos = new Vector2(fp.MeterBarPosX, fp.MeterBarPosY);
+        }
+
+        internal void CancelInteractions()
+        {
+            _isDragging = _isHovered = false;
+            _prevMouseDown = Main.mouseLeft;
+        }
+
+        private Rectangle GetPanelBounds(Texture2D tex)
+        {
+            Vector2 topLeft = GetPanelTopLeft(tex);
+            return new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)(tex.Width * Scale), (int)(tex.Height / 3 * Scale));
+        }
 
         public override void OnInitialize()
         {
@@ -71,11 +147,12 @@ namespace SariaMod.Items.zTalking
         private Vector2 GetPanelTopLeft(Texture2D tex)
         {
             int frameH = tex.Height / 3;
-            Vector2 center = new Vector2(Main.screenWidth, Main.screenHeight) / 2f;
+            Vector2 screen = ScreenSize;
+            Vector2 center = screen / 2f;
             Vector2 topLeft = center + _currentPos - new Vector2(tex.Width * Scale / 2f, frameH * Scale / 2f);
             // Clamp so the bar never goes off-screen
-            topLeft.X = Math.Clamp(topLeft.X, 0f, Main.screenWidth  - tex.Width  * Scale);
-            topLeft.Y = Math.Clamp(topLeft.Y, 0f, Main.screenHeight - frameH     * Scale);
+            topLeft.X = Math.Clamp(topLeft.X, 0f, Math.Max(0f, screen.X - tex.Width * Scale));
+            topLeft.Y = Math.Clamp(topLeft.Y, 0f, Math.Max(0f, screen.Y - frameH * Scale));
             return topLeft;
         }
 
@@ -120,18 +197,12 @@ namespace SariaMod.Items.zTalking
             base.Update(gameTime);
 
             // Sync position from player data when not dragging (handles player switching)
-            if (!_isDragging)
-            {
-                var fp = Main.LocalPlayer?.GetModPlayer<FairyPlayer>();
-                if (fp != null)
-                    _currentPos = new Vector2(fp.MeterBarPosX, fp.MeterBarPosY);
-            }
+            PrepareLayout();
 
             Texture2D tex     = GetTex();
-            int       frameH  = tex.Height / 3;
-            Vector2   topLeft = GetPanelTopLeft(tex);
-            Rectangle rect    = new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)(tex.Width * Scale), (int)(frameH * Scale));
-            Point     mouse   = new Point(Main.mouseX, Main.mouseY);
+            Rectangle rect = GetPanelBounds(tex);
+            Vector2 mousePosition = MousePosition;
+            Point mouse = mousePosition.ToPoint();
 
             bool mouseDown      = Main.mouseLeft;
             bool mouseJustDown  = mouseDown && !_prevMouseDown;
@@ -142,7 +213,7 @@ namespace SariaMod.Items.zTalking
             if (mouseJustDown && _isHovered)
             {
                 _isDragging     = true;
-                _dragStartMouse = new Vector2(Main.mouseX, Main.mouseY);
+                _dragStartMouse = mousePosition;
                 _dragStartPanel = _currentPos;
                 Main.blockMouse = true;
             }
@@ -150,10 +221,26 @@ namespace SariaMod.Items.zTalking
             // Continue drag
             if (_isDragging && mouseDown)
             {
-                Vector2 delta = new Vector2(Main.mouseX, Main.mouseY) - _dragStartMouse;
+                Vector2 delta = mousePosition - _dragStartMouse;
                 _currentPos  = _dragStartPanel + delta;
+                Rectangle desired = GetPanelBounds(tex);
+                Rectangle resolved = desired;
+                if (SariaSentryUISystem.TryGetHeaderBounds(out Rectangle header))
+                {
+                    resolved = SariaPanelCollision.Move(rect, desired, header, ScreenBounds);
+                    SariaPanelCollisionDiagnostics.Record(false, true, desired, resolved, header);
+                }
+                SetPanelPosition(resolved.Location, tex, false);
                 _savedPos    = _currentPos;
                 Main.blockMouse = true;
+            }
+
+            if (_isHovered || _isDragging)
+            {
+                Main.LocalPlayer.mouseInterface = true;
+                Main.LocalPlayer.controlUseItem = Main.LocalPlayer.controlUseTile = Main.LocalPlayer.channel = false;
+                if (mouseDown) Main.mouseLeftRelease = false;
+                if (Main.mouseRight) Main.mouseRightRelease = false;
             }
 
             // Release drag — clamp saved position to screen
@@ -163,10 +250,8 @@ namespace SariaMod.Items.zTalking
                 {
                     Texture2D clampTex  = GetTex();
                     int clampFrameH     = clampTex.Height / 3;
-                    Vector2 clampCenter = new Vector2(Main.screenWidth, Main.screenHeight) / 2f;
-                    Vector2 clampTL     = clampCenter + _currentPos - new Vector2(clampTex.Width * Scale / 2f, clampFrameH * Scale / 2f);
-                    clampTL.X   = Math.Clamp(clampTL.X, 0f, Main.screenWidth  - clampTex.Width  * Scale);
-                    clampTL.Y   = Math.Clamp(clampTL.Y, 0f, Main.screenHeight - clampFrameH     * Scale);
+                    Vector2 clampCenter = ScreenSize / 2f;
+                    Vector2 clampTL = GetPanelTopLeft(clampTex);
                     _currentPos = clampTL - clampCenter + new Vector2(clampTex.Width * Scale / 2f, clampFrameH * Scale / 2f);
                     _savedPos   = _currentPos;
 
@@ -188,6 +273,7 @@ namespace SariaMod.Items.zTalking
 
         protected override void DrawSelf(SpriteBatch sb)
         {
+            PrepareLayout();
             Texture2D tex    = GetTex();
             int       frameH = tex.Height / 3;
             int       frameW = tex.Width;

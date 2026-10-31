@@ -1,0 +1,72 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TmlInstall Condition="'$(TmlInstall)' == ''">C:\Program Files (x86)\Steam\steamapps\common\tModLoader</TmlInstall>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="SariaFollowSurfaceRuntimeTests.cs" />
+    <Compile Include="SariaLinkCableRuntimeTests.cs" />
+    <Compile Include="SariaWaterSurfaceRuntimeTests.cs" />
+    <Compile Include="SariaWaterDashRuntimeTests.cs" />
+    <Compile Include="SariaActuatedProbeRuntimeTests.cs" />
+    <Compile Include="HealBallUiInputRuntimeTests.cs" />
+    <Compile Include="SariaNearbyWallRuntimeTests.cs" />
+    <Compile Include="SariaPlatformDropRuntimeTests.cs" />
+    <Compile Include="SariaRelaxedFollowRuntimeTests.cs" />
+    <Compile Include="SariaSlopeJumpRuntimeTests.cs" />
+    <Compile Include="SariaPsychicFieldJumpRuntimeTests.cs" />
+    <Compile Include="SariaWaterWalkingRuntimeTests.cs" />
+    <Compile Include="SariaWalkStartupRuntimeTests.cs" />
+    <Compile Include="SariaJumpPeakRuntimeTests.cs" />
+    <Compile Include="SariaFollowApexRuntimeTests.cs" />
+    <Compile Include="../Performance/Temporary/Reports/SariaJumpPeakAnimationFixture.cs" />
+    <Compile Include="SariaSwimmingVisualRuntimeTests.cs" />
+    <Compile Include="SariaWaterFieldRuntimeTests.cs" />
+    <Compile Include="SariaUnderwaterSneezeRuntimeTests.cs" />
+    <Compile Include="SariaFireSneezeRuntimeTests.cs" />
+    <Compile Include="SariaUnderwaterSleepRuntimeTests.cs" />
+    <Compile Include="../Performance/Temporary/Reports/SariaUnderwaterSleepFixture.cs" />
+    <Compile Include="../Performance/Temporary/Reports/SariaWaterWalkingAnimationFixture.cs" />
+    <Compile Include="SariaLinkCableCombatRuntimeTests.cs" />
+    <Compile Include="LocatorShimmerRuntimeTests.cs" />
+    <Compile Include="PsychicAttackRuntimeTests.cs" />
+    <Compile Include="PsychicDustRuntimeTests.cs" />
+    <Compile Include="TestingStaffCountRuntimeTests.cs" />
+    <Compile Include="SariaTargetVisualRuntimeTests.cs" />
+    <Compile Include="SariaWaterTileEdgeRuntimeTests.cs" />
+    <Compile Include="SariaLinkCablePassageRuntimeTests.cs" />
+    <Compile Include="SariaFlashBarrierRuntimeTests.cs" />
+    <Compile Include="SariaLinkCableEnvironmentRuntimeTests.cs" />
+    <Compile Include="SariaPlayerBiomeRuntimeTests.cs" />
+    <Compile Include="SariaIceAndBlizzardRuntimeTests.cs" />
+    <Compile Include="../Performance/Temporary/Reports/SariaBlizzardConditionFixture.cs" />
+    <Reference Include="../bin/Debug/net6.0/Mono.Cecil.dll" Private="false" />
+    <Reference Include="../bin/Debug/net6.0/MonoMod.Utils.dll" Private="false" />
+    <Compile Include="WaterBallSubmersionParityRuntimeTests.cs" />
+    <Compile Include="PsychicShimmerRuntimeTests.cs" />
+    <Compile Include="SariaLinkCableStateRuntimeTests.cs" />
+    <Compile Include="SariaArmGlowRuntimeTests.cs" />
+    <Compile Include="SariaBarrierCoreRuntimeTests.cs" />
+    <Compile Include="SariaBarrierMultiplayerRuntimeTests.cs" />
+    <Compile Include="SariaWeakDialogueRuntimeTests.cs" />
+    <Compile Include="SariaImpactRefinementRuntimeTests.cs" />
+    <Compile Include="FlashBarrierPerformanceRuntimeTests.cs" />
+    <Compile Include="SariaReflectionTrailRuntimeTests.cs" />
+    <Compile Include="SariaBarrierShotMultiplayerRuntimeTests.cs" />
+    <Compile Include="../Performance/Temporary/Reports/SariaBarrierShotNativeInspection.cs" />
+    <Reference Include="../bin/Debug/net6.0/SariaMod.dll" />
+    <Reference Include="$(TmlInstall)/tModLoader.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/FNA/1.0.0/FNA.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/ReLogic/1.0.0/ReLogic.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/TerrariaHooks/0.0.0.0/TerrariaHooks.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/monomod.runtimedetour/22.5.31.2/lib/net5.0/MonoMod.RuntimeDetour.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="PrepareWaterWalkingAnimationFixture" BeforeTargets="CoreCompile">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\PrepareSariaUnderwaterSleepTests.ps1&quot;" />
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\PrepareSariaIceAndBlizzardTests.ps1&quot;" />
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\PrepareSariaJumpPeakTests.ps1&quot;" />
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\PrepareSariaWaterWalkingTests.ps1&quot;" />
+  </Target>
+</Project>

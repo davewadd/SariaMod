@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using SariaMod.Dusts;
 using SariaMod.Netcode;
+using SariaMod.NPCs;
 using System;
 using Terraria;
 using Terraria.Audio;
@@ -31,6 +32,13 @@ namespace SariaMod.Buffs
             Main.buffNoTimeDisplay[base.Type] = false;
         }
         private const int sphereRadius = 30;
+        public override void Update(NPC npc, ref int buffIndex)
+        {
+            npc.breath = NPC.breathMax;
+            npc.breathCounter = 0;
+            npc.GetGlobalNPC<VeilNPC>().ApplyLavaImmunity(npc);
+        }
+
         public override void Update(Player player, ref int buffIndex)
         {
             // Get the per-player VeilPlayer to track freeze state

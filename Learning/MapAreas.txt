@@ -1,0 +1,37 @@
+Map: field areas, heated tiles, sentry panel (2026-10-30)
+=======================================================
+
+Psychic field areas and heated tiles on every map
+-------------------------------------------------
+UI/SariaMapAreas.cs (a ModSystem with a static Draw, no ModMapLayer of its own)
+is called at the start of PsychicFieldMapLayer.Draw (Items/Strange/PsychicField.cs)
+so the areas draw under every mod map icon (field icons, Saria's head, sentry
+markers). It runs on the fullscreen map, the minimap and the map overlay, for
+every player, and only while a map is being drawn.
+- Fields: one disc per active field, radius PsychicFieldSystem.FieldRadius
+  (640 px = 40 tiles) at the map's scale. Translucent fill (30%) with a solid
+  rim from 94% of the radius, tinted DeepPink for your own fields and
+  MediumPurple for other players' (same colours as the existing field icons),
+  at 60% strength. The disc is a 256x256 texture built in code on first use.
+  Overlapping fields simply add up a little; no merging.
+- Heated tiles: each heated tile on screen gets a red (255, 40, 20) square at
+  35% x its current heat intensity (TileHeatManager.MapHeatIntensity, the same
+  fade the tile visuals use). Tiles outside the visible map range are skipped
+  with a bounds check.
+- Minimap clipping: every quad is cut to the map's clipping rectangle by
+  shrinking its source and destination, so nothing spills out of the minimap
+  frame (no scissor or batch restart).
+- Map transform: the private MapOverlayDrawContext fields are read through the
+  compiled accessors in SariaSentryMapLayer (now internal so both use them).
+- Cost: per drawn map frame, one draw per field plus one per visible heated
+  tile, and one pass over the heated-tile dictionary (no allocation). Nothing
+  runs when no map is drawn. Data is what every client already has.
+
+Sentry panel on the fullscreen map
+----------------------------------
+SariaSentryUIPanel.SetMapOpen used to set openAmount straight to 1 when the
+map opened, so a collapsed panel snapped open. Now a collapsed panel expands
+the normal way: Update slides it open and the expand button's MenuOpen sound
+plays. Closing the map returns to the saved gameplay layout the same way: if
+the panel was collapsed before the map opened, it slides closed with the
+collapse button's MenuClose sound (2026-10-30 follow-up; before, it snapped).

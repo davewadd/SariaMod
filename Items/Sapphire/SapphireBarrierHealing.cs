@@ -2,6 +2,7 @@ using System;
 using Microsoft.Xna.Framework;
 using SariaMod.Buffs;
 using SariaMod.Diagnostics;
+using SariaMod.NPCs;
 using Terraria;
 using Terraria.ID;
 using Terraria.ModLoader;
@@ -58,14 +59,33 @@ namespace SariaMod.Items.Sapphire
             return GetTargetPercentHealAmount(target.statLifeMax2, sariaLevel + 7, 300);
         }
 
-        internal static bool HealWaterFriendlyNPCs(Rectangle barrierHitbox, int sariaLevel)
+        internal static bool HealWaterFriendlyNPCs(Rectangle barrierHitbox, int sariaLevel, float buffRadius = 0f)
         {
+            ApplyWaterPulseBuffs(barrierHitbox, sariaLevel, Math.Max(buffRadius, barrierHitbox.Width * 0.5f));
             return HealFriendlyNPCs(
                 barrierHitbox,
                 sariaLevel,
                 WaterLifeDewDurationTicks,
                 barrierHitbox.Width * 0.5f,
-                npc => GetTargetPercentHealAmount(npc.lifeMax, sariaLevel + 4, 20));
+                npc => GetTargetPercentHealAmount(npc.lifeMax, sariaLevel + 4, 20),
+                applyLifeDewOnHeal: false);
+        }
+
+        private static void ApplyWaterPulseBuffs(Rectangle barrierHitbox, int sariaLevel, float radius)
+        {
+            if (Main.netMode == NetmodeID.MultiplayerClient) return;
+            for (int i = 0; i < Main.maxNPCs; i++)
+            {
+                NPC npc = Main.npc[i];
+                if (!npc.active || (!npc.townNPC && !npc.friendly) || npc.life <= 0 || npc.lifeMax <= 0
+                    || npc.dontTakeDamage || npc.immortal
+                    || !IntersectsBarrierCircle(barrierHitbox, npc.Hitbox, radius)
+                    || !npc.GetGlobalNPC<VeilNPC>().TryReceiveWaterPulse()) continue;
+
+                npc.AddBuff(ModContent.BuffType<Veil>(), 3 * 60 * 60);
+                LifeDewBuff.ApplyToNPC(npc, sariaLevel, WaterLifeDewDurationTicks);
+                npc.netUpdate = true;
+            }
         }
 
         internal static bool HealHandFriendlyNPCs(Rectangle barrierHitbox, int sariaLevel)
@@ -93,7 +113,8 @@ namespace SariaMod.Items.Sapphire
             int sariaLevel,
             int lifeDewDurationTicks,
             float healingRadius,
-            Func<NPC, int> getHealAmount)
+            Func<NPC, int> getHealAmount,
+            bool applyLifeDewOnHeal = true)
         {
             if (Main.netMode == NetmodeID.MultiplayerClient)
             {
@@ -119,7 +140,8 @@ namespace SariaMod.Items.Sapphire
                 int healAmount = getHealAmount(npc);
                 if (npc.GetGlobalNPC<FairyGlobalNPC>().TryHealFromSapphireBarrier(npc, healAmount))
                 {
-                    LifeDewBuff.ApplyToNPC(npc, sariaLevel, lifeDewDurationTicks);
+                    if (applyLifeDewOnHeal)
+                        LifeDewBuff.ApplyToNPC(npc, sariaLevel, lifeDewDurationTicks);
                     healedAnyNpc = true;
                 }
             }

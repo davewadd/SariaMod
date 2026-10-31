@@ -1,0 +1,289 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using SariaMod.Items.Strange;
+using SariaMod.Diagnostics;
+using Terraria;
+using Terraria.GameContent;
+using Terraria.Graphics;
+using Terraria.ID;
+using Terraria.ModLoader;
+
+namespace SariaMod.TileGlow
+{
+    public sealed partial class PsychicFieldTileVisuals : ModSystem
+    {
+        private const int Phases = 6, PhaseCapacity = 32768;
+        private sealed class TileKeyComparer : IEqualityComparer<long>
+        {
+            public bool Equals(long first, long second) => first == second;
+            public int GetHashCode(long key)
+            {
+                uint mixed = unchecked((uint)(key >> 32) * 73856093u ^ (uint)key * 19349663u);
+                return (int)(mixed ^ (mixed >> 16));
+            }
+        }
+        private static readonly TileKeyComparer tileKeys = new();
+        private struct Sample
+        {
+            internal int X, Y, Depth, Source;
+            internal ulong SourceId;
+            internal ulong GeometryTick, Tick;
+            internal float Previous, Strength;
+        }
+        private static readonly Dictionary<long, Sample>[] samples = CreateSamples();
+        private static Dictionary<long, Sample> scratch = new(1024, tileKeys);
+        private static readonly HashSet<long> visited = new(4096, tileKeys);
+        private static readonly List<Projectile> fields = new(12);
+        private static readonly List<Rectangle> regions = new(16);
+        private static readonly List<int> regionSources = new(16);
+        private static readonly List<Sample>[] drawing = CreateDrawing();
+        private struct MaterialCell
+        {
+            internal int X, Y, Shape;
+            internal IceFrostMaterial.Grid Coverage;
+            internal Texture2D Texture;
+            internal Rectangle Frame;
+        }
+        private static readonly List<MaterialCell> materialCells = new(4096);
+        private static ulong updated = ulong.MaxValue;
+        private static bool active;
+        internal static bool HasRetainedVisuals => active;
+        private static int quads;
+        private static Dictionary<long, Sample>[] CreateSamples()
+        {
+            var result = new Dictionary<long, Sample>[Phases];
+            for (int i = 0; i < result.Length; i++) result[i] = new Dictionary<long, Sample>(1024, tileKeys);
+            return result;
+        }
+        private static List<Sample>[] CreateDrawing()
+        {
+            var result = new List<Sample>[Phases];
+            for (int i = 0; i < result.Length; i++) result[i] = new List<Sample>(512);
+            return result;
+        }
+        private static long Key(int x, int y) => ((long)(uint)x << 32) | (uint)y;
+        private static bool Loaded(int x, int y) => Main.netMode != NetmodeID.MultiplayerClient
+            || Main.sectionManager != null && Main.sectionManager.TileLoaded(x, y);
+        private static bool NeighborhoodLoaded(int x, int y) => Loaded(Math.Max(0, x - 3), Math.Max(0, y - 3))
+            && Loaded(Math.Min(Main.maxTilesX - 1, x + 3), Math.Max(0, y - 3))
+            && Loaded(Math.Max(0, x - 3), Math.Min(Main.maxTilesY - 1, y + 3))
+            && Loaded(Math.Min(Main.maxTilesX - 1, x + 3), Math.Min(Main.maxTilesY - 1, y + 3));
+        private static bool CurrentCoverage(Sample sample)
+        {
+            Vector2 point = new(sample.X * 16 + 8, sample.Y * 16 + 8);
+            if (sample.Source >= 0)
+            {
+                Projectile p = Main.projectile[sample.Source];
+                if (p.active && p.ModProjectile is PsychicFieldProjectile field && field.FieldId == sample.SourceId
+                    && (uint)p.owner < Main.maxPlayers && Main.player[p.owner].active && !Main.player[p.owner].dead
+                    && Vector2.DistanceSquared(point, p.Center) <= PsychicFieldSystem.FieldRadius * PsychicFieldSystem.FieldRadius) return true;
+            }
+            return PsychicFieldSystem.ContainsActiveCoverage(point);
+        }
+        private static float DepthStrength(int depth) => depth == 0 ? 1f : depth == 1 ? .55f : depth == 2 ? .18f : 0f;
+        private static float Blend(Sample sample)
+        {
+            float progress = Math.Clamp((Main.GameUpdateCount - sample.Tick) / (float)Phases, 0f, 1f);
+            return MathHelper.Lerp(sample.Previous, sample.Strength, progress);
+        }
+        internal static float StrengthAt(int x, int y)
+        {
+            if (!active || x < 0 || y < 0 || !samples[y % Phases].TryGetValue(Key(x, y), out Sample sample)) return 0f;
+            float strength = Blend(sample);
+            return strength > 0 && TileGlowManager.EligibleTile(x, y) && CurrentCoverage(sample) ? strength : 0f;
+        }
+        internal static float ThermalOpacity(int x, int y) => 1f - StrengthAt(x, y) * .6f;
+        internal static Color Pink(Color molten)
+            => TileMaterialColorMath.Pack(molten.R, (byte)Math.Min(255, molten.G * .45f + molten.R * .22f),
+                (byte)Math.Min(255, molten.B + molten.R * .66f), molten.A);
+
+        internal static IceFrostMaterial.Grid MaterialGrid(int x, int y)
+        {
+            float c = StrengthAt(x, y), l = StrengthAt(x - 1, y), r = StrengthAt(x + 1, y);
+            float t = StrengthAt(x, y - 1), b = StrengthAt(x, y + 1);
+            return new IceFrostMaterial.Grid
+            {
+                Center = c * .8f,
+                Edges = new Vector4(c + l, c + r, c + t, c + b) * .4f,
+                Corners = new Vector4(c + l + t + StrengthAt(x - 1, y - 1),
+                    c + r + t + StrengthAt(x + 1, y - 1), c + l + b + StrengthAt(x - 1, y + 1),
+                    c + r + b + StrengthAt(x + 1, y + 1)) * .2f
+            };
+        }
+
+        public override void PostUpdateEverything() => UpdateSamples();
+        public override void OnWorldLoad() => Clear();
+        public override void OnWorldUnload() => Clear();
+        public override void Load() => LoadSurfaceCache();
+        public override void Unload() { UnloadSurfaceCache(); Clear(); }
+        private static void Clear()
+        {
+            surfaceCacheValid = false;
+            foreach (var phase in samples) phase.Clear();
+            foreach (var phase in drawing) phase.Clear();
+            materialCells.Clear();
+            PsychicFieldTileGeometry.Clear();
+            scratch.Clear(); visited.Clear(); fields.Clear(); regions.Clear(); regionSources.Clear(); active = false; updated = ulong.MaxValue;
+            PsychicReserveDiagnostics.RecordTiles(0, 0); PsychicReserveDiagnostics.RecordTileQuads(0);
+        }
+        internal static void UpdateSamples()
+        {
+            if (Main.dedServ || Main.gameMenu) { if (active) Clear(); return; }
+            if (updated == Main.GameUpdateCount) return;
+            updated = Main.GameUpdateCount;
+            PsychicFieldSystem.CopyActiveFields(fields);
+            if (fields.Count == 0) { if (active) Clear(); return; }
+            active = true;
+            using var measurement = PsychicReserveDiagnostics.MeasureTileUpdate();
+            int phase = (int)(updated % Phases);
+            var previous = samples[phase]; scratch.Clear(); visited.Clear();
+            drawing[phase].Clear(); regions.Clear(); regionSources.Clear();
+            TileGlowManager.GetViewBounds(48, out int viewLeft, out int viewTop, out int viewRight, out int viewBottom);
+            foreach (Projectile field in fields)
+            {
+                Vector2 center = field.Center;
+                if (!float.IsFinite(center.X) || !float.IsFinite(center.Y)) continue;
+                float radius = PsychicFieldSystem.FieldRadius;
+                int left = (int)Math.Floor((center.X - radius) / 16), top = (int)Math.Floor((center.Y - radius) / 16);
+                int right = (int)Math.Ceiling((center.X + radius) / 16), bottom = (int)Math.Ceiling((center.Y + radius) / 16);
+                regions.Add(new Rectangle(left, top, right - left + 1, bottom - top + 1));
+                regionSources.Add(field.whoAmI);
+            }
+            PsychicFieldSystem.AppendGapTileBounds(regions);
+            while (regionSources.Count < regions.Count) regionSources.Add(-1);
+            for (int regionIndex = 0; regionIndex < regions.Count; regionIndex++)
+            {
+                Rectangle region = regions[regionIndex];
+                int sourceIndex = regionSources[regionIndex];
+                Projectile source = sourceIndex >= 0 ? Main.projectile[sourceIndex] : null;
+                int left = Math.Max(viewLeft, region.Left), right = Math.Min(viewRight, region.Right - 1);
+                int top = Math.Max(viewTop, region.Top), bottom = Math.Min(viewBottom, region.Bottom - 1);
+                top += (phase - top % Phases + Phases) % Phases;
+                for (int y = top; y <= bottom; y += Phases)
+                {
+                int rowLeft = left, rowRight = right;
+                if (source != null)
+                {
+                    double dy = y * 16d + 8 - source.Center.Y, radius = PsychicFieldSystem.FieldRadius;
+                    double squared = radius * radius - dy * dy;
+                    if (squared < 0) continue;
+                    double reach = Math.Sqrt(squared);
+                    rowLeft = Math.Max(left, (int)Math.Ceiling((source.Center.X - reach - 8) / 16));
+                    rowRight = Math.Min(right, (int)Math.Floor((source.Center.X + reach - 8) / 16));
+                }
+                for (int x = rowLeft; x <= rowRight; x++)
+                {
+                    long key = Key(x, y);
+                    if (visited.Count >= PhaseCapacity || !visited.Add(key) || !Loaded(x, y)
+                        || !TileGlowManager.EligibleTile(x, y)) continue;
+                    if (source == null && !PsychicFieldSystem.ContainsActiveCoverage(new Vector2(x * 16 + 8, y * 16 + 8))) continue;
+                    bool existed = previous.TryGetValue(key, out Sample sample);
+                    if (!existed || updated - sample.GeometryTick >= 30)
+                    {
+                        if (!NeighborhoodLoaded(x, y)) continue;
+                        sample.Depth = PsychicFieldTileGeometry.Depth(x, y, out sample.GeometryTick);
+                    }
+                    sample.Previous = existed ? Blend(sample) : 0f;
+                    sample.Strength = DepthStrength(sample.Depth); sample.Tick = updated; sample.X = x; sample.Y = y;
+                    sample.Source = sourceIndex; sample.SourceId = source?.ModProjectile is PsychicFieldProjectile psychic ? psychic.FieldId : 0;
+                    if (sample.Strength > 0 || sample.Previous > 0)
+                    {
+                        Vector2 point = new(x * 16 + 8, y * 16 + 8);
+                        if (source == null) foreach (Projectile field in fields)
+                            if (Vector2.DistanceSquared(point, field.Center) <= PsychicFieldSystem.FieldRadius * PsychicFieldSystem.FieldRadius)
+                            { sample.Source = field.whoAmI; sample.SourceId = ((PsychicFieldProjectile)field.ModProjectile).FieldId; break; }
+                        drawing[phase].Add(sample);
+                    }
+                    scratch[key] = sample;
+                }
+                }
+            }
+            samples[phase] = scratch; scratch = previous;
+            int total = 0;
+            foreach (var list in drawing) total += list.Count;
+            PsychicReserveDiagnostics.RecordTiles(visited.Count, total);
+            fields.Clear();
+        }
+
+        public override void PostDrawTiles()
+        {
+            if (!active || Main.dedServ || Main.gameMenu) return;
+            using var measurement = PsychicReserveDiagnostics.MeasureTileDraw();
+            // Fast mode reuses the cached surface image (PsychicFieldTileVisuals.Cache.cs).
+            if (TryDrawSurfaceCache()) return;
+            quads = 0;
+            TileBatch batch = Main.tileBatch;
+            try
+            {
+                PrepareMaterial(16);
+                batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp,
+                    DepthStencilState.None, RasterizerState.CullNone, null, Main.GameViewMatrix.TransformationMatrix);
+                try { DrawMaterial(batch, false, Main.screenPosition); DrawMaterial(batch, true, Main.screenPosition); }
+                finally { using var flush = PsychicReserveDiagnostics.MeasureTileFlush(); batch.End(); }
+            }
+            finally { materialCells.Clear(); PsychicReserveDiagnostics.RecordTileQuads(quads); }
+        }
+
+        private static void PrepareMaterial(int viewMargin)
+        {
+            using var measurement = PsychicReserveDiagnostics.MeasureTilePrepare();
+            materialCells.Clear();
+            TileGlowManager.GetViewBounds(viewMargin, out int left, out int top, out int right, out int bottom);
+            foreach (var phase in drawing)
+            foreach (Sample sample in phase)
+            {
+                if (sample.X < left || sample.Y < top || sample.X > right || sample.Y > bottom
+                    || !Loaded(sample.X, sample.Y) || !TileGlowManager.EligibleTile(sample.X, sample.Y)) continue;
+                float strength = Blend(sample) * .8f;
+                if (strength <= 1f / 255 || !CurrentCoverage(sample)) continue;
+                Tile tile = Main.tile[sample.X, sample.Y];
+                if (!Main.tileSolid[tile.TileType] || Main.tileSolidTop[tile.TileType]
+                    || Main.tileFrameImportant[tile.TileType] || TileID.Sets.NotReallySolid[tile.TileType]) continue;
+                if (!TileHeatManager.TryGetMoltenTerrainTexture(tile, sample.X, sample.Y, out Texture2D texture, out Rectangle frame)) texture = null;
+                materialCells.Add(new MaterialCell { X = sample.X, Y = sample.Y,
+                    Shape = tile.IsHalfBlock ? 5 : (int)tile.Slope, Coverage = MaterialGrid(sample.X, sample.Y),
+                    Texture = texture, Frame = frame });
+            }
+        }
+
+        // origin: world position drawn at (0,0). The screen position for the
+        // direct path; the cached image's top-left corner for the fast path.
+        private static void DrawMaterial(TileBatch batch, bool relief, Vector2 origin)
+        {
+            using var measurement = PsychicReserveDiagnostics.MeasureTileMaterial(relief);
+            Span<Color> colors = stackalloc Color[9];
+            int tick = (int)Main.GameUpdateCount;
+            uint colorEpoch = TileHeatManager.BeginMoltenVertexColors();
+            foreach (MaterialCell cell in materialCells)
+            {
+                if (relief && cell.Texture == null) continue;
+                Texture2D texture = relief ? cell.Texture : TextureAssets.MagicPixel.Value;
+                Rectangle frame = relief ? cell.Frame : new Rectangle(0, 0, 1, 1);
+                IceFrostMaterial.Grid coverage = cell.Coverage;
+                for (int y = 0; y < 3; y++)
+                for (int x = 0; x < 3; x++)
+                    colors[y * 3 + x] = TileMaterialColorMath.Scale(Pink(relief ? TileHeatManager.MoltenTerrainRelief(coverage.At(x, y))
+                        : TileHeatManager.MoltenTerrainVertex(coverage.At(x, y), cell.X * 16 + x * 8, cell.Y * 16 + y * 8, tick, colorEpoch)), .78f);
+                Vector2 position = new Vector2(cell.X * 16, cell.Y * 16) - origin;
+                if (TileMaterialDraw.TryDrawUniform(batch, texture, position, frame, cell.Shape, relief, colors, out int merged))
+                { quads += merged; continue; }
+                ReadOnlySpan<Rectangle> runs = TileHeatManager.MoltenTerrainRuns(cell.Shape);
+                ReadOnlySpan<VertexColors> cached = TileMaterialColors.ForRuns(cell.Shape, colors);
+                for (int runIndex = 0; runIndex < runs.Length; runIndex++)
+                {
+                    Rectangle run = runs[runIndex];
+                    var tint = cached.IsEmpty ? new VertexColors(TileHeatManager.SampleMoltenTerrainColor(colors, run.Left, run.Top),
+                        TileHeatManager.SampleMoltenTerrainColor(colors, run.Right, run.Top),
+                        TileHeatManager.SampleMoltenTerrainColor(colors, run.Right, run.Bottom),
+                        TileHeatManager.SampleMoltenTerrainColor(colors, run.Left, run.Bottom)) : cached[runIndex];
+                    if (!TileMaterialDraw.HasColor(in tint)) continue;
+                    Rectangle source = relief ? new Rectangle(frame.X + run.X, frame.Y + run.Y, run.Width, run.Height) : frame;
+                    TileMaterialBatch.Draw(batch, texture, new Vector4(position.X + run.X, position.Y + run.Y, run.Width, run.Height), source, tint);
+                    quads++;
+                }
+            }
+        }
+    }
+}

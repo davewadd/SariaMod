@@ -1,0 +1,71 @@
+Eruption smoke and five-ember multibomb update, 2026-10-16
+
+Request:
+Randomize eruption shell smoke around the rings to remove rigid spokes. Replace the multibomb upgrade's immediate secondary explosions with five embers that pass through tiles, enlarge, and descend along rightward arcs across the eruption area. Restore tile collision near the eruption's original height only after the ember clears terrain, and erupt on a flight timeout otherwise.
+
+Implementation:
+- Explosion now calls SpawnScatteredRing for its existing four shell emissions. Each call uses a random phase and sector jitter, 10 percent speed variation, and up to 5 pixels of origin jitter. Particle counts, textures, decay, and the normal eruption's core disk remain unchanged. Other eruption types retain their previous ring patterns.
+- The upgrade emits exactly five EruptionClusterEmber projectiles at the eruption center after damage is calculated. The old five immediate Explosion3 spawns are removed. A synchronized launch latch prevents duplicate launches.
+- EruptionClusterEmber reuses Items/Ruby/Flame.png. No new mod image assets were created. It is separate from RovaEmber, so ordinary embers, beam embers, and heated-tile populations retain their behavior.
+- The launch velocities return to the eruption height after 80 ticks at horizontal offsets -360, -180, 0, 180, and 360 pixels. All five travel rightward at that point. Their overlapping 450-pixel Explosion3 diameters cover the surrounding area.
+- Embers rise approximately 256 pixels, grow to 1.9 times their initial scale during descent, and update their actual body size with the scale. Tile collision remains off until descent reaches 56 pixels above the original eruption height and the full body is clear of solid tiles. An embedded ember continues until it emerges; the 180-tick lifetime guarantees an eventual eruption.
+- Descending enemy contact or tile impact invokes the same once-only death explosion as timeout. Contact itself causes no extra damage; the Explosion3 deals the existing one-fifth multibomb damage share. The shared ember marker keeps that damage from being recalculated or divided a second time, and preserves independent smoke visuals.
+- Projectile phase and collision status synchronize. Owners create the five embers and their blasts; observers do not duplicate them. Added the new ember to the existing Saria fire warmth classification.
+
+Validation:
+- Cached dependency restore succeeded.
+- Staged dotnet build SariaMod.csproj --no-restore succeeded: 0 errors, 116 existing warnings.
+- Tests/EruptionClusterRuntimeHarness.csproj passed 37 checks. Covers exact burst count, upgrade gate, damage, network latch and authority, five trajectories, growth, terrain rearming, native tile collision, enemy contact, once-only death, embedded timeout, independent smoke, angular smoke distribution, and FNA rendering with the existing textures.
+- Tests/RubySeekerRuntimeHarness.csproj passed all 38 existing checks after the shared Explosion serialization change.
+- Inspected actual renderer captures in Performance/Temporary/Reports/EruptionCluster/SmokeAt16And40Ticks.png and FiveEmberArcs.png. These are temporary diagnostics and are excluded from the mod package.
+- Removed the previous RubySeeker build/test log files. The regression harness and durable learning notes remain.
+- No live in-game session was performed. Manual checks still needed: eruption in open terrain, under a roof, inside a thick tile area, and with enemies on each side of the original eruption.
+
+Package:
+- Staged SHA256: 04AEB25B9698FFD3A3DFB033FF7A6F0F90DB9652A5A49A5505FB77FFEBBB324E
+- Previous installed SHA256: A28ABED8455C6282B8BAADE0050234373F864CFDF0DF23550D414452D2D0E69A
+- Verified previous-package backup: Performance/Temporary/Builds/EruptionCluster/BeforeUpdate-A28ABED8455C.tmod
+- Installed after the user confirmed the game was closed. Verified the installed package matches staged SHA256 04AEB25B9698FFD3A3DFB033FF7A6F0F90DB9652A5A49A5505FB77FFEBBB324E.
+
+Meteor and manual-target refinement, 2026-10-16
+
+User feedback on the first version:
+- Fixed 80-tick, 256-pixel arcs made the five embers too low and uniform. The tiny single Flame sprite did not match the existing moving fire projectile.
+- Reaching a manual seeker marker caused an immediate eruption.
+- The base eruption should sound heavier and lower pitched.
+
+Changes:
+- Manual guide commands now explicitly disable arrival detonation. The seeker stops at the safe assigned point and accepts further commands. Automatic wall-side blast commands, physical tile/enemy impact, and the existing 200-tick expiry retain their explosion paths. Saria passes the mode for both new and existing seekers, and the mode synchronizes over the network.
+- The owner shuffles five return-time slots. Each ember gets 150-263 ticks of flight to its original height, a randomized 1200-1900-pixel ascent when world headroom permits, jitter within its landing band, and an individual rightward descent speed. The previous fixed 80-tick solution is replaced rather than retuned.
+- Ascent height is limited by world headroom, horizontal travel stays inside the world, and descent near the bottom boundary erupts before leaving it. The flight timeout is now 420 ticks. Enlarging during descent, clear-body tile-collision rearming near the original eruption height, once-only death explosions, and one-fifth damage remain intact. Swept enemy checks cover fast downward movement between updates.
+- Reused the existing Flame moving renderer by extracting its unchanged layer drawing into a shared method. Meteors now draw the full Flame sprite and its existing clustered layers instead of shrinking the sprite to 18 pixels. The existing drawing budget still applies to extra layers; the core sprite remains visible if that budget runs out. No new mod textures or audio assets were created.
+- Base Explosion uses the existing Bomb sound at pitch -0.45 and its existing Item116 accent at pitch -0.35. A shared sound resolver applies these settings to local and remote playback. Explosion2, Explosion3, and ice sounds retain their previous settings.
+
+Verification:
+- Cached restore and staged build passed, 0 errors and 116 existing warnings.
+- EruptionClusterRuntimeHarness: 46 checks passed. Includes randomized heights/landing times, both-side coverage, near-space/world-edge containment, native tile collision, swept enemy contact, exact damage, network state, independent smoke, shared sound settings, and actual FNA sprite rendering.
+- RubySeekerRuntimeHarness: 47 checks passed. Includes manual-marker waiting, subsequent steering, waiting-mode synchronization, switching to an automatic blast command, and normal collision/expiry behavior.
+- Initial harness rerun found two fixture issues: GameUpdateCount has no setter (use the existing _gameUpdateCount fixture field), and the expiry test left a previous explosion active, triggering the existing one-explosion limit. Corrected the fixtures; no gameplay changes were needed for these failures.
+- Inspected Performance/Temporary/Reports/EruptionCluster/FiveEmberArcs.png, rendered from the actual Flame artwork and trajectory code. Current diagnostics stay under Performance/Temporary; they are excluded from the mod package.
+- No live gameplay or audio audition performed.
+
+Installation:
+- Installed package was unlocked.
+- Previous installed package backed up and hash verified at Performance/Temporary/Builds/EruptionCluster/BeforeMeteorRefinement-F7E856489DAF.tmod.
+- Installed and verified SHA256 D48976046BA5F9DA5CE859D1BD9BE486A728147F6F867F6685627BE65F215F5F in tModLoader-1.4.3/Mods/SariaMod.tmod.
+
+Short meteor flames and timing/pitch adjustment, 2026-10-16
+
+- Each EruptionClusterEmber now leaves one existing Flame projectile when it erupts, alongside its unchanged Explosion3. The flame starts at the meteor's location with a small downward velocity and uses normal Flame terrain, damage, extinguishing, and rendering behavior. It respects the existing per-owner flame cap and skips creation when its body would be embedded in solid tiles. The owner-only, once-only death path prevents duplicate flames.
+- Flame ai[1] = -1 selects a 480-update lifetime. With extraUpdates = 1 this lasts four seconds. The existing 1500/2250-update lifetimes stay unchanged for normal/sparse flames. Existing lifetime synchronization includes elapsed time, and the first-update configuration does not reset it after grounding or synchronization.
+- Meteor return time is 90 percent of the preceding version: 135-237 ticks instead of 150-263. Height, landing variation, five shuffled arrival slots, and world boundaries remain intact; the ballistic calculation uses the shorter duration.
+- Raised the base eruption's Bomb pitch from -0.45 to -0.35 and its Item116 accent from -0.35 to -0.25. Shared sound resolution applies the same values to local and remote playback.
+- Confirmed the existing manual-marker waiting behavior and physical tile-impact detonation remain separate. Added a regression check exercising both behaviors on the same manually guided seeker; no additional guidance code change was necessary.
+
+Validation and installation:
+- Cached restore and staged build passed with 0 errors and 116 existing warnings.
+- EruptionClusterRuntimeHarness passed 54 checks, including five short-lived flame spawns, no duplicate death spawns, preserved normal/sparse lifetimes, elapsed-lifetime synchronization, flame population cap, earlier varied flight, terrain/enemy contacts, world bounds, damage, sound values, and actual sprite rendering.
+- RubySeekerRuntimeHarness passed 49 checks, including waiting at the marker followed by exactly one detonation on tile collision.
+- No live gameplay or audio audition performed. No images or audio assets were added to the mod.
+- Installed package was unlocked. Backed up the previous package at Performance/Temporary/Builds/EruptionCluster/BeforeShortFlames-D2F0A05828DA.tmod.
+- Installed and verified SHA256 ADE9B680BECB1068A53009EC1942BC01BD19260B8D7B51C6CF14180C717EA0BA in tModLoader-1.4.3/Mods/SariaMod.tmod.

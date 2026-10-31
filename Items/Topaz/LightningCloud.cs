@@ -1,6 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using SariaMod.Buffs;
+using SariaMod.Items.Strange;
 using SariaMod.Dusts;
 using System;
 using System.Collections.Generic;
@@ -11,6 +11,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 namespace SariaMod.Items.Topaz
 {
+    [SariaSentry("Thundercloud", "SariaMod/Items/Topaz/LightningCloud", 4, MarkerColor = SariaSentryMarkerColor.Electric)]
     public class LightningCloud : ModProjectile
     {
         private int Find;
@@ -31,10 +32,10 @@ namespace SariaMod.Items.Topaz
         public override void ReceiveExtraAI(BinaryReader reader)
         {
             Find = (int)reader.ReadInt32();
-            Rotation = (int)reader.ReadInt32();
+            Rotation = reader.ReadSingle();
             Shoottime = (int)reader.ReadInt32();
-            Rotation2 = (int)reader.ReadInt32();
-            Soundtimer = (int)reader.ReadInt32();
+            Rotation2 = reader.ReadSingle();
+            Soundtimer = reader.ReadSingle();
             soundcheck = (bool)reader.ReadBoolean();
         }
         public override void SetStaticDefaults()
@@ -54,6 +55,7 @@ namespace SariaMod.Items.Topaz
             base.Projectile.penetrate = 1;
             base.Projectile.timeLeft = 5000;
             base.Projectile.ignoreWater = true;
+            base.Projectile.netImportant = true;
             base.Projectile.usesLocalNPCImmunity = true;
             base.Projectile.localNPCHitCooldown = 4;
         }
@@ -67,11 +69,14 @@ namespace SariaMod.Items.Topaz
         }
         public override void AI()
         {
-            //Main.NewText(Count);
             Player player = Main.player[base.Projectile.owner];
+            if (!player.active || player.dead)
+            {
+                Projectile.Kill();
+                return;
+            }
+            Projectile.timeLeft = 4;
             Player player2 = Main.LocalPlayer;
-            Projectile mother = Main.projectile[(int)base.Projectile.ai[1]];
-            ///Main.NewText(Find);
             if (Soundtimer > 0)
             {
                 Soundtimer--;
@@ -84,14 +89,6 @@ namespace SariaMod.Items.Topaz
             {
                 SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Rain") ,Projectile.Center);
                 Soundtimer = 110;
-            }
-            if (player.HasBuff(ModContent.BuffType<ThunderCloudBuff>()))
-            {
-                Projectile.timeLeft = 4;
-            }
-            if (!player.HasBuff(ModContent.BuffType<ThunderCloudBuff>()) && Main.myPlayer == Projectile.owner)
-            {
-                Projectile.Kill();
             }
             if (!soundcheck)
             {
@@ -283,7 +280,7 @@ namespace SariaMod.Items.Topaz
                     Shoottime++;
                 }
                 float between3 = Vector2.Distance(Projectile.Center, player2.Center);
-                if (Shoottime >= 250 && foundTarget)
+                if (Shoottime >= 250 && foundTarget && Main.myPlayer == Projectile.owner)
                 {
                     int head2 = -1;
                     for (int i = 0; i < Main.maxProjectiles; i++)

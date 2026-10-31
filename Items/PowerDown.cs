@@ -22,7 +22,6 @@ namespace SariaMod.Items
             Main.projFrames[base.Projectile.type] = 1;
             ProjectileID.Sets.MinionShot[base.Projectile.type] = true;
         }
-        private const int sphereRadius = 1;
         public override void SetDefaults()
         {
             base.Projectile.width = 20;
@@ -75,12 +74,6 @@ namespace SariaMod.Items
         {
             Player player = Main.player[Projectile.owner];
             float speed = 2;
-            if (Projectile.ai[0] != SuppressDustFlag && Main.rand.NextBool())
-            {
-                float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius * sphereRadius));
-                double angle = Main.rand.NextDouble() * 5.0 * Math.PI;
-                Dust.NewDust(new Vector2(Projectile.Center.X + radius * (float)Math.Cos(angle), (Projectile.Center.Y + 34) + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Powerdowndust>(), 0f, 0f, 0, default(Color), 1.5f);
-            }//end of dust stuff
             Vector2 idlePosition = player.Center;
             idlePosition.Y = 80f;
             Vector2 vectorToIdlePosition = idlePosition - Projectile.Center;

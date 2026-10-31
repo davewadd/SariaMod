@@ -93,7 +93,7 @@ namespace SariaMod.Items.Strange
                 {
                     float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius * sphereRadius));
                     double angle = Main.rand.NextDouble() * 2.0 * Math.PI;
-                    Dust.NewDust(new Vector2(Projectile.Center.X + radius * (float)Math.Cos(angle), Projectile.Center.Y + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Psychic>(), 0f, 0f, 0, default(Color), 1.5f);
+                    Dust.NewDust(new Vector2(Projectile.Center.X + radius * (float)Math.Cos(angle), Projectile.Center.Y + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<global::SariaMod.Dusts.Psychic>(), 0f, 0f, 0, default(Color), 1.5f);
                 }
             }
             if (Projectile.timeLeft < 400)
@@ -102,7 +102,7 @@ namespace SariaMod.Items.Strange
                 {
                     float radius = (float)Math.Sqrt(Main.rand.Next(sphereRadius * sphereRadius));
                     double angle = Main.rand.NextDouble() * 2.0 * Math.PI;
-                    Dust.NewDust(new Vector2(Projectile.Center.X + radius * (float)Math.Cos(angle), Projectile.Center.Y + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<Psychic>(), 0f, 0f, 0, default(Color), 1.5f);
+                    Dust.NewDust(new Vector2(Projectile.Center.X + radius * (float)Math.Cos(angle), Projectile.Center.Y + radius * (float)Math.Sin(angle)), 0, 0, ModContent.DustType<global::SariaMod.Dusts.Psychic>(), 0f, 0f, 0, default(Color), 1.5f);
                 }
             }
             if (Projectile.timeLeft >= 400)

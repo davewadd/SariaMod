@@ -1,0 +1,120 @@
+Testing Staff test Saria (2026-10-30)
+=====================================
+
+Purpose
+-------
+Place many temporary Sarias to test multiplayer behaviour and load. First row
+of the Testing Staff list ("Test Saria").
+
+How it works
+------------
+- A test Saria is a normal Saria projectile owned by one player. That player's
+  game runs her, and her level, upgrades and damage come from that player
+  (damage = the player's own HealBall damage, the same start value as a summon).
+- Single player: she belongs to you.
+- Multiplayer: the options panel has a "Attached to" < name > button that cycles
+  through active players. The staff user sends packet 29 to the server, the
+  server checks the sender holds the Testing Staff and passes the request to
+  the attached player's game, and that game spawns her as its own projectile.
+  (The server makes any client-sent projectile belong to the sender, so the
+  attached player's game has to be the one that spawns her.)
+- She is marked by the spawn source EntitySource_Misc("TestingStaffSaria" or
+  "TestingStaffSaria:Attack") in OnSpawn, before the first sync, and the flag,
+  mode and anchor are sent at the end of Saria ExtraAI.
+
+What is different from a normal Saria
+-------------------------------------
+- Stays at the spot where she was placed (PostAI pins her every tick on every
+  machine).
+- Attack mode: attacks enemies within 800 px of her spot without the owner
+  holding HealBall. Still mode: never starts attacks.
+- Ignores the owner's HealBall clicks (no charging, form wheel or charge markers),
+  so the owner's real Saria keeps sole control.
+- Needs no SariaBuff and takes no summon slots; never weakened by slot capacity.
+- Ignored by SariaTeamCapSystem (never admitted, counted or rejected), by
+  FairyPlayer.TryGetOwnedSaria, by HealBall/HealBallProjectile summoning and by
+  SariaBuff (Saria.CountRealSarias). So she never blocks or replaces the real
+  Saria and test Sarias never limit each other.
+- Does not create a second HealCursor on her first tick. If her owner has no
+  HealCursor at all, the existing fallback still makes one.
+- "Remove all test Sarias": each game kills the test Sarias it owns (normal
+  projectile kill sync). Single player kills all.
+
+Kept the same on purpose ("normal stuff happens")
+-------------------------------------------------
+- XP, mood, interactions, PowerUp/Ztarget helpers, sounds, kill effects.
+- Saria-wide searches that take "the first Saria of this owner" may find a test
+  Saria (for example the Testing Staff Psychic preview's mother link).
+
+Pet flag removed (2026-10-30)
+-----------------------------
+- Saria was flagged Main.projPet = true. She is not a pet, so the flag was
+  removed from Saria.SetStaticDefaults.
+- That flag was the only reason her MinionContactDamage rule ran (tModLoader
+  reads MinionContactDamage for pet projectiles only). The same rule (touch
+  damage only while awake and an enemy is within 500 px) now lives in
+  CanHitNPC, with the 500 px search done once per tick because CanHitNPC is
+  called for every NPC.
+- The Testing Staff still maps the Test Saria row to ColdWaveCenter for
+  Item.shoot and spawns her in TestingStaff.Shoot, because the attached player's
+  game has to be the one that spawns her.
+
+Files
+-----
+Items/Strange/Saria.TestSpawn.cs            flag, PostAI pin, sync, counts, spawn/kill
+Items/Strange/TestingStaffSariaOptions.cs   mode and attached player (local, not saved)
+Items/Strange/TestingStaffUIPanel.Saria.cs  options panel
+Netcode/TestSariaNetworking.cs              packet 29 (registered in SariaMod.cs,
+                                            NetworkProfiler.cs, PacketSchema.cs)
+Edited: Saria.cs (OnSpawn), Saria.AI.cs, Saria.SummonCapacity.cs,
+Netcode/Saria.NetSync.cs, SariaTeamCapSystem.cs, FairyPlayer.cs, HealBall.cs,
+HealBallProjectile.cs, SariaBuff.cs, TestingStaff.cs, TestingStaffUISystem.cs,
+TestingStaffUIPanel.PsychicField.cs, Tests/TestingStaffCountRuntimeTests.cs.
+
+Modes, movement and animation (2026-10-30, after first test)
+------------------------------------------------------------
+- Three modes (TestSariaMode): Sentry attacks on her own; Attack attacks like a
+  normal Saria while her owner holds HealBall; Stand never attacks. The first
+  "Attack" mode still waited for HealBall because Saria.AI sets
+  CantAttackTimer = 100 every tick while the owner is not holding it; Sentry
+  skips that gate. Mode is sent as one byte (spawn source, ExtraAI, packet 29).
+- Pinned test Sarias played run/fly animations because the animation block runs
+  in AI before PostAI zeroes velocity, so it saw one steering step toward the
+  player. Fix: test Sarias use the Training Dimension movement pause
+  (trainingMovementPaused), their idle position is their anchor with distance 0,
+  their follow trail targets the anchor, Link Cable follow ignores them, and
+  they do not eat the owner's food signals (FrozenYogurtSignal/Competitivetime).
+  UpdateAttackFacing treats them as stationary so Sentry faces targets.
+- They hover where placed (tileCollide is false and PostAI pins them).
+
+Run vs fly animation (all Sarias)
+---------------------------------
+Walking (36-39), running (40-42) and rising (40-42) were separate ifs in the
+owner animation block. Rising with small sideways speed ran walking then rising
+in the same step: walking wrapped the frame to 36-39, rising forced it back to
+40 and replayed the Fly sound, so she looked frozen on frame 40. Now
+walking -> else running -> else rising, so walking/running wins. The original
+branches are kept (the Oct 7 unified locomotion rewrite stays rolled back).
+
+Test Saria review follow-ups
+----------------------------
+- Test Sarias skip the idle frame-18 heal (they now idle
+  and would heal the owner from anywhere); Sentry mode counts as holding
+  HealBall inside SariaAttacks too (real ice barrier, frame-45 water shot).
+  The low-health emergency heal (below 25% life) is unchanged for all Sarias.
+
+Follow mode (2026-10-30)
+------------------------
+- Fourth mode, Follow: not pinned. She follows her owner like a normal Saria
+  (movement, pathfinding, far teleport, attacks while the owner holds HealBall)
+  to reproduce real load. Her idle spot is the normal one moved back along the
+  owner's facing by TestFollowSpacing (48 px) x (slot + 1), so several form a
+  line behind the owner.
+- Slot: the first free place among the owner's Follow test Sarias, picked once
+  at spawn (one projectile scan) and sent in ExtraAI after the anchor.
+- Pinned-only behaviour now uses IsPinnedTestSaria (movement pause, anchor idle,
+  anchor follow trail, anchor-centred targeting, stationary attack facing).
+- Still true for every test Saria, Follow included: ignores the owner's HealBall
+  clicks, the form wheel and Link Cable control/markers (UpdateLinkCableManualControl
+  returns early for test Sarias), skips food signals and the idle frame-18 heal,
+  needs no SariaBuff, takes no summon slots, ignored by the team cap.

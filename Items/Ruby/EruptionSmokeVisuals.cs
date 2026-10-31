@@ -36,10 +36,13 @@ namespace SariaMod.Items.Ruby
             public int Alpha;
             public EruptionSmokeKind Kind;
             public bool Active;
+            public bool UsesGlobalBudget;
         }
 
         private readonly List<SmokePuff> smokePuffs;
         private readonly int maximumPuffs;
+        internal bool Independent { get; set; }
+        internal int FadeStep { get; set; } = 2;
 
         public EruptionSmokeVisuals(int maximumPuffs)
         {
@@ -55,13 +58,14 @@ namespace SariaMod.Items.Ruby
             }
 
             RemoveInactiveLocalPuffs();
+            if (Independent && smokePuffs.Count >= maximumPuffs) return;
             while (smokePuffs.Count >= maximumPuffs)
             {
                 Deactivate(smokePuffs[0]);
                 smokePuffs.RemoveAt(0);
             }
 
-            MakeRoomInGlobalBudget();
+            if (!Independent) MakeRoomInGlobalBudget();
             SmokePuff smokePuff = new SmokePuff
             {
                 Position = position,
@@ -69,11 +73,15 @@ namespace SariaMod.Items.Ruby
                 Scale = 0.5f,
                 Alpha = 0,
                 Kind = kind,
-                Active = true
+                Active = true,
+                UsesGlobalBudget = !Independent
             };
             smokePuffs.Add(smokePuff);
-            globalPuffOrder.Enqueue(smokePuff);
-            globalActivePuffCount++;
+            if (smokePuff.UsesGlobalBudget)
+            {
+                globalPuffOrder.Enqueue(smokePuff);
+                globalActivePuffCount++;
+            }
         }
 
         public static Vector2 CreateDustLikeVelocity()
@@ -108,6 +116,15 @@ namespace SariaMod.Items.Ruby
             float radiusProgress = (radialIndex + 0.5f) / sampleCount;
             float angle = rotationOffset + sampleIndex * GoldenAngle;
             return Vector2.UnitX.RotatedBy(angle) * ((float)System.Math.Sqrt(radiusProgress) * radius);
+        }
+
+        public void SpawnScatteredRing(Vector2 position, float speed, EruptionSmokeKind kind, int count)
+        {
+            if (Main.dedServ || count <= 0) return;
+            // A fresh phase plus a random position within each sector keeps
+            // full-circle coverage without repeating radial spokes each tick.
+            SpawnEvenRing(position, speed, kind, count, Main.rand.NextFloat(MathHelper.TwoPi),
+                MathHelper.Pi / count, 0.10f, 5f);
         }
 
         public void SpawnEvenRing(
@@ -157,7 +174,7 @@ namespace SariaMod.Items.Ruby
                 smokePuff.Position += smokePuff.Velocity;
                 smokePuff.Velocity *= 0.98f;
                 smokePuff.Scale *= 1.01f;
-                smokePuff.Alpha += 2;
+                smokePuff.Alpha += FadeStep;
 
                 if (smokePuff.Alpha >= 256)
                 {
@@ -289,7 +306,8 @@ namespace SariaMod.Items.Ruby
             }
 
             smokePuff.Active = false;
-            globalActivePuffCount = System.Math.Max(0, globalActivePuffCount - 1);
+            if (smokePuff.UsesGlobalBudget)
+                globalActivePuffCount = System.Math.Max(0, globalActivePuffCount - 1);
         }
 
         private static void RemoveInactiveGlobalQueueHead()

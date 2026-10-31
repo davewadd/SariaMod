@@ -140,7 +140,7 @@ namespace SariaMod.Items.Bands
                 : ModContent.ProjectileType<LongshotProjectile>();
             string bodyTexturePath = useMaxShot
                 ? "SariaMod/Items/Bands/MaxShotBody"
-                : "SariaMod/Items/Bands/LongShotBody";
+                : "SariaMod/Items/Bands/LongshotBody";
 
             Texture2D bodyTexture = ModContent.Request<Texture2D>(bodyTexturePath).Value;
             Texture2D hookTexture = ModContent.Request<Texture2D>("SariaMod/Items/Bands/HookshotHook").Value;
@@ -223,7 +223,7 @@ namespace SariaMod.Items.Bands
         protected override int TimeoutFrames => 480; // 8 seconds
         protected override int CombatDamage => 100; // Item damage for dash hitbox (double hookshot)
         protected override int DashHitboxType => ModContent.ProjectileType<LongshotDashHitbox>();
-        protected override String BodyTexturePath => "SariaMod/Items/Bands/LongShotBody";
+        protected override String BodyTexturePath => "SariaMod/Items/Bands/LongshotBody";
         protected override bool LaunchEnemyOnSuccess => true; // Launches enemies upward
 
         public override void SetStaticDefaults()

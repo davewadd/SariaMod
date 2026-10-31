@@ -1,0 +1,46 @@
+Psychic cast dust shapes, 2026-10-25
+
+Scope confirmed by the user: procedural/light-generated shapes only. The
+actual sprite-based Psychic attack and head aura keep their existing art.
+The same head/arm/hand/leg cast effects also apply to charged Psychic releases,
+only for form 0. Holding charge does not repeatedly trigger these cast effects.
+
+The arm rings previously switched to world-space flight when leaving the wrist,
+before the final hand cluster released. They now carry the caster's translation
+through that formation, including movement and draw-pose offsets after AI.
+At the original hand release point they finish independently in world space.
+The existing three rings gather into wider, differently tilted intersecting
+loops with a soft dust center, following Psychic launch example.mp4. Release
+distance, glide, cast pacing, fade duration, gameplay and sounds are unchanged.
+
+Procedural rings use saved outlines of 48 to 256 points selected by size.
+Growth increases internal sample density without allocating another native dust
+slot. Rim, faint cylindrical light, center glow and echoes remain part of the
+same carrier and existing front/back passes. Cylinder light now uses the existing
+Psychic dust glyph, centered for the half-texel offset in its source frame.
+Locator lightning and triangle shapes already store their internal points in
+one native dust each; verified their actual updates and exit behavior unchanged.
+No new image assets were added. Native GPU captures remain temporary records.
+
+Validation: staged full rebuild and package succeeded with 0 errors (116 existing
+warnings). 3049 Psychic runtime assertions, 659 native GPU ring/head/pellet checks,
+and 2369 baseline attack/charging-arm GPU checks passed. Motion tests include
+both facings, rotation/scale, fast ascent/descent/diagonal movement, post-AI draw
+offsets, final detachment, charged release, and expiry. Dust tests cover shared
+back/front carriers, slot reuse, owner loss, full growing outlines and fading.
+Draw checks found zero steady managed allocations; a small half-ring's geometry
+took about 0.0082 ms in the local harness. This is not a live-world FPS measurement.
+
+Render investigation: the first dust cylinder was uneven because the source
+glyph's bright cross is off-center. Corrected its origin, then calibrated the
+stretch to retain light fading on both sides. An incremental build retained the
+old stretch constant despite edited source. A method-body check exposed the
+stale assembly; a full rebuild with shared compilation disabled corrected it.
+Removed the temporary method dump and redundant cylinder diagnostic capture.
+
+Sources, pre-update package and build/check logs:
+Performance/Temporary/Builds/PsychicCastShapes
+Updated native render contact sheet:
+Performance/Temporary/Reports/PsychicCastSpriteReferences/ArmLoopPreview.png
+Installed package SHA256:
+6EF79B03958A64B9033D8749A5B076DC788C8444C8B419CDBEAFEDD6F7B84481

@@ -1,0 +1,60 @@
+October 18, 2026
+
+Requested changes: generous manual Psychic selection, collateral as part of
+the base attack, and the approved atom-style pellet orbit with independent
+depth for each tail section and dust triangle.
+
+Manual casts acquire eligible enemies up to 120 pixels from the aim point
+to their hitbox, previously 42 pixels. Directly overlapping hitboxes win,
+then nearest hitbox, then nearest center for ties. Automatic fallback keeps
+its previous radius and nearest-center preference. Miss behavior, attack
+timing, sounds, damage, and the actual burst hitbox remain unchanged.
+
+The base burst now lifts and hits adjacent eligible enemies without requiring
+SariaUpgrade6. The existing boss lift exception and one-hit guard remain.
+Additional victims still contribute one pellet each, subject to the existing
+ten-pellet limit; SariaUpgrade5 still changes the starting batch from 3 to 5.
+The old upgrade bit stays in character saves and network progression data
+for compatibility. No replacement upgrade was invented.
+
+Settled pellets gathered around Saria use three projected oval planes at
+0, -60 and +60 degrees. Major radii are 58, 61 and 56 pixels, minor radius
+18 pixels. A revolution takes 288 ticks (4.8 seconds), matching the proposal.
+Slot assignments stay stable as other pellets fire and synchronize with
+the group's orbit rotation. Entry blends over twelve ticks. Incoming groups
+at enemies and cursor-centered waiting groups retain their prior movement.
+Shooting, recall, reserves, grouping, damage and sounds retain their logic.
+
+Client-side orbit history stores a world position and depth per sample.
+The existing Locator tail colors, bands and taper form the geometry, split
+at actual zero-depth crossings. Each segment is submitted to exactly one
+body pass. The current projectile center anchors the tail even after engine
+movement. Launch retains old rear samples until their history drains; the
+head crossing never switches the complete tail at once. Front drawing is
+after the body, charging arms, eating/sleep poses and body status overlays.
+
+The approved sparse orbit triangles use Terraria's existing type-267 dust
+texture and the Locator's green/cyan/purple colors. Their individual phases
+control depth independently of their pellets. Per-Saria fixed pools and
+41-tick expiration prevent accumulation. Existing flight dust still uses
+its normal emitter. One flush per body pass handles all active orbit tails,
+with shared reusable geometry buffers and no new mod image assets.
+
+Verification:
+- Mod build: zero errors, 116 existing warnings.
+- Psychic runtime harness: 1,055 assertions, including native collateral
+  damage with the old flag off/on, manual hitbox preference, original narrow
+  fallback, stable orbit slots, network round-trips, flight/recall and sounds.
+- Native GPU harness: 1,675 checks, including exact crossing cuts, no gaps
+  or duplicated tail sections, a front head retaining rear history, actual
+  projectile movement keeping its tail connected, complete cleanup, and
+  zero steady managed drawing allocations for six heads/tails/triangle dust.
+- Actual renderer frames inspected and encoded as ImplementedPelletOrbits.gif
+  under Performance/Temporary/Reports/PsychicManualOrbit.
+- Live in-game appearance and multiplayer play have not been observed.
+
+Build package: Performance/Temporary/Builds/PsychicManualOrbit/
+  tModLoader-1.4.3/Mods/SariaMod.tmod
+Installed and SHA256-verified:
+900E1C63EC256F5C2F84CA47C7CDAC6CED248FEEAA4795333B8C1ED8DAAD7DF6
+Previous installed package backed up as Previous-SariaMod.tmod in the build folder.

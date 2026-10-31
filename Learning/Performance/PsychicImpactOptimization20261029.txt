@@ -1,0 +1,153 @@
+Psychic impact performance checkpoint, October 29, 2026
+
+This is an interim checkpoint. The requested combined acceptance scene is still
+12 fields, four banks of maximum spirits, three Sarias, 200 enemies and about
+200 other projectiles, including moving and retiring fields. No full-game pass
+has been established. The 90-percent-enclosed gap extension, pink terrain visual
+verification and remaining stream-state checks are still outstanding.
+
+The user's 14:32 recording showed 12 fields and 240 reserves, zero or one Saria,
+and usually few other projectiles. Impact bursts had roughly 195-196 effects.
+All 236 impact-heavy frames had fresh simulation updates. Impact drawing was
+4.3895 ms median, 4.733 ms p95, 6.186 ms maximum. Death processing and other
+particles also contributed; the visual change does not claim to fix all deaths.
+
+LocatorHitVisual now admits at most three animations within 192 world pixels
+of each admitted impact. Different areas retain independent allowances. A fixed
+registry counts local and replicated remote effects and checks every affected
+neighbor's capacity. Native cosmetic carriers remain for unchanged replication
+and first-update sound requests. Damaging LocatorSmall and all actual hit,
+damage, XP, mana, debuff and shard branches remain outside this limit.
+
+Each accepted animation uses two single-carrier hexagon dust shapes and at
+most one four-segment composite lightning dust. Lightning changes on updates
+1, 21 and 41; drawing no longer generates bolts. Effects expire after the
+existing 60-tick lifetime. No new image assets were created. The original
+presentation survives as the excluded Tests/LocatorHitVisualReference.cs.
+
+Generation-checked handles prevent an expired hexagon handle from moving a
+new bolt that reuses its dust slot. Exact inactive ownership is released too.
+Impact-only zoom bounds retain world point positions while clamping the native
+dust carrier into Terraria's unzoomed admission/draw bounds. Existing ordinary
+triangle and lightning behavior remains unchanged. Impact point lights are
+replaced by the existing center light; ordinary dust light behavior is retained.
+
+Validation records: Performance/Temporary/Reports/PsychicFieldProfiles20261029.
+ImpactNativeFinal.log: 3448 checks, actual native Dust.UpdateDust and Main.DrawDust,
+local/remote cap, neighboring-area limits, expiry, slot reuse, dedicated server,
+all 200 original sound requests and visible lower edges at zoom 0.3.
+Warm clustered burst: update 0.017 ms and draw about 0.042 ms versus old update
+0.054 ms and draw 4.058 ms. Warm dispersed 200 effects, all admitted: update
+0.295 ms and draw 0.937 ms versus old update 0.054 ms and draw 4.188 ms.
+These are component timings; sound and center-light enqueue are intercepted.
+Both compared paths use DOTNET_TieredCompilation=0, the same native GPU fixture,
+and unchanged engine assets. Do not equate them with full-frame gameplay.
+
+Startup costs are retained in the reports. An untouched synthetic first dust
+path took about 11 ms; warming existing helpers reduced it to about 5 ms.
+Normal diagnostic-world initialization removes most startup allocations, but
+the new path's first invocation still measured about 5 ms in that probe.
+Repeated dense startup measured about 0.06 ms with 24 bytes; repeated dispersed
+startup measured about 2.95 ms with 24 bytes. Do not hide startup behind warm
+frame results or keep retrying priming without identifying a new initializer.
+
+ShapeRegressionFinal.log: 190963 existing composite point, light, pixel, random,
+lifecycle and native dust-slot checks passed. The old guidance allocation test
+showed variable first-batch allocation despite no allocation instructions in
+its ordinary reset/move path. A probe found a second identical batch at zero.
+The test now reports startup separately and requires three consecutive warm
+10000-update batches at exactly zero bytes. No production change was made to
+hide that bounded but unattributed runtime startup event.
+
+Enemy label drawing uses the native font directly, retaining current native
+shadow directions and exact digit placement. EnemyVisualRuntime.log: 24 exact
+images covering digits 1-6, fractional positions, zooms and changed shadows.
+200 labels: median CPU 0.6781 to 0.2005 ms, allocation 259200 to 0 bytes/frame.
+EnemyBuffRuntime.log: 3305 checks, including saturated five-debuff slots,
+packet-54 suppression only when native insertion is impossible, identical
+native replacement order and preserved ReApply for zero-time matching slots.
+
+Diagnostic blocker: three new timing calls needed global::SariaMod namespace
+qualification. A separate caught fingerprint warning read CatchType on finally
+and filter handlers; it now reads that property only for catch clauses. A test
+calls the IL fingerprint directly on catch/filter/finally methods, bypassing
+the fallback that otherwise concealed the defect.
+
+Profiler now distinguishes impact carriers, admitted animations and damaging
+small projectiles. Historical PsychicHitVisualsActive combines carrier and
+small-projectile totals; never interpret it as the new visual admission count.
+
+Interim package installed October 29 at 15:07 local time. Build: zero errors,
+116 existing warnings. DLL SHA256:
+54D60052C76A31D3F1779B61B70D064535F48DC02A4152C60BBCEA6494E45163
+Package SHA256:
+45C56C3D25553634274EBEAB8F25F5E4BABBDE12251676C20E4D49ADAF83B257
+The installed package was checked against the tested DLL and rendered shader.
+No game screen was captured this turn and no newly installed in-game run has
+yet been observed. No branch changes, commits or pushes were made.
+
+Final impact checkpoint, 15:23 local time
+
+The remaining stream-state checks are now complete. StreamStateVerified.log
+passes 3354 runtime checks, including zero/one/two prior vertex bindings,
+nonzero vertex offsets and instance frequency, resident indexed drawing after
+the stream without rebinding, distinct consecutive uploads without readback,
+both capacity-overflow and exact-capacity boundaries, disposal of either
+buffer, and failure/recovery. Native wrapper detouring initially did not reach
+the intended failure, so an excluded test IL hook injects at the exact draw
+instruction after uploads and binding. This exposed one production recovery
+defect: the catch now resets both offsets before rethrow, forcing Discard on
+the next submission. Existing finally restoration remains intact.
+
+EnemyVisualVerified.log adds a nonempty-image assertion to each of the 24
+exact comparisons. Updated component timings: native labels 0.6859 ms median,
+0.8224 ms p95, 259200 bytes/frame; direct font 0.1883 ms median, 0.2484 ms p95,
+zero warm allocation. This fixture is not a full-game frame benchmark.
+
+FinalImpactInstall.log: build succeeded, zero errors. The incremental package
+build emitted zero warnings; the preceding full source compile retained the
+existing warnings documented above. FinalImpactPackageVerification.log checks
+the exact packaged DLL and rendered shader. Final installed DLL SHA256:
+9271139DBEBA30013763164971BB2102D977248C526E5109FF86CEF1BB3B0630
+Final package SHA256:
+5E4323DCA65C81CE2CDE9B639EB1EBE31962EBCBE8D055E5908357252D391F46
+
+The user clarified that the slowdown changed or no longer happens the same
+way, not that attacks necessarily regressed. They will run the requested new
+capture when ready. No post-install game observation is claimed.
+
+Remaining broader work, not included in this checkpoint's completion claim:
+- Full moving/closing combined scene with 12 fields, maximum reserves,
+  three Sarias, 200 enemies and roughly 200 other projectiles.
+- Nearly enclosed 90-percent gap rule. Current code only fills closed holes.
+- Final pink heated-style visual verification and burial-cache parity matrix.
+
+Retained read-only design from Piccolo for the gap extension: keep original
+closed holes separate, never subdivide an oversized closed hole. Group exposed
+positive boundary arcs by their original outer loop. Candidate mouths join
+closest points of nonoverlapping circles in the same loop, rejecting segments
+touching third circles. Six connected circles permit at most ten candidates.
+Build all-candidate planar arrangement once, split crossings, label its atomic
+empty faces, and evaluate at most 1024 bridge masks with fixed-size dual-graph
+union-find. Disabled bridges merge faces; exterior components are excluded.
+Accept area <= half a circle and true arc length >= 9 * mouth length. Union
+accepted atomic faces and revalidate final connected regions against the same
+area/perimeter limits so overlapping candidates cannot evade them. Output must
+support line edges and multiple boundary loops with summed winding, rather
+than OR-ing inner exclusion loops. Reuse prepared geometry across gameplay,
+mesh, rim and crossing queries; do not repeat subset work per actor or tile.
+Required tests include multiple mouths, redundant interior bridges, threshold
+boundaries, large closed holes, crossing candidates, team separation and motion.
+
+Retained pink review: current material already uses molten pigment and native
+relief. Screenshot501 predates its newest shared-vertex changes. Averaging
+leaves nonzero edge vertices beside omitted depth3/air cells; native frost's
+minimum-of-contributing-cells edge/corner rule can soften within the permitted
+footprint. Assess with actual rendered comparisons before adding effects.
+Existing DustID.PinkTorch(242) and Extra91 soft glow are available if the
+requested heated-style surface band/particles still need them; do not invoke
+the heat manager's fixed orange emitters or alter heat/frost gameplay state.
+Burial parity matrix: all 256 chunk positions with each of 49 possible nearby
+openings, tile states/slopes/half blocks/platforms/actuation, world edges,
+T+29/T+30 expiry and clear, 513-chunk eviction, and partially loaded multiplayer
+sections. These tests and presentation additions remain pending.

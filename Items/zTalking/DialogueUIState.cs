@@ -1045,7 +1045,8 @@ namespace SariaMod.Items.zTalking
     {
         if (_currentNode == null) return;
 
-        SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/OptionSelect"), Main.LocalPlayer.Center);
+        // UI sound: no world position.
+        SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/OptionSelect"));
 
         // Special handling for Pending node: Clear the pending cutscene when the button is clicked
         if (_currentNode.LocationID == "Pending" && buttonIndex == 1)

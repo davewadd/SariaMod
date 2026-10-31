@@ -1,0 +1,92 @@
+Psychic pellet swarm, piece A, 2026-10-31
+=========================================
+
+What and why
+------------
+Fights with 200-600 barrier/staff pellets ran at 43-50 fps, CPU-bound
+(update ~6.5 ms, projectiles ~3.3 ms, draw ~10.5 ms; GPU only ~25-30%,
+recording 20261031-125425). Each pellet was a full Projectile with
+extraUpdates = 1: two whole vanilla Projectile.Update calls a tick (every
+GlobalProjectile hook, immunity loops, the Damage NPC loop, oldPos, netcode).
+Piece A moves governed pellets (Testing Staff Ordinary, barrier FieldExtra,
+PsychicBonus) into one struct-of-arrays system that runs them in one pass.
+
+Scope
+-----
+Single player only, and only for pellets spawned while DEBUG (left-click,
+PsychicPelletFastMode) is ON. A pellet keeps the mode it was spawned in.
+Multiplayer and DEBUG OFF use the old projectile path unchanged (piece B =
+multiplayer). Saria's attack pellets are NOT in the swarm and their code is
+untouched (user's rule: attack pellets stay separate).
+
+Files
+-----
+Items/Strange/PsychicPelletSwarm.cs           storage: fixed arrays, slot+generation handles, free list
+Items/Strange/PsychicPelletSwarm.Update.cs    the two updates per tick (same order as vanilla Update)
+Items/Strange/PsychicPelletSwarm.Hits.cs      swept hit test + the hit stand-in
+Items/Strange/PsychicPelletSwarmCarrier.cs    one local projectile that draws the swarm
+Items/Strange/LocatorPellet.Swarm.cs          LocatorPellet "stand-in" mode (hits and drawing)
+Effects/Saria/PsychicPelletSwarm.Draw.cs      draws each record through the existing flight batch
+Edited: LocatorPellet.cs, LocatorPelletFastPath.cs, LocatorPelletVisualBudget.cs,
+LocatorLightShapeVisuals.cs, LocatorShimmerVisuals.cs, PsychicPelletAccounts.cs,
+Netcode/PsychicPelletAuthority.cs, Performance/Calls/LocatorVisualDiagnostics.cs,
+PerformanceTypes.cs / PerformanceProfiler.cs (new counter "Swarm pellets"),
+Performance/Calls/PsychicPelletFastMode.cs (comment).
+
+How it works
+------------
+- Each tick runs the two old updates in vanilla's order: AI (recall, or the
+  ordinary flight: visuals, startup, separation, launch sound, target, field
+  orbit, homing), staff screen bounce, move, hit test for that update, history
+  push, timeLeft--. A hit in update 1 ends the pellet before update 2, as
+  before. Targets are searched with the same stagger rule (every update at 150
+  pellets or fewer).
+- Hits go through a hidden "stand-in" LocatorPellet Projectile (never in
+  Main.projectile, never spawned, whoAmI 1000) and vanilla Projectile.Damage(),
+  so damage, crits, knockback, buffs, XP, sounds and every hit hook still run.
+  It never calls Projectile.Kill (that would erase a real projectile's
+  identity entry); it reports the hit to the swarm record instead. All its
+  state is reset before each hit.
+- Accounts: swarm pellets commit in their own table (slot 1000 + swarm slot),
+  so the 105 / 1000 caps, the liveness check and recall credit all still work.
+- Drawing: one carrier projectile (not a pellet type, owned by the world so it
+  never pushes pellets, never culled) draws every visible record through the
+  unchanged TryDrawFlightPellet, with a second stand-in carrying the record's
+  position history.
+- Budgets: triangles/bolts use a swarm-keyed credit (AdmitSwarm), VisiblePellets
+  counts swarm pellets, sounds use the shared 4-per-tick cap.
+
+Ledger checks (Omega Shenron): no rejected idea came back; all invariants
+kept. Review (Whis): ready to build; one off-by-one in the swept hit test fixed.
+
+Deliberate behaviour changes (single player, DEBUG ON only)
+-----------------------------------------------------------
+- Hits test the whole path each update: a fast pellet can no longer skip a
+  small enemy, so slightly more hits land.
+- Swarm pellets draw together at the carrier's place in the projectile order.
+- Random-number order for triangle/lightning sparks changes (same amount).
+- Per-update and draw hooks (AI, PostAI, PreDraw) of this and other mods no
+  longer run on these pellets; hit hooks still do.
+- Swarm pellets no longer count as minions (they used to shift other minions'
+  line-up positions).
+- Old projectile pellets push swarm pellets, not the other way round.
+- A full 999 staff volley spawns all 999; the carrier uses one projectile slot.
+- Profiler: projectile counts drop while swarm pellets exist; see "Swarm
+  pellets". "Psychic pellet update" also times swarm hits.
+
+Known risks
+-----------
+- Not compiled or run when written.
+- Other mods' hit hooks see the stand-in (identity 0, whoAmI 1000) and their
+  per-instance state carries from one swarm hit to the next.
+- If all projectile slots are full the carrier cannot spawn: pellets still fly
+  and hit but are not drawn until a slot frees.
+
+How to test
+-----------
+Record with DEBUG ON, then the same with DEBUG OFF:
+1. Testing Staff 999 volley at a group of enemies.
+2. Barrier fight (pellets from barrier hits), including a recall with
+   psychic-source pellets (StoredPower should go up).
+3. Die mid-volley; leave and re-enter the world; toggle DEBUG mid-volley.
+Compare fps, update and projectile times, and "Swarm pellets".

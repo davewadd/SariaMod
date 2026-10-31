@@ -62,6 +62,10 @@ namespace SariaMod.Items.Strange
         // Per-projectile tracked opacity (survives charge → attack transition)
         private static readonly Dictionary<int, float> _eyeOpacity = new Dictionary<int, float>();
 
+        // Tracks the short barrier setup window so its startup glow can end
+        // immediately when the barrier finishes forming.
+        private static readonly Dictionary<int, bool> _flashBarrierSetupActive = new Dictionary<int, bool>();
+
         // Per-projectile trail movement factor (smoothly ramps 0→1 when moving, 1→0 when stopped)
         private static readonly Dictionary<int, float> _trailFade = new Dictionary<int, float>();
 
@@ -80,7 +84,7 @@ namespace SariaMod.Items.Strange
             if (Main.dedServ)
                 return;
 
-            _form7EyeMap = TextureColorSwap.LoadSwapMap("SariaMod/PsychicEyesForm7");
+            _form7EyeMap = TextureColorSwap.LoadSwapMap("SariaMod/Effects/Saria/Palettes/PsychicEyesForm7");
         }
 
         public override void Unload()
@@ -99,6 +103,7 @@ namespace SariaMod.Items.Strange
             _form7EyeMap = null;
 
             _eyeOpacity.Clear();
+            _flashBarrierSetupActive.Clear();
             _trailFade.Clear();
             _pulseTimer.Clear();
 
@@ -122,11 +127,11 @@ namespace SariaMod.Items.Strange
         /// Call once per tick from AI to update the eye overlay opacity.
         /// During charging: fades in over <see cref="FadeInTicks"/>.
         /// During attacks (frames 44-55): rapid fade-in over <see cref="AttackFadeInTicks"/>.
-        /// During flash barrier cooldown: holds at full opacity.
-        /// After activity ends: fades out over <see cref="FadeOutTicks"/> (~4 seconds).
+        /// During flash barrier setup: holds at full opacity, then ends when the
+        /// barrier finishes forming. Other psychic activity fades out normally.
         /// Forms 6 and 7 (Transform 5/6) are completely excluded.
         /// </summary>
-        public static void UpdateOpacity(Projectile projectile, int channelState, int transform, bool flashCooldownActive = false)
+        public static void UpdateOpacity(Projectile projectile, int channelState, int transform, bool flashBarrierSetupActive = false)
         {
             int id = projectile.whoAmI;
 
@@ -134,11 +139,18 @@ namespace SariaMod.Items.Strange
                 current = 0f;
 
             bool isAttacking = projectile.frame >= 44 && projectile.frame <= 55;
+            bool setupJustFinished = _flashBarrierSetupActive.TryGetValue(id, out bool wasSetupActive)
+                && wasSetupActive && !flashBarrierSetupActive;
+            _flashBarrierSetupActive[id] = flashBarrierSetupActive;
 
-            if (flashCooldownActive)
+            if (flashBarrierSetupActive)
             {
-                // Flash barrier cooldown: snap to full — eyes stay lit the entire duration
+                // Barrier setup: snap to full while the barrier is forming.
                 current = 1f;
+            }
+            else if (setupJustFinished && channelState <= 0 && !isAttacking)
+            {
+                current = 0f;
             }
             else if (channelState > 0)
             {
@@ -157,6 +169,8 @@ namespace SariaMod.Items.Strange
             }
 
             _eyeOpacity[id] = current;
+            if (projectile.ModProjectile is Saria saria)
+                saria.UpdatePsychicArmGlowOpacity(current, 1f / FadeOutTicks);
 
             // Trail movement factor — smoothly ramps with velocity
             float speed = projectile.velocity.Length();
@@ -176,6 +190,7 @@ namespace SariaMod.Items.Strange
             if (!projectile.active)
             {
                 _eyeOpacity.Remove(id);
+                _flashBarrierSetupActive.Remove(id);
                 _trailFade.Remove(id);
                 _pulseTimer.Remove(id);
             }

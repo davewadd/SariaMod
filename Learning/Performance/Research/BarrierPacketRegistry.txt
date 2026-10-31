@@ -1,0 +1,286 @@
+.\FairyPlayers\FairyPlayerMiscEffects.cs:1370:                packet.Write((byte)SariaMod.SoundMessageType.SyncRainSoundState);
+.\FairyPlayers\FairyPlayerMiscEffects.cs:1753:                    packet.Write((byte)SariaMod.SoundMessageType.SyncRainSoundState);
+.\FairyPlayers\FairyPlayerMiscEffects.cs:2039:                        packet.Write((byte)SariaMod.SoundMessageType.SyncFogBreath);
+.\FairyPlayers\FairyPlayerMiscEffects.cs:2040:                        packet.Write((byte)player.whoAmI);
+.\FairyPlayers\FairyPlayer.cs:582:            progression.Write((byte)SariaMod.SoundMessageType.SyncSariaProgression);
+.\FairyPlayers\FairyPlayer.cs:592:                (byte)SariaMod.SoundMessageType.SyncSariaProgression,
+.\FairyPlayers\FairyPlayer.cs:760:            packet.Write((byte)SariaMod.SoundMessageType.SyncLinkCable);
+.\FairyPlayers\FairyPlayer.cs:889:                        packet.Write((byte)SariaMod.SoundMessageType.SyncBuff);
+.\FairyPlayers\FairyPlayer.cs:1183:                packet.Write((byte)SariaMod.SoundMessageType.SyncProjectileState);
+.\FairyPlayers\FairyPlayer.cs:1270:                        packet.Write((byte)SariaMod.SoundMessageType.SyncLinkCable);
+.\Performance\PacketSchema.cs:12:using PacketType = SariaMod.SariaMod.SoundMessageType;
+.\Performance\PacketSchema.cs:72:            Flat(PsychicFieldNetworking.PacketId,
+.\Performance\PacketSchema.cs:79:            // SoundMessageType packets. Enum members are used as keys so the
+.\Performance\PacketSchema.cs:168:            Flat(SariaCursorNetworking.PacketId,
+.\Performance\PacketSchema.cs:175:            Flat(RovaEmberSpawnNetworking.PacketId,
+.\Performance\PacketSchema.cs:186:            _schemas[RovaLifecycleNetworking.PacketId] = (r) =>
+.\Performance\PacketSchema.cs:281:            _schemas[FirePlayerDamageNetworking.PacketId] = (r) =>
+.\Performance\PacketSchema.cs:312:            Flat(DerpyRodNetworking.PacketId,
+.\Performance\PacketSchema.cs:324:            Flat(PotionAccessoryNetworking.PacketId,
+.\Performance\PacketSchema.cs:341:            _schemas[PlayerDebuffSyncNetworking.PacketId] = (r) =>
+.\Performance\PacketSchema.cs:360:            Flat(FireSoundSyncMessage.PacketId,
+.\Performance\PacketSchema.cs:368:            Flat(SariaSoundSyncMessage.PacketId,
+.\Performance\PacketSchema.cs:376:            Flat(IceDomeNetworking.PacketId,
+.\Performance\PacketSchema.cs:384:            _schemas[FrozenNPCNetworking.PacketId] = (r) =>
+.\Performance\PacketSchema.cs:430:            _schemas[HookshotSyncMessage.PacketId] = (r) =>
+.\Performance\PacketSchema.cs:548:            _schemas[TileGlowNetworking.PacketId] = (r) =>
+.\Performance\PacketSchema.cs:583:            _schemas[TileHeatNetworking.PacketId] = (r) =>
+.\NPCs\SariaSpawnSystem.cs:537:                        packet.Write((byte)SariaMod.SoundMessageType.SyncSpawnDebug);
+.\Performance\NetworkProfiler.cs:14:using PacketType = SariaMod.SariaMod.SoundMessageType;
+.\Performance\NetworkProfiler.cs:127:            { RovaEmberSpawnNetworking.PacketId, "RequestRovaEmberSpawn" },
+.\Performance\NetworkProfiler.cs:128:            { RovaLifecycleNetworking.PacketId, "RovaLifecycle" },
+.\Performance\NetworkProfiler.cs:129:            { FirePlayerDamageNetworking.PacketId, "FirePlayerDamageAttempt" },
+.\Performance\NetworkProfiler.cs:130:            { DerpyRodNetworking.PacketId, "DerpyRodSpawnRequest" },
+.\Performance\NetworkProfiler.cs:131:            { PotionAccessoryNetworking.PacketId, "PotionAccessorySlotUpdate" },
+.\Performance\NetworkProfiler.cs:133:            { TileGlowNetworking.PacketId, "TileGlow" },
+.\Performance\NetworkProfiler.cs:134:            { PlayerDebuffSyncNetworking.PacketId, "PlayerDebuffSync" },
+.\Performance\NetworkProfiler.cs:135:            { FireSoundSyncMessage.PacketId, "FireSoundSync" },
+.\Performance\NetworkProfiler.cs:136:            { SariaSoundSyncMessage.PacketId, "SariaSoundSync" },
+.\Performance\NetworkProfiler.cs:137:            { IceDomeNetworking.PacketId, "IceDome" },
+.\Performance\NetworkProfiler.cs:138:            { FrozenNPCNetworking.PacketId, "FrozenNPC / FrozenGore" },
+.\Performance\NetworkProfiler.cs:139:            { PsychicFieldNetworking.PacketId, "PsychicField" },
+.\Performance\NetworkProfiler.cs:140:            { HookshotSyncMessage.PacketId, "HookshotSync" },
+.\Performance\NetworkProfiler.cs:141:            { TileHeatNetworking.PacketId, "TileHeat" },
+.\SariaMod.cs:10:// 2. Search the entire repository for SoundMessageType, PacketId, PacketID, and
+.\SariaMod.cs:182:        public enum SoundMessageType : byte
+.\SariaMod.cs:242:            if (firstByte == SariaCursorNetworking.PacketId)
+.\SariaMod.cs:248:            if (firstByte == RovaEmberSpawnNetworking.PacketId)
+.\SariaMod.cs:254:            if (firstByte == RovaLifecycleNetworking.PacketId)
+.\SariaMod.cs:260:            if (firstByte == FirePlayerDamageNetworking.PacketId)
+.\SariaMod.cs:266:            if (firstByte == DerpyRodNetworking.PacketId)
+.\SariaMod.cs:272:            if (firstByte == PotionAccessoryNetworking.PacketId)
+.\SariaMod.cs:278:            if (firstByte == SariaSoundSyncMessage.PacketId)
+.\SariaMod.cs:288:                    packet.Write(SariaSoundSyncMessage.PacketId);
+.\SariaMod.cs:292:                    NetworkProfiler.RecordSend(SariaSoundSyncMessage.PacketId, packet);
+.\SariaMod.cs:308:            if (firstByte == Netcode.PlayerDebuffSyncNetworking.PacketId)
+.\SariaMod.cs:314:            if (firstByte == Netcode.IceDomeNetworking.PacketId)
+.\SariaMod.cs:320:            if (firstByte == Netcode.FrozenNPCNetworking.PacketId)
+.\SariaMod.cs:326:            if (firstByte == TileGlowNetworking.PacketId)
+.\SariaMod.cs:332:            if (firstByte == TileHeatNetworking.PacketId)
+.\SariaMod.cs:338:            if (firstByte == HookshotSyncMessage.PacketId)
+.\SariaMod.cs:344:            if (firstByte == Netcode.PsychicFieldNetworking.PacketId)
+.\SariaMod.cs:350:            if (firstByte == FireSoundSyncMessage.PacketId)
+.\SariaMod.cs:359:                    packet.Write(FireSoundSyncMessage.PacketId);
+.\SariaMod.cs:363:                    NetworkProfiler.RecordSend(FireSoundSyncMessage.PacketId, packet);
+.\SariaMod.cs:377:            SoundMessageType type = (SoundMessageType)firstByte;
+.\SariaMod.cs:379:            if (type == SoundMessageType.PlaySound)
+.\SariaMod.cs:386:            else if (type == SoundMessageType.SyncTimeTransition)
+.\SariaMod.cs:397:                    packet.Write((byte)SoundMessageType.SyncTimeTransition);
+.\SariaMod.cs:401:                    NetworkProfiler.RecordSend((byte)SoundMessageType.SyncTimeTransition, packet);
+.\SariaMod.cs:448:            else if (type == SoundMessageType.RemoveBuff) // Handle the new buff removal message
+.\SariaMod.cs:471:            else if (type == SoundMessageType.PlayFrozenHitEffect)
+.\SariaMod.cs:476:            else if (type == SoundMessageType.SyncRainSoundState)
+.\SariaMod.cs:496:            else if (type == SoundMessageType.StartRain)
+.\SariaMod.cs:519:                    responsePacket.Write((byte)SoundMessageType.StartRain);
+.\SariaMod.cs:522:                    NetworkProfiler.RecordSend((byte)SoundMessageType.StartRain, responsePacket);
+.\SariaMod.cs:539:            else if (type == SoundMessageType.RainOcarinaEffect)
+.\SariaMod.cs:546:                    packet.Write((byte)SoundMessageType.RainOcarinaEffect);
+.\SariaMod.cs:547:                    NetworkProfiler.RecordSend((byte)SoundMessageType.RainOcarinaEffect, packet);
+.\SariaMod.cs:584:            else if (type == SoundMessageType.StartSandstorm)
+.\SariaMod.cs:607:                    responsePacket.Write((byte)SoundMessageType.StartSandstorm);
+.\SariaMod.cs:610:                    NetworkProfiler.RecordSend((byte)SoundMessageType.StartSandstorm, responsePacket);
+.\SariaMod.cs:627:            else if (type == SoundMessageType.SandstormOcarinaEffect)
+.\SariaMod.cs:634:                    packet.Write((byte)SoundMessageType.SandstormOcarinaEffect);
+.\SariaMod.cs:635:                    NetworkProfiler.RecordSend((byte)SoundMessageType.SandstormOcarinaEffect, packet);
+.\SariaMod.cs:672:            else if (type == SoundMessageType.SyncSandstormRepeat)
+.\SariaMod.cs:681:                    broadcast.Write((byte)SoundMessageType.SyncSandstormRepeat);
+.\SariaMod.cs:686:            else if (type == SoundMessageType.SyncLinkCable)
+.\SariaMod.cs:708:                        relay.Write((byte)SoundMessageType.SyncLinkCable);
+.\SariaMod.cs:711:                        NetworkProfiler.RecordSend((byte)SoundMessageType.SyncLinkCable, relay);
+.\SariaMod.cs:716:            else if (type == SoundMessageType.SyncSpawnDebug)
+.\SariaMod.cs:736:            else if (type == SoundMessageType.SyncBuff)
+.\SariaMod.cs:753:            else if (type == SariaMod.SoundMessageType.SyncProjectileState)
+.\SariaMod.cs:770:            else if (type == SoundMessageType.SyncSariaLevel)
+.\SariaMod.cs:778:            else if (type == SoundMessageType.SyncSariaLevelTo)
+.\SariaMod.cs:786:            else if (type == SoundMessageType.SyncSariaProgression)
+.\SariaMod.cs:863:            else if (type == SoundMessageType.SetTime)
+.\SariaMod.cs:877:            else if (type == SoundMessageType.SyncFogBreath)
+.\SariaMod.cs:891:                    packet.Write((byte)SoundMessageType.SyncFogBreath);
+.\SariaMod.cs:892:                    packet.Write((byte)playerIndex);
+.\SariaMod.cs:894:                    NetworkProfiler.RecordSend((byte)SoundMessageType.SyncFogBreath, packet);
+.\SariaMod.cs:931:                packet.Write((byte)SoundMessageType.PlayFrozenHitEffect);
+.\SariaMod.cs:933:                NetworkProfiler.RecordSend((byte)SoundMessageType.PlayFrozenHitEffect, packet);
+.\SariaMod.cs:1015:                        if (id == SariaSoundSyncMessage.PacketId)               return "SariaSoundSync";
+.\SariaMod.cs:1016:                        if (id == Netcode.PlayerDebuffSyncNetworking.PacketId)  return "PlayerDebuffSync";
+.\SariaMod.cs:1017:                        if (id == Netcode.IceDomeNetworking.PacketId)           return "IceDome";
+.\SariaMod.cs:1018:                        if (id == Netcode.FrozenNPCNetworking.PacketId)         return "FrozenNPC";
+.\SariaMod.cs:1019:                        if (id == TileGlowNetworking.PacketId)                  return "TileGlow";
+.\SariaMod.cs:1020:                        if (id == TileHeatNetworking.PacketId)                  return "TileHeat";
+.\SariaMod.cs:1021:                        if (id == HookshotSyncMessage.PacketId)                 return "HookshotSync";
+.\SariaMod.cs:1022:                        if (id == Netcode.PsychicFieldNetworking.PacketId)      return "PsychicField";
+.\SariaMod.cs:1023:                        if (id == SariaCursorNetworking.PacketId)              return "SyncSariaCursor";
+.\SariaMod.cs:1024:                        if (id == RovaEmberSpawnNetworking.PacketId)           return "RequestRovaEmberSpawn";
+.\SariaMod.cs:1025:                        if (id == RovaLifecycleNetworking.PacketId)            return "RovaLifecycle";
+.\SariaMod.cs:1026:                        if (id == FirePlayerDamageNetworking.PacketId)         return "FirePlayerDamageAttempt";
+.\SariaMod.cs:1027:                        if (id == DerpyRodNetworking.PacketId)                 return "DerpyRodSpawnRequest";
+.\SariaMod.cs:1028:                        if (id == PotionAccessoryNetworking.PacketId)          return "PotionAccessorySlotUpdate";
+.\SariaMod.cs:1029:                        if (id == FireSoundSyncMessage.PacketId)                return "FireSoundSync";
+.\SariaMod.cs:1031:                        if (Enum.IsDefined(typeof(SoundMessageType), id))
+.\SariaMod.cs:1032:                            return ((SoundMessageType)id).ToString();
+.\NPCs\FairyGlobalNPC.cs:1147:                packet.Write((byte)SariaMod.SoundMessageType.RemoveBuff);
+.\NPCs\FairyGlobalNPC.cs:1387:                    packet.Write((byte)SariaMod.SoundMessageType.PlaySound);
+.\NPCs\FairyGlobalNPC.cs:1586:                    packet.Write((byte)SariaMod.SoundMessageType.PlaySound);
+.\NPCs\FairyGlobalNPC.cs:1600:                    packet.Write((byte)SariaMod.SoundMessageType.PlaySound);
+.\SariaModSystem.cs:93:                    p.Write((byte)SariaMod.SoundMessageType.SyncSandstormRepeat);
+.\Netcode\TileGlow\TileHeatSnapshot.cs:122:                packet.Write(PacketId);
+.\Netcode\TileGlow\TileHeatSnapshot.cs:126:                NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\TileGlow\TileHeatNetworking.cs:13:        public const byte PacketId = 255;
+.\Netcode\TileGlow\TileHeatNetworking.cs:29:                packet.Write(PacketId);
+.\Netcode\TileGlow\TileHeatNetworking.cs:52:            packet.Write(PacketId);
+.\Netcode\TileGlow\TileHeatNetworking.cs:74:            packet.Write(PacketId);
+.\Netcode\TileGlow\TileHeatNetworking.cs:99:            packet.Write(PacketId);
+.\Netcode\TileGlow\TileGlowNetworking.cs:14:        public const byte PacketId = 247;
+.\Netcode\TileGlow\TileGlowNetworking.cs:32:                packet.Write(PacketId);
+.\Netcode\TileGlow\TileGlowNetworking.cs:39:                NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\TileGlow\TileGlowNetworking.cs:134:            packet.Write(PacketId);
+.\Netcode\TileGlow\TileGlowNetworking.cs:136:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\TileGlow\TileGlowNetworking.cs:150:                packet.Write(PacketId);
+.\Netcode\TileGlow\TileGlowNetworking.cs:154:                NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\TileGlow\ThermalSectionSync.cs:86:            packet.Write(TileGlowNetworking.PacketId); packet.Write(kind);
+.\Netcode\TileGlow\ThermalSectionSync.cs:88:            NetworkProfiler.RecordSend(TileGlowNetworking.PacketId, packet);
+.\Tiles\TileGlow\TerrainArtworkIdentity.cs:99:                packet.Write(PacketId);
+.\Tiles\TileGlow\TerrainArtworkIdentity.cs:102:                NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\TileGlow\ThermalArtworkSync.cs:252:            packet.Write(TileHeatNetworking.PacketId); packet.Write(SubType);
+.\Netcode\TileGlow\ThermalArtworkSync.cs:261:        { NetworkProfiler.RecordSend(TileHeatNetworking.PacketId, packet); packet.Send(who); }
+.\Netcode\SariaSoundSync\SariaSoundSyncMessage.cs:23:        internal const byte PacketId = 250;
+.\Netcode\SariaSoundSync\SariaSoundSyncMessage.cs:27:            packet.Write(PacketId);
+.\Netcode\SariaSoundSync\SariaSoundSyncMessage.cs:28:            packet.Write((byte)projectile.owner);
+.\Netcode\SariaSoundSync\SariaSoundSyncMessage.cs:30:            packet.Write((byte)soundId);
+.\Netcode\SariaCursorNetworking.cs:20:        public const byte PacketId = 17;
+.\Netcode\SariaCursorNetworking.cs:72:            packet.Write(PacketId);
+.\Netcode\SariaCursorNetworking.cs:73:            packet.Write((byte)owner);
+.\Netcode\SariaCursorNetworking.cs:76:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\SariaCursorNetworking.cs:135:                relay.Write(PacketId);
+.\Netcode\SariaCursorNetworking.cs:139:                NetworkProfiler.RecordSend(PacketId, relay);
+.\Netcode\RovaLifecycleNetworking.cs:22:        internal const byte PacketId = 19;
+.\Netcode\RovaLifecycleNetworking.cs:266:            packet.Write(PacketId);
+.\Netcode\RovaLifecycleNetworking.cs:278:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\RovaLifecycleNetworking.cs:294:            packet.Write(PacketId);
+.\Netcode\RovaLifecycleNetworking.cs:300:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\RovaLifecycleNetworking.cs:315:            packet.Write(PacketId);
+.\Netcode\RovaLifecycleNetworking.cs:317:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\RovaLifecycleNetworking.cs:339:            packet.Write(PacketId);
+.\Netcode\RovaLifecycleNetworking.cs:341:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\RovaLifecycleNetworking.cs:1031:            packet.Write(PacketId);
+.\Netcode\RovaLifecycleNetworking.cs:1033:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\RovaLifecycleNetworking.cs:1042:            packet.Write(PacketId);
+.\Netcode\RovaLifecycleNetworking.cs:1044:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\RovaLifecycleNetworking.cs:1472:            packet.Write(PacketId);
+.\Netcode\RovaLifecycleNetworking.cs:1474:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\RovaEmberSpawnNetworking.cs:19:        public const byte PacketId = 18;
+.\Netcode\RovaEmberSpawnNetworking.cs:54:            packet.Write(PacketId);
+.\Netcode\RovaEmberSpawnNetworking.cs:66:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\PsychicFieldNetworking.cs:12:        public const byte PacketId = 253;
+.\Netcode\PsychicFieldNetworking.cs:22:            packet.Write(PacketId);
+.\Items\zPearls\RainOcarina.cs:63:                    effectPacket.Write((byte)SariaMod.SoundMessageType.RainOcarinaEffect);
+.\Items\zPearls\RainOcarina.cs:68:                    packet.Write((byte)SariaMod.SoundMessageType.StartRain);
+.\Netcode\PotionAccessoryNetworking.cs:13:        public const byte PacketId = 24;
+.\Netcode\PotionAccessoryNetworking.cs:39:            packet.Write(PacketId);
+.\Netcode\PotionAccessoryNetworking.cs:53:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\PotionAccessoryNetworking.cs:135:            packet.Write(PacketId);
+.\Netcode\PotionAccessoryNetworking.cs:149:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Items\zPearls\OcarinaOfTimeUI.cs:381:                effectPacket.Write((byte)SariaMod.SoundMessageType.SyncTimeTransition);
+.\Netcode\PlayerDebuffSyncNetworking.cs:15:        // PacketId 248 - smaller than existing ones (249=Fire, 250=Saria, 251=IceDome, 252=FrozenGore/TileGlow, 253=FrozenTimer, 254=Hookshot)
+.\Netcode\PlayerDebuffSyncNetworking.cs:16:        public const byte PacketId = 248;
+.\Netcode\PlayerDebuffSyncNetworking.cs:38:            packet.Write(PacketId);
+.\Netcode\PlayerDebuffSyncNetworking.cs:39:            packet.Write((byte)SubPacketType.VeilFreezeState);
+.\Netcode\PlayerDebuffSyncNetworking.cs:40:            packet.Write((byte)playerIndex);
+.\Netcode\PlayerDebuffSyncNetworking.cs:64:            packet.Write(PacketId);
+.\Netcode\PlayerDebuffSyncNetworking.cs:65:            packet.Write((byte)SubPacketType.PlayerFrozenState);
+.\Netcode\PlayerDebuffSyncNetworking.cs:66:            packet.Write((byte)playerIndex);
+.\Netcode\PlayerDebuffSyncNetworking.cs:130:                packet.Write(PacketId);
+.\Netcode\PlayerDebuffSyncNetworking.cs:131:                packet.Write((byte)SubPacketType.VeilFreezeState);
+.\Netcode\PlayerDebuffSyncNetworking.cs:132:                packet.Write((byte)playerIndex);
+.\Netcode\PlayerDebuffSyncNetworking.cs:158:                packet.Write(PacketId);
+.\Netcode\PlayerDebuffSyncNetworking.cs:159:                packet.Write((byte)SubPacketType.PlayerFrozenState);
+.\Netcode\PlayerDebuffSyncNetworking.cs:160:                packet.Write((byte)playerIndex);
+.\Netcode\IceDomeNetworking.cs:10:        public const byte PacketId = 251;
+.\Netcode\IceDomeNetworking.cs:18:                packet.Write(PacketId);
+.\Netcode\IceDomeNetworking.cs:21:                packet.Write((byte)excludePlayer);
+.\Items\zPearls\OasisOcarina.cs:74:                    effectPacket.Write((byte)SariaMod.SoundMessageType.SandstormOcarinaEffect);
+.\Items\zPearls\OasisOcarina.cs:79:                    packet.Write((byte)SariaMod.SoundMessageType.StartSandstorm);
+.\Items\zPearls\OasisOcarina.cs:87:                    repeatPacket.Write((byte)SariaMod.SoundMessageType.SyncSandstormRepeat);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:53:        internal const byte PacketId = 254; // Unique packet ID (250=Saria, 251=IceDome, 252=FrozenGore/TileGlow, 253=FrozenTimer)
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:65:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:66:            packet.Write((byte)HookshotPacketType.ArmSync);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:67:            packet.Write((byte)player.whoAmI);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:83:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:84:            packet.Write((byte)HookshotPacketType.PlaySound);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:85:            packet.Write((byte)soundType);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:99:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:100:            packet.Write((byte)HookshotPacketType.FreezeEnemy);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:113:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:114:            packet.Write((byte)HookshotPacketType.KnockbackEnemy);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:130:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:131:            packet.Write((byte)HookshotPacketType.LaunchEnemy);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:146:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:147:            packet.Write((byte)HookshotPacketType.ChipDamage);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:161:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:162:            packet.Write((byte)HookshotPacketType.TileImpact);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:178:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:179:            packet.Write((byte)HookshotPacketType.PlayerPullPosition);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:182:            packet.Write((byte)playerId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:195:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:196:            packet.Write((byte)HookshotPacketType.HookAttach);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:201:            packet.Write((byte)playerId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:213:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:214:            packet.Write((byte)HookshotPacketType.HookRetract);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:217:            packet.Write((byte)ownerId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:229:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:230:            packet.Write((byte)HookshotPacketType.PlayerPullComplete);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:235:            packet.Write((byte)playerId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:247:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:248:            packet.Write((byte)HookshotPacketType.LoopSoundSync);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:249:            packet.Write((byte)playerId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:265:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:266:            packet.Write((byte)HookshotPacketType.FreezeStart);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:267:            packet.Write((byte)playerIndex);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:284:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:285:            packet.Write((byte)HookshotPacketType.FreezeEnd);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:286:            packet.Write((byte)playerIndex);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:306:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:307:            packet.Write((byte)HookshotPacketType.DealDamageToNPC);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:312:            packet.Write((byte)fromWho);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:332:            packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:333:            packet.Write((byte)HookshotPacketType.NPCKilled);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:335:            packet.Write((byte)killerPlayerIndex);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:433:                packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:434:                packet.Write((byte)HookshotPacketType.ArmSync);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:435:                packet.Write((byte)playerIndex);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:488:                packet.Write(PacketId);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:489:                packet.Write((byte)HookshotPacketType.PlaySound);
+.\Netcode\HookshotNetworking\HookshotSyncMessage.cs:490:                packet.Write((byte)soundType);
+.\Netcode\FrozenGoreMarkingNetworking.cs:23:        public const byte PacketId = 252;
+.\Netcode\FrozenGoreMarkingNetworking.cs:58:            packet.Write(PacketId); packet.Write((byte)SubType.FrozenHitRequest);
+.\Netcode\FrozenGoreMarkingNetworking.cs:62:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\FrozenGoreMarkingNetworking.cs:154:            packet.Write(PacketId);
+.\Netcode\FrozenGoreMarkingNetworking.cs:155:            packet.Write((byte)SubType.FreezeNPC);
+.\Netcode\FrozenGoreMarkingNetworking.cs:157:            packet.Write((byte)ownerPlayerIndex);
+.\Netcode\FrozenGoreMarkingNetworking.cs:174:            packet.Write(PacketId);
+.\Netcode\FrozenGoreMarkingNetworking.cs:175:            packet.Write((byte)SubType.SyncTimer);
+.\Netcode\FrozenGoreMarkingNetworking.cs:191:            packet.Write(PacketId);
+.\Netcode\FrozenGoreMarkingNetworking.cs:192:            packet.Write((byte)SubType.HealBubbleHitRequest);
+.\Netcode\FrozenGoreMarkingNetworking.cs:197:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\FrozenGoreMarkingNetworking.cs:205:            packet.Write(PacketId);
+.\Netcode\FrozenGoreMarkingNetworking.cs:206:            packet.Write((byte)SubType.HealBubbleHitRelay);
+.\Netcode\FrozenGoreMarkingNetworking.cs:211:            packet.Write((byte)owner);
+.\Netcode\FrozenGoreMarkingNetworking.cs:213:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\FrozenGoreMarkingNetworking.cs:434:                packet.Write(PacketId);
+.\Netcode\FrozenGoreMarkingNetworking.cs:435:                packet.Write((byte)SubType.SyncTimer);
+.\Netcode\FrozenGoreMarkingNetworking.cs:452:        public const byte PacketId = FrozenNPCNetworking.PacketId;
+.\Netcode\DerpyRodNetworking.cs:15:        public const byte PacketId = 22;
+.\Netcode\DerpyRodNetworking.cs:45:            packet.Write(PacketId);
+.\Netcode\DerpyRodNetworking.cs:46:            packet.Write((byte)npcIndex);
+.\Netcode\DerpyRodNetworking.cs:47:            packet.Write((byte)aiMode);
+.\Netcode\DerpyRodNetworking.cs:48:            packet.Write((byte)condition);
+.\Netcode\DerpyRodNetworking.cs:50:            packet.Write((byte)healthPercent);
+.\Netcode\DerpyRodNetworking.cs:53:            NetworkProfiler.RecordSend(PacketId, packet);
+.\Netcode\FireSoundSync\FireSoundSyncMessage.cs:26:        internal const byte PacketId = 249; // 250=Saria, 251=IceDome, 252=FrozenGore/TileGlow, 253=FrozenTimer, 254=Hookshot
+.\Netcode\FireSoundSync\FireSoundSyncMessage.cs:33:            packet.Write(PacketId);
+.\Netcode\FireSoundSync\FireSoundSyncMessage.cs:34:            packet.Write((byte)projectile.owner);
+.\Netcode\FireSoundSync\FireSoundSyncMessage.cs:36:            packet.Write((byte)soundId);
+.\Netcode\FirePlayerDamageNetworking.cs:16:        public const byte PacketId = 21;
+.\Netcode\FirePlayerDamageNetworking.cs:188:            packet.Write(PacketId);
+.\Netcode\FirePlayerDamageNetworking.cs:189:            packet.Write((byte)header.Kind);
+.\Netcode\FirePlayerDamageNetworking.cs:190:            packet.Write((byte)header.TargetPlayer);
+.\Netcode\FirePlayerDamageNetworking.cs:198:            NetworkProfiler.RecordSend(PacketId, packet);

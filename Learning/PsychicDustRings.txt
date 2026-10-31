@@ -1,0 +1,38 @@
+Psychic dust rings, 2026-10-25
+
+Request: undo the last ending-arm-ring change, remove PsychicRings.png from use,
+replace every sheet consumer with grouped Psychic dust, and form the head sphere
+by fading in while shrinking from a slightly larger size. Reference inspected:
+C:/Users/david/Downloads/Psychic launch example.mp4.
+
+Restored the arm-loop binding and ending motion from the pre-refinement backup.
+Hand/arm, leg, Saria jumping/landing, player jumping, and standing-support rings
+now use softened existing Psychic3 dust, with moving rim highlights. Each whole
+ring owns one native dust slot across its echoes and both body-depth passes.
+Jump pairs share the rear projectile's three carriers; multiplayer transmits the
+rear identity. Existing ring timing, travel, lighting and sounds are preserved.
+Head formation starts 16 percent larger and settles over the first 18 percent of
+its existing 84-tick lifetime. Earlier frame-44 start and the later growing fade
+remain. No other attack logic, sounds, pellet behavior or arm style changed.
+
+Removed Items/Strange/PsychicRings.png and its prepared-sheet loader. Preserved the
+authored image in Performance/Temporary/Builds/PsychicDustRings/Items/Strange/
+PsychicRings.png.before. No new image assets were added to the mod. GPU textures
+are prepared from existing dust only, once per load, and disposed on unload.
+
+Validation: mod build and packaging passed. 606 native graphics checks, 2369
+attack/charging-arm graphics checks, and 1548 Psychic runtime assertions passed.
+Covered half-ring joins, ring visibility and fading, shared dust counts, packet
+pairing, owner death, expiry, recycled-slot handles, head entrance, existing arms
+and pellet tails. Draw loops allocate zero steady managed bytes. Cached trig and
+direct vertex writes reduced half-ring CPU geometry from about 0.0148 ms to
+0.0063 ms in the harness. Optimization changed captured channels by at most 1/255.
+These are native render-fixture and runtime-harness checks, not a live-world test.
+
+Harness note: the first GPU controller test reached native Lighting.AddLight
+without a lighting engine. Its stack trace identified the missing fixture setup;
+Lighting.Initialize fixed the harness. No gameplay lighting was changed.
+
+Installed package SHA256:
+BAE57F56B9FB79549A7A2041048131527DA4FB9FD9530309F60E7C7FA127F669
+Source backups and final build/check logs: Performance/Temporary/Builds/PsychicDustRings.

@@ -44,10 +44,10 @@ namespace SariaMod.Items.Strange
             if (Main.dedServ)
                 return;
 
-            _forms124Map = TextureColorSwap.LoadSwapMap("SariaMod/ColorsForSaria1-2-4Faces");
-            _form3Map = TextureColorSwap.LoadSwapMap("SariaMod/ColorsForSaria3Faces");
-            _form5GlowMap = TextureColorSwap.LoadSwapMap("SariaMod/ColorsForSaria5Faces");
-            _form6Map = TextureColorSwap.LoadSwapMap("SariaMod/ColorsForSaria6Faces");
+            _forms124Map = TextureColorSwap.LoadSwapMap("SariaMod/Effects/Saria/Palettes/ColorsForSaria1-2-4Faces");
+            _form3Map = TextureColorSwap.LoadSwapMap("SariaMod/Effects/Saria/Palettes/ColorsForSaria3Faces");
+            _form5GlowMap = TextureColorSwap.LoadSwapMap("SariaMod/Effects/Saria/Palettes/ColorsForSaria5Faces");
+            _form6Map = TextureColorSwap.LoadSwapMap("SariaMod/Effects/Saria/Palettes/ColorsForSaria6Faces");
         }
 
         public override void Unload()

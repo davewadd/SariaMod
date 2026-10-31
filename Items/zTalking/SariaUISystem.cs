@@ -31,6 +31,20 @@ namespace SariaMod.Items.zTalking
         private UserInterface _meterBarInterface;
 
         public static bool IsDialogueActive => DialogueUI?.IsActive ?? false;
+        private static bool MeterBarAllowed => !Main.dedServ && !Main.gameMenu && !Main.hideUI
+            && !Main.mapFullscreen && !Main.playerInventory && !IsDialogueActive
+            && Main.LocalPlayer.active;
+        private static bool CanShowMeterBar => MeterBarAllowed && IsSariaActiveForLocalPlayer();
+        internal static bool BlocksMeterBarMouse => Main.hasFocus && MeterBarAllowed
+            && MeterBarUI?.CapturesMouse == true && IsSariaActiveForLocalPlayer();
+
+        internal static bool TryGetMeterBarBounds(out Rectangle bounds)
+        {
+            bounds = default;
+            if (MeterBarUI == null || !CanShowMeterBar) return false;
+            bounds = MeterBarUI.GetBounds();
+            return true;
+        }
         public static bool IsDialogueEnding => DialogueUI?.IsEnding ?? false;
         public static bool IsCutsceneActive => DialogueCutsceneManager.IsActive;
         public static string ActiveCutsceneID => DialogueCutsceneManager.ActiveId;
@@ -88,12 +102,14 @@ namespace SariaMod.Items.zTalking
         // ============================================================
         public override void OnWorldLoad()
         {
+            MeterBarUI?.CancelInteractions();
             if (DialogueUI?.IsActive == true)
                 DialogueUI.CloseDialogue();
         }
 
         public override void OnWorldUnload()
         {
+            MeterBarUI?.CancelInteractions();
             if (DialogueUI?.IsActive == true)
                 DialogueUI.CloseDialogue();
         }
@@ -217,11 +233,11 @@ namespace SariaMod.Items.zTalking
                 _dialogueInterface.Update(gameTime);
             }
 
-            bool sariaActive = IsSariaActiveForLocalPlayer();
-            if (_meterBarInterface?.CurrentState != null && sariaActive && !Main.playerInventory && !Main.gameMenu)
+            if (_meterBarInterface?.CurrentState != null && CanShowMeterBar && Main.hasFocus)
             {
                 _meterBarInterface.Update(gameTime);
             }
+            else MeterBarUI?.CancelInteractions();
         }
 
         // ============================================================
@@ -250,7 +266,7 @@ namespace SariaMod.Items.zTalking
                     "SariaMod: Sneeze Meter Bar",
                     delegate
                     {
-                        if (IsSariaActiveForLocalPlayer() && !Main.playerInventory && !Main.gameMenu && DialogueUI?.IsActive != true)
+                        if (CanShowMeterBar)
                         {
                             _meterBarInterface.Draw(Main.spriteBatch, new GameTime());
                         }

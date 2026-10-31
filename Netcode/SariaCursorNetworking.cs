@@ -284,6 +284,9 @@ namespace SariaMod.Netcode
             return projectile.ModProjectile is Ztarget4
                 or ZtargetReal
                 or Locator
+                or Psychic
+                or PsychicPelletGroup
+                or Saria
                 or HealCursor
                 or HealCursorVisual
                 or HealBarrier

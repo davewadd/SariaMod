@@ -1,0 +1,90 @@
+using System.IO;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ID;
+using Terraria.ModLoader;
+
+namespace SariaMod.Items.Strange
+{
+    public sealed class SlowedPsychic : ModProjectile
+    {
+        internal const int DurationTicks = 576;
+        private readonly PsychicVisuals visuals = new();
+        private int age, targetType = -1;
+        private Vector2 targetSize = new(48f);
+        public override string Texture => "SariaMod/Items/Strange/Locator";
+        public override void SetStaticDefaults()
+        {
+            DisplayName.SetDefault("Slowed Psychic");
+            ProjectileID.Sets.DrawScreenCheckFluff[Type] = 1600;
+        }
+        public override void SetDefaults()
+        {
+            Projectile.width = Projectile.height = 48;
+            Projectile.timeLeft = DurationTicks + 2;
+            Projectile.friendly = Projectile.hostile = false;
+            Projectile.tileCollide = false;
+            Projectile.ignoreWater = true;
+            Projectile.penetrate = -1;
+            Projectile.netImportant = true;
+        }
+        public override bool? CanDamage() => false;
+        public override bool? CanCutTiles() => false;
+        public override bool ShouldUpdatePosition() => false;
+
+        public override void AI()
+        {
+            Projectile.damage = Projectile.originalDamage = 0;
+            Projectile.knockBack = 0f;
+            Projectile.velocity = Vector2.Zero;
+            if (age == 0 && Main.myPlayer == Projectile.owner)
+            {
+                int nearest = -1;
+                float distance = float.MaxValue;
+                foreach (NPC npc in Main.npc)
+                {
+                    if (npc == null || !npc.active || npc.life <= 0 || !npc.CanBeChasedBy()) continue;
+                    Vector2 closest = Vector2.Clamp(Projectile.Center, npc.position, npc.position + npc.Size);
+                    if (Vector2.DistanceSquared(closest, Projectile.Center) > Psychic.AcquisitionRadius * Psychic.AcquisitionRadius) continue;
+                    float candidate = Vector2.DistanceSquared(Projectile.Center, npc.Center);
+                    if (candidate < distance) { nearest = npc.whoAmI; distance = candidate; }
+                }
+                Projectile.ai[0] = nearest + 1;
+                targetType = nearest >= 0 ? Main.npc[nearest].type : -1;
+                Projectile.netUpdate = true;
+            }
+            age++;
+            int target = (int)Projectile.ai[0] - 1;
+            if ((uint)target < Main.maxNPCs)
+            {
+                NPC npc = Main.npc[target];
+                if (npc.active && npc.life > 0 && npc.type == targetType)
+                {
+                    Projectile.Center = npc.Center;
+                    targetSize = npc.Size;
+                }
+                else
+                {
+                    Projectile.ai[0] = 0;
+                    if (Main.myPlayer == Projectile.owner) Projectile.netUpdate = true;
+                }
+            }
+            visuals.Update(Projectile, age, targetSize);
+            if (age > DurationTicks) Projectile.Kill();
+        }
+
+        public override void SendExtraAI(BinaryWriter writer)
+        {
+            writer.Write(age); writer.Write(targetType);
+            writer.Write(targetSize.X); writer.Write(targetSize.Y);
+        }
+        public override void ReceiveExtraAI(BinaryReader reader)
+        {
+            age = reader.ReadInt32(); targetType = reader.ReadInt32();
+            targetSize = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+            Projectile.timeLeft = System.Math.Max(1, DurationTicks + 2 - age);
+        }
+        public override bool PreDraw(ref Color lightColor) { visuals.Draw(Projectile, age, targetSize); return false; }
+        public override void Kill(int timeLeft) => visuals.Clear();
+    }
+}

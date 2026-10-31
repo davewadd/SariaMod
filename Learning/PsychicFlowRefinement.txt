@@ -1,0 +1,14 @@
+Psychic flow refinement, October 24, 2026
+
+Requested: cylindrical light on leg rings; finish using the existing traveling arm rings instead of the separate symmetrical hand-ring set; much shorter waiting pellet tails with a distance cap and retraction before natural expiration.
+
+Leg light uses the existing ring-light mesh with a vertical sweep axis and the feet palette. Peak strength is 0.06. Both depth halves use their existing passes; motion, growth, and lifetime of the leg rings remain unchanged.
+
+The three arm-loop records now continue through the hand finish. Starting at frame 50 they converge over 14 visual updates around the existing hand release anchor. Their original ages, outgoing velocity, cylinder light, and small motion echoes remain. Distinct center offsets, radii, phases, and tilt keep the cluster uneven and moving. The anchor still detaches at the prior 24-pixel travel point and eases outward independently of Saria. These rings fade for 12 ticks after casting ends. Removed the separate DrawPsychicHandVisual call and its symmetrical five-ring drawing helper. No new replacement rings or projectiles are spawned.
+
+Startup tail arc: 0.18 orbit maximum, previously 0.34. The renderer caps actual waiting-tail curve length at 48 world pixels, including while the cursor moves. Clipping operates on temporary sampled geometry; the 31-point world-space history and per-section depth remain intact. Both regular and depth-rendered Psychic pellet tails retract from the far tip during the final 60 lifetime updates, reaching zero four updates before projectile expiry. Absorption's existing fade also retracts the tail. Normal flight length outside this terminal window, lifetime, movement, sounds, damage, dust, and recovery are unchanged.
+
+No new mod image assets. Build: 0 errors and 116 existing warnings. Native GPU checks: 367 passed, covering leg light, original-ring continuity, batching/allocations, waiting-tail bounds, world history, depth splits, and tail expiry. Psychic gameplay suite: 1140 passed. A separate concurrent triangle-dust test initially failed on exact floating-point equality; its separately corrected tolerance passed on the final run. This task did not edit that dust code or test. Native captures inspected, no live game observation.
+
+Installed package SHA256: 6350AD66DBA1EFA955BAC0B577966D02AB152097459EE20B0A069FF4B105B280.
+Previous installed package and relevant pre-edit source snapshots: Performance/Temporary/Builds/PsychicFlowRefinement.

@@ -2,6 +2,7 @@ using System;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Content;
 using SariaMod.Diagnostics;
+using SariaMod.Netcode;
 using Terraria;
 using Terraria.GameContent;
 using Terraria.ID;
@@ -28,6 +29,7 @@ namespace SariaMod.Items
         private static int rareCloudRatePercent;
         private static ulong lastRateControllerTick;
         private static bool rateControllerInitialized;
+        private static Cloud cloudBeingAdded;
 
         public static int CurrentRareCloudRatePercent => rareCloudRatePercent;
 
@@ -35,6 +37,8 @@ namespace SariaMod.Items
         {
             On.Terraria.Cloud.RollRareCloud += RollRareCloud;
             On.Terraria.Cloud.addCloud += AddCloud;
+            On.Terraria.Cloud.resetClouds += ResetClouds;
+            SariaRareCloudNetworking.Reset();
             ResetRateController();
         }
 
@@ -42,6 +46,7 @@ namespace SariaMod.Items
         {
             On.Terraria.Cloud.RollRareCloud -= RollRareCloud;
             On.Terraria.Cloud.addCloud -= AddCloud;
+            On.Terraria.Cloud.resetClouds -= ResetClouds;
 
             if (originalCloudAssets != null)
                 TextureAssets.Cloud = originalCloudAssets;
@@ -50,23 +55,46 @@ namespace SariaMod.Items
             customCloudAssetsInstalled = false;
             customCloudAssetsFailureLogged = false;
             vanillaRollRareCloud = null;
+            cloudBeingAdded = null;
+            SariaRareCloudNetworking.Reset();
+            ResetRateController();
+        }
+
+        public override void OnWorldLoad()
+        {
+            SariaRareCloudNetworking.Reset();
+            ResetRateController();
+        }
+
+        public override void OnWorldUnload()
+        {
+            SariaRareCloudNetworking.Reset();
             ResetRateController();
         }
 
         public override void PostUpdateEverything()
         {
+            SariaRareCloudNetworking.Update();
             if (Main.dedServ || Main.gameMenu || Main.numClouds <= 0)
             {
                 ResetRateController();
                 return;
             }
 
-            UpdateRateController();
+            if (SariaRareCloudNetworking.CanCreateRareClouds)
+                UpdateRateController();
         }
 
         private static int RollRareCloud(On.Terraria.Cloud.orig_RollRareCloud orig)
         {
             vanillaRollRareCloud = orig;
+            if (!Main.gameMenu && !SariaRareCloudNetworking.CanCreateRareClouds)
+            {
+                // addCloud already selected an ordinary type before rolling a
+                // rare one. Its return value must remain a valid texture index.
+                return cloudBeingAdded != null && cloudBeingAdded.type >= 0
+                    && cloudBeingAdded.type < CloudID.Rare_Bird ? cloudBeingAdded.type : 0;
+            }
             int vanillaCloudType = orig();
 
             if (vanillaCloudType < 0 || Main.dedServ || !TryInstallCustomCloudAssets())
@@ -91,14 +119,23 @@ namespace SariaMod.Items
             }
 
             int newCloudIndex = FindFirstInactiveCloudIndex();
-            orig();
+            Cloud previousCloud = cloudBeingAdded;
+            cloudBeingAdded = newCloudIndex >= 0 ? Main.cloud[newCloudIndex] : null;
+            try { orig(); }
+            finally { cloudBeingAdded = previousCloud; }
 
             if (newCloudIndex < 0 || newCloudIndex >= Main.cloud.Length)
                 return;
 
             Cloud newCloud = Main.cloud[newCloudIndex];
-            if (newCloud == null || !newCloud.active || IsRareCloudType(newCloud.type))
+            if (newCloud == null || !newCloud.active || !SariaRareCloudNetworking.CanCreateRareClouds)
                 return;
+
+            if (IsRareCloudType(newCloud.type))
+            {
+                SariaRareCloudNetworking.MarkSpawned(newCloud);
+                return;
+            }
 
             if (rareCloudRatePercent <= 0 || Main.rand.Next(100) >= rareCloudRatePercent)
                 return;
@@ -113,6 +150,13 @@ namespace SariaMod.Items
 
             if (newCloud.scale > 1.2f)
                 newCloud.position.Y += 100f;
+            SariaRareCloudNetworking.MarkSpawned(newCloud);
+        }
+
+        private static void ResetClouds(On.Terraria.Cloud.orig_resetClouds orig)
+        {
+            orig();
+            SariaRareCloudNetworking.OnCloudsReset();
         }
 
         private static int SelectRareCloudType(int vanillaCloudType)
@@ -203,7 +247,7 @@ namespace SariaMod.Items
             return -1;
         }
 
-        private static bool IsRareCloudType(int cloudType)
+        internal static bool IsRareCloudType(int cloudType)
         {
             return (cloudType >= CloudID.Rare_Bird && cloudType < CloudID.Count)
                 || cloudType == MorshuCloudType
@@ -217,7 +261,7 @@ namespace SariaMod.Items
             rateControllerInitialized = false;
         }
 
-        private static bool TryInstallCustomCloudAssets()
+        internal static bool TryInstallCustomCloudAssets()
         {
             if (customCloudAssetsInstalled)
                 return true;

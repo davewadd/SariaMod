@@ -199,7 +199,8 @@ namespace SariaMod.Items.Strange
         // Sloped solid tiles are only solid when Saria is moving in the ascending direction,
         // matching the same direction-aware logic used for sloped platforms below.
         // Platforms are scanned separately so furniture (also tileSolidTop) stays excluded.
-        private static bool SolidCollisionExcludeFurniture(Vector2 pos, int w, int h, float velocityX = 0f)
+        private static bool SolidCollisionExcludeFurniture(Vector2 pos, int w, int h, float velocityX = 0f,
+            bool fallThrough = false, bool movementContact = false, int ignoredPlatformRow = -1)
         {
             // Manual scan for solid geometry with sub-tile diagonal surface detection.
             // For fully-solid, half-block, and ceiling-slope (SlopeUpLeft/SlopeUpRight) tiles:
@@ -235,7 +236,8 @@ namespace SariaMod.Items.Strange
                         if (tx < 0 || ty < 0 || tx >= Main.maxTilesX || ty >= Main.maxTilesY)
                             return true; // world boundary counts as solid
                         Tile tile = Main.tile[tx, ty];
-                        if (!tile.HasTile || !Main.tileSolid[tile.TileType] || Main.tileSolidTop[tile.TileType])
+                        if (!tile.HasTile || tile.IsActuated
+                            || !Main.tileSolid[tile.TileType] || Main.tileSolidTop[tile.TileType])
                             continue;
                         // Doors and tall gates are passable — skip them so the ground
                         // probe and wall detectors don't treat them as solid obstacles.
@@ -296,7 +298,11 @@ namespace SariaMod.Items.Strange
                 }
             }
 
-            // Additionally accept real platforms (stand-on-top, but not furniture).
+            // Ordinary following retains its furniture exclusion. Manual
+            // movement uses every native standable top, including furniture,
+            // so the foot-contact query agrees with player-style tile collision.
+            if (fallThrough)
+                return false;
             // Flat platforms: one-way from above only.
             // Sloped platforms: only solid when Saria is moving in the ascending direction.
             int left   = (int)pos.X / 16;
@@ -311,7 +317,12 @@ namespace SariaMod.Items.Strange
                     if (tx < 0 || ty < 0 || tx >= Main.maxTilesX || ty >= Main.maxTilesY)
                         continue;
                     Tile tile = Main.tile[tx, ty];
-                    if (!tile.HasTile || !TileID.Sets.Platforms[tile.TileType])
+                    if (ty == ignoredPlatformRow || !tile.HasTile || tile.IsActuated)
+                        continue;
+                    bool standable = TileID.Sets.Platforms[tile.TileType]
+                        || (movementContact && Main.tileSolidTop[tile.TileType]
+                            && (Main.tileSolid[tile.TileType] || tile.TileFrameY == 0));
+                    if (!standable)
                         continue;
 
                     if (tile.Slope == (SlopeType)0)
@@ -324,6 +335,20 @@ namespace SariaMod.Items.Strange
                     }
                     else
                     {
+                        if (movementContact)
+                        {
+                            // Native movement can rest on a sloped platform.
+                            // Use its actual surface even at zero X speed; the
+                            // ordinary following probe retains its ascent gate.
+                            int overlapLeft = Math.Max((int)pos.X, tx * 16);
+                            int overlapRight = Math.Min((int)pos.X + w - 1, tx * 16 + 15);
+                            int surface = tile.Slope == SlopeType.SlopeDownLeft
+                                ? ty * 16 + overlapLeft - tx * 16
+                                : ty * 16 + 15 - (overlapRight - tx * 16);
+                            if ((int)pos.Y + h - 1 >= surface && (int)pos.Y <= ty * 16 + 15)
+                                return true;
+                            continue;
+                        }
                         // Sloped platform: only solid when moving in the ascending direction.
                         // SlopeDownLeft  (1): high-right, low-left  → ascending = moving RIGHT (velocityX > 0)
                         // SlopeDownRight (2): high-left,  low-right → ascending = moving LEFT  (velocityX < 0)
@@ -370,6 +395,25 @@ namespace SariaMod.Items.Strange
             int spriteWidth = 0,
             int spriteDirection = 1)
         {
+            return EvaluateCore(in cfg, spritePos, enabled, velocityX, spriteWidth, spriteDirection, false, false);
+        }
+
+        internal static SariaDetectorResult EvaluateForMovement(in SariaDetectorConfig cfg,
+            Vector2 spritePos, float velocityX, int spriteWidth, int spriteDirection, bool fallThrough)
+        {
+            return EvaluateCore(in cfg, spritePos, true, velocityX, spriteWidth, spriteDirection, fallThrough, true);
+        }
+
+        internal static SariaDetectorResult EvaluateForPlatformDrop(in SariaDetectorConfig cfg,
+            Vector2 spritePos, bool enabled, float velocityX, int spriteWidth, int spriteDirection, int platformRow)
+        {
+            return EvaluateCore(in cfg, spritePos, enabled, velocityX, spriteWidth, spriteDirection, false, false, platformRow);
+        }
+
+        private static SariaDetectorResult EvaluateCore(in SariaDetectorConfig cfg,
+            Vector2 spritePos, bool enabled, float velocityX, int spriteWidth, int spriteDirection,
+            bool fallThrough, bool movementContact, int ignoredPlatformRow = -1)
+        {
             var result = new SariaDetectorResult();
             if (!enabled)
                 return result;
@@ -381,18 +425,18 @@ namespace SariaMod.Items.Strange
 
             if (cfg.PinkDepth > 0)
                 result.Pink = cfg.AcceptTopSurfaces && cfg.ExcludeFurnitureTops
-                    ? SolidCollisionExcludeFurniture(new Vector2(pinkR.X, pinkR.Y), pinkR.Width, pinkR.Height, velocityX)
+                    ? SolidCollisionExcludeFurniture(new Vector2(pinkR.X, pinkR.Y), pinkR.Width, pinkR.Height, velocityX, fallThrough, movementContact, ignoredPlatformRow)
                     : Collision.SolidCollision(new Vector2(pinkR.X, pinkR.Y), pinkR.Width, pinkR.Height, cfg.AcceptTopSurfaces);
 
             if (cfg.GreenDepth > 0)
                 result.Green = cfg.AcceptTopSurfaces && cfg.ExcludeFurnitureTops
-                    ? SolidCollisionExcludeFurniture(new Vector2(greenR.X, greenR.Y), greenR.Width, greenR.Height, velocityX)
+                    ? SolidCollisionExcludeFurniture(new Vector2(greenR.X, greenR.Y), greenR.Width, greenR.Height, velocityX, fallThrough, movementContact, ignoredPlatformRow)
                     : Collision.SolidCollision(new Vector2(greenR.X, greenR.Y), greenR.Width, greenR.Height, cfg.AcceptTopSurfaces);
 
             if (cfg.HasPullLine && cfg.PullLength > 0)
             {
                 result.Yellow = cfg.AcceptTopSurfaces && cfg.ExcludeFurnitureTops
-                    ? SolidCollisionExcludeFurniture(new Vector2(yellowR.X, yellowR.Y), yellowR.Width, yellowR.Height, velocityX)
+                    ? SolidCollisionExcludeFurniture(new Vector2(yellowR.X, yellowR.Y), yellowR.Width, yellowR.Height, velocityX, fallThrough, movementContact, ignoredPlatformRow)
                     : Collision.SolidCollision(new Vector2(yellowR.X, yellowR.Y), yellowR.Width, yellowR.Height, false);
                 // Suppress the pull if the zone contains non-water liquid (lava, honey,
                 // shimmer). Water is intentionally passable — normal wading is fine.
@@ -471,6 +515,15 @@ namespace SariaMod.Items.Strange
             int                    spriteDirection,
             out SariaDetectorApplyDiagnostics diagnostics)
         {
+            ApplyFollowing(configs, results, spritePos, enabled, suppressYellow, ref position, ref velocity,
+                spriteWidth, spriteDirection, out diagnostics, -1);
+        }
+
+        internal static void ApplyFollowing(
+            SariaDetectorConfig[] configs, SariaDetectorResult[] results, Vector2 spritePos,
+            bool enabled, bool suppressYellow, ref Vector2 position, ref Vector2 velocity,
+            int spriteWidth, int spriteDirection, out SariaDetectorApplyDiagnostics diagnostics, int platformRow)
+        {
             Vector2 positionBefore = position;
             Vector2 velocityBefore = velocity;
             diagnostics = new SariaDetectorApplyDiagnostics
@@ -485,7 +538,8 @@ namespace SariaMod.Items.Strange
 
             // Step 1: Evaluate all detectors.
             for (int i = 0; i < count; i++)
-                results[i] = Evaluate(in configs[i], spritePos, enabled, velocity.X, spriteWidth, spriteDirection);
+                results[i] = EvaluateForPlatformDrop(in configs[i], spritePos, enabled, velocity.X, spriteWidth, spriteDirection,
+                    i == 0 ? platformRow : -1);
 
             for (int i = 0; i < count && i < 8; i++)
             {

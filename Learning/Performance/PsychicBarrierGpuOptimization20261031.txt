@@ -1,0 +1,115 @@
+Psychic barrier graphics card cost and GPU usage recording, 2026-10-31
+=====================================================================
+
+Why this happened
+-----------------
+After the graphics-card pellet work (heads atlas, GPU tails), the PC started
+buzzing and its fans got loud. Placing all 6 psychic barriers in one spot on
+screen also caused slight lag, and the buzzing happens with just the barriers,
+DEBUG on or off. The GPU pellet paths are still suspects too; the barriers are
+the known cause and were handled first.
+
+Why the recordings could not show it
+------------------------------------
+Recordings 20261031-091334 and 092414 (barriers on screen) stay at about
+16.9 ms a frame (60 fps). The frame cap hides graphics card load: a frame waits
+in "presentation" whether the card is idle or flat out. Barrier CPU drawing is
+only about 1.0-1.1 ms. So the recorder now measures graphics card use too
+(see "GPU usage recording" below).
+
+Where the graphics card time goes (estimate, 1920x1080, zoom 1)
+------------------------------------------------------------------
+A barrier is about 18 million painted pixels a frame, about 9 full screens:
+ - rear pass: four huge blurry glows (Soft4 31x, Soft7 24x, Soft6 16x,
+   Soft3 26x of an 88-pixel texture, so 1000-1900 pixels wide), about 6 million;
+   two eruption ripples (Soft6 at 14x, 1232 pixels square, the costliest pixel
+   shader in PsychicSprites.fx), about 2.7 million; four interior swirls,
+   about 1.6 million; the rest is small.
+ - front pass: Soft3 again (full screen), two more ripples, four more swirls.
+6 barriers: about 108 million pixels a frame, about 6.5 billion a second at
+60 fps. A stack of 6 was already drawn at 1/6 strength each (so it looks like
+one), but the card still painted all 6.
+
+What changed (all behind DEBUG aggressive mode, left-click; A/B test, then
+make them permanent)
+--------------------
+1. Tight shape meshes (Effects/Saria/PsychicSpriteBatch.ShapeMesh.cs).
+   Large sprites whose texture is a ring or disc are drawn as a ring or disc
+   mesh (32 segments) instead of a square. The eruption ripple is drawn as
+   only the moving ring where its shader can output anything. Pixels left out
+   had exactly zero output, so the picture is identical. The eruption's ring
+   limits come from the shader's own formula, with a safe margin for its edge
+   softening. Content radii are measured once from the atlas. Textures with
+   non-empty edges, small sprites (under 160 pixels) and meshes saving under
+   20% keep the square. Ripples: about 65% fewer pixels; Soft3: about 30%.
+
+2. Stacked barriers draw as 2 (PsychicFieldDrawSystem.cs, ThinDenseField).
+   Approved by the user: "Thin from 2+". Barriers whose centres are within
+   0.35 x field radius (224 pixels) of each other form a stack. Only the first
+   2 of a stack (lowest field id, then slot) are drawn, at stack/2 strength.
+   Same brightness to first order. The small inner animations come from 2
+   barriers instead of all of them. Partly overlapping barriers are all drawn.
+   It replaced the old DEBUG rule: 8+ overlaps, about 4 kept, picked at random
+   by id hash, so sometimes none were kept.
+
+3. Low-resolution glow layer (PsychicFieldDrawSystem.GlowLayer.cs).
+   Approved by the user: "Yes, do it now". At the start of each frame
+   (Main.OnPreDraw, the same pattern as the pink tile cache in
+   Tiles/TileGlow/PsychicFieldTileVisuals.Cache.cs), each visible barrier's four
+   rear glows are drawn into one 256x256 cell of a 1024x1024 hidden image
+   (up to 16 barriers). In the rear pass that cell is drawn as one stretched
+   image at the exact place in the order where the four glows were. Blending
+   four layers into a clear image and then onto the screen gives the same
+   colours as blending them onto the screen one by one (premultiplied
+   AlphaBlend), and the glows are blurred to many screen pixels per texel.
+   About 6 million pixels become about 2 million per barrier, plus a small
+   amount in the hidden image.
+   Uses the direct path: the item preview, closing barriers, more than 16
+   barriers, a missing/lost image, and DEBUG off.
+
+Expected total: about 18 -> 9 million pixels per barrier; a stack of 6 draws
+as 2 of those.
+
+GPU usage recording (Performance/Calls/PerformanceGpuDiagnostics.cs)
+--------------------------------------------------------------------
+While recording on Windows, once a second on a background timer, from the
+Windows GPU performance counters (what Task Manager shows):
+ - GPU 3D use, this game (%)
+ - GPU 3D use, all apps on this graphics card (%)
+ - GPU dedicated memory, this game (MB)
+-1 when not recording, before the first reading, or when not available.
+They appear in the samples CSV (counter_ columns) and in every spike's
+context.counters. They are one-second averages, not per-frame times.
+
+How to test
+-----------
+1. Start recording. Place all 6 barriers in one spot. Stand still about
+   10 seconds with DEBUG ON, then 10 seconds with DEBUG OFF (left-click DEBUG).
+2. Spread the barriers out on one screen and repeat.
+3. Look for anything different with DEBUG ON: glow edges, colours, the ripple
+   rings, opening/closing barriers.
+4. Listen for the buzz in each state.
+Then compare "GPU 3D use, this game" between ON and OFF.
+
+Still open
+----------
+ - GPU pellet paths (heads atlas, GPU tails): not ruled out; measure them with
+   the new GPU counters (999 pellets, DEBUG ON vs OFF).
+ - The front pass Soft3 glow and the interior swirls are still full resolution.
+
+Results: recording 20261031-125425 (1920x1009, 6 barriers, 60 fps cap)
+--------------------------------------------------------------------
+GPU 3D use, this game (from the new counters):
+ - 6 barriers, DEBUG ON:                    27-31%, steady 60 fps
+ - 6 barriers + ~200 enemies, DEBUG ON:     29-32%, 60 fps
+ - same scene, DEBUG OFF:                   84-88%, 55-58 fps, p95 frame 21 ms
+ - back to DEBUG ON:                        31%
+ - fight with up to ~585 pellets, DEBUG ON: 24-29% (pellet GPU paths do not
+   raise graphics card use), but 43-50 fps: CPU-bound (update 6.5 ms,
+   projectiles 3.3 ms, full draw 10.5 ms), the pellet swarm's target.
+Barrier CPU drawing: 1.03 ms (OFF) -> 0.55 ms (ON).
+About 3x less graphics card work for the same barriers.
+
+Made permanent 2026-10-31 (user: the buzz went away with DEBUG ON and came
+back with it OFF). The three barrier changes no longer depend on DEBUG.
+The DEBUG switch still covers the pellet paths and the dark tinted tiles.

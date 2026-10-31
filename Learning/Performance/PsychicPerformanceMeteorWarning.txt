@@ -1,0 +1,27 @@
+2026-10-19, Psychic performance, upward meteor warning, cursor orbits, combat wake time.
+
+Requested scope
+Keep the Psychic and pellet visuals, timings, sounds and damage intact while reducing their cost. Add the existing heat tint throughout the upward meteor area, only after one continuous second inside the existing ten-degree cone. Reuse the atom orbits for the cursor group. Give Saria 1000 ticks of sleep-counter credit per enemy attack, stopping the reduction at 1000.
+
+Implementation
+RovaBeam tracks sixty eligible upward ticks on every client. Invalid aim, short beam, missing eruption upgrade or ending the beam resets/stops the warning. This does not change the existing meteor spawn cadence or its thirty-tick warmup. The warning covers the landing band 660 pixels to either side of the core, falling smoothly to zero at 900; vertical coverage is full within 600 pixels and fades to zero by 1000. TileHeatManager folds it into the existing local-player heat intensity. No owner or team restriction is applied to the warning. Existing near-beam/tile heat and its rise/fall smoothing are preserved.
+
+Cursor groups use the same three atom planes, stable slots, twelve-tick entrance, per-segment depth trail, and triangle dust. Cursor dust follows its group. The group renders the same orbit if Saria is culled, using the exact scaled camera rectangle from tModLoader Main.DrawProj; visible Saria still owns both depth passes. No launch, recall or group timing changes.
+
+The owning Saria reduces MoveTimer once when the enemy-triggered attack entry succeeds. Healing and blocked attacks do not get credit. An empty manual marker does not count; a marker inside a chaseable enemy does. Timers already under 1000 are left untouched. Existing MoveTimer network serialization carries the new value.
+
+Performance work
+LocatorTrailRenderer calls ProjectileLoader.GetAlpha so mod/global color hooks still run, then uses the exact default alpha arithmetic for mod types. This avoids walking the lengthy vanilla projectile-type branches for every ribbon vertex. Native projectile types retain Projectile.GetAlpha. Band colors and triangle topology are precomputed. Both orbit depth passes share one cached curve with separate front/back indices; invalidation checks the history revision, tick, center, screen position, scale, gfx offset, alpha and type. Geometry buffers grow only when required and remain bounded by the existing trail capacity. Verified entity references replace repeated full projectile scans, with slot, owner, identity and ModProjectile checks before reuse. Shared cast rings calculate their invariant band colors once per ring and reuse each angle's sine/cosine.
+
+Evidence
+Saved performance-spike captures included a 4.109 ms LocatorTrailBuild frame, alongside other unrelated projectile/terrain costs. The standalone native trail benchmark measured 0.6941 to 0.0973 ms for a long trail (86.0 percent less CPU), and 0.2035 to 0.0173 ms for both orbit passes (91.5 percent less CPU). These are isolated CPU construction measurements, not total game FPS. Whole-body Psychic submission stayed around 0.15 to 0.16 ms in the GPU fixture; no significant whole-body speedup is claimed. Every tested trail vertex, color and triangle matches the frozen pre-change reference, including alpha hooks, native types, fades, depth crossings and cache invalidation. Warm trail drawing allocates no managed memory. The 23 saved Psychic images are pixel-for-pixel identical, recorded with pixel hashes in Performance/Temporary/Reports/PsychicPerformance/PixelParity.json.
+
+Verification
+Staged mod build: zero errors, 116 existing warnings.
+Psychic runtime harness: 1078 assertions, including sleep credit, firing/recall, moving cursor, networking and dust lifetime checks.
+Rova core harness: 407 checks, including full-second warning, cone reset, both sides, range, upgrade gate and remote clients.
+Psychic native GPU harness: 2447 checks, including split-depth trails, zero steady draw allocations, same offscreen cursor output and no duplicate visible-Saria draw.
+Locator native GPU harness: exact reference parity and performance comparisons passed, with existing native loop, fade, zoom and teleport checks passing.
+No mod artwork or sounds changed. No live in-game FPS measurement or playtest was performed in this pass.
+
+Installed and SHA-256 verified: 85D0A180D66EBC0FD2D873A15C3E68FE614F3A0D91DF95B9AC68CCDF2015FD3A. Previous installed package is saved in the task build folder. Removed temporary baseline DLL/captures and 233 raw animation test frames after verification; retained the current test logs and pixel-parity hashes.

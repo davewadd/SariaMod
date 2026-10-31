@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TmlInstall Condition="'$(TmlInstall)' == ''">C:\Program Files (x86)\Steam\steamapps\common\tModLoader</TmlInstall>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="WaterSummonRuntimeTests.cs" />
+    <Compile Include="WaterSummonSnowRuntimeTests.cs" />
+    <Compile Include="ThundercloudSentryRuntimeTests.cs" />
+    <Compile Include="WaterBallLiquidRuntimeTests.cs" />
+    <Compile Include="WaterBallLiquidReadRuntimeTests.cs" />
+    <Compile Include="WaterBallHeatRuntimeTests.cs" />
+    <Compile Include="WaterSummonNpcBuffRuntimeTests.cs" />
+    <Compile Include="WaterSummonDeepBubbleRuntimeTests.cs" />
+    <Compile Include="WaterSummonDropletRuntimeTests.cs" />
+    <Compile Include="WaterSummonChargeRingRuntimeTests.cs" />
+    <Compile Include="WaterSummonLightingRuntimeTests.cs" />
+    <Compile Include="WaterBallTileRuntimeTests.cs" />
+    <Compile Include="WaterBallTileDrawRuntimeTests.cs" />
+    <Compile Include="WaterBallRenderIsolationRuntimeTests.cs" />
+    <Compile Include="WaterBallWaterfallRuntimeTests.cs" />
+    <Compile Include="WaterBallMapRuntimeTests.cs" />
+    <Compile Include="WaterBallVisualLinkRuntimeTests.cs" />
+    <Compile Include="WaterSummonDrawRuntimeTests.cs" />
+    <Compile Include="RovaLiquidVisualRuntimeTests.cs" />
+    <Compile Include="WaterSummonFieldRenderRuntimeTests.cs" />
+    <Compile Include="WaterSummonLiquidSurfaceRuntimeTests.cs" />
+    <Reference Include="../bin/Debug/net6.0/SariaMod.dll" />
+    <Reference Include="$(TmlInstall)/tModLoader.dll" Private="false" />
+    <Reference Include="../bin/Debug/net6.0/FNA.dll" Private="false" />
+    <Reference Include="../bin/Debug/net6.0/ReLogic.dll" Private="false" />
+    <Reference Include="../bin/Debug/net6.0/MonoMod.RuntimeDetour.dll" Private="false" />
+  </ItemGroup>
+</Project>
+

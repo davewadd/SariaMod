@@ -6,17 +6,24 @@
     <TargetFramework>net6.0</TargetFramework>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <LangVersion>preview</LangVersion>
+    <Optimize>true</Optimize>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Performance\Temporary\Logs\**;Performance\Temporary\Reports\**;Performance\Temporary\Builds\**;Performance\Temporary\LiveCapture\**;SubWorlds\Saves\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="tModLoader.CodeAssist" Version="0.1.*" />
-  </ItemGroup>
-  <ItemGroup>
-    <Folder Include="DayCycle\" />
+    <PackageReference Include="tModLoader.CodeAssist" Version="0.1.5" />
   </ItemGroup>
   <ItemGroup>
     <None Include=".github\copilot-instructions.md" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="Tests\**\*.cs" />
+    <Compile Remove="Tools\**\*.cs" />
+    <Compile Remove="Learning\**\*.cs" />
+    <Compile Include="Learning\OldPsychic.cs" />
+    <Compile Include="Learning\OldPsychicVisuals.cs" />
+    <Compile Remove="Performance\Temporary\Logs\**\*.cs" />
+    <Compile Remove="Performance\Temporary\Reports\**\*.cs" />
+    <Compile Remove="Performance\Temporary\Builds\**\*.cs" />
+    <Compile Remove="Performance\Temporary\LiveCapture\**\*.cs" />
   </ItemGroup>
 </Project>

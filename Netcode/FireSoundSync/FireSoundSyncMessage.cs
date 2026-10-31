@@ -19,10 +19,40 @@ namespace SariaMod.Netcode.FireSoundSync
         Dragon = 3,
         IceBurst1 = 4,
         IceBurst2 = 5,
+        EruptionBomb = 6,
+        EruptionImpact = 7,
+        MeteorBomb = 8,
+        MeteorImpact = 9,
     }
 
     public static class FireSoundSyncMessage
     {
+        private static readonly SoundStyle ExplosionBombSound = new("SariaMod/Sounds/Bomb")
+        {
+            Identifier = "SariaMod:FireExplosionBomb",
+            MaxInstances = 4,
+            SoundLimitBehavior = SoundLimitBehavior.IgnoreNew
+        };
+        private static readonly SoundStyle ExplosionImpactSound = SoundID.Item116 with
+        {
+            Identifier = "SariaMod:FireExplosionImpact",
+            MaxInstances = 4,
+            SoundLimitBehavior = SoundLimitBehavior.IgnoreNew
+        };
+
+        internal static SoundStyle GetSoundStyle(FireSoundId soundId) => soundId switch
+        {
+            FireSoundId.Bomb => ExplosionBombSound,
+            FireSoundId.Item116 => ExplosionImpactSound,
+            FireSoundId.Dragon => SoundID.DD2_SkyDragonsFuryShot,
+            FireSoundId.IceBurst1 => new SoundStyle("SariaMod/Sounds/IceBurst1"),
+            FireSoundId.IceBurst2 => new SoundStyle("SariaMod/Sounds/IceBurst2"),
+            FireSoundId.EruptionBomb => ExplosionBombSound with { Pitch = -0.35f, PitchVariance = 0.03f },
+            FireSoundId.EruptionImpact => ExplosionImpactSound with { Pitch = -0.25f, PitchVariance = 0.03f, Volume = 0.85f },
+            FireSoundId.MeteorBomb => ExplosionBombSound,
+            FireSoundId.MeteorImpact => ExplosionImpactSound,
+            _ => default
+        };
         internal const byte PacketId = 249; // 250=Saria, 251=IceDome, 252=FrozenGore/TileGlow, 253=FrozenTimer, 254=Hookshot
 
         /// <summary>
@@ -66,15 +96,7 @@ namespace SariaMod.Netcode.FireSoundSync
             if (proj == null)
                 return;
 
-            SoundStyle style = soundId switch
-            {
-                FireSoundId.Bomb => new SoundStyle("SariaMod/Sounds/Bomb"),
-                FireSoundId.Item116 => SoundID.Item116,
-                FireSoundId.Dragon => SoundID.DD2_SkyDragonsFuryShot,
-                FireSoundId.IceBurst1 => new SoundStyle("SariaMod/Sounds/IceBurst1"),
-                FireSoundId.IceBurst2 => new SoundStyle("SariaMod/Sounds/IceBurst2"),
-                _ => default
-            };
+            SoundStyle style = GetSoundStyle(soundId);
 
             if (style != default)
                 SoundEngine.PlaySound(style, proj.Center);

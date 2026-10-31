@@ -56,7 +56,14 @@ namespace SariaMod.Items
             }
             if (Projectile.frame == 1)
             {
-                if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), player.Center.X + 0, player.Center.Y + 0, 0, 0, ModContent.ProjectileType<FlashBarrier>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
+                if (Main.myPlayer == Projectile.owner && modPlayer.TryGetOwnedSaria(out Strange.Saria saria, out _))
+                {
+                    saria.TrySetUpFlashBarrier(player, modPlayer);
+                    for (int i = 0; i < Main.maxProjectiles; i++)
+                        if (Main.projectile[i].active && Main.projectile[i].owner == Projectile.owner
+                            && Main.projectile[i].ModProjectile is FlashBarrier barrier)
+                            barrier.OnReflection();
+                }
                 SoundEngine.PlaySound(SoundID.Item74, base.Projectile.Center);
                 SoundEngine.PlaySound(SoundID.DD2_DarkMageHealImpact, base.Projectile.Center);
             }

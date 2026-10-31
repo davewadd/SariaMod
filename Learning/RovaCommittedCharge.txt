@@ -1,0 +1,20 @@
+Rova committed charge, October 19, 2026
+
+The completed charge was gated by TryPrepareAutomaticShot. Target loss or a
+failed sweep eligibility check could leave the center charged indefinitely.
+The readiness condition now depends on charge completion and beam state.
+Automatic targeting still refreshes the launch aim, but a failed search uses
+the last aim and the existing full sweep fallback. New automatic charges still
+require a reachable enemy. Manual guidance, charge timing and sweep speed are
+unchanged.
+
+The original assembly reproduces the stall in the new real-center-AI regression.
+The updated build passes 198 targeting checks, including death, range loss,
+obstruction, released markers, initial targetless charging, a previously stalled
+charge, retained manual guidance, full sweep completion and duplicate prevention.
+The test fixture replaces only native projectile allocation and world heat
+submission. Native game visuals and live gameplay were not observed this turn.
+The lifecycle protocol harness passes 309 checks. Mod build: 0 errors, 116 warnings.
+
+Installed with the FireMeteorImpact update on October 19, 2026. The combined
+package passed 199 targeting checks and was verified after installation.

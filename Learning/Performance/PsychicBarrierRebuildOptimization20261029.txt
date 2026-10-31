@@ -1,0 +1,102 @@
+Psychic barrier underground stutter, tile rebuild cause, 2026-10-29 evening
+
+User report
+Psychic barriers regularly stutter underground in a dense cave. Goal: help
+lower end PCs without losing the barrier functionality or most of the visuals.
+
+Evidence (recording 20261029-173723-058-SP-27524, package installed 17:33:58)
+Same camera spot before and after the 12 fields closed (camera Y about 8658):
+  - Native foreground tile rebuild: about 4.5 to 5 ms with no fields,
+    13 to 14 ms with 12 fields. It dropped back to 5 ms at 22:40:13, the
+    moment the fields closed.
+  - Terraria rebuilds solid tiles every 4th frame (Main.renderCount == 3),
+    so the extra 9 ms lands on one frame in four. That uneven pacing is the
+    stutter. Measured mod scopes inside the rebuild only covered about 1.2 ms
+    (FrostNativeLighting), which is why earlier passes missed it.
+  - Separately the pink tile surface overlay (PsychicTileDraw) cost about
+    6 ms on every frame: prepare 1.9, foundation 2.6, relief 1.1.
+
+Root cause, confirmed from the tModLoader.dll IL (Tests/bin/Debug/net6.0)
+TileDrawing.DrawSingleTile calls TileLoader.DrawEffects, then DrawBasicTile,
+which sends solid blocks to DrawSingleTile_SlicedBlock. That method splits a
+block into 9 separately lit pieces (Lighting.GetColor9Slice, 9 Draw calls)
+when tileLight passes _highQualityLightingRequirement, 4 pieces past
+_mediumQualityLightingRequirement, otherwise 1 Draw. TileDrawing.PreDrawTiles
+sets high = 255*(1-gfxQuality)+30*gfxQuality (G x1.1, B x1.2) and medium =
+50*(1-gfxQuality)+2*gfxQuality. At full quality that is R 30 and R 2.
+IceTileLighting.DrawEffects tints covered tiles toward (.9,.35,.78) by up to
+35 percent, lifting dark cave tiles to about R 80 (depth 0) or R 44 (depth 1).
+Every covered dark tile went from 1 draw to 9 draws plus a 9 point lighting
+lookup. About 2800 covered tiles meant about 22000 extra sprite pushes per
+rebuild, each also passing the IceObjectSpriteRenderer PushSprite detour.
+Slice color is (slice light + tileLight) * 0.5, so the tint is still visible
+in the sliced path at half weight.
+Lower graphics quality raises both thresholds, so slower PCs get 4 pieces
+instead of 9, still an extra cost on exactly the machines we care about.
+
+Changes, all behind PsychicFastRendering (Performance/Calls), default ON
+Left-click on the right-side DEBUG button flips it live. Right-click still
+opens the packet inspector; DrawPanel and packet code were not changed.
+1. IceTileLighting: hooks DrawSingleTile_SlicedBlock. For a tile that the
+   psychic tint alone pushed past the high requirement, the requirement is
+   raised to 255 for that one call, so Terraria uses its own 4-piece path
+   with the same tinted light. Tiles already bright enough for 9 pieces
+   without the tint are untouched. Visual change: the pink blends with the
+   real light gradient in quarters instead of ninths. Extra draws per covered
+   tile go from 8 to 3.
+2. PsychicFieldTileVisuals.Cache.cs: the pink surface is drawn into a
+   PreserveContents render target from Main.OnPreDraw on every other frame,
+   choosing frames that are not the solid tile rebuild frame (observed with
+   an On.Terraria.Main.RenderTiles hook). PostDrawTiles composites the image
+   every frame at its origin minus the screen position. Premultiplied
+   AlphaBlend in both passes makes the composite equal to direct drawing up
+   to 8-bit rounding, including additive zero-alpha relief. Visual change:
+   the molten shimmer updates 30 times a second instead of 60. Forced
+   refresh on toggle, zoom change, screen size change, lost content, or
+   40 px camera travel. Falls back to the direct path past 48 px travel
+   (sample margin), zoom below 1, or when the toggle is off.
+
+Not repeated
+Earlier rejected approaches (local sampler, scanline, hash mixing, NoBlur,
+Mask4 crop) all targeted the per-frame material arithmetic. These changes
+target the native slice path and refresh rate, a different mechanism.
+
+Verification status
+Written without a local compiler; the user builds in Visual Studio. No in-game
+run yet. Expected effect, not measured: rebuild frames back near the 5 ms
+baseline plus about 3 extra draws per covered tile, and roughly half the
+pink surface cost on average. Next useful evidence: a recording in the same
+cave with the button ON, then OFF, using the PERF panel.
+Possible follow-up: Tests/PsychicTileUndergroundRuntimeTests.cs and other
+harnesses that reflect on PrepareMaterial/DrawMaterial need the new
+parameters (int viewMargin; Vector2 origin). The harnesses are not part of
+the mod build.
+Reports: Performance/Temporary/Reports/PsychicBarrierRebuild20261029/
+
+Measured in game, recording 20261029-182011-012-SP-13032 (user build, 18:20)
+Same dense cave, 512 reserves at 24+ fields. Mode taken per second from the
+share of frames that prepared pink material (about half = fast, all = off).
+Frames over 25 ms are the visible stutter at a 60 fps cap.
+Fields Mode  Frames  p95 ms  p99 ms  >20ms  >25ms  Rebuild ms  Pink ms
+12     Before 4517   28.33   30.08   27.7%  22.8%  13.51       6.19  (17:37 run)
+12     Off    1658   26.59   27.78   23.9%  16.0%  12.77       5.68
+12     Fast   9896   20.34   21.99    6.4%   0.2%   9.40       3.15
+36     Off    2385   26.54   27.75   25.6%  15.2%  12.28       6.34
+36     Fast   2803   19.06   21.46    3.0%   0.4%  10.25       1.67
+48     Fast   4228   20.83   22.33   13.1%   0.2%  12.77       3.15
+Fast mode holds the 60 fps cap (mean 16.7 to 16.8 ms) through 48 fields.
+The pink surface cache halves its cost as designed. The 4-piece tile change
+helps less than estimated: rebuild frames are still about 9 to 13 ms against
+a 4.4 to 5.9 ms no-field baseline, and the saving varies by spot (about 6 ms
+at camera Y 8482, about 1.5 ms at Y 7994, likely where more tiles are already
+lit past the 9-piece requirement). That remaining rebuild cost is the main
+source of the 20 ms frames left in fast mode and the next place to look.
+Occasional single spikes of 47 to 67 ms appear in both modes and are separate.
+
+2026-10-29 evening: the user approved the results and asked to make these
+fixes permanent. PsychicFastRendering checks were removed from IceTileLighting
+and PsychicFieldTileVisuals.Cache.cs; the direct overlay path stays only as the
+fallback for zoom below 1 and large camera jumps. The DEBUG left-click now
+drives psychic pellet fast mode (see PsychicPelletPerformance.txt).
+Performance/Calls/PsychicFastRendering.cs is left as an empty placeholder
+because files cannot be deleted from the remote session; it is safe to delete.

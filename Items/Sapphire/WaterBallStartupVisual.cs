@@ -97,7 +97,8 @@ namespace SariaMod.Items.Sapphire
         internal void DrawGlobs(
             Projectile pulseSource,
             float visualScale,
-            float visualOpacity)
+            float visualOpacity,
+            Color waterBallTint)
         {
             if (Main.dedServ)
                 return;
@@ -106,15 +107,16 @@ namespace SariaMod.Items.Sapphire
                 0f,
                 1f,
                 FormationProgress);
-            float waterBallBrightness = WaterBall.GetFullyLitWaterBallColor(
+            float waterBallBrightness = WaterBall.GetWaterBallPulseBrightness(
                 pulseSource,
-                inversePulseMinimum: 0.8f).R / 255f;
+                inversePulseMinimum: 0.8f);
             for (int i = 0; i < globs.Count; i++)
                 globs[i].Draw(
                     progress,
                     visualScale,
                     visualOpacity,
-                    waterBallBrightness);
+                    waterBallBrightness,
+                    waterBallTint);
         }
 
         private sealed class Glob
@@ -149,7 +151,8 @@ namespace SariaMod.Items.Sapphire
                 float progress,
                 float visualScale,
                 float visualOpacity,
-                float waterBallBrightness)
+                float waterBallBrightness,
+                Color waterBallTint)
             {
                 float fadeIn = MathHelper.SmoothStep(
                     0f,
@@ -176,23 +179,29 @@ namespace SariaMod.Items.Sapphire
                     drawPosition,
                     radius,
                     radius,
-                    OuterColor * brightness);
+                    WaterBall.ApplyWaterBallTint(
+                        OuterColor * brightness,
+                        waterBallTint));
                 DrawSoftEllipse(
                     pixel,
                     drawPosition,
                     radius * 0.68f,
                     radius * 0.68f,
-                    InnerColor * brightness);
+                    WaterBall.ApplyWaterBallTint(
+                        InnerColor * brightness,
+                        waterBallTint));
                 DrawSoftEllipse(
                     pixel,
                     drawPosition,
                     radius * 0.32f,
                     radius * 0.32f,
-                    DeepColor * (brightness * 0.8f));
+                    WaterBall.ApplyWaterBallTint(
+                        DeepColor * (brightness * 0.8f),
+                        waterBallTint));
             }
         }
 
-        private static void DrawSoftEllipse(
+        internal static void DrawSoftEllipse(
             Texture2D pixel,
             Vector2 position,
             float radiusX,

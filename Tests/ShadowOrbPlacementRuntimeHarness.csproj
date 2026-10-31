@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NuGetAudit>false</NuGetAudit>
+    <TmlInstall Condition="'$(TmlInstall)' == ''">C:\Program Files (x86)\Steam\steamapps\common\tModLoader</TmlInstall>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="ShadowOrbPlacementRuntimeTests.cs" />
+    <Compile Include="../Items/Strange/PlaceableShadowOrb.cs" />
+    <Reference Include="$(TmlInstall)/tModLoader.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/FNA/1.0.0/FNA.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/ReLogic/1.0.0/ReLogic.dll" Private="false" />
+  </ItemGroup>
+</Project>

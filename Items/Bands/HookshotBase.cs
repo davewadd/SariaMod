@@ -53,7 +53,8 @@ public static class HookshotConfig
     public const float MinPullDistanceForSuccess = 48f;
     public const float HookDetectionRadius = 24f;
     public const float HookAttachDistance = 32f;
-    public const float CombatItemPickupRadius = 16f;
+    // World-item pickup around the combat hook, shared by all variants and the server.
+    public const float CombatItemPickupRadius = 20f;
     public const float LongRangeCompensationDistance = 200f * 16f;
     // Long-range shots already scale their retract speed with their range.
     // This additional bonus makes their return time shorter than the 200-block baseline.

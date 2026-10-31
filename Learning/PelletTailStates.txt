@@ -1,0 +1,15 @@
+Pellet waiting, launch and return tails, 2026-10-24
+
+Requested change: slightly longer waiting tails, no long-tail regrowth while returning for absorption, and growth back to normal tail length on launch.
+
+LocatorPellet.Orbit keeps its 31 world-space history slots and per-point front/back depth. Startup angular coverage changes from 18 to 20 percent of an orbit, and the path-length cap changes from 48 to 54 pixels. This applies to both startup stages. LocatorTrailRenderer now retains that short cap during recall as well as waiting; formerly it only applied while IsPsychicWaiting, so entering recall restored the entire flight trail. Only psychicPhase 2 opens the cap, smoothly over the existing flightAge's first 30 sub-updates (15 game ticks at extraUpdates 1). Once fully launched the original trail history determines its length. Existing absorption and natural-expiry retraction still multiply the resulting length. No movement, targeting, damage, lifetime, sound, dust or palette changes.
+
+Validation: mod build passed with 116 existing warnings and no errors. All 362 pellet-orbit GPU checks passed, including actual depth/ordinary tail builders, world-space history, independent front/back depth, bounded waiting and returning length, smooth launch growth, absorption and expiry retraction, and reusable buffers without steady managed allocation. Inspected the native waiting-orbit render. No live game playtest.
+
+Staged package SHA256: 6A969F64D3175FAC84A515C97523DDF15D3423A6B02B76BD87A4C0FEB083F432.
+Package and source snapshots: Performance/Temporary/Builds/PelletTailStates.
+Installed with the later PsychicRingSprites update on 2026-10-24 after the package became unlocked. Installed SHA256: C8BD19753C41A671374EC6945BF239EEF07419C88CCBE7139331FA062DC23B1F. See PsychicRingSprites.txt for the combined package validation.
+
+Requested ring drawing reference: Performance/Temporary/Reports/PsychicRingTemplate/PsychicRing.png. One circular source for hand/arm loops, leg loops, and both player/Saria jump or support rings. 96x96 canvas, 1:1 aspect, center pivot (48,48), outer circle diameter 88 pixels, 4-pixel rim, 2x2 pixel blocks. White rim is opaque; center and surrounding canvas are fully transparent. This is a deliberately plain drawing template based on the largest leg-ring diameter (88); the current jump diameter is 84 and hand ellipse diameter 11x36 before edge glow. Existing colors and soft light remain separate runtime effects. The final authored sprite can be split and reshaped in code for the relevant perspectives, without needing separate animation sheets.
+
+Preview.png shows the same template enlarged 3x on a checkerboard. It is only a preview background, not part of PsychicRing.png. Verified 2x2 blocks, symmetry, and binary alpha. Neither image is installed as a mod asset; no existing ring renderer was replaced. Await the user's edited artwork before wiring it into the game.

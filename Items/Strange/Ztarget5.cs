@@ -12,6 +12,9 @@ namespace SariaMod.Items.Strange
 {
     public class Ztarget5 : ModProjectile
     {
+        public override Color? GetAlpha(Color lightColor)
+            => Color.White * MathHelper.Clamp(Projectile.Opacity, 0f, 1f);
+
         public override void SetStaticDefaults()
         {
             base.DisplayName.SetDefault("Saria");
@@ -83,7 +86,7 @@ namespace SariaMod.Items.Strange
                     }
                 }
             }
-            if (ChannelTimer == 201 && Stage <= 0)
+            if (ChannelTimer == 201 && Stage <= 0 && Main.myPlayer == Projectile.owner)
             {
                 if (player.statMana >= player.statManaMax2 / 2)
                 {
@@ -92,34 +95,18 @@ namespace SariaMod.Items.Strange
                     Stage = 1;
                 }
             }
-           /// Main.NewText(ChannelTimer);
-            if (Stage == 1)
+            if (Stage == 1 && Main.myPlayer == Projectile.owner)
             {
+                int cloudType = ModContent.ProjectileType<LightningCloud>();
+                for (int i = 0; i < Main.maxProjectiles; i++)
                 {
-                    if (player.ownedProjectileCounts[ModContent.ProjectileType<LightningCloud>()] <= 0f && Main.myPlayer == Projectile.owner)
-                    {
-                        Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 40, Projectile.position.Y + 40, 0, 0, ModContent.ProjectileType<LightningCloud>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
-                        player.AddBuff(ModContent.BuffType<ThunderCloudBuff>(), 4);
-                        Stage = 2;
-                    }
-                    else if (player.ownedProjectileCounts[ModContent.ProjectileType<LightningCloud>()] > 0f)
-                    {
-                        int CloudStrife = ModContent.ProjectileType<LightningCloud>();
-                        for (int l = 0; l < 1000; l++)
-                        {
-                            if (Main.projectile[l].active && l != base.Projectile.whoAmI && ((Main.projectile[l].type == CloudStrife && Main.projectile[l].owner == owner)))
-                            {
-                                {
-                                    Main.projectile[l].Kill();
-                                    if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 40, Projectile.position.Y + 40, 0, 0, ModContent.ProjectileType<LightningCloud>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
-                                    player.AddBuff(ModContent.BuffType<ThunderCloudBuff>(), 4);
-                                    Stage = 2;
-                                }
-                            }
-                        }
-                    }
-                    Projectile.netUpdate = true;
+                    Projectile cloud = Main.projectile[i];
+                    if (cloud.active && cloud.type == cloudType && cloud.owner == owner)
+                        cloud.Kill();
                 }
+                Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 40, Projectile.position.Y + 40, 0, 0, cloudType, (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
+                Stage = 2;
+                Projectile.netUpdate = true;
             }
             FairyProjectile.HomeInOnNPC(base.Projectile, ignoreTiles: true, 600f, 25f, 20f);
             {

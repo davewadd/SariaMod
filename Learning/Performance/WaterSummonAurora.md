@@ -1,0 +1,25 @@
+# Water color blending and droplet pacing, 2026-10-11
+
+The user requested slower droplets that brake, droop and then drop; broader lighting that blends into the water; a pink center whose minimum equals the previous maximum; slower color fades; and a smaller central aurora based on the existing expanding back-water texture. This continuation does not edit Saria movement.
+
+The old light shader applied each radial spot separately. The new shader warps broad Gaussian tails along a slow continuous flow and combines their weighted colors before tinting the existing water. Bright centers retain spacing; their faint tails deliberately overlap. The whole result still uses the animated water boundary and liquid-join mask, with unchanged alpha. Native light sources and accent bubbles stay inside the field. Diffuse shader color is clipped to the field; native light propagation remains Terraria's own behavior.
+
+The persistent pink envelope is now 0.70 to 1.10 over 300 ticks, after its spawn ramp. The previous envelope peaked at 0.70. Its radius increased from about 101 to 129 pixels for the ordinary field. Roaming color radii are 96 to 120 pixels, with 11 to 14 second lifetimes, four to five second pulses and a 210 tick final fade. The old strict nonoverlap test now checks separation of the bright centers, because visual tails are intentionally allowed to blend.
+
+The new inner aurora reuses the actual water-ball body texture and the existing RollingBody sampling and frame interpolation. Two overlapping twelve-second cycles grow from 34 percent to full inner size, while their weights approach zero smoothly at each cycle boundary. The inner size is capped at 168 pixels and 54 percent of the current field radius. A slow blue, pink and mint modulation follows that texture. It affects only the back layer's RGB, preserving opacity and foreground visibility. No new image asset, tiled layer or independent ring sprite was added.
+
+Outer droplets travel at up to 1.45 pixels per tick, brake over the final 28 pixels, then hang briefly with a three-pixel physical droop and vertical stretch before release. The droop position participates in tile collision; the exposed-water check still uses the surface attachment point. A review caught and removed an angular stop threshold that would have snapped droplets several pixels and a draw-only droop that would have popped upward on release. The small core's immediate buoyant detachment and ordinary water-ball behavior are unchanged.
+
+Omega Shenron reviewed this only for repetitions of rejected methods. The new diffuse compositing and reused continuous body layers differ from the prior isolated spots and native-light-only changes. Bulma implemented the droplet changes; all agents retained the user-requested gpt-5.6-luna max setting.
+
+Validation records are under Performance/Temporary/Logs/WaterSummonAurora-* and diagnostic captures under Performance/Temporary/Reports/WaterSummonAurora/. Before-edit droplet snapshots are under Performance/Temporary/Builds/SariaSummonAurora/. This record does not claim live in-game testing.
+
+The full compile passed with zero errors and 127 existing warnings; final incremental packaging passed with zero errors and one existing architecture warning. The tested assembly passed 264 water runtime checks, 142 captured draw checks, 19 thundercloud checks and 158 compiled GPU checks. Native pink light at 64 pixels measured (220,121,220) at the new minimum, exactly the prior peak, and (255,190,255) at the new peak. The brighter light's red/blue clamp required changing the old ratio assertion to a minimum channel separation. The shrinking-field test now accepts a small bubble that still fits fully inside, then verifies retirement once no bubble can fit. Neither test adjustment changes gameplay.
+
+GPU captures measured broad color coverage with no escaped pixels, 16,812 visibly pulsing pink pixels beyond the core, and an inner aurora present throughout both overlapping cycles. The aurora's mean illuminated radius changed from roughly 62 to 69 pixels; each cycle boundary changed at most five RGB values per channel between adjacent frames. The front layer and water alpha were unchanged. Diagnostic captures were visually inspected.
+
+Another build in the shared checkout updated the assembly during verification. The stage was refreshed to preserve those concurrent changes, then its assembly MVID and compiled shader were checked against the water harness outputs. Initial installation encountered a newly acquired game file lock; installation succeeded after the user closed tModLoader. The installed file hash and assembly/shader identities were verified.
+
+Installed assembly MVID: `0e7d5622-a16c-4a59-8e4e-667771e25e86`.
+Installed package SHA256: `17B50A9A8BA94C411AFB0624F37BB0E2E5123DD1BE027CE20F191FE6E223BDAE`.
+The previous installed package is preserved at Performance/Temporary/Builds/WaterSummonAurora/SariaMod-beforeAurora.tmod, SHA256 `CEA7A52202B24C3A75408F53B37146DC6491C2F7B1CEFAB0815994A63B399B6E`.

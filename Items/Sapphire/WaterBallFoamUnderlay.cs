@@ -6,7 +6,7 @@ using Terraria.ModLoader;
 
 namespace SariaMod.Items.Sapphire
 {
-    public class WaterBallFoamUnderlay : ModProjectile
+    public class WaterBallFoamUnderlay : WaterBallVisualLayer
     {
         private const int FrameSpeed = 11;
         private const int FadeCycleTicks = 180;
@@ -46,26 +46,8 @@ namespace SariaMod.Items.Sapphire
 
         public override void AI()
         {
-            int parentIndex = (int)Projectile.ai[0];
-            if (!Main.projectile.IndexInRange(parentIndex))
-            {
-                Projectile.Kill();
-                return;
-            }
-
-            Projectile parent = Main.projectile[parentIndex];
-            if (!parent.active || !WaterBall.IsWaterBallProjectile(parent))
-            {
-                Projectile.Kill();
-                return;
-            }
-
-            Projectile.position = parent.position;
-            Projectile.velocity = Vector2.Zero;
-            Projectile.rotation = parent.rotation + MathHelper.Pi;
-            Projectile.scale = parent.scale;
-            Projectile.gfxOffY = parent.gfxOffY;
-            Projectile.timeLeft = parent.timeLeft;
+            if (!TryGetParent(out Projectile parent)) return;
+            SynchronizeWithParent(parent);
 
             Projectile.frameCounter++;
             if (Projectile.frameCounter >= FrameSpeed)
@@ -76,6 +58,11 @@ namespace SariaMod.Items.Sapphire
                     Projectile.frame = 0;
             }
 
+        }
+
+        protected override void ApplyParentAppearance(Projectile parent)
+        {
+            Projectile.rotation = parent.rotation + MathHelper.Pi;
             float fadePhase = (float)(Main.GameUpdateCount % FadeCycleTicks) / FadeCycleTicks;
             float visibility = MathHelper.Lerp(
                 0.2f,

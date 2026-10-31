@@ -39,9 +39,13 @@ namespace SariaMod.Items.Strange
         public int Mood; // Saria's mood, can effect textures for her faces
         private int MoveTimer; // used to help calculate if she can move or not
         public int MoveTimerValue => MoveTimer;
+        internal bool HasEnemyAttackTarget;
+        internal void ExtendCombatWakeTime()
+        {
+            if (MoveTimer > 1000) MoveTimer = Math.Max(1000, MoveTimer - 1000);
+        }
         private int SleepHeal;
         public bool Sleep; // is Saria asleep? effects visuals and movement as well as enemy detection
-        private bool XpTimer; // the short buff that shows the xp bar
         private bool Cursed; //is saria currently curse? effects buffs, visuals
         public bool Follow; // true when Cursed; drives the cursed movement logic
         private bool _linkCableFollow; // true when LinkCable is active and a marker is placed; mirrors Follow-path logic without cursed side-effects
@@ -147,6 +151,11 @@ namespace SariaMod.Items.Strange
 
         private bool TrySetSariaDirection(int direction)
         {
+            if ((_linkCableManual) && Main.myPlayer == Projectile.owner && _linkCableLastInput.X != 0f)
+            {
+                ApplyLinkCableInputFacing((int)_linkCableLastInput.X);
+                return Projectile.spriteDirection == (direction < 0 ? -1 : 1);
+            }
             direction = direction < 0 ? -1 : 1;
             if (Projectile.spriteDirection == direction)
                 return true;
@@ -160,6 +169,53 @@ namespace SariaMod.Items.Strange
             Projectile.spriteDirection = direction;
             UniversalDirectionFlipCooldownTimer = UniversalDirectionFlipCooldownTicks;
             return true;
+        }
+
+        private void UpdateAttackFacing(FairyPlayer owner, bool playerIsStationary, bool holdingHealBall,
+            bool foundTarget, Vector2 targetCenter)
+        {
+            bool autonomousLinkCable = owner.LinkCable && !holdingHealBall;
+            bool isAttackFacingPhase = Projectile.ai[0] == 1 || Projectile.ai[0] == 2;
+            bool canUseAttackFacing = (playerIsStationary || autonomousLinkCable)
+                && !(_linkCableManual && _linkCableLastInput.X != 0f)
+                && !Sleep
+                && !IsPlayerAsleep
+                && !Sneezing
+                && Eating <= 0
+                && ChannelState <= 0
+                && !IsTransforming
+                && !SariaTalking
+                && (holdingHealBall || autonomousLinkCable)
+                && foundTarget
+                && isAttackFacingPhase;
+            if (!canUseAttackFacing)
+            {
+                AttackFacingLockTimer = 0;
+            }
+            else if (AttackFacingLockTimer > 0)
+            {
+                Projectile.spriteDirection = AttackFacingLockedDirection;
+                AttackFacingLockTimer--;
+            }
+            else if (AttackFacingLastSequenceId != AttackSequenceId)
+            {
+                int attackTargetDirection = targetCenter.X < Projectile.Center.X ? -1 : 1;
+                if (Projectile.spriteDirection == attackTargetDirection)
+                {
+                    AttackFacingLastSequenceId = AttackSequenceId;
+                    if (autonomousLinkCable)
+                    {
+                        AttackFacingLockedDirection = attackTargetDirection;
+                        AttackFacingLockTimer = AttackFacingLockTicks;
+                    }
+                }
+                else if (TrySetSariaDirection(attackTargetDirection))
+                {
+                    AttackFacingLastSequenceId = AttackSequenceId;
+                    AttackFacingLockedDirection = attackTargetDirection;
+                    AttackFacingLockTimer = AttackFacingLockTicks;
+                }
+            }
         }
 
         // Cursed separation state.
@@ -385,7 +441,6 @@ namespace SariaMod.Items.Strange
         {
             DisplayName.SetDefault("Mother");
             Main.projFrames[Projectile.type] = 99;
-            Main.projPet[Projectile.type] = true;
             ProjectileID.Sets.MinionSacrificable[Projectile.type] = false;
             ProjectileID.Sets.MinionShot[Projectile.type] = false;
             ProjectileID.Sets.MinionTargettingFeature[Projectile.type] = true;
@@ -397,23 +452,21 @@ namespace SariaMod.Items.Strange
         {
             return false;
         }
+        // Touch damage only while she is awake and an enemy is within 500 px.
+        // This rule used to be MinionContactDamage, which tModLoader only reads for
+        // pet projectiles; Saria is not a pet. CanHitNPC runs for every NPC, so the
+        // 500 px search is done once per tick and reused.
+        private uint contactTargetTick = uint.MaxValue;
+        private bool hasContactTarget;
         public override bool? CanHitNPC(NPC target)
         {
-            return target.CanBeChasedBy(Projectile);
-        }
-        public override bool MinionContactDamage()
-        {
-            Player player = Main.player[Projectile.owner];
-            FairyPlayer modPlayer = player.Fairy();
-            NPC target = Projectile.Center.MinionHoming(500f, player);
-            if (target != null && !Sleep)
+            if (IsSummonWeakened) return false;
+            if (contactTargetTick != Main.GameUpdateCount)
             {
-                return true;
+                contactTargetTick = Main.GameUpdateCount;
+                hasContactTarget = !Sleep && Projectile.Center.MinionHoming(500f, Main.player[Projectile.owner]) != null;
             }
-            else
-            {
-                return false;
-            }
+            return hasContactTarget && target.CanBeChasedBy(Projectile);
         }
         public override void ModifyHitNPC(NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)
         { // Caching the player and modPlayer can make the code slightly cleaner.
@@ -492,6 +545,7 @@ namespace SariaMod.Items.Strange
 
         public override void OnSpawn(IEntitySource source)
         {
+            InstallTestSpawn(source);
             bool isOwnerAuthority = Main.netMode == NetmodeID.SinglePlayer
                 || (Main.netMode == NetmodeID.MultiplayerClient
                     && Main.myPlayer == Projectile.owner);
@@ -506,6 +560,7 @@ namespace SariaMod.Items.Strange
             _ownerMovementHealthBand = SariaMovementHealthPolicy.DetermineBand(
                 player.statLife,
                 player.statLifeMax2);
+            UpdateSummonCapacity(player, true);
         }
 
         private const int sphereRadius3 = 1;
@@ -520,6 +575,13 @@ namespace SariaMod.Items.Strange
                 || (Main.netMode == NetmodeID.MultiplayerClient
                     && Main.myPlayer != Projectile.owner))
             {
+                return;
+            }
+
+            // Keep the short-click dialogue gesture while weak, without building charge.
+            if (IsSummonWeakened)
+            {
+                ChannelTime = Math.Min(ChannelTime + 1, ShortChannelThreshold + 1);
                 return;
             }
 
@@ -575,6 +637,23 @@ namespace SariaMod.Items.Strange
                 Projectile.netUpdate = true;
         }
 
+        internal void CancelHealBallUseForUI()
+        {
+            if (Main.netMode == NetmodeID.Server || Main.myPlayer != Projectile.owner
+                || (ChannelTime == 0 && ChannelState == 0 && IsCharging == 0))
+                return;
+
+            ConsumeFormOverlayHealBallUse();
+            int chargeVisualType = ModContent.ProjectileType<Transform>();
+            for (int i = 0; i < Main.projectile.Length; i++)
+            {
+                Projectile candidate = Main.projectile[i];
+                if (candidate.active && candidate.owner == Projectile.owner
+                    && candidate.type == chargeVisualType)
+                    candidate.Kill();
+            }
+        }
+
         private void SpawnTransformUI(Player player)
         {
             // Ensure only the owner of the projectile can spawn the UI
@@ -606,18 +685,19 @@ namespace SariaMod.Items.Strange
             int releasedChannelTime = ChannelTime;
             if (releasedChannelTime <= ShortChannelThreshold)
             {
-                // Handle early channel release (form change).
+                // Short release opens the shared form/dialogue menu, including while weak.
                 if (CantAttackTimer > 0 && Projectile.frame >= 44 && Projectile.frame < 56)
                 {
                     Projectile.frame = 56;
                 }
                 else if (ChangeForm <= 0)
                 {
-                    SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/OptionsUp"), player.Center);
+                    // UI sound: the wheel is screen space, so no world position.
+                    SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/OptionsUp"));
                     ChangeForm = 1;
                 }
             }
-            else if (NotActive)
+            else if (NotActive && !IsSummonWeakened)
             {
                 // The gameplay transition is independent of the Transform UI
                 // replica. If that visual projectile is missing, a valid

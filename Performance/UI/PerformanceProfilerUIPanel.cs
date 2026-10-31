@@ -54,6 +54,8 @@ namespace SariaMod.Performance.UI
         private int _cachedPanelWidth = -1;
         private int _cachedPanelHeight = -1;
         private string _statusText = "Hitch: waiting for samples";
+        private string _lastSpikeText = "Last spike: waiting for a capture";
+        private string _nextCheckText = "";
         private string _frameCurrent = "0.00";
         private string _frameAverage = "0.00";
         private string _frameP95 = "0.00";
@@ -77,6 +79,8 @@ namespace SariaMod.Performance.UI
         private CachedTimingRow[] _timingRows = Array.Empty<CachedTimingRow>();
         private int _visibleTimingRows;
         private string _hiddenTimingRowsText = string.Empty;
+        private bool _cachedPsychicFocus;
+        private int _timingOffset, _counterOffset;
 
         internal static bool IsPanelOpen => _panelOpen;
 
@@ -102,7 +106,8 @@ namespace SariaMod.Performance.UI
                     return;
 
                 int panelWidth = Math.Max(380, Math.Min(PreferredPanelWidth, Main.screenWidth - OuterMargin * 2));
-                int panelHeight = Math.Max(450, Math.Min(PreferredPanelHeight, Main.screenHeight - OuterMargin * 2));
+                int preferredHeight = PreferredPanelHeight + (PerformanceProfilerUiAdapter.PsychicFocus ? 180 : 0);
+                int panelHeight = Math.Max(450, Math.Min(preferredHeight, Main.screenHeight - OuterMargin * 2));
 
                 EnsurePanelPosition(panelWidth, panelHeight);
                 Rectangle panelRectangle = new Rectangle(_panelX, _panelY, panelWidth, panelHeight);
@@ -149,6 +154,10 @@ namespace SariaMod.Performance.UI
             Color hitchColor = GetHitchColor(snapshot.HitchLevel);
             DrawText(spriteBatch, _statusText, panelRectangle.X + Padding, currentY, hitchColor, 0.7f);
             currentY += 21;
+            DrawText(spriteBatch, _lastSpikeText, panelRectangle.X + Padding, currentY, TextColor, 0.62f);
+            currentY += 20;
+            DrawText(spriteBatch, _nextCheckText, panelRectangle.X + Padding, currentY, DimColor, 0.59f);
+            currentY += 20;
 
             int controlX = panelRectangle.X + Padding;
             if (DrawControlButton(spriteBatch, new Rectangle(controlX, currentY, 72, 23), "Reset"))
@@ -159,7 +168,10 @@ namespace SariaMod.Performance.UI
             controlX += 88;
             if (DrawControlButton(spriteBatch, new Rectangle(controlX, currentY, 126, 23), _recordButtonText))
                 PerformanceProfilerUiAdapter.ToggleRecording();
-            DrawRightAlignedText(spriteBatch, snapshot.HasSamples ? "live samples" : "collecting...", panelRectangle.Right - Padding, currentY + 4, DimColor, 0.62f);
+            controlX += 132;
+            if (DrawControlButton(spriteBatch, new Rectangle(controlX, currentY, 72, 23),
+                PerformanceProfilerUiAdapter.PsychicFocus ? "All" : "Psychic"))
+                PerformanceProfilerUiAdapter.SetPsychicFocus(!PerformanceProfilerUiAdapter.PsychicFocus);
             currentY += 30;
 
             DrawDivider(spriteBatch, panelRectangle, currentY);
@@ -194,6 +206,13 @@ namespace SariaMod.Performance.UI
             currentY += 22;
 
             DrawSectionHeading(spriteBatch, panelRectangle, "Entity and profiler state counts", currentY);
+            if (PerformanceProfilerUiAdapter.PsychicFocus
+                && DrawControlButton(spriteBatch, new Rectangle(panelRectangle.Right - 100, currentY - 3, 90, 20), "Next counts"))
+            {
+                _counterOffset += 6;
+                if (_counterOffset >= snapshot.Counters.Count) _counterOffset = 0;
+                _cachedSnapshot = null;
+            }
             currentY += 20;
             if (_counterLines.Length == 0)
             {
@@ -209,32 +228,43 @@ namespace SariaMod.Performance.UI
                 }
             }
 
-            DrawSectionHeading(spriteBatch, panelRectangle, "Hookshot collision diagnostics", currentY);
-            currentY += 20;
-            for (int index = 0; index < _hookshotDiagnosticLines.Length; index++)
+            if (!PerformanceProfilerUiAdapter.PsychicFocus)
             {
-                DrawText(spriteBatch, _hookshotDiagnosticLines[index], panelRectangle.X + Padding, currentY, TextColor, 0.62f);
+                DrawSectionHeading(spriteBatch, panelRectangle, "Hookshot collision diagnostics", currentY);
+                currentY += 20;
+                for (int index = 0; index < _hookshotDiagnosticLines.Length; index++)
+                {
+                    DrawText(spriteBatch, _hookshotDiagnosticLines[index], panelRectangle.X + Padding, currentY, TextColor, 0.62f);
+                    currentY += RowHeight;
+                }
+
+                DrawText(spriteBatch, "Temporary motion check", panelRectangle.X + Padding, currentY, HeadingColor, 0.64f);
                 currentY += RowHeight;
+                for (int index = 0; index < _hookshotMotionDiagnosticLines.Length; index++)
+                {
+                    DrawText(spriteBatch, _hookshotMotionDiagnosticLines[index], panelRectangle.X + Padding, currentY, TextColor, 0.62f);
+                    currentY += RowHeight;
+                }
+
+                DrawText(spriteBatch, "Automatic right-click capture", panelRectangle.X + Padding, currentY, HeadingColor, 0.64f);
+                currentY += RowHeight;
+                for (int index = 0; index < _hookshotCaptureLines.Length; index++)
+                {
+                    DrawText(spriteBatch, _hookshotCaptureLines[index], panelRectangle.X + Padding, currentY, TextColor, 0.62f);
+                    currentY += RowHeight;
+                }
+                currentY += 22;
             }
 
-            DrawText(spriteBatch, "Temporary motion check", panelRectangle.X + Padding, currentY, HeadingColor, 0.64f);
-            currentY += RowHeight;
-            for (int index = 0; index < _hookshotMotionDiagnosticLines.Length; index++)
+            DrawSectionHeading(spriteBatch, panelRectangle,
+                PerformanceProfilerUiAdapter.PsychicFocus ? "Psychic subsystem timing" : "Named subsystem timing", currentY);
+            if (PerformanceProfilerUiAdapter.PsychicFocus
+                && DrawControlButton(spriteBatch, new Rectangle(panelRectangle.Right - 100, currentY - 3, 90, 20), "Next rows"))
             {
-                DrawText(spriteBatch, _hookshotMotionDiagnosticLines[index], panelRectangle.X + Padding, currentY, TextColor, 0.62f);
-                currentY += RowHeight;
+                _timingOffset += Math.Max(1, _visibleTimingRows);
+                if (_timingOffset >= snapshot.SubsystemTimings.Count) _timingOffset = 0;
+                _cachedSnapshot = null;
             }
-
-            DrawText(spriteBatch, "Automatic right-click capture", panelRectangle.X + Padding, currentY, HeadingColor, 0.64f);
-            currentY += RowHeight;
-            for (int index = 0; index < _hookshotCaptureLines.Length; index++)
-            {
-                DrawText(spriteBatch, _hookshotCaptureLines[index], panelRectangle.X + Padding, currentY, TextColor, 0.62f);
-                currentY += RowHeight;
-            }
-            currentY += 22;
-
-            DrawSectionHeading(spriteBatch, panelRectangle, "Named subsystem timing", currentY);
             currentY += 20;
             DrawText(spriteBatch, "Subsystem", panelRectangle.X + Padding, currentY, DimColor, 0.62f);
             DrawText(spriteBatch, "Current", currentColumn, currentY, DimColor, 0.62f);
@@ -274,7 +304,7 @@ namespace SariaMod.Performance.UI
             currentY += 17;
             DrawText(spriteBatch, "Full update time outside the broad entity, dust, gore, item, and world phases.", panelRectangle.X + Padding, currentY, DimColor, 0.61f);
             currentY += 15;
-            DrawText(spriteBatch, "If Frame is much higher than Update, the delay is in rendering or outside updates.", panelRectangle.X + Padding, currentY, DimColor, 0.61f);
+            DrawText(spriteBatch, "Spike records separate drawing, presentation, update pacing and unexplained gaps.", panelRectangle.X + Padding, currentY, DimColor, 0.61f);
             currentY += 19;
             Color recordingColor = snapshot.RecordingError.Length > 0
                 ? HitchColor
@@ -333,8 +363,13 @@ namespace SariaMod.Performance.UI
 
         private void EnsureTextCache(PerformanceUiSnapshot snapshot, int panelWidth, int panelHeight)
         {
-            if (ReferenceEquals(snapshot, _cachedSnapshot) && panelWidth == _cachedPanelWidth && panelHeight == _cachedPanelHeight)
+            bool psychic = PerformanceProfilerUiAdapter.PsychicFocus;
+            if (ReferenceEquals(snapshot, _cachedSnapshot) && panelWidth == _cachedPanelWidth
+                && panelHeight == _cachedPanelHeight && psychic == _cachedPsychicFocus)
                 return;
+
+            if (psychic != _cachedPsychicFocus) _timingOffset = _counterOffset = 0;
+            _cachedPsychicFocus = psychic;
 
             _cachedSnapshot = snapshot;
             _cachedPanelWidth = panelWidth;
@@ -353,37 +388,56 @@ namespace SariaMod.Performance.UI
             _recordButtonText = snapshot.IsRecording ? "Stop recording" : "Start recording";
 
             int textWidth = panelWidth - Padding * 2;
+            _lastSpikeText = Ellipsize("Last spike: " + (PerformanceProfiler.LastSpikeSummary.Length == 0
+                ? "waiting for a capture" : PerformanceProfiler.LastSpikeSummary), textWidth, 0.62f);
+            _nextCheckText = Ellipsize(PerformanceProfiler.LastSpikeNextCheck.Length == 0
+                ? "Automatic spike details appear here after a capture finishes."
+                : "Next: " + PerformanceProfiler.LastSpikeNextCheck, textWidth, 0.59f);
             _recordingText = snapshot.RecordingError.Length > 0
                 ? Ellipsize("Recording error: " + snapshot.RecordingError, textWidth, 0.62f)
                 : snapshot.IsRecording ? "Recording: on" : "Recording: off";
             _recordingPathText = Ellipsize("Path: " + (snapshot.RecordingPath.Length == 0 ? "(not recording)" : snapshot.RecordingPath), textWidth, 0.59f);
             _capturePathText = Ellipsize("Last capture: " + (snapshot.LastCapturePath.Length == 0 ? "(none this session)" : snapshot.LastCapturePath), textWidth, 0.59f);
-            _counterLines = BuildCounterLines(snapshot.Counters, textWidth, 5);
+            if (psychic)
+            {
+                if (_counterOffset >= snapshot.Counters.Count) _counterOffset = 0;
+                var page = new List<PerformanceUiCounter>(6);
+                for (int i = _counterOffset; i < Math.Min(snapshot.Counters.Count, _counterOffset + 6); i++)
+                    page.Add(snapshot.Counters[i]);
+                _counterLines = BuildCounterLines(page, textWidth, 4);
+            }
+            else _counterLines = BuildCounterLines(snapshot.Counters, textWidth, 5);
             _hookshotDiagnosticLines = BuildHookshotDiagnosticLines(snapshot.HookshotCollision, textWidth);
             _hookshotMotionDiagnosticLines = BuildHookshotMotionDiagnosticLines(snapshot.HookshotMotion, textWidth);
             _hookshotCaptureLines = BuildHookshotCaptureLines(snapshot.HookshotCapture, textWidth);
 
-            int fixedHeightBeforeRows = 27 + 5 + 21 + 30 + 5 + 20 + 17 + RowHeight * 2 + 20 + 22 + 20 + 22 + 20
+            int fixedHeightBeforeRows = 27 + 5 + 21 + 40 + 30 + 5 + 20 + 17 + RowHeight * 2 + 20 + 22 + 20 + 22 + 20
                 + Math.Max(1, _counterLines.Length) * RowHeight
-                + 20 + RowHeight * 3 + RowHeight * 5 + RowHeight * 3 + 22
+                + (psychic ? 0 : 20 + RowHeight * 3 + RowHeight * 5 + RowHeight * 3 + 22)
                 + 20 + 17;
             int rowsAvailable = Math.Max(1, (panelHeight - fixedHeightBeforeRows - FooterHeight - Padding) / RowHeight);
+            if (psychic) rowsAvailable = Math.Max(1, rowsAvailable - 1);
             int totalTimingRows = snapshot.SubsystemTimings.Count;
-            if (totalTimingRows > rowsAvailable && rowsAvailable > 1)
+            if (_timingOffset >= totalTimingRows) _timingOffset = 0;
+            int remainingRows = totalTimingRows - (psychic ? _timingOffset : 0);
+            if (remainingRows > rowsAvailable && rowsAvailable > 1)
             {
                 _visibleTimingRows = rowsAvailable - 1;
                 _hiddenTimingRowsText = "+" + (totalTimingRows - _visibleTimingRows).ToString(CultureInfo.InvariantCulture) + " lower-cost subsystems";
             }
             else
             {
-                _visibleTimingRows = Math.Min(totalTimingRows, rowsAvailable);
+                _visibleTimingRows = Math.Min(remainingRows, rowsAvailable);
                 _hiddenTimingRowsText = string.Empty;
             }
+            if (psychic && totalTimingRows > 0)
+                _hiddenTimingRowsText = "Rows " + (_timingOffset + 1) + "-" + (_timingOffset + _visibleTimingRows)
+                    + " of " + totalTimingRows + ". Timings overlap; do not add them together.";
 
             _timingRows = new CachedTimingRow[_visibleTimingRows];
             for (int index = 0; index < _timingRows.Length; index++)
             {
-                PerformanceUiTimingRow source = snapshot.SubsystemTimings[index];
+                PerformanceUiTimingRow source = snapshot.SubsystemTimings[index + (psychic ? _timingOffset : 0)];
                 _timingRows[index] = new CachedTimingRow(
                     Ellipsize(source.Name, Math.Max(100, panelWidth - 330), 0.66f),
                     FormatMilliseconds(source.Timing.CurrentMilliseconds),

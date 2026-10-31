@@ -1,0 +1,32 @@
+Rova core motion update, October 11, 2026
+
+Layer 4 fades over 60 ticks instead of the beam's 24 ticks. Its fade continues
+through beam retirement and cooldown, including the draw before cooldown starts.
+Layer 5 retains the beam's existing expansion, fade and flicker.
+Layer 4 and 5 settled spin rates: 0.030 and 0.036 radians per tick.
+Layers 1 and 2 pulse within 2.5 percent of native size. A cached runtime shader
+bends their softened edges by up to roughly two source pixels. PNGs are untouched.
+Only the first 18 pixels of the yellow beam connector draw beneath layer 5.
+The remaining connector, main beam, particles, and orbiting globs keep their order.
+Initial body formation and the repeated layer 4/5 charge entrances are preserved.
+
+Validation:
+dotnet build SariaMod.csproj --no-restore, staged save directory RovaLayeredCoreMotion
+Result: 0 errors, 127 existing warnings.
+RovaCoreVisualHarness: 75 checks passed using the compiled mod and FNA D3D11.
+GPU pixels confirm base-only occlusion at 0, 90, and 180 degrees; the continuation
+stays in front of layer 5 and the distant beam remains visible.
+GPU checks confirm animated warping with fixed rotation/scale, deterministic
+output, and restoration of the caller's SpriteBatch transform, sampler, and shader.
+GPU retirement check: layer 4 alpha is 165/255, layer 5 hidden, before cooldown
+advances. No return to full opacity in the missing-beam transition.
+Package checks confirm the tested DLL and shader, plus all original PNG pixels.
+No live in-world gameplay verification was performed in this run.
+
+Staged package:
+Performance/Temporary/Builds/RovaLayeredCoreMotion/Mods/SariaMod.tmod
+SHA256: 9ABAC1E829D76AA3D23E60BC82E840335766735970AFE34D112D616FFB7BDAAC
+
+Globs unchanged, SHA256:
+RovaRing.cs: AD46F21570B8C350CA0938282404D255D7697E7332B75073C44C6F7B08E6CA15
+RovaLavaGlobVisual.cs: 55006FCCFC017E54C94F773EC932B035756FC7AE77A6ABF7B36F34D74379CBEC

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using Terraria;
 using Terraria.ID;
@@ -14,7 +16,7 @@ namespace SariaMod.Performance
     /// <summary>
     /// Owns the performance files and performs all recurring writes on a
     /// background thread. The game thread only formats and queues one sample
-    /// per second, plus uncommon hitch records.
+    /// per second. Spike and entity records are formatted on the writer thread.
     /// </summary>
     internal static class PerformanceTelemetryWriter
     {
@@ -22,7 +24,8 @@ namespace SariaMod.Performance
         {
             Sample,
             Spike,
-            Hookshot
+            Hookshot,
+            Entity
         }
 
         private readonly struct PendingRecord
@@ -31,25 +34,50 @@ namespace SariaMod.Performance
             {
                 Kind = kind;
                 Text = text;
+                BuildSpike = null;
                 HookshotRecord = default(HookshotCaptureRecord);
+                EntityRecord = default;
             }
 
             public PendingRecord(HookshotCaptureRecord hookshotRecord)
             {
                 Kind = RecordKind.Hookshot;
                 Text = string.Empty;
+                BuildSpike = null;
                 HookshotRecord = hookshotRecord;
+                EntityRecord = default;
+            }
+
+            public PendingRecord(SlowEntityRecord entityRecord)
+            {
+                Kind = RecordKind.Entity;
+                Text = string.Empty;
+                BuildSpike = null;
+                HookshotRecord = default;
+                EntityRecord = entityRecord;
+            }
+
+            public PendingRecord(Func<string> buildSpike)
+            {
+                Kind = RecordKind.Spike;
+                Text = string.Empty;
+                BuildSpike = buildSpike;
+                HookshotRecord = default;
+                EntityRecord = default;
             }
 
             public RecordKind Kind { get; }
+            public Func<string> BuildSpike { get; }
             public string Text { get; }
             public HookshotCaptureRecord HookshotRecord { get; }
+            public SlowEntityRecord EntityRecord { get; }
         }
 
         private const int MaximumPendingRecords = 1024;
         private const long MaximumSampleFileBytes = 8L * 1024L * 1024L;
         private const long MaximumSpikeFileBytes = 16L * 1024L * 1024L;
         private const long MaximumHookshotFileBytes = 8L * 1024L * 1024L;
+        private const long MaximumEntityFileBytes = 8L * 1024L * 1024L;
         private const int MaximumDiagnosticRecordBytes = 256 * 1024;
         private const int MaximumRetainedDiagnosticFiles = 27;
         private const long MaximumKnownDiagnosticBytes = 128L * 1024L * 1024L;
@@ -60,6 +88,7 @@ namespace SariaMod.Performance
             "performance-live-*.csv",
             "performance-samples-*.csv",
             "performance-spikes-*.jsonl",
+            "performance-entities-*.jsonl",
             "hookshot-right-click-*.csv",
             "saria-follow-trace-*.tsv"
         };
@@ -78,6 +107,7 @@ namespace SariaMod.Performance
         public static string SessionLogPath { get; private set; } = string.Empty;
         public static string SpikeLogPath { get; private set; } = string.Empty;
         public static string HookshotLogPath { get; private set; } = string.Empty;
+        public static string EntityLogPath { get; private set; } = string.Empty;
         public static string LastError { get; private set; } = string.Empty;
         public static bool IsRecording => _recording;
 
@@ -106,6 +136,7 @@ namespace SariaMod.Performance
                     LiveLogPath = SessionLogPath;
                     SpikeLogPath = Path.Combine(directory, "performance-spikes-" + stem + ".jsonl");
                     HookshotLogPath = Path.Combine(directory, "hookshot-right-click-" + stem + ".csv");
+                    EntityLogPath = Path.Combine(directory, "performance-entities-" + stem + ".jsonl");
 
                     _header = BuildHeader();
                     _sessionMetadata = "# SariaMod performance telemetry, started "
@@ -168,15 +199,12 @@ namespace SariaMod.Performance
                 WorkAvailable.Set();
         }
 
-        public static bool EnqueueSpike(string jsonLine, bool finishStartedCapture = false)
+        public static bool EnqueueSpike(Func<string> buildSpike)
         {
-            if ((!_recording && !finishStartedCapture) || string.IsNullOrWhiteSpace(jsonLine))
+            if (buildSpike == null || _stopping || _writerThread == null || !_writerThread.IsAlive)
                 return false;
 
-            if (Encoding.UTF8.GetByteCount(jsonLine) > MaximumDiagnosticRecordBytes)
-                return false;
-
-            if (!TryEnqueue(new PendingRecord(RecordKind.Spike, jsonLine)))
+            if (!TryEnqueue(new PendingRecord(buildSpike)))
                 return false;
 
             WorkAvailable.Set();
@@ -195,6 +223,14 @@ namespace SariaMod.Performance
             if (!TryEnqueue(new PendingRecord(record)))
                 return false;
 
+            WorkAvailable.Set();
+            return true;
+        }
+
+        internal static bool EnqueueEntity(SlowEntityRecord record)
+        {
+            if (!_recording || !TryEnqueue(new PendingRecord(record)))
+                return false;
             WorkAvailable.Set();
             return true;
         }
@@ -230,9 +266,13 @@ namespace SariaMod.Performance
             StreamWriter sessionWriter = null;
             StreamWriter spikeWriter = null;
             StreamWriter hookshotWriter = null;
+            StreamWriter entityWriter = null;
             long sessionBytesWritten = 0L;
             long spikeBytesWritten = 0L;
             long hookshotBytesWritten = 0L;
+            long entityBytesWritten = 0L;
+            string spikeBasePath = SpikeLogPath;
+            int spikePart = 0;
             try
             {
                 while (!_stopping || !PendingRecords.IsEmpty)
@@ -260,14 +300,43 @@ namespace SariaMod.Performance
                         }
                         else if (record.Kind == RecordKind.Spike)
                         {
+                            string line = record.BuildSpike();
+                            int bytes = Encoding.UTF8.GetByteCount(line) + Encoding.UTF8.GetByteCount(Environment.NewLine);
+                            if (bytes > MaximumDiagnosticRecordBytes)
+                            {
+                                LastError = "A performance spike record exceeded the record size limit.";
+                                continue;
+                            }
+                            if (spikeWriter != null && spikeBytesWritten + bytes > MaximumSpikeFileBytes)
+                            {
+                                spikeWriter.Dispose();
+                                spikeWriter = null;
+                                spikeBytesWritten = 0L;
+                                SpikeLogPath = Path.Combine(Path.GetDirectoryName(spikeBasePath),
+                                    Path.GetFileNameWithoutExtension(spikeBasePath) + "-part" + (++spikePart) + ".jsonl");
+                                PruneKnownDiagnostics(Path.GetDirectoryName(spikeBasePath));
+                            }
                             if (spikeWriter == null)
                                 spikeWriter = OpenWriter(SpikeLogPath, false);
 
                             wroteAnything |= TryWriteLine(
                                 spikeWriter,
-                                record.Text,
+                                line,
                                 ref spikeBytesWritten,
                                 MaximumSpikeFileBytes);
+                        }
+                        else if (record.Kind == RecordKind.Entity)
+                        {
+                            if (entityWriter == null)
+                                entityWriter = OpenWriter(EntityLogPath, false);
+                            if (entityBytesWritten < MaximumEntityFileBytes)
+                            {
+                                wroteAnything |= TryWriteLine(
+                                    entityWriter,
+                                    BuildEntityLine(record.EntityRecord),
+                                    ref entityBytesWritten,
+                                    MaximumEntityFileBytes);
+                            }
                         }
                         else
                         {
@@ -293,6 +362,7 @@ namespace SariaMod.Performance
                         sessionWriter?.Flush();
                         spikeWriter?.Flush();
                         hookshotWriter?.Flush();
+                        entityWriter?.Flush();
                     }
 
                     if (!_stopping)
@@ -309,7 +379,42 @@ namespace SariaMod.Performance
                 sessionWriter?.Dispose();
                 spikeWriter?.Dispose();
                 hookshotWriter?.Dispose();
+                entityWriter?.Dispose();
             }
+        }
+
+        private static string BuildEntityLine(SlowEntityRecord record)
+        {
+            double millisecondsPerTick = 1000d / Stopwatch.Frequency;
+            var timings = new Dictionary<string, double>();
+            for (int i = 0; i < record.CategoryTicks.Length; i++)
+            {
+                double milliseconds = Math.Round(record.CategoryTicks[i] * millisecondsPerTick, 3);
+                if (milliseconds > 0d)
+                    timings.Add(((PerformanceCategory)i).ToString(), milliseconds);
+            }
+            return JsonSerializer.Serialize(new
+            {
+                utc = record.Utc,
+                updateSequence = record.UpdateSequence,
+                gameTick = record.GameTick,
+                kind = record.Kind,
+                type = record.Type,
+                endType = record.EndType,
+                content = record.Content,
+                slot = record.Slot,
+                identity = record.Identity,
+                owner = record.Owner,
+                elapsedMs = Math.Round(record.ElapsedTicks * millisecondsPerTick, 3),
+                allocatedBytes = record.AllocatedBytes,
+                gc0 = record.Gc0,
+                gc1 = record.Gc1,
+                gc2 = record.Gc2,
+                failed = record.Failed,
+                timingsMs = timings,
+                followStart = record.FollowStart,
+                followEnd = record.FollowEnd
+            });
         }
 
         private static bool TryWriteLine(
@@ -344,7 +449,7 @@ namespace SariaMod.Performance
 
         private static string GetLogDirectory(string saveRoot)
         {
-            return Path.Combine(saveRoot, "SariaModLogs");
+            return PerformanceRecordingPaths.GetLogDirectory(saveRoot);
         }
 
         private static void PruneKnownDiagnostics(string directory)

@@ -1,0 +1,4434 @@
+IL_0000: ldstr ""
+IL_0005: stloc.0
+IL_0006: ldsfld System.Boolean Terraria.Main::mapEnabled
+IL_000b: brfalse.s IL_0014
+IL_000d: ldsfld System.Boolean Terraria.Main::mapReady
+IL_0012: brtrue.s IL_0015
+IL_0014: ret
+IL_0015: ldc.r4 0
+IL_001a: stloc.1
+IL_001b: ldc.r4 0
+IL_0020: stloc.2
+IL_0021: ldloc.1
+IL_0022: stloc.3
+IL_0023: ldloc.2
+IL_0024: stloc.s V_4
+IL_0026: ldc.r4 2
+IL_002b: stloc.s V_5
+IL_002d: ldc.i4 255
+IL_0032: stloc.s V_6
+IL_0034: ldsfld System.Int32 Terraria.Main::maxTilesX
+IL_0039: ldsfld System.Int32 Terraria.Main::textureMaxWidth
+IL_003e: div
+IL_003f: pop
+IL_0040: ldsfld System.Int32 Terraria.Main::maxTilesY
+IL_0045: ldsfld System.Int32 Terraria.Main::textureMaxHeight
+IL_004a: div
+IL_004b: stloc.s V_7
+IL_004d: ldsfld System.Int32 Terraria.Lighting::OffScreenTiles
+IL_0052: conv.r4
+IL_0053: stloc.s V_8
+IL_0055: ldsfld System.Int32 Terraria.Lighting::OffScreenTiles
+IL_005a: conv.r4
+IL_005b: stloc.s V_9
+IL_005d: ldsfld System.Int32 Terraria.Main::maxTilesX
+IL_0062: ldsfld System.Int32 Terraria.Lighting::OffScreenTiles
+IL_0067: sub
+IL_0068: ldc.i4.1
+IL_0069: sub
+IL_006a: conv.r4
+IL_006b: stloc.s V_10
+IL_006d: ldsfld System.Int32 Terraria.Main::maxTilesY
+IL_0072: ldsfld System.Int32 Terraria.Lighting::OffScreenTiles
+IL_0077: sub
+IL_0078: ldc.i4.s 42
+IL_007a: sub
+IL_007b: conv.r4
+IL_007c: stloc.s V_11
+IL_007e: ldc.r4 0
+IL_0083: stloc.s V_12
+IL_0085: ldc.r4 0
+IL_008a: stloc.s V_13
+IL_008c: ldc.r4 10
+IL_0091: stloc.s V_8
+IL_0093: ldc.r4 10
+IL_0098: stloc.s V_9
+IL_009a: ldsfld System.Int32 Terraria.Main::maxTilesX
+IL_009f: ldc.i4.s 10
+IL_00a1: sub
+IL_00a2: conv.r4
+IL_00a3: stloc.s V_10
+IL_00a5: ldsfld System.Int32 Terraria.Main::maxTilesY
+IL_00aa: ldc.i4.s 10
+IL_00ac: sub
+IL_00ad: conv.r4
+IL_00ae: stloc.s V_11
+IL_00b0: ldc.i4.0
+IL_00b1: stloc.s V_34
+IL_00b3: br IL_0168
+IL_00b8: ldc.i4.0
+IL_00b9: stloc.s V_35
+IL_00bb: br IL_014f
+IL_00c0: ldarg.0
+IL_00c1: ldfld Microsoft.Xna.Framework.Graphics.RenderTarget2D[0...,0...] Terraria.Main::mapTarget
+IL_00c6: ldloc.s V_34
+IL_00c8: ldloc.s V_35
+IL_00ca: call Microsoft.Xna.Framework.Graphics.RenderTarget2D Microsoft.Xna.Framework.Graphics.RenderTarget2D[0...,0...]::Get(System.Int32,System.Int32)
+IL_00cf: brfalse.s IL_0149
+IL_00d1: ldarg.0
+IL_00d2: ldfld Microsoft.Xna.Framework.Graphics.RenderTarget2D[0...,0...] Terraria.Main::mapTarget
+IL_00d7: ldloc.s V_34
+IL_00d9: ldloc.s V_35
+IL_00db: call Microsoft.Xna.Framework.Graphics.RenderTarget2D Microsoft.Xna.Framework.Graphics.RenderTarget2D[0...,0...]::Get(System.Int32,System.Int32)
+IL_00e0: callvirt System.Boolean Microsoft.Xna.Framework.Graphics.RenderTarget2D::get_IsContentLost()
+IL_00e5: brfalse.s IL_0114
+IL_00e7: ldsfld System.Boolean[0...,0...] Terraria.Main::mapWasContentLost
+IL_00ec: ldloc.s V_34
+IL_00ee: ldloc.s V_35
+IL_00f0: call System.Boolean System.Boolean[0...,0...]::Get(System.Int32,System.Int32)
+IL_00f5: brtrue.s IL_0114
+IL_00f7: ldsfld System.Boolean[0...,0...] Terraria.Main::mapWasContentLost
+IL_00fc: ldloc.s V_34
+IL_00fe: ldloc.s V_35
+IL_0100: ldc.i4.1
+IL_0101: call System.Void System.Boolean[0...,0...]::Set(System.Int32,System.Int32,System.Boolean)
+IL_0106: ldc.i4.1
+IL_0107: stsfld System.Boolean Terraria.Main::refreshMap
+IL_010c: ldc.i4.1
+IL_010d: stsfld System.Boolean Terraria.Main::clearMap
+IL_0112: br.s IL_0149
+IL_0114: ldarg.0
+IL_0115: ldfld Microsoft.Xna.Framework.Graphics.RenderTarget2D[0...,0...] Terraria.Main::mapTarget
+IL_011a: ldloc.s V_34
+IL_011c: ldloc.s V_35
+IL_011e: call Microsoft.Xna.Framework.Graphics.RenderTarget2D Microsoft.Xna.Framework.Graphics.RenderTarget2D[0...,0...]::Get(System.Int32,System.Int32)
+IL_0123: callvirt System.Boolean Microsoft.Xna.Framework.Graphics.RenderTarget2D::get_IsContentLost()
+IL_0128: brtrue.s IL_0149
+IL_012a: ldsfld System.Boolean[0...,0...] Terraria.Main::mapWasContentLost
+IL_012f: ldloc.s V_34
+IL_0131: ldloc.s V_35
+IL_0133: call System.Boolean System.Boolean[0...,0...]::Get(System.Int32,System.Int32)
+IL_0138: brfalse.s IL_0149
+IL_013a: ldsfld System.Boolean[0...,0...] Terraria.Main::mapWasContentLost
+IL_013f: ldloc.s V_34
+IL_0141: ldloc.s V_35
+IL_0143: ldc.i4.0
+IL_0144: call System.Void System.Boolean[0...,0...]::Set(System.Int32,System.Int32,System.Boolean)
+IL_0149: ldloc.s V_35
+IL_014b: ldc.i4.1
+IL_014c: add
+IL_014d: stloc.s V_35
+IL_014f: ldloc.s V_35
+IL_0151: ldarg.0
+IL_0152: ldfld Microsoft.Xna.Framework.Graphics.RenderTarget2D[0...,0...] Terraria.Main::mapTarget
+IL_0157: ldc.i4.1
+IL_0158: callvirt System.Int32 System.Array::GetLength(System.Int32)
+IL_015d: blt IL_00c0
+IL_0162: ldloc.s V_34
+IL_0164: ldc.i4.1
+IL_0165: add
+IL_0166: stloc.s V_34
+IL_0168: ldloc.s V_34
+IL_016a: ldarg.0
+IL_016b: ldfld Microsoft.Xna.Framework.Graphics.RenderTarget2D[0...,0...] Terraria.Main::mapTarget
+IL_0170: ldc.i4.0
+IL_0171: callvirt System.Int32 System.Array::GetLength(System.Int32)
+IL_0176: blt IL_00b8
+IL_017b: ldc.r4 200
+IL_0180: stloc.1
+IL_0181: ldc.r4 300
+IL_0186: stloc.2
+IL_0187: ldc.r4 0
+IL_018c: stloc.s V_14
+IL_018e: ldc.r4 0
+IL_0193: stloc.s V_15
+IL_0195: ldloc.s V_10
+IL_0197: ldc.r4 1
+IL_019c: sub
+IL_019d: stloc.s V_16
+IL_019f: ldloc.s V_11
+IL_01a1: ldc.r4 1
+IL_01a6: sub
+IL_01a7: stloc.s V_17
+IL_01a9: ldsfld System.Boolean Terraria.Main::mapFullscreen
+IL_01ae: brtrue.s IL_01c6
+IL_01b0: ldsfld System.Int32 Terraria.Main::mapStyle
+IL_01b5: ldc.i4.1
+IL_01b6: bne.un.s IL_01bf
+IL_01b8: ldsfld System.Single Terraria.Main::mapMinimapScale
+IL_01bd: br.s IL_01cb
+IL_01bf: ldsfld System.Single Terraria.Main::mapOverlayScale
+IL_01c4: br.s IL_01cb
+IL_01c6: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_01cb: stloc.s V_5
+IL_01cd: ldc.i4.0
+IL_01ce: stloc.s V_18
+IL_01d0: ldsfld System.Single Terraria.Main::MapScale
+IL_01d5: stloc.s V_19
+IL_01d7: ldc.r4 1
+IL_01dc: ldloc.s V_19
+IL_01de: div
+IL_01df: stloc.s V_20
+IL_01e1: ldsfld System.Int32 Terraria.Main::mouseX
+IL_01e6: stloc.s V_21
+IL_01e8: ldsfld System.Int32 Terraria.Main::mouseY
+IL_01ed: stloc.s V_22
+IL_01ef: call Microsoft.Xna.Framework.Matrix Terraria.Main::get_UIScaleMatrix()
+IL_01f4: stloc.s V_23
+IL_01f6: ldloc.s V_23
+IL_01f8: stloc.s V_24
+IL_01fa: ldloc.s V_23
+IL_01fc: stloc.s V_25
+IL_01fe: ldloc.s V_19
+IL_0200: call Microsoft.Xna.Framework.Matrix Microsoft.Xna.Framework.Matrix::CreateScale(System.Single)
+IL_0205: stloc.s V_26
+IL_0207: ldnull
+IL_0208: stloc.s V_27
+IL_020a: ldc.i4.m1
+IL_020b: stloc.s V_28
+IL_020d: ldsfld System.Int32 Terraria.Main::mapStyle
+IL_0212: ldc.i4.1
+IL_0213: beq.s IL_021c
+IL_0215: call Microsoft.Xna.Framework.Matrix Microsoft.Xna.Framework.Matrix::get_Identity()
+IL_021a: stloc.s V_24
+IL_021c: ldsfld System.Boolean Terraria.Main::mapFullscreen
+IL_0221: brfalse.s IL_022a
+IL_0223: call Microsoft.Xna.Framework.Matrix Microsoft.Xna.Framework.Matrix::get_Identity()
+IL_0228: stloc.s V_24
+IL_022a: ldsfld System.Boolean Terraria.Main::mapFullscreen
+IL_022f: brtrue.s IL_024f
+IL_0231: ldsfld System.Int32 Terraria.Main::mapStyle
+IL_0236: ldc.i4.1
+IL_0237: bne.un.s IL_024f
+IL_0239: ldloc.s V_24
+IL_023b: ldloc.s V_26
+IL_023d: call Microsoft.Xna.Framework.Matrix Microsoft.Xna.Framework.Matrix::op_Multiply(Microsoft.Xna.Framework.Matrix,Microsoft.Xna.Framework.Matrix)
+IL_0242: stloc.s V_24
+IL_0244: ldloc.s V_25
+IL_0246: ldloc.s V_26
+IL_0248: call Microsoft.Xna.Framework.Matrix Microsoft.Xna.Framework.Matrix::op_Multiply(Microsoft.Xna.Framework.Matrix,Microsoft.Xna.Framework.Matrix)
+IL_024d: stloc.s V_25
+IL_024f: ldsfld System.Boolean Terraria.Main::mapFullscreen
+IL_0254: brtrue.s IL_028e
+IL_0256: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_025b: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_0260: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_0265: ldc.i4.0
+IL_0266: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_026b: ldsfld Microsoft.Xna.Framework.Graphics.SamplerState Microsoft.Xna.Framework.Graphics.SamplerState::PointClamp
+IL_0270: ldsfld Microsoft.Xna.Framework.Graphics.DepthStencilState Microsoft.Xna.Framework.Graphics.DepthStencilState::None
+IL_0275: ldsfld Microsoft.Xna.Framework.Graphics.RasterizerState Microsoft.Xna.Framework.Graphics.RasterizerState::CullCounterClockwise
+IL_027a: ldnull
+IL_027b: ldloc.s V_24
+IL_027d: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState,Microsoft.Xna.Framework.Graphics.SamplerState,Microsoft.Xna.Framework.Graphics.DepthStencilState,Microsoft.Xna.Framework.Graphics.RasterizerState,Microsoft.Xna.Framework.Graphics.Effect,Microsoft.Xna.Framework.Matrix)
+IL_0282: ldloc.s V_5
+IL_0284: ldc.r4 1
+IL_0289: ble.un.s IL_028e
+IL_028b: ldc.i4.1
+IL_028c: stloc.s V_18
+IL_028e: ldsfld System.Boolean Terraria.Main::mapFullscreen
+IL_0293: brfalse IL_08d3
+IL_0298: ldsfld System.Boolean Terraria.Main::mouseLeft
+IL_029d: brfalse IL_0359
+IL_02a2: ldarg.0
+IL_02a3: call System.Boolean Microsoft.Xna.Framework.Game::get_IsActive()
+IL_02a8: brfalse IL_0359
+IL_02ad: call Terraria.Graphics.Capture.CaptureManager Terraria.Graphics.Capture.CaptureManager::get_Instance()
+IL_02b2: callvirt System.Boolean Terraria.Graphics.Capture.CaptureManager::get_UsingMap()
+IL_02b7: brtrue IL_0359
+IL_02bc: ldsfld System.Boolean Terraria.Main::mouseLeftRelease
+IL_02c1: brfalse.s IL_02db
+IL_02c3: ldsfld System.Int32 Terraria.Main::mouseX
+IL_02c8: conv.r4
+IL_02c9: stsfld System.Single Terraria.Main::grabMapX
+IL_02ce: ldsfld System.Int32 Terraria.Main::mouseY
+IL_02d3: conv.r4
+IL_02d4: stsfld System.Single Terraria.Main::grabMapY
+IL_02d9: br.s IL_0359
+IL_02db: ldsfld System.Int32 Terraria.Main::mouseX
+IL_02e0: conv.r4
+IL_02e1: ldsfld System.Single Terraria.Main::grabMapX
+IL_02e6: sub
+IL_02e7: stloc.s V_51
+IL_02e9: ldsfld System.Int32 Terraria.Main::mouseY
+IL_02ee: conv.r4
+IL_02ef: ldsfld System.Single Terraria.Main::grabMapY
+IL_02f4: sub
+IL_02f5: stloc.s V_52
+IL_02f7: ldsfld System.Int32 Terraria.Main::mouseX
+IL_02fc: conv.r4
+IL_02fd: stsfld System.Single Terraria.Main::grabMapX
+IL_0302: ldsfld System.Int32 Terraria.Main::mouseY
+IL_0307: conv.r4
+IL_0308: stsfld System.Single Terraria.Main::grabMapY
+IL_030d: ldloc.s V_51
+IL_030f: ldc.r4 0.06255
+IL_0314: mul
+IL_0315: stloc.s V_51
+IL_0317: ldloc.s V_52
+IL_0319: ldc.r4 0.06255
+IL_031e: mul
+IL_031f: stloc.s V_52
+IL_0321: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_0326: ldflda System.Single Microsoft.Xna.Framework.Vector2::X
+IL_032b: dup
+IL_032c: ldind.r4
+IL_032d: ldloc.s V_51
+IL_032f: ldc.r4 16
+IL_0334: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_0339: div
+IL_033a: mul
+IL_033b: sub
+IL_033c: stind.r4
+IL_033d: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_0342: ldflda System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_0347: dup
+IL_0348: ldind.r4
+IL_0349: ldloc.s V_52
+IL_034b: ldc.r4 16
+IL_0350: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_0355: div
+IL_0356: mul
+IL_0357: sub
+IL_0358: stind.r4
+IL_0359: ldsfld Terraria.Player[] Terraria.Main::player
+IL_035e: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_0363: ldelem.ref
+IL_0364: ldc.i4.1
+IL_0365: stfld System.Boolean Terraria.Player::mouseInterface
+IL_036a: ldsfld System.Int32 Terraria.Main::screenWidth
+IL_036f: conv.r4
+IL_0370: ldsfld System.Int32 Terraria.Main::maxTilesX
+IL_0375: conv.r4
+IL_0376: div
+IL_0377: ldc.r4 0.599
+IL_037c: mul
+IL_037d: stloc.s V_36
+IL_037f: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_0384: ldloc.s V_36
+IL_0386: bge.un.s IL_038f
+IL_0388: ldloc.s V_36
+IL_038a: stsfld System.Single Terraria.Main::mapFullscreenScale
+IL_038f: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_0394: ldc.r4 31.2
+IL_0399: ble.un.s IL_03a5
+IL_039b: ldc.r4 31.18
+IL_03a0: stsfld System.Single Terraria.Main::mapFullscreenScale
+IL_03a5: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_03aa: stloc.s V_5
+IL_03ac: ldc.i4 255
+IL_03b1: stloc.s V_6
+IL_03b3: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_03b8: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_03bd: ldloc.s V_8
+IL_03bf: bge.un.s IL_03cd
+IL_03c1: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_03c6: ldloc.s V_8
+IL_03c8: stfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_03cd: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_03d2: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_03d7: ldloc.s V_10
+IL_03d9: ble.un.s IL_03e7
+IL_03db: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_03e0: ldloc.s V_10
+IL_03e2: stfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_03e7: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_03ec: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_03f1: ldloc.s V_9
+IL_03f3: bge.un.s IL_0401
+IL_03f5: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_03fa: ldloc.s V_9
+IL_03fc: stfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_0401: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_0406: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_040b: ldloc.s V_11
+IL_040d: ble.un.s IL_041b
+IL_040f: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_0414: ldloc.s V_11
+IL_0416: stfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_041b: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_0420: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_0425: stloc.s V_37
+IL_0427: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_042c: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_0431: stloc.s V_38
+IL_0433: ldsfld System.Boolean Terraria.Main::resetMapFull
+IL_0438: brfalse.s IL_048e
+IL_043a: ldc.i4.0
+IL_043b: stsfld System.Boolean Terraria.Main::resetMapFull
+IL_0440: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::screenPosition
+IL_0445: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_044a: ldsfld System.Int32 Terraria.Main::screenWidth
+IL_044f: ldc.i4.2
+IL_0450: div
+IL_0451: conv.r4
+IL_0452: add
+IL_0453: ldc.r4 16
+IL_0458: div
+IL_0459: stloc.s V_37
+IL_045b: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::screenPosition
+IL_0460: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_0465: ldsfld System.Int32 Terraria.Main::screenHeight
+IL_046a: ldc.i4.2
+IL_046b: div
+IL_046c: conv.r4
+IL_046d: add
+IL_046e: ldc.r4 16
+IL_0473: div
+IL_0474: stloc.s V_38
+IL_0476: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_047b: ldloc.s V_37
+IL_047d: stfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_0482: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::mapFullscreenPos
+IL_0487: ldloc.s V_38
+IL_0489: stfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_048e: ldloc.s V_37
+IL_0490: ldloc.s V_5
+IL_0492: mul
+IL_0493: stloc.s V_37
+IL_0495: ldloc.s V_38
+IL_0497: ldloc.s V_5
+IL_0499: mul
+IL_049a: stloc.s V_38
+IL_049c: ldc.r4 0
+IL_04a1: ldloc.s V_37
+IL_04a3: sub
+IL_04a4: ldsfld System.Int32 Terraria.Main::screenWidth
+IL_04a9: ldc.i4.2
+IL_04aa: div
+IL_04ab: conv.r4
+IL_04ac: add
+IL_04ad: stloc.1
+IL_04ae: ldc.r4 0
+IL_04b3: ldloc.s V_38
+IL_04b5: sub
+IL_04b6: ldsfld System.Int32 Terraria.Main::screenHeight
+IL_04bb: ldc.i4.2
+IL_04bc: div
+IL_04bd: conv.r4
+IL_04be: add
+IL_04bf: stloc.2
+IL_04c0: ldloc.1
+IL_04c1: ldloc.s V_8
+IL_04c3: ldloc.s V_5
+IL_04c5: mul
+IL_04c6: add
+IL_04c7: stloc.1
+IL_04c8: ldloc.2
+IL_04c9: ldloc.s V_9
+IL_04cb: ldloc.s V_5
+IL_04cd: mul
+IL_04ce: add
+IL_04cf: stloc.2
+IL_04d0: ldsfld System.Int32 Terraria.Main::maxTilesX
+IL_04d5: ldc.i4 840
+IL_04da: div
+IL_04db: conv.r4
+IL_04dc: stloc.s V_39
+IL_04de: ldloc.s V_39
+IL_04e0: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_04e5: mul
+IL_04e6: stloc.s V_39
+IL_04e8: ldloc.1
+IL_04e9: stloc.s V_40
+IL_04eb: ldloc.2
+IL_04ec: stloc.s V_41
+IL_04ee: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D> Terraria.GameContent.TextureAssets::Map
+IL_04f3: call System.Int32 Terraria.Utils::Width(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_04f8: conv.r4
+IL_04f9: stloc.s V_42
+IL_04fb: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D> Terraria.GameContent.TextureAssets::Map
+IL_0500: call System.Int32 Terraria.Utils::Height(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_0505: conv.r4
+IL_0506: stloc.s V_43
+IL_0508: ldsfld System.Int32 Terraria.Main::maxTilesX
+IL_050d: ldc.i4 8400
+IL_0512: bne.un.s IL_0579
+IL_0514: ldloc.s V_39
+IL_0516: ldc.r4 0.999
+IL_051b: mul
+IL_051c: stloc.s V_39
+IL_051e: ldloc.s V_40
+IL_0520: ldc.r4 40.6
+IL_0525: ldloc.s V_39
+IL_0527: mul
+IL_0528: sub
+IL_0529: stloc.s V_40
+IL_052b: ldloc.2
+IL_052c: ldc.r4 5
+IL_0531: ldloc.s V_39
+IL_0533: mul
+IL_0534: sub
+IL_0535: stloc.s V_41
+IL_0537: ldloc.s V_42
+IL_0539: ldc.r4 8.045
+IL_053e: sub
+IL_053f: stloc.s V_42
+IL_0541: ldloc.s V_42
+IL_0543: ldloc.s V_39
+IL_0545: mul
+IL_0546: stloc.s V_42
+IL_0548: ldloc.s V_43
+IL_054a: ldc.r4 0.12
+IL_054f: add
+IL_0550: stloc.s V_43
+IL_0552: ldloc.s V_43
+IL_0554: ldloc.s V_39
+IL_0556: mul
+IL_0557: stloc.s V_43
+IL_0559: ldloc.s V_39
+IL_055b: conv.r8
+IL_055c: ldc.r8 1.2
+IL_0565: bge.un IL_06a7
+IL_056a: ldloc.s V_43
+IL_056c: ldc.r4 1
+IL_0571: add
+IL_0572: stloc.s V_43
+IL_0574: br IL_06a7
+IL_0579: ldsfld System.Int32 Terraria.Main::maxTilesX
+IL_057e: ldc.i4 6400
+IL_0583: bne.un.s IL_05ea
+IL_0585: ldloc.s V_39
+IL_0587: ldc.r4 1.09
+IL_058c: mul
+IL_058d: stloc.s V_39
+IL_058f: ldloc.s V_40
+IL_0591: ldc.r4 38.8
+IL_0596: ldloc.s V_39
+IL_0598: mul
+IL_0599: sub
+IL_059a: stloc.s V_40
+IL_059c: ldloc.2
+IL_059d: ldc.r4 3.85
+IL_05a2: ldloc.s V_39
+IL_05a4: mul
+IL_05a5: sub
+IL_05a6: stloc.s V_41
+IL_05a8: ldloc.s V_42
+IL_05aa: ldc.r4 13.6
+IL_05af: sub
+IL_05b0: stloc.s V_42
+IL_05b2: ldloc.s V_42
+IL_05b4: ldloc.s V_39
+IL_05b6: mul
+IL_05b7: stloc.s V_42
+IL_05b9: ldloc.s V_43
+IL_05bb: ldc.r4 6.92
+IL_05c0: sub
+IL_05c1: stloc.s V_43
+IL_05c3: ldloc.s V_43
+IL_05c5: ldloc.s V_39
+IL_05c7: mul
+IL_05c8: stloc.s V_43
+IL_05ca: ldloc.s V_39
+IL_05cc: conv.r8
+IL_05cd: ldc.r8 1.2
+IL_05d6: bge.un IL_06a7
+IL_05db: ldloc.s V_43
+IL_05dd: ldc.r4 2
+IL_05e2: add
+IL_05e3: stloc.s V_43
+IL_05e5: br IL_06a7
+IL_05ea: ldsfld System.Int32 Terraria.Main::maxTilesX
+IL_05ef: ldc.i4 6300
+IL_05f4: bne.un.s IL_0655
+IL_05f6: ldloc.s V_39
+IL_05f8: ldc.r4 1.09
+IL_05fd: mul
+IL_05fe: stloc.s V_39
+IL_0600: ldloc.s V_40
+IL_0602: ldc.r4 39.8
+IL_0607: ldloc.s V_39
+IL_0609: mul
+IL_060a: sub
+IL_060b: stloc.s V_40
+IL_060d: ldloc.2
+IL_060e: ldc.r4 4.08
+IL_0613: ldloc.s V_39
+IL_0615: mul
+IL_0616: sub
+IL_0617: stloc.s V_41
+IL_0619: ldloc.s V_42
+IL_061b: ldc.r4 26.69
+IL_0620: sub
+IL_0621: stloc.s V_42
+IL_0623: ldloc.s V_42
+IL_0625: ldloc.s V_39
+IL_0627: mul
+IL_0628: stloc.s V_42
+IL_062a: ldloc.s V_43
+IL_062c: ldc.r4 6.92
+IL_0631: sub
+IL_0632: stloc.s V_43
+IL_0634: ldloc.s V_43
+IL_0636: ldloc.s V_39
+IL_0638: mul
+IL_0639: stloc.s V_43
+IL_063b: ldloc.s V_39
+IL_063d: conv.r8
+IL_063e: ldc.r8 1.2
+IL_0647: bge.un.s IL_06a7
+IL_0649: ldloc.s V_43
+IL_064b: ldc.r4 2
+IL_0650: add
+IL_0651: stloc.s V_43
+IL_0653: br.s IL_06a7
+IL_0655: ldsfld System.Int32 Terraria.Main::maxTilesX
+IL_065a: ldc.i4 4200
+IL_065f: bne.un.s IL_06a7
+IL_0661: ldloc.s V_39
+IL_0663: ldc.r4 0.998
+IL_0668: mul
+IL_0669: stloc.s V_39
+IL_066b: ldloc.s V_40
+IL_066d: ldc.r4 37.3
+IL_0672: ldloc.s V_39
+IL_0674: mul
+IL_0675: sub
+IL_0676: stloc.s V_40
+IL_0678: ldloc.s V_41
+IL_067a: ldc.r4 1.7
+IL_067f: ldloc.s V_39
+IL_0681: mul
+IL_0682: sub
+IL_0683: stloc.s V_41
+IL_0685: ldloc.s V_42
+IL_0687: ldc.r4 16
+IL_068c: sub
+IL_068d: stloc.s V_42
+IL_068f: ldloc.s V_42
+IL_0691: ldloc.s V_39
+IL_0693: mul
+IL_0694: stloc.s V_42
+IL_0696: ldloc.s V_43
+IL_0698: ldc.r4 8.31
+IL_069d: sub
+IL_069e: stloc.s V_43
+IL_06a0: ldloc.s V_43
+IL_06a2: ldloc.s V_39
+IL_06a4: mul
+IL_06a5: stloc.s V_43
+IL_06a7: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_06ac: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_06b1: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_06b6: ldc.i4.0
+IL_06b7: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_06bc: ldsfld Microsoft.Xna.Framework.Graphics.SamplerState Microsoft.Xna.Framework.Graphics.SamplerState::PointClamp
+IL_06c1: ldsfld Microsoft.Xna.Framework.Graphics.DepthStencilState Microsoft.Xna.Framework.Graphics.DepthStencilState::None
+IL_06c6: ldsfld Microsoft.Xna.Framework.Graphics.RasterizerState Microsoft.Xna.Framework.Graphics.RasterizerState::CullCounterClockwise
+IL_06cb: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState,Microsoft.Xna.Framework.Graphics.SamplerState,Microsoft.Xna.Framework.Graphics.DepthStencilState,Microsoft.Xna.Framework.Graphics.RasterizerState)
+IL_06d0: ldc.i4.1
+IL_06d1: stloc.s V_18
+IL_06d3: ldsfld Microsoft.Xna.Framework.Vector2 Terraria.Main::screenPosition
+IL_06d8: ldsfld System.Int32 Terraria.Main::screenWidth
+IL_06dd: ldsfld System.Int32 Terraria.Main::screenHeight
+IL_06e2: call System.Void Terraria.Main::DrawMapFullscreenBackground(Microsoft.Xna.Framework.Vector2,System.Int32,System.Int32)
+IL_06e7: ldloc.1
+IL_06e8: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_06ed: ldc.r4 10
+IL_06f2: mul
+IL_06f3: add
+IL_06f4: conv.i4
+IL_06f5: stloc.s V_44
+IL_06f7: ldloc.2
+IL_06f8: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_06fd: ldc.r4 10
+IL_0702: mul
+IL_0703: add
+IL_0704: conv.i4
+IL_0705: stloc.s V_45
+IL_0707: ldsfld System.Int32 Terraria.Main::maxTilesX
+IL_070c: ldc.i4.s 40
+IL_070e: sub
+IL_070f: conv.r4
+IL_0710: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_0715: mul
+IL_0716: conv.i4
+IL_0717: stloc.s V_46
+IL_0719: ldsfld System.Int32 Terraria.Main::maxTilesY
+IL_071e: ldc.i4.s 40
+IL_0720: sub
+IL_0721: conv.r4
+IL_0722: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_0727: mul
+IL_0728: conv.i4
+IL_0729: stloc.s V_47
+IL_072b: ldloca.s V_48
+IL_072d: ldloc.s V_44
+IL_072f: ldloc.s V_45
+IL_0731: ldloc.s V_46
+IL_0733: ldloc.s V_47
+IL_0735: call System.Void Microsoft.Xna.Framework.Rectangle::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_073a: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_073f: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D> Terraria.GameContent.TextureAssets::Map
+IL_0744: callvirt !0 ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>::get_Value()
+IL_0749: ldloc.s V_48
+IL_074b: ldc.i4.s 40
+IL_074d: ldc.i4.4
+IL_074e: ldc.i4 848
+IL_0753: ldc.i4 240
+IL_0758: newobj System.Void Microsoft.Xna.Framework.Rectangle::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_075d: newobj System.Void System.Nullable`1<Microsoft.Xna.Framework.Rectangle>::.ctor(!0)
+IL_0762: call Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_White()
+IL_0767: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Draw(Microsoft.Xna.Framework.Graphics.Texture2D,Microsoft.Xna.Framework.Rectangle,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,Microsoft.Xna.Framework.Color)
+IL_076c: ldc.r4 40
+IL_0771: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_0776: mul
+IL_0777: ldc.r4 5
+IL_077c: mul
+IL_077d: conv.i4
+IL_077e: stloc.s V_49
+IL_0780: ldc.r4 4
+IL_0785: ldsfld System.Single Terraria.Main::mapFullscreenScale
+IL_078a: mul
+IL_078b: ldc.r4 5
+IL_0790: mul
+IL_0791: conv.i4
+IL_0792: stloc.s V_50
+IL_0794: ldloca.s V_48
+IL_0796: ldloc.s V_44
+IL_0798: ldloc.s V_49
+IL_079a: sub
+IL_079b: ldloc.s V_45
+IL_079d: ldloc.s V_50
+IL_079f: sub
+IL_07a0: ldloc.s V_49
+IL_07a2: ldloc.s V_47
+IL_07a4: ldc.i4.2
+IL_07a5: ldloc.s V_50
+IL_07a7: mul
+IL_07a8: add
+IL_07a9: call System.Void Microsoft.Xna.Framework.Rectangle::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_07ae: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_07b3: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D> Terraria.GameContent.TextureAssets::Map
+IL_07b8: callvirt !0 ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>::get_Value()
+IL_07bd: ldloc.s V_48
+IL_07bf: ldc.i4.0
+IL_07c0: ldc.i4.0
+IL_07c1: ldc.i4.s 40
+IL_07c3: ldc.i4 248
+IL_07c8: newobj System.Void Microsoft.Xna.Framework.Rectangle::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_07cd: newobj System.Void System.Nullable`1<Microsoft.Xna.Framework.Rectangle>::.ctor(!0)
+IL_07d2: call Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_White()
+IL_07d7: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Draw(Microsoft.Xna.Framework.Graphics.Texture2D,Microsoft.Xna.Framework.Rectangle,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,Microsoft.Xna.Framework.Color)
+IL_07dc: ldloca.s V_48
+IL_07de: ldloc.s V_44
+IL_07e0: ldloc.s V_46
+IL_07e2: add
+IL_07e3: ldloc.s V_45
+IL_07e5: ldloc.s V_50
+IL_07e7: sub
+IL_07e8: ldloc.s V_49
+IL_07ea: ldloc.s V_47
+IL_07ec: ldc.i4.2
+IL_07ed: ldloc.s V_50
+IL_07ef: mul
+IL_07f0: add
+IL_07f1: call System.Void Microsoft.Xna.Framework.Rectangle::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_07f6: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_07fb: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D> Terraria.GameContent.TextureAssets::Map
+IL_0800: callvirt !0 ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>::get_Value()
+IL_0805: ldloc.s V_48
+IL_0807: ldc.i4 888
+IL_080c: ldc.i4.0
+IL_080d: ldc.i4.s 40
+IL_080f: ldc.i4 248
+IL_0814: newobj System.Void Microsoft.Xna.Framework.Rectangle::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_0819: newobj System.Void System.Nullable`1<Microsoft.Xna.Framework.Rectangle>::.ctor(!0)
+IL_081e: call Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_White()
+IL_0823: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Draw(Microsoft.Xna.Framework.Graphics.Texture2D,Microsoft.Xna.Framework.Rectangle,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,Microsoft.Xna.Framework.Color)
+IL_0828: ldsfld System.Boolean Terraria.Main::mouseLeft
+IL_082d: brfalse.s IL_08ab
+IL_082f: ldsfld System.Boolean Terraria.Main::mouseLeftRelease
+IL_0834: brfalse.s IL_08ab
+IL_0836: ldarg.1
+IL_0837: callvirt System.TimeSpan Microsoft.Xna.Framework.GameTime::get_TotalGameTime()
+IL_083c: stloc.s V_53
+IL_083e: ldloca.s V_53
+IL_0840: call System.Double System.TimeSpan::get_TotalSeconds()
+IL_0845: dup
+IL_0846: ldsfld System.Double Terraria.Main::_lastPingMouseDownTime
+IL_084b: sub
+IL_084c: ldc.r8 0.5
+IL_0855: bge.un.s IL_089c
+IL_0857: call Microsoft.Xna.Framework.Vector2 Terraria.Main::get_MouseScreen()
+IL_085c: ldsfld Microsoft.Xna.Framework.Vector2 Terraria.Main::_lastPingMousePosition
+IL_0861: call System.Single Microsoft.Xna.Framework.Vector2::Distance(Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2)
+IL_0866: ldc.r4 2
+IL_086b: bge.un.s IL_089c
+IL_086d: call Microsoft.Xna.Framework.Vector2 Terraria.Main::get_MouseScreen()
+IL_0872: ldloc.1
+IL_0873: ldc.r4 10
+IL_0878: ldloc.s V_5
+IL_087a: mul
+IL_087b: sub
+IL_087c: ldloc.2
+IL_087d: ldc.r4 10
+IL_0882: ldloc.s V_5
+IL_0884: mul
+IL_0885: sub
+IL_0886: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_088b: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::op_Subtraction(Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2)
+IL_0890: ldloc.s V_5
+IL_0892: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::op_Division(Microsoft.Xna.Framework.Vector2,System.Single)
+IL_0897: call System.Void Terraria.Main::TriggerPing(Microsoft.Xna.Framework.Vector2)
+IL_089c: stsfld System.Double Terraria.Main::_lastPingMouseDownTime
+IL_08a1: call Microsoft.Xna.Framework.Vector2 Terraria.Main::get_MouseScreen()
+IL_08a6: stsfld Microsoft.Xna.Framework.Vector2 Terraria.Main::_lastPingMousePosition
+IL_08ab: ldloc.s V_5
+IL_08ad: ldc.r4 1
+IL_08b2: bge.un IL_0c09
+IL_08b7: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_08bc: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_08c1: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_08c6: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin()
+IL_08cb: ldc.i4.0
+IL_08cc: stloc.s V_18
+IL_08ce: br IL_0c09
+IL_08d3: ldsfld System.Int32 Terraria.Main::mapStyle
+IL_08d8: ldc.i4.1
+IL_08d9: bne.un IL_0ae3
+IL_08de: call System.Void Terraria.Main::UpdateMinimapAnchors()
+IL_08e3: ldc.i4 240
+IL_08e8: stsfld System.Int32 Terraria.Main::miniMapWidth
+IL_08ed: ldc.i4 240
+IL_08f2: stsfld System.Int32 Terraria.Main::miniMapHeight
+IL_08f7: ldsfld System.Int32 Terraria.Main::screenWidth
+IL_08fc: ldsfld System.Int32 Terraria.Main::_minimapTopRightAnchorOffsetTowardsLeft
+IL_0901: sub
+IL_0902: stsfld System.Int32 Terraria.Main::miniMapX
+IL_0907: ldsfld System.Int32 Terraria.Main::_minimapTopRightAnchorOffsetTowardsBottom
+IL_090c: stsfld System.Int32 Terraria.Main::miniMapY
+IL_0911: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_0916: conv.r4
+IL_0917: ldloc.s V_20
+IL_0919: mul
+IL_091a: conv.i4
+IL_091b: stsfld System.Int32 Terraria.Main::miniMapX
+IL_0920: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_0925: conv.r4
+IL_0926: ldloc.s V_20
+IL_0928: mul
+IL_0929: conv.i4
+IL_092a: stsfld System.Int32 Terraria.Main::miniMapY
+IL_092f: ldsfld System.Int32 Terraria.Main::mouseX
+IL_0934: conv.r4
+IL_0935: ldloc.s V_20
+IL_0937: mul
+IL_0938: conv.i4
+IL_0939: stsfld System.Int32 Terraria.Main::mouseX
+IL_093e: ldsfld System.Int32 Terraria.Main::mouseY
+IL_0943: conv.r4
+IL_0944: ldloc.s V_20
+IL_0946: mul
+IL_0947: conv.i4
+IL_0948: stsfld System.Int32 Terraria.Main::mouseY
+IL_094d: ldsfld System.Int32 Terraria.Main::miniMapHeight
+IL_0952: conv.r4
+IL_0953: ldsfld System.Int32 Terraria.Main::maxTilesY
+IL_0958: conv.r4
+IL_0959: div
+IL_095a: pop
+IL_095b: ldsfld System.Single Terraria.Main::mapMinimapScale
+IL_0960: conv.r8
+IL_0961: ldc.r8 0.2
+IL_096a: bge.un.s IL_0976
+IL_096c: ldc.r4 0.2
+IL_0971: stsfld System.Single Terraria.Main::mapMinimapScale
+IL_0976: ldsfld System.Single Terraria.Main::mapMinimapScale
+IL_097b: ldc.r4 3
+IL_0980: ble.un.s IL_098c
+IL_0982: ldc.r4 3
+IL_0987: stsfld System.Single Terraria.Main::mapMinimapScale
+IL_098c: ldsfld System.Single Terraria.Main::mapMinimapAlpha
+IL_0991: conv.r8
+IL_0992: ldc.r8 0.01
+IL_099b: bge.un.s IL_09a7
+IL_099d: ldc.r4 0.01
+IL_09a2: stsfld System.Single Terraria.Main::mapMinimapAlpha
+IL_09a7: ldsfld System.Single Terraria.Main::mapMinimapAlpha
+IL_09ac: ldc.r4 1
+IL_09b1: ble.un.s IL_09bd
+IL_09b3: ldc.r4 1
+IL_09b8: stsfld System.Single Terraria.Main::mapMinimapAlpha
+IL_09bd: ldsfld System.Single Terraria.Main::mapMinimapScale
+IL_09c2: stloc.s V_5
+IL_09c4: ldc.r4 255
+IL_09c9: ldsfld System.Single Terraria.Main::mapMinimapAlpha
+IL_09ce: mul
+IL_09cf: conv.u1
+IL_09d0: stloc.s V_6
+IL_09d2: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_09d7: conv.r4
+IL_09d8: stloc.1
+IL_09d9: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_09de: conv.r4
+IL_09df: stloc.2
+IL_09e0: ldloc.1
+IL_09e1: stloc.3
+IL_09e2: ldloc.2
+IL_09e3: stloc.s V_4
+IL_09e5: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::screenPosition
+IL_09ea: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_09ef: call System.Int32 Terraria.GameInput.PlayerInput::get_RealScreenWidth()
+IL_09f4: ldc.i4.2
+IL_09f5: div
+IL_09f6: conv.r4
+IL_09f7: add
+IL_09f8: ldc.r4 16
+IL_09fd: div
+IL_09fe: stloc.s V_54
+IL_0a00: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::screenPosition
+IL_0a05: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_0a0a: call System.Int32 Terraria.GameInput.PlayerInput::get_RealScreenHeight()
+IL_0a0f: ldc.i4.2
+IL_0a10: div
+IL_0a11: conv.r4
+IL_0a12: add
+IL_0a13: ldc.r4 16
+IL_0a18: div
+IL_0a19: stloc.s V_55
+IL_0a1b: ldc.r4 0
+IL_0a20: ldloc.s V_54
+IL_0a22: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::screenPosition
+IL_0a27: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_0a2c: call System.Int32 Terraria.GameInput.PlayerInput::get_RealScreenWidth()
+IL_0a31: ldc.i4.2
+IL_0a32: div
+IL_0a33: conv.r4
+IL_0a34: add
+IL_0a35: ldc.r4 16
+IL_0a3a: div
+IL_0a3b: conv.i4
+IL_0a3c: conv.r4
+IL_0a3d: sub
+IL_0a3e: sub
+IL_0a3f: ldloc.s V_5
+IL_0a41: mul
+IL_0a42: stloc.s V_12
+IL_0a44: ldc.r4 0
+IL_0a49: ldloc.s V_55
+IL_0a4b: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::screenPosition
+IL_0a50: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_0a55: call System.Int32 Terraria.GameInput.PlayerInput::get_RealScreenHeight()
+IL_0a5a: ldc.i4.2
+IL_0a5b: div
+IL_0a5c: conv.r4
+IL_0a5d: add
+IL_0a5e: ldc.r4 16
+IL_0a63: div
+IL_0a64: conv.i4
+IL_0a65: conv.r4
+IL_0a66: sub
+IL_0a67: sub
+IL_0a68: ldloc.s V_5
+IL_0a6a: mul
+IL_0a6b: stloc.s V_13
+IL_0a6d: ldsfld System.Int32 Terraria.Main::miniMapWidth
+IL_0a72: conv.r4
+IL_0a73: ldloc.s V_5
+IL_0a75: div
+IL_0a76: stloc.s V_16
+IL_0a78: ldsfld System.Int32 Terraria.Main::miniMapHeight
+IL_0a7d: conv.r4
+IL_0a7e: ldloc.s V_5
+IL_0a80: div
+IL_0a81: stloc.s V_17
+IL_0a83: ldloc.s V_54
+IL_0a85: conv.i4
+IL_0a86: conv.r4
+IL_0a87: ldloc.s V_16
+IL_0a89: ldc.r4 2
+IL_0a8e: div
+IL_0a8f: sub
+IL_0a90: stloc.s V_14
+IL_0a92: ldloc.s V_55
+IL_0a94: conv.i4
+IL_0a95: conv.r4
+IL_0a96: ldloc.s V_17
+IL_0a98: ldc.r4 2
+IL_0a9d: div
+IL_0a9e: sub
+IL_0a9f: stloc.s V_15
+IL_0aa1: ldsfld System.Int32 Terraria.Main::maxTilesY
+IL_0aa6: pop
+IL_0aa7: ldloc.3
+IL_0aa8: ldc.r4 6
+IL_0aad: sub
+IL_0aae: stloc.s V_56
+IL_0ab0: ldloc.s V_4
+IL_0ab2: ldc.r4 6
+IL_0ab7: sub
+IL_0ab8: stloc.s V_57
+IL_0aba: ldsfld Terraria.GameContent.UI.Minimap.MinimapFrameManager Terraria.Main::MinimapFrameManagerInstance
+IL_0abf: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_0ac4: ldloc.s V_56
+IL_0ac6: ldc.r4 10
+IL_0acb: add
+IL_0acc: ldloc.s V_57
+IL_0ace: ldc.r4 10
+IL_0ad3: add
+IL_0ad4: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_0ad9: callvirt System.Void Terraria.GameContent.UI.Minimap.MinimapFrameManager::DrawTo(Microsoft.Xna.Framework.Graphics.SpriteBatch,Microsoft.Xna.Framework.Vector2)
+IL_0ade: br IL_0c09
+IL_0ae3: ldsfld System.Int32 Terraria.Main::mapStyle
+IL_0ae8: ldc.i4.2
+IL_0ae9: bne.un IL_0c09
+IL_0aee: ldsfld System.Int32 Terraria.Main::screenWidth
+IL_0af3: conv.r4
+IL_0af4: ldsfld System.Int32 Terraria.Main::maxTilesX
+IL_0af9: conv.r4
+IL_0afa: div
+IL_0afb: stloc.s V_58
+IL_0afd: ldsfld System.Single Terraria.Main::mapOverlayScale
+IL_0b02: ldloc.s V_58
+IL_0b04: bge.un.s IL_0b0d
+IL_0b06: ldloc.s V_58
+IL_0b08: stsfld System.Single Terraria.Main::mapOverlayScale
+IL_0b0d: ldsfld System.Single Terraria.Main::mapOverlayScale
+IL_0b12: ldc.r4 16
+IL_0b17: ldsfld Terraria.Graphics.SpriteViewMatrix Terraria.Main::GameViewMatrix
+IL_0b1c: callvirt Microsoft.Xna.Framework.Vector2 Terraria.Graphics.SpriteViewMatrix::get_Zoom()
+IL_0b21: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_0b26: mul
+IL_0b27: ble.un.s IL_0b43
+IL_0b29: ldc.r4 16
+IL_0b2e: ldsfld Terraria.Graphics.SpriteViewMatrix Terraria.Main::GameViewMatrix
+IL_0b33: callvirt Microsoft.Xna.Framework.Vector2 Terraria.Graphics.SpriteViewMatrix::get_Zoom()
+IL_0b38: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_0b3d: mul
+IL_0b3e: stsfld System.Single Terraria.Main::mapOverlayScale
+IL_0b43: ldsfld System.Single Terraria.Main::mapOverlayAlpha
+IL_0b48: conv.r8
+IL_0b49: ldc.r8 0.01
+IL_0b52: bge.un.s IL_0b5e
+IL_0b54: ldc.r4 0.01
+IL_0b59: stsfld System.Single Terraria.Main::mapOverlayAlpha
+IL_0b5e: ldsfld System.Single Terraria.Main::mapOverlayAlpha
+IL_0b63: ldc.r4 1
+IL_0b68: ble.un.s IL_0b74
+IL_0b6a: ldc.r4 1
+IL_0b6f: stsfld System.Single Terraria.Main::mapOverlayAlpha
+IL_0b74: ldsfld System.Single Terraria.Main::mapOverlayScale
+IL_0b79: stloc.s V_5
+IL_0b7b: ldc.r4 255
+IL_0b80: ldsfld System.Single Terraria.Main::mapOverlayAlpha
+IL_0b85: mul
+IL_0b86: conv.u1
+IL_0b87: stloc.s V_6
+IL_0b89: ldsfld System.Int32 Terraria.Main::maxTilesX
+IL_0b8e: pop
+IL_0b8f: ldsfld System.Int32 Terraria.Main::maxTilesY
+IL_0b94: pop
+IL_0b95: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::screenPosition
+IL_0b9a: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_0b9f: ldsfld System.Int32 Terraria.Main::screenWidth
+IL_0ba4: ldc.i4.2
+IL_0ba5: div
+IL_0ba6: conv.r4
+IL_0ba7: add
+IL_0ba8: ldc.r4 16
+IL_0bad: div
+IL_0bae: stloc.s V_59
+IL_0bb0: ldsflda Microsoft.Xna.Framework.Vector2 Terraria.Main::screenPosition
+IL_0bb5: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_0bba: ldsfld System.Int32 Terraria.Main::screenHeight
+IL_0bbf: ldc.i4.2
+IL_0bc0: div
+IL_0bc1: conv.r4
+IL_0bc2: add
+IL_0bc3: ldc.r4 16
+IL_0bc8: div
+IL_0bc9: ldloc.s V_59
+IL_0bcb: ldloc.s V_5
+IL_0bcd: mul
+IL_0bce: stloc.s V_59
+IL_0bd0: ldloc.s V_5
+IL_0bd2: mul
+IL_0bd3: stloc.s V_60
+IL_0bd5: ldc.r4 0
+IL_0bda: ldloc.s V_59
+IL_0bdc: sub
+IL_0bdd: ldsfld System.Int32 Terraria.Main::screenWidth
+IL_0be2: ldc.i4.2
+IL_0be3: div
+IL_0be4: conv.r4
+IL_0be5: add
+IL_0be6: stloc.1
+IL_0be7: ldc.r4 0
+IL_0bec: ldloc.s V_60
+IL_0bee: sub
+IL_0bef: ldsfld System.Int32 Terraria.Main::screenHeight
+IL_0bf4: ldc.i4.2
+IL_0bf5: div
+IL_0bf6: conv.r4
+IL_0bf7: add
+IL_0bf8: stloc.2
+IL_0bf9: ldloc.1
+IL_0bfa: ldloc.s V_8
+IL_0bfc: ldloc.s V_5
+IL_0bfe: mul
+IL_0bff: add
+IL_0c00: stloc.1
+IL_0c01: ldloc.2
+IL_0c02: ldloc.s V_9
+IL_0c04: ldloc.s V_5
+IL_0c06: mul
+IL_0c07: add
+IL_0c08: stloc.2
+IL_0c09: ldsfld System.Int32 Terraria.Main::mapStyle
+IL_0c0e: ldc.i4.1
+IL_0c0f: bne.un.s IL_0c3a
+IL_0c11: ldsfld System.Boolean Terraria.Main::mapFullscreen
+IL_0c16: brtrue.s IL_0c3a
+IL_0c18: ldloc.s V_14
+IL_0c1a: ldloc.s V_8
+IL_0c1c: bge.un.s IL_0c29
+IL_0c1e: ldloc.1
+IL_0c1f: ldloc.s V_14
+IL_0c21: ldloc.s V_8
+IL_0c23: sub
+IL_0c24: ldloc.s V_5
+IL_0c26: mul
+IL_0c27: sub
+IL_0c28: stloc.1
+IL_0c29: ldloc.s V_15
+IL_0c2b: ldloc.s V_9
+IL_0c2d: bge.un.s IL_0c3a
+IL_0c2f: ldloc.2
+IL_0c30: ldloc.s V_15
+IL_0c32: ldloc.s V_9
+IL_0c34: sub
+IL_0c35: ldloc.s V_5
+IL_0c37: mul
+IL_0c38: sub
+IL_0c39: stloc.2
+IL_0c3a: ldloc.s V_14
+IL_0c3c: ldloc.s V_16
+IL_0c3e: add
+IL_0c3f: stloc.s V_16
+IL_0c41: ldloc.s V_15
+IL_0c43: ldloc.s V_17
+IL_0c45: add
+IL_0c46: stloc.s V_17
+IL_0c48: ldloc.s V_14
+IL_0c4a: ldloc.s V_8
+IL_0c4c: ble.un.s IL_0c52
+IL_0c4e: ldloc.s V_14
+IL_0c50: stloc.s V_8
+IL_0c52: ldloc.s V_15
+IL_0c54: ldloc.s V_9
+IL_0c56: ble.un.s IL_0c5c
+IL_0c58: ldloc.s V_15
+IL_0c5a: stloc.s V_9
+IL_0c5c: ldloc.s V_16
+IL_0c5e: ldloc.s V_10
+IL_0c60: bge.un.s IL_0c66
+IL_0c62: ldloc.s V_16
+IL_0c64: stloc.s V_10
+IL_0c66: ldloc.s V_17
+IL_0c68: ldloc.s V_11
+IL_0c6a: bge.un.s IL_0c70
+IL_0c6c: ldloc.s V_17
+IL_0c6e: stloc.s V_11
+IL_0c70: ldsfld System.Int32 Terraria.Main::textureMaxWidth
+IL_0c75: conv.r4
+IL_0c76: ldloc.s V_5
+IL_0c78: mul
+IL_0c79: stloc.s V_29
+IL_0c7b: ldsfld System.Int32 Terraria.Main::textureMaxHeight
+IL_0c80: conv.r4
+IL_0c81: ldloc.s V_5
+IL_0c83: mul
+IL_0c84: stloc.s V_30
+IL_0c86: ldloc.1
+IL_0c87: stloc.s V_31
+IL_0c89: ldc.r4 0
+IL_0c8e: stloc.s V_32
+IL_0c90: ldc.i4.0
+IL_0c91: stloc.s V_61
+IL_0c93: br IL_0e57
+IL_0c98: ldloc.s V_61
+IL_0c9a: ldc.i4.1
+IL_0c9b: add
+IL_0c9c: ldsfld System.Int32 Terraria.Main::textureMaxWidth
+IL_0ca1: mul
+IL_0ca2: conv.r4
+IL_0ca3: ldloc.s V_8
+IL_0ca5: ble.un IL_0e51
+IL_0caa: ldloc.s V_61
+IL_0cac: ldsfld System.Int32 Terraria.Main::textureMaxWidth
+IL_0cb1: mul
+IL_0cb2: conv.r4
+IL_0cb3: ldloc.s V_8
+IL_0cb5: ldloc.s V_10
+IL_0cb7: add
+IL_0cb8: bge.un IL_0e51
+IL_0cbd: ldc.i4.0
+IL_0cbe: stloc.s V_62
+IL_0cc0: br IL_0e48
+IL_0cc5: ldloc.s V_62
+IL_0cc7: ldc.i4.1
+IL_0cc8: add
+IL_0cc9: ldsfld System.Int32 Terraria.Main::textureMaxHeight
+IL_0cce: mul
+IL_0ccf: conv.r4
+IL_0cd0: ldloc.s V_9
+IL_0cd2: ble.un IL_0e35
+IL_0cd7: ldloc.s V_62
+IL_0cd9: ldsfld System.Int32 Terraria.Main::textureMaxHeight
+IL_0cde: mul
+IL_0cdf: conv.r4
+IL_0ce0: ldloc.s V_9
+IL_0ce2: ldloc.s V_11
+IL_0ce4: add
+IL_0ce5: bge.un IL_0e35
+IL_0cea: ldloc.1
+IL_0ceb: ldloc.s V_61
+IL_0ced: conv.r4
+IL_0cee: ldloc.s V_29
+IL_0cf0: mul
+IL_0cf1: conv.i4
+IL_0cf2: conv.r4
+IL_0cf3: add
+IL_0cf4: stloc.s V_63
+IL_0cf6: ldloc.2
+IL_0cf7: ldloc.s V_62
+IL_0cf9: conv.r4
+IL_0cfa: ldloc.s V_30
+IL_0cfc: mul
+IL_0cfd: conv.i4
+IL_0cfe: conv.r4
+IL_0cff: add
+IL_0d00: stloc.s V_64
+IL_0d02: ldloc.s V_61
+IL_0d04: ldsfld System.Int32 Terraria.Main::textureMaxWidth
+IL_0d09: mul
+IL_0d0a: conv.r4
+IL_0d0b: stloc.s V_65
+IL_0d0d: ldloc.s V_62
+IL_0d0f: ldsfld System.Int32 Terraria.Main::textureMaxHeight
+IL_0d14: mul
+IL_0d15: conv.r4
+IL_0d16: stloc.s V_66
+IL_0d18: ldc.r4 0
+IL_0d1d: stloc.s V_67
+IL_0d1f: ldc.r4 0
+IL_0d24: stloc.s V_68
+IL_0d26: ldloc.s V_65
+IL_0d28: ldloc.s V_8
+IL_0d2a: bge.un.s IL_0d38
+IL_0d2c: ldloc.s V_8
+IL_0d2e: ldloc.s V_65
+IL_0d30: sub
+IL_0d31: stloc.s V_67
+IL_0d33: ldloc.1
+IL_0d34: stloc.s V_63
+IL_0d36: br.s IL_0d42
+IL_0d38: ldloc.s V_63
+IL_0d3a: ldloc.s V_8
+IL_0d3c: ldloc.s V_5
+IL_0d3e: mul
+IL_0d3f: sub
+IL_0d40: stloc.s V_63
+IL_0d42: ldloc.s V_66
+IL_0d44: ldloc.s V_9
+IL_0d46: bge.un.s IL_0d54
+IL_0d48: ldloc.s V_9
+IL_0d4a: ldloc.s V_66
+IL_0d4c: sub
+IL_0d4d: stloc.s V_68
+IL_0d4f: ldloc.2
+IL_0d50: stloc.s V_64
+IL_0d52: br.s IL_0d5e
+IL_0d54: ldloc.s V_64
+IL_0d56: ldloc.s V_9
+IL_0d58: ldloc.s V_5
+IL_0d5a: mul
+IL_0d5b: sub
+IL_0d5c: stloc.s V_64
+IL_0d5e: ldloc.s V_31
+IL_0d60: stloc.s V_63
+IL_0d62: ldsfld System.Int32 Terraria.Main::textureMaxWidth
+IL_0d67: conv.r4
+IL_0d68: stloc.s V_69
+IL_0d6a: ldsfld System.Int32 Terraria.Main::textureMaxHeight
+IL_0d6f: conv.r4
+IL_0d70: stloc.s V_70
+IL_0d72: ldloc.s V_61
+IL_0d74: ldc.i4.1
+IL_0d75: add
+IL_0d76: ldsfld System.Int32 Terraria.Main::textureMaxWidth
+IL_0d7b: mul
+IL_0d7c: conv.r4
+IL_0d7d: stloc.s V_71
+IL_0d7f: ldloc.s V_62
+IL_0d81: ldc.i4.1
+IL_0d82: add
+IL_0d83: ldsfld System.Int32 Terraria.Main::textureMaxHeight
+IL_0d88: mul
+IL_0d89: conv.r4
+IL_0d8a: stloc.s V_72
+IL_0d8c: ldloc.s V_71
+IL_0d8e: ldloc.s V_10
+IL_0d90: blt.un.s IL_0d9c
+IL_0d92: ldloc.s V_69
+IL_0d94: ldloc.s V_71
+IL_0d96: ldloc.s V_10
+IL_0d98: sub
+IL_0d99: sub
+IL_0d9a: stloc.s V_69
+IL_0d9c: ldloc.s V_72
+IL_0d9e: ldloc.s V_11
+IL_0da0: blt.un.s IL_0dac
+IL_0da2: ldloc.s V_70
+IL_0da4: ldloc.s V_72
+IL_0da6: ldloc.s V_11
+IL_0da8: sub
+IL_0da9: sub
+IL_0daa: stloc.s V_70
+IL_0dac: ldloc.s V_63
+IL_0dae: ldloc.s V_12
+IL_0db0: add
+IL_0db1: stloc.s V_63
+IL_0db3: ldloc.s V_64
+IL_0db5: ldloc.s V_13
+IL_0db7: add
+IL_0db8: stloc.s V_64
+IL_0dba: ldloc.s V_69
+IL_0dbc: ldloc.s V_67
+IL_0dbe: ble.un.s IL_0e28
+IL_0dc0: ldloca.s V_73
+IL_0dc2: ldloc.s V_67
+IL_0dc4: conv.i4
+IL_0dc5: ldloc.s V_68
+IL_0dc7: conv.i4
+IL_0dc8: ldloc.s V_69
+IL_0dca: conv.i4
+IL_0dcb: ldloc.s V_67
+IL_0dcd: conv.i4
+IL_0dce: sub
+IL_0dcf: ldloc.s V_70
+IL_0dd1: conv.i4
+IL_0dd2: ldloc.s V_68
+IL_0dd4: conv.i4
+IL_0dd5: sub
+IL_0dd6: call System.Void Microsoft.Xna.Framework.Rectangle::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_0ddb: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_0de0: ldarg.0
+IL_0de1: ldfld Microsoft.Xna.Framework.Graphics.RenderTarget2D[0...,0...] Terraria.Main::mapTarget
+IL_0de6: ldloc.s V_61
+IL_0de8: ldloc.s V_62
+IL_0dea: call Microsoft.Xna.Framework.Graphics.RenderTarget2D Microsoft.Xna.Framework.Graphics.RenderTarget2D[0...,0...]::Get(System.Int32,System.Int32)
+IL_0def: ldloc.s V_63
+IL_0df1: ldloc.s V_64
+IL_0df3: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_0df8: ldloc.s V_73
+IL_0dfa: newobj System.Void System.Nullable`1<Microsoft.Xna.Framework.Rectangle>::.ctor(!0)
+IL_0dff: ldloc.s V_6
+IL_0e01: ldloc.s V_6
+IL_0e03: ldloc.s V_6
+IL_0e05: ldloc.s V_6
+IL_0e07: newobj System.Void Microsoft.Xna.Framework.Color::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_0e0c: ldc.r4 0
+IL_0e11: ldloca.s V_74
+IL_0e13: initobj Microsoft.Xna.Framework.Vector2
+IL_0e19: ldloc.s V_74
+IL_0e1b: ldloc.s V_5
+IL_0e1d: ldc.i4.0
+IL_0e1e: ldc.r4 0
+IL_0e23: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Draw(Microsoft.Xna.Framework.Graphics.Texture2D,Microsoft.Xna.Framework.Vector2,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,Microsoft.Xna.Framework.Color,System.Single,Microsoft.Xna.Framework.Vector2,System.Single,Microsoft.Xna.Framework.Graphics.SpriteEffects,System.Single)
+IL_0e28: ldloc.s V_69
+IL_0e2a: conv.i4
+IL_0e2b: ldloc.s V_67
+IL_0e2d: conv.i4
+IL_0e2e: sub
+IL_0e2f: conv.r4
+IL_0e30: ldloc.s V_5
+IL_0e32: mul
+IL_0e33: stloc.s V_32
+IL_0e35: ldloc.s V_62
+IL_0e37: ldloc.s V_7
+IL_0e39: bne.un.s IL_0e42
+IL_0e3b: ldloc.s V_31
+IL_0e3d: ldloc.s V_32
+IL_0e3f: add
+IL_0e40: stloc.s V_31
+IL_0e42: ldloc.s V_62
+IL_0e44: ldc.i4.1
+IL_0e45: add
+IL_0e46: stloc.s V_62
+IL_0e48: ldloc.s V_62
+IL_0e4a: ldloc.s V_7
+IL_0e4c: ble IL_0cc5
+IL_0e51: ldloc.s V_61
+IL_0e53: ldc.i4.1
+IL_0e54: add
+IL_0e55: stloc.s V_61
+IL_0e57: ldloc.s V_61
+IL_0e59: ldsfld System.Int32 Terraria.Main::mapTargetX
+IL_0e5e: ldc.i4.1
+IL_0e5f: sub
+IL_0e60: ble IL_0c98
+IL_0e65: ldloc.s V_18
+IL_0e67: brfalse.s IL_0e95
+IL_0e69: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_0e6e: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_0e73: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_0e78: ldc.i4.1
+IL_0e79: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_0e7e: ldsfld Microsoft.Xna.Framework.Graphics.SamplerState Microsoft.Xna.Framework.Graphics.SamplerState::LinearClamp
+IL_0e83: ldsfld Microsoft.Xna.Framework.Graphics.DepthStencilState Microsoft.Xna.Framework.Graphics.DepthStencilState::None
+IL_0e88: ldsfld Microsoft.Xna.Framework.Graphics.RasterizerState Microsoft.Xna.Framework.Graphics.RasterizerState::CullCounterClockwise
+IL_0e8d: ldnull
+IL_0e8e: ldloc.s V_24
+IL_0e90: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState,Microsoft.Xna.Framework.Graphics.SamplerState,Microsoft.Xna.Framework.Graphics.DepthStencilState,Microsoft.Xna.Framework.Graphics.RasterizerState,Microsoft.Xna.Framework.Graphics.Effect,Microsoft.Xna.Framework.Matrix)
+IL_0e95: ldsfld System.Boolean Terraria.Main::mapFullscreen
+IL_0e9a: brtrue IL_1f94
+IL_0e9f: ldsfld System.Int32 Terraria.Main::mapStyle
+IL_0ea4: ldc.i4.2
+IL_0ea5: bne.un IL_1499
+IL_0eaa: ldloc.s V_5
+IL_0eac: ldc.r4 0.2
+IL_0eb1: mul
+IL_0eb2: ldc.r4 2
+IL_0eb7: mul
+IL_0eb8: ldc.r4 1
+IL_0ebd: add
+IL_0ebe: ldc.r4 3
+IL_0ec3: div
+IL_0ec4: stloc.s V_75
+IL_0ec6: ldloc.s V_75
+IL_0ec8: ldc.r4 1
+IL_0ecd: ble.un.s IL_0ed6
+IL_0ecf: ldc.r4 1
+IL_0ed4: stloc.s V_75
+IL_0ed6: ldloc.s V_75
+IL_0ed8: call System.Single Terraria.Main::get_UIScale()
+IL_0edd: mul
+IL_0ede: stloc.s V_75
+IL_0ee0: ldsfld Terraria.Map.MapIconOverlay Terraria.Main::MapIcons
+IL_0ee5: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::get_Zero()
+IL_0eea: ldloc.1
+IL_0eeb: ldc.r4 10
+IL_0ef0: ldloc.s V_5
+IL_0ef2: mul
+IL_0ef3: sub
+IL_0ef4: ldloc.2
+IL_0ef5: ldc.r4 10
+IL_0efa: ldloc.s V_5
+IL_0efc: mul
+IL_0efd: sub
+IL_0efe: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_0f03: ldloca.s V_76
+IL_0f05: initobj System.Nullable`1<Microsoft.Xna.Framework.Rectangle>
+IL_0f0b: ldloc.s V_76
+IL_0f0d: ldloc.s V_5
+IL_0f0f: ldloc.s V_75
+IL_0f11: ldloca.s V_0
+IL_0f13: callvirt System.Void Terraria.Map.MapIconOverlay::Draw(Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,System.Single,System.Single,System.String&)
+IL_0f18: ldsfld Terraria.GameContent.CoinLossRevengeSystem Terraria.NPC::RevengeManager
+IL_0f1d: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_0f22: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::get_Zero()
+IL_0f27: ldloc.1
+IL_0f28: ldc.r4 10
+IL_0f2d: ldloc.s V_5
+IL_0f2f: mul
+IL_0f30: sub
+IL_0f31: ldloc.2
+IL_0f32: ldc.r4 10
+IL_0f37: ldloc.s V_5
+IL_0f39: mul
+IL_0f3a: sub
+IL_0f3b: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_0f40: ldloca.s V_76
+IL_0f42: initobj System.Nullable`1<Microsoft.Xna.Framework.Rectangle>
+IL_0f48: ldloc.s V_76
+IL_0f4a: ldloc.s V_5
+IL_0f4c: ldloc.s V_75
+IL_0f4e: ldloca.s V_0
+IL_0f50: callvirt Terraria.GameContent.CoinLossRevengeSystem/RevengeMarker Terraria.GameContent.CoinLossRevengeSystem::DrawMapIcons(Microsoft.Xna.Framework.Graphics.SpriteBatch,Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,System.Single,System.Single,System.String&)
+IL_0f55: stloc.s V_27
+IL_0f57: ldarg.0
+IL_0f58: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_0f5d: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::get_Zero()
+IL_0f62: ldloc.1
+IL_0f63: ldc.r4 10
+IL_0f68: ldloc.s V_5
+IL_0f6a: mul
+IL_0f6b: sub
+IL_0f6c: ldloc.2
+IL_0f6d: ldc.r4 10
+IL_0f72: ldloc.s V_5
+IL_0f74: mul
+IL_0f75: sub
+IL_0f76: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_0f7b: ldloca.s V_76
+IL_0f7d: initobj System.Nullable`1<Microsoft.Xna.Framework.Rectangle>
+IL_0f83: ldloc.s V_76
+IL_0f85: ldloc.s V_5
+IL_0f87: ldloc.s V_75
+IL_0f89: ldloca.s V_0
+IL_0f8b: call System.Void Terraria.Main::DrawMiscMapIcons(Microsoft.Xna.Framework.Graphics.SpriteBatch,Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,System.Single,System.Single,System.String&)
+IL_0f90: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_0f95: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_0f9a: ldloc.s V_27
+IL_0f9c: brfalse.s IL_0fe3
+IL_0f9e: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_0fa3: ldc.i4.0
+IL_0fa4: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_0fa9: ldsfld Microsoft.Xna.Framework.Graphics.SamplerState Microsoft.Xna.Framework.Graphics.SamplerState::PointClamp
+IL_0fae: ldsfld Microsoft.Xna.Framework.Graphics.DepthStencilState Microsoft.Xna.Framework.Graphics.DepthStencilState::None
+IL_0fb3: ldsfld Microsoft.Xna.Framework.Graphics.RasterizerState Microsoft.Xna.Framework.Graphics.RasterizerState::CullCounterClockwise
+IL_0fb8: ldnull
+IL_0fb9: ldloc.s V_23
+IL_0fbb: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState,Microsoft.Xna.Framework.Graphics.SamplerState,Microsoft.Xna.Framework.Graphics.DepthStencilState,Microsoft.Xna.Framework.Graphics.RasterizerState,Microsoft.Xna.Framework.Graphics.Effect,Microsoft.Xna.Framework.Matrix)
+IL_0fc0: ldloc.s V_27
+IL_0fc2: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_0fc7: ldloca.s V_0
+IL_0fc9: ldloc.s V_75
+IL_0fcb: callvirt System.Void Terraria.GameContent.CoinLossRevengeSystem/RevengeMarker::UseMouseOver(Microsoft.Xna.Framework.Graphics.SpriteBatch,System.String&,System.Single)
+IL_0fd0: leave.s IL_0fd9
+IL_0fd2: call System.Void Terraria.TimeLogger::DrawException(System.Exception)
+IL_0fd7: leave.s IL_0fd9
+IL_0fd9: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_0fde: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_0fe3: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_0fe8: ldc.i4.1
+IL_0fe9: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_0fee: ldsfld Microsoft.Xna.Framework.Graphics.SamplerState Microsoft.Xna.Framework.Graphics.SamplerState::LinearClamp
+IL_0ff3: ldsfld Microsoft.Xna.Framework.Graphics.DepthStencilState Microsoft.Xna.Framework.Graphics.DepthStencilState::None
+IL_0ff8: ldsfld Microsoft.Xna.Framework.Graphics.RasterizerState Microsoft.Xna.Framework.Graphics.RasterizerState::CullCounterClockwise
+IL_0ffd: ldnull
+IL_0ffe: ldloc.s V_24
+IL_1000: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState,Microsoft.Xna.Framework.Graphics.SamplerState,Microsoft.Xna.Framework.Graphics.DepthStencilState,Microsoft.Xna.Framework.Graphics.RasterizerState,Microsoft.Xna.Framework.Graphics.Effect,Microsoft.Xna.Framework.Matrix)
+IL_1005: ldc.i4.0
+IL_1006: stloc.s V_77
+IL_1008: br IL_12c5
+IL_100d: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1012: ldloc.s V_77
+IL_1014: ldelem.ref
+IL_1015: ldfld System.Boolean Terraria.Entity::active
+IL_101a: brfalse IL_1125
+IL_101f: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1024: ldloc.s V_77
+IL_1026: ldelem.ref
+IL_1027: ldfld System.Boolean Terraria.NPC::townNPC
+IL_102c: brfalse IL_1125
+IL_1031: ldsfld Terraria.GameContent.TownNPCProfiles Terraria.GameContent.TownNPCProfiles::Instance
+IL_1036: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_103b: ldloc.s V_77
+IL_103d: ldelem.ref
+IL_103e: ldloca.s V_84
+IL_1040: callvirt System.Boolean Terraria.GameContent.TownNPCProfiles::GetProfile(Terraria.NPC,Terraria.GameContent.ITownNPCProfile&)
+IL_1045: brfalse.s IL_1058
+IL_1047: ldloc.s V_84
+IL_1049: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_104e: ldloc.s V_77
+IL_1050: ldelem.ref
+IL_1051: callvirt System.Int32 Terraria.GameContent.ITownNPCProfile::GetHeadTextureIndex(Terraria.NPC)
+IL_1056: br.s IL_106a
+IL_1058: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_105d: ldloc.s V_77
+IL_105f: ldelem.ref
+IL_1060: ldfld System.Int32 Terraria.NPC::type
+IL_1065: call System.Int32 Terraria.NPC::TypeToDefaultHeadIndex(System.Int32)
+IL_106a: stloc.s V_85
+IL_106c: ldloc.s V_85
+IL_106e: ldc.i4.0
+IL_106f: ble IL_1125
+IL_1074: ldc.i4.0
+IL_1075: stloc.s V_86
+IL_1077: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_107c: ldloc.s V_77
+IL_107e: ldelem.ref
+IL_107f: ldfld System.Int32 Terraria.Entity::direction
+IL_1084: ldc.i4.0
+IL_1085: ble.s IL_108a
+IL_1087: ldc.i4.1
+IL_1088: stloc.s V_86
+IL_108a: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_108f: ldloc.s V_77
+IL_1091: ldelem.ref
+IL_1092: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_1097: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_109c: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_10a1: ldloc.s V_77
+IL_10a3: ldelem.ref
+IL_10a4: ldfld System.Int32 Terraria.Entity::width
+IL_10a9: ldc.i4.2
+IL_10aa: div
+IL_10ab: conv.r4
+IL_10ac: add
+IL_10ad: ldc.r4 16
+IL_10b2: div
+IL_10b3: ldloc.s V_5
+IL_10b5: mul
+IL_10b6: stloc.s V_87
+IL_10b8: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_10bd: ldloc.s V_77
+IL_10bf: ldelem.ref
+IL_10c0: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_10c5: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_10ca: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_10cf: ldloc.s V_77
+IL_10d1: ldelem.ref
+IL_10d2: ldfld System.Int32 Terraria.Entity::height
+IL_10d7: ldc.i4.2
+IL_10d8: div
+IL_10d9: conv.r4
+IL_10da: add
+IL_10db: ldc.r4 16
+IL_10e0: div
+IL_10e1: ldloc.s V_5
+IL_10e3: mul
+IL_10e4: stloc.s V_88
+IL_10e6: ldloc.s V_87
+IL_10e8: ldloc.1
+IL_10e9: add
+IL_10ea: stloc.s V_87
+IL_10ec: ldloc.s V_88
+IL_10ee: ldloc.2
+IL_10ef: add
+IL_10f0: stloc.s V_88
+IL_10f2: ldloc.s V_87
+IL_10f4: ldc.r4 10
+IL_10f9: ldloc.s V_5
+IL_10fb: mul
+IL_10fc: sub
+IL_10fd: stloc.s V_87
+IL_10ff: ldloc.s V_88
+IL_1101: ldc.r4 10
+IL_1106: ldloc.s V_5
+IL_1108: mul
+IL_1109: sub
+IL_110a: stloc.s V_88
+IL_110c: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1111: ldloc.s V_77
+IL_1113: ldelem.ref
+IL_1114: ldloc.s V_6
+IL_1116: ldloc.s V_75
+IL_1118: ldloc.s V_86
+IL_111a: ldloc.s V_85
+IL_111c: ldloc.s V_87
+IL_111e: ldloc.s V_88
+IL_1120: call System.Void Terraria.Main::DrawNPCHeadFriendly(Terraria.Entity,System.Byte,System.Single,Microsoft.Xna.Framework.Graphics.SpriteEffects,System.Int32,System.Single,System.Single)
+IL_1125: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_112a: ldloc.s V_77
+IL_112c: ldelem.ref
+IL_112d: ldfld System.Boolean Terraria.Entity::active
+IL_1132: brfalse IL_12bf
+IL_1137: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_113c: ldloc.s V_77
+IL_113e: ldelem.ref
+IL_113f: callvirt System.Int32 Terraria.NPC::GetBossHeadTextureIndex()
+IL_1144: ldc.i4.m1
+IL_1145: beq IL_12bf
+IL_114a: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_114f: ldloc.s V_77
+IL_1151: ldelem.ref
+IL_1152: callvirt System.Single Terraria.NPC::GetBossHeadRotation()
+IL_1157: stloc.s V_78
+IL_1159: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_115e: ldloc.s V_77
+IL_1160: ldelem.ref
+IL_1161: callvirt Microsoft.Xna.Framework.Graphics.SpriteEffects Terraria.NPC::GetBossHeadSpriteEffects()
+IL_1166: stloc.s V_79
+IL_1168: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_116d: ldloc.s V_77
+IL_116f: ldelem.ref
+IL_1170: callvirt Microsoft.Xna.Framework.Vector2 Terraria.Entity::get_Center()
+IL_1175: ldc.r4 0
+IL_117a: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_117f: ldloc.s V_77
+IL_1181: ldelem.ref
+IL_1182: ldfld System.Single Terraria.NPC::gfxOffY
+IL_1187: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_118c: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::op_Addition(Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2)
+IL_1191: stloc.s V_80
+IL_1193: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1198: ldloc.s V_77
+IL_119a: ldelem.ref
+IL_119b: ldfld System.Int32 Terraria.NPC::type
+IL_11a0: ldc.i4 134
+IL_11a5: bne.un IL_124b
+IL_11aa: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_11af: ldloc.s V_77
+IL_11b1: ldelem.ref
+IL_11b2: callvirt Microsoft.Xna.Framework.Vector2 Terraria.Entity::get_Center()
+IL_11b7: stloc.s V_89
+IL_11b9: ldc.i4.1
+IL_11ba: stloc.s V_90
+IL_11bc: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_11c1: ldloc.s V_77
+IL_11c3: ldelem.ref
+IL_11c4: ldfld System.Single[] Terraria.NPC::ai
+IL_11c9: ldc.i4.0
+IL_11ca: ldelem.r4
+IL_11cb: conv.i4
+IL_11cc: stloc.s V_91
+IL_11ce: br.s IL_11fe
+IL_11d0: ldloc.s V_90
+IL_11d2: ldc.i4.1
+IL_11d3: add
+IL_11d4: stloc.s V_90
+IL_11d6: ldloc.s V_89
+IL_11d8: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_11dd: ldloc.s V_91
+IL_11df: ldelem.ref
+IL_11e0: callvirt Microsoft.Xna.Framework.Vector2 Terraria.Entity::get_Center()
+IL_11e5: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::op_Addition(Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2)
+IL_11ea: stloc.s V_89
+IL_11ec: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_11f1: ldloc.s V_91
+IL_11f3: ldelem.ref
+IL_11f4: ldfld System.Single[] Terraria.NPC::ai
+IL_11f9: ldc.i4.0
+IL_11fa: ldelem.r4
+IL_11fb: conv.i4
+IL_11fc: stloc.s V_91
+IL_11fe: ldloc.s V_90
+IL_1200: ldc.i4.s 15
+IL_1202: bge.s IL_123b
+IL_1204: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1209: ldloc.s V_91
+IL_120b: ldelem.ref
+IL_120c: ldfld System.Boolean Terraria.Entity::active
+IL_1211: brfalse.s IL_123b
+IL_1213: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1218: ldloc.s V_91
+IL_121a: ldelem.ref
+IL_121b: ldfld System.Int32 Terraria.NPC::type
+IL_1220: ldc.i4 134
+IL_1225: blt.s IL_123b
+IL_1227: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_122c: ldloc.s V_91
+IL_122e: ldelem.ref
+IL_122f: ldfld System.Int32 Terraria.NPC::type
+IL_1234: ldc.i4 136
+IL_1239: ble.s IL_11d0
+IL_123b: ldloc.s V_89
+IL_123d: ldloc.s V_90
+IL_123f: conv.r4
+IL_1240: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::op_Division(Microsoft.Xna.Framework.Vector2,System.Single)
+IL_1245: stloc.s V_89
+IL_1247: ldloc.s V_89
+IL_1249: stloc.s V_80
+IL_124b: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1250: ldloc.s V_77
+IL_1252: ldelem.ref
+IL_1253: callvirt System.Int32 Terraria.NPC::GetBossHeadTextureIndex()
+IL_1258: stloc.s V_81
+IL_125a: ldloc.s V_80
+IL_125c: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_1261: ldc.r4 16
+IL_1266: div
+IL_1267: ldloc.s V_5
+IL_1269: mul
+IL_126a: stloc.s V_82
+IL_126c: ldloc.s V_80
+IL_126e: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_1273: ldc.r4 16
+IL_1278: div
+IL_1279: ldloc.s V_5
+IL_127b: mul
+IL_127c: stloc.s V_83
+IL_127e: ldloc.s V_82
+IL_1280: ldloc.1
+IL_1281: add
+IL_1282: stloc.s V_82
+IL_1284: ldloc.s V_83
+IL_1286: ldloc.2
+IL_1287: add
+IL_1288: stloc.s V_83
+IL_128a: ldloc.s V_82
+IL_128c: ldc.r4 10
+IL_1291: ldloc.s V_5
+IL_1293: mul
+IL_1294: sub
+IL_1295: stloc.s V_82
+IL_1297: ldloc.s V_83
+IL_1299: ldc.r4 10
+IL_129e: ldloc.s V_5
+IL_12a0: mul
+IL_12a1: sub
+IL_12a2: stloc.s V_83
+IL_12a4: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_12a9: ldloc.s V_77
+IL_12ab: ldelem.ref
+IL_12ac: ldloc.s V_6
+IL_12ae: ldloc.s V_75
+IL_12b0: ldloc.s V_78
+IL_12b2: ldloc.s V_79
+IL_12b4: ldloc.s V_81
+IL_12b6: ldloc.s V_82
+IL_12b8: ldloc.s V_83
+IL_12ba: call System.Void Terraria.Main::DrawNPCHeadBoss(Terraria.Entity,System.Byte,System.Single,System.Single,Microsoft.Xna.Framework.Graphics.SpriteEffects,System.Int32,System.Single,System.Single)
+IL_12bf: ldloc.s V_77
+IL_12c1: ldc.i4.1
+IL_12c2: add
+IL_12c3: stloc.s V_77
+IL_12c5: ldloc.s V_77
+IL_12c7: ldc.i4 200
+IL_12cc: blt IL_100d
+IL_12d1: leave.s IL_12da
+IL_12d3: call System.Void Terraria.TimeLogger::DrawException(System.Exception)
+IL_12d8: leave.s IL_12da
+IL_12da: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_12df: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_12e4: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_12e9: ldc.i4.1
+IL_12ea: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_12ef: ldsfld Microsoft.Xna.Framework.Graphics.SamplerState Microsoft.Xna.Framework.Graphics.SamplerState::LinearClamp
+IL_12f4: ldsfld Microsoft.Xna.Framework.Graphics.DepthStencilState Microsoft.Xna.Framework.Graphics.DepthStencilState::None
+IL_12f9: ldsfld Microsoft.Xna.Framework.Graphics.RasterizerState Microsoft.Xna.Framework.Graphics.RasterizerState::CullCounterClockwise
+IL_12fe: ldnull
+IL_12ff: ldloc.s V_24
+IL_1301: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState,Microsoft.Xna.Framework.Graphics.SamplerState,Microsoft.Xna.Framework.Graphics.DepthStencilState,Microsoft.Xna.Framework.Graphics.RasterizerState,Microsoft.Xna.Framework.Graphics.Effect,Microsoft.Xna.Framework.Matrix)
+IL_1306: ldc.i4.0
+IL_1307: stloc.s V_92
+IL_1309: br IL_1479
+IL_130e: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1313: ldloc.s V_92
+IL_1315: ldelem.ref
+IL_1316: ldfld System.Boolean Terraria.Entity::active
+IL_131b: brfalse IL_1473
+IL_1320: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1325: ldloc.s V_92
+IL_1327: ldelem.ref
+IL_1328: ldfld System.Boolean Terraria.Player::dead
+IL_132d: brtrue IL_1473
+IL_1332: ldloc.s V_92
+IL_1334: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_1339: beq IL_1473
+IL_133e: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1343: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_1348: ldelem.ref
+IL_1349: ldfld System.Boolean Terraria.Player::hostile
+IL_134e: brtrue.s IL_135f
+IL_1350: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1355: ldloc.s V_92
+IL_1357: ldelem.ref
+IL_1358: ldfld System.Boolean Terraria.Player::hostile
+IL_135d: brfalse.s IL_1399
+IL_135f: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1364: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_1369: ldelem.ref
+IL_136a: ldfld System.Int32 Terraria.Player::team
+IL_136f: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1374: ldloc.s V_92
+IL_1376: ldelem.ref
+IL_1377: ldfld System.Int32 Terraria.Player::team
+IL_137c: bne.un.s IL_138d
+IL_137e: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1383: ldloc.s V_92
+IL_1385: ldelem.ref
+IL_1386: ldfld System.Int32 Terraria.Player::team
+IL_138b: brtrue.s IL_1399
+IL_138d: ldloc.s V_92
+IL_138f: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_1394: bne.un IL_1473
+IL_1399: ldsfld Terraria.Player[] Terraria.Main::player
+IL_139e: ldloc.s V_92
+IL_13a0: ldelem.ref
+IL_13a1: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_13a6: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_13ab: ldsfld Terraria.Player[] Terraria.Main::player
+IL_13b0: ldloc.s V_92
+IL_13b2: ldelem.ref
+IL_13b3: ldfld System.Int32 Terraria.Entity::width
+IL_13b8: ldc.i4.2
+IL_13b9: div
+IL_13ba: conv.r4
+IL_13bb: add
+IL_13bc: ldc.r4 16
+IL_13c1: div
+IL_13c2: ldloc.s V_5
+IL_13c4: mul
+IL_13c5: stloc.s V_93
+IL_13c7: ldsfld Terraria.Player[] Terraria.Main::player
+IL_13cc: ldloc.s V_92
+IL_13ce: ldelem.ref
+IL_13cf: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_13d4: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_13d9: ldc.r4 16
+IL_13de: div
+IL_13df: ldloc.s V_5
+IL_13e1: mul
+IL_13e2: stloc.s V_94
+IL_13e4: ldloc.s V_93
+IL_13e6: ldloc.1
+IL_13e7: add
+IL_13e8: stloc.s V_93
+IL_13ea: ldloc.s V_94
+IL_13ec: ldloc.2
+IL_13ed: add
+IL_13ee: stloc.s V_94
+IL_13f0: ldloc.s V_93
+IL_13f2: ldc.r4 6
+IL_13f7: sub
+IL_13f8: stloc.s V_93
+IL_13fa: ldloc.s V_94
+IL_13fc: ldc.r4 2
+IL_1401: sub
+IL_1402: stloc.s V_94
+IL_1404: ldloc.s V_94
+IL_1406: ldc.r4 2
+IL_140b: ldloc.s V_5
+IL_140d: ldc.r4 5
+IL_1412: div
+IL_1413: ldc.r4 2
+IL_1418: mul
+IL_1419: sub
+IL_141a: sub
+IL_141b: stloc.s V_94
+IL_141d: ldloc.s V_93
+IL_141f: ldc.r4 10
+IL_1424: ldloc.s V_5
+IL_1426: mul
+IL_1427: sub
+IL_1428: stloc.s V_93
+IL_142a: ldloc.s V_94
+IL_142c: ldc.r4 10
+IL_1431: ldloc.s V_5
+IL_1433: mul
+IL_1434: sub
+IL_1435: stloc.s V_94
+IL_1437: ldsfld Terraria.Player[] Terraria.Main::player
+IL_143c: ldloc.s V_92
+IL_143e: ldelem.ref
+IL_143f: call Microsoft.Xna.Framework.Color Terraria.Main::GetPlayerHeadBordersColor(Terraria.Player)
+IL_1444: stloc.s V_95
+IL_1446: ldsfld Terraria.Graphics.Renderers.MapHeadRenderer Terraria.Main::MapPlayerRenderer
+IL_144b: ldsfld Terraria.Graphics.Camera Terraria.Main::Camera
+IL_1450: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1455: ldloc.s V_92
+IL_1457: ldelem.ref
+IL_1458: ldloc.s V_93
+IL_145a: ldloc.s V_94
+IL_145c: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_1461: ldloc.s V_6
+IL_1463: conv.r4
+IL_1464: ldc.r4 255
+IL_1469: div
+IL_146a: ldloc.s V_75
+IL_146c: ldloc.s V_95
+IL_146e: callvirt System.Void Terraria.Graphics.Renderers.MapHeadRenderer::DrawPlayerHead(Terraria.Graphics.Camera,Terraria.Player,Microsoft.Xna.Framework.Vector2,System.Single,System.Single,Microsoft.Xna.Framework.Color)
+IL_1473: ldloc.s V_92
+IL_1475: ldc.i4.1
+IL_1476: add
+IL_1477: stloc.s V_92
+IL_1479: ldloc.s V_92
+IL_147b: ldc.i4 255
+IL_1480: blt IL_130e
+IL_1485: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_148a: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_148f: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_1494: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin()
+IL_1499: ldsfld System.Int32 Terraria.Main::mapStyle
+IL_149e: ldc.i4.1
+IL_149f: bne.un IL_1f94
+IL_14a4: ldloc.s V_5
+IL_14a6: ldc.r4 0.25
+IL_14ab: mul
+IL_14ac: ldc.r4 2
+IL_14b1: mul
+IL_14b2: ldc.r4 1
+IL_14b7: add
+IL_14b8: ldc.r4 3
+IL_14bd: div
+IL_14be: stloc.s V_96
+IL_14c0: ldloc.s V_96
+IL_14c2: ldc.r4 1
+IL_14c7: ble.un.s IL_14d0
+IL_14c9: ldc.r4 1
+IL_14ce: stloc.s V_96
+IL_14d0: ldsfld Terraria.Map.MapIconOverlay Terraria.Main::MapIcons
+IL_14d5: ldloc.s V_14
+IL_14d7: ldloc.s V_15
+IL_14d9: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_14de: ldloc.3
+IL_14df: ldloc.s V_12
+IL_14e1: add
+IL_14e2: ldloc.s V_4
+IL_14e4: ldloc.s V_13
+IL_14e6: add
+IL_14e7: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_14ec: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_14f1: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_14f6: ldsfld System.Int32 Terraria.Main::miniMapWidth
+IL_14fb: ldsfld System.Int32 Terraria.Main::miniMapHeight
+IL_1500: newobj System.Void Microsoft.Xna.Framework.Rectangle::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_1505: newobj System.Void System.Nullable`1<Microsoft.Xna.Framework.Rectangle>::.ctor(!0)
+IL_150a: ldloc.s V_5
+IL_150c: ldloc.s V_96
+IL_150e: ldloca.s V_0
+IL_1510: callvirt System.Void Terraria.Map.MapIconOverlay::Draw(Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,System.Single,System.Single,System.String&)
+IL_1515: ldsfld Terraria.GameContent.CoinLossRevengeSystem Terraria.NPC::RevengeManager
+IL_151a: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_151f: ldloc.s V_14
+IL_1521: ldloc.s V_15
+IL_1523: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_1528: ldloc.3
+IL_1529: ldloc.s V_12
+IL_152b: add
+IL_152c: ldloc.s V_4
+IL_152e: ldloc.s V_13
+IL_1530: add
+IL_1531: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_1536: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_153b: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_1540: ldsfld System.Int32 Terraria.Main::miniMapWidth
+IL_1545: ldsfld System.Int32 Terraria.Main::miniMapHeight
+IL_154a: newobj System.Void Microsoft.Xna.Framework.Rectangle::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_154f: newobj System.Void System.Nullable`1<Microsoft.Xna.Framework.Rectangle>::.ctor(!0)
+IL_1554: ldloc.s V_5
+IL_1556: ldloc.s V_96
+IL_1558: ldloca.s V_0
+IL_155a: callvirt Terraria.GameContent.CoinLossRevengeSystem/RevengeMarker Terraria.GameContent.CoinLossRevengeSystem::DrawMapIcons(Microsoft.Xna.Framework.Graphics.SpriteBatch,Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,System.Single,System.Single,System.String&)
+IL_155f: stloc.s V_27
+IL_1561: ldarg.0
+IL_1562: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_1567: ldloc.s V_14
+IL_1569: ldloc.s V_15
+IL_156b: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_1570: ldloc.3
+IL_1571: ldloc.s V_12
+IL_1573: add
+IL_1574: ldloc.s V_4
+IL_1576: ldloc.s V_13
+IL_1578: add
+IL_1579: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_157e: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_1583: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_1588: ldsfld System.Int32 Terraria.Main::miniMapWidth
+IL_158d: ldsfld System.Int32 Terraria.Main::miniMapHeight
+IL_1592: newobj System.Void Microsoft.Xna.Framework.Rectangle::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_1597: newobj System.Void System.Nullable`1<Microsoft.Xna.Framework.Rectangle>::.ctor(!0)
+IL_159c: ldloc.s V_5
+IL_159e: ldloc.s V_96
+IL_15a0: ldloca.s V_0
+IL_15a2: call System.Void Terraria.Main::DrawMiscMapIcons(Microsoft.Xna.Framework.Graphics.SpriteBatch,Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,System.Single,System.Single,System.String&)
+IL_15a7: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_15ac: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_15b1: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_15b6: ldc.i4.1
+IL_15b7: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_15bc: ldsfld Microsoft.Xna.Framework.Graphics.SamplerState Microsoft.Xna.Framework.Graphics.SamplerState::LinearClamp
+IL_15c1: ldsfld Microsoft.Xna.Framework.Graphics.DepthStencilState Microsoft.Xna.Framework.Graphics.DepthStencilState::None
+IL_15c6: ldsfld Microsoft.Xna.Framework.Graphics.RasterizerState Microsoft.Xna.Framework.Graphics.RasterizerState::CullCounterClockwise
+IL_15cb: ldnull
+IL_15cc: ldloc.s V_25
+IL_15ce: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState,Microsoft.Xna.Framework.Graphics.SamplerState,Microsoft.Xna.Framework.Graphics.DepthStencilState,Microsoft.Xna.Framework.Graphics.RasterizerState,Microsoft.Xna.Framework.Graphics.Effect,Microsoft.Xna.Framework.Matrix)
+IL_15d3: ldc.i4.0
+IL_15d4: stloc.s V_97
+IL_15d6: br IL_1a81
+IL_15db: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_15e0: ldloc.s V_97
+IL_15e2: ldelem.ref
+IL_15e3: ldfld System.Boolean Terraria.Entity::active
+IL_15e8: brfalse IL_17f5
+IL_15ed: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_15f2: ldloc.s V_97
+IL_15f4: ldelem.ref
+IL_15f5: ldfld System.Boolean Terraria.NPC::townNPC
+IL_15fa: brfalse IL_17f5
+IL_15ff: ldsfld Terraria.GameContent.TownNPCProfiles Terraria.GameContent.TownNPCProfiles::Instance
+IL_1604: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1609: ldloc.s V_97
+IL_160b: ldelem.ref
+IL_160c: ldloca.s V_104
+IL_160e: callvirt System.Boolean Terraria.GameContent.TownNPCProfiles::GetProfile(Terraria.NPC,Terraria.GameContent.ITownNPCProfile&)
+IL_1613: brfalse.s IL_1626
+IL_1615: ldloc.s V_104
+IL_1617: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_161c: ldloc.s V_97
+IL_161e: ldelem.ref
+IL_161f: callvirt System.Int32 Terraria.GameContent.ITownNPCProfile::GetHeadTextureIndex(Terraria.NPC)
+IL_1624: br.s IL_1638
+IL_1626: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_162b: ldloc.s V_97
+IL_162d: ldelem.ref
+IL_162e: ldfld System.Int32 Terraria.NPC::type
+IL_1633: call System.Int32 Terraria.NPC::TypeToDefaultHeadIndex(System.Int32)
+IL_1638: stloc.s V_105
+IL_163a: ldloc.s V_105
+IL_163c: ldc.i4.0
+IL_163d: ble IL_17f5
+IL_1642: ldc.i4.0
+IL_1643: stloc.s V_106
+IL_1645: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_164a: ldloc.s V_97
+IL_164c: ldelem.ref
+IL_164d: ldfld System.Int32 Terraria.Entity::direction
+IL_1652: ldc.i4.0
+IL_1653: ble.s IL_1658
+IL_1655: ldc.i4.1
+IL_1656: stloc.s V_106
+IL_1658: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_165d: ldloc.s V_97
+IL_165f: ldelem.ref
+IL_1660: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_1665: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_166a: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_166f: ldloc.s V_97
+IL_1671: ldelem.ref
+IL_1672: ldfld System.Int32 Terraria.Entity::width
+IL_1677: conv.r4
+IL_1678: ldc.r4 2
+IL_167d: div
+IL_167e: add
+IL_167f: ldc.r4 16
+IL_1684: div
+IL_1685: ldloc.s V_14
+IL_1687: sub
+IL_1688: ldloc.s V_5
+IL_168a: mul
+IL_168b: stloc.s V_107
+IL_168d: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1692: ldloc.s V_97
+IL_1694: ldelem.ref
+IL_1695: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_169a: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_169f: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_16a4: ldloc.s V_97
+IL_16a6: ldelem.ref
+IL_16a7: ldfld System.Single Terraria.NPC::gfxOffY
+IL_16ac: add
+IL_16ad: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_16b2: ldloc.s V_97
+IL_16b4: ldelem.ref
+IL_16b5: ldfld System.Int32 Terraria.Entity::height
+IL_16ba: conv.r4
+IL_16bb: ldc.r4 2
+IL_16c0: div
+IL_16c1: add
+IL_16c2: ldc.r4 16
+IL_16c7: div
+IL_16c8: ldloc.s V_15
+IL_16ca: sub
+IL_16cb: ldloc.s V_5
+IL_16cd: mul
+IL_16ce: stloc.s V_108
+IL_16d0: ldloc.s V_107
+IL_16d2: ldloc.3
+IL_16d3: add
+IL_16d4: stloc.s V_107
+IL_16d6: ldloc.s V_108
+IL_16d8: ldloc.s V_4
+IL_16da: add
+IL_16db: stloc.s V_108
+IL_16dd: ldloc.s V_108
+IL_16df: ldc.r4 2
+IL_16e4: ldloc.s V_5
+IL_16e6: mul
+IL_16e7: ldc.r4 5
+IL_16ec: div
+IL_16ed: sub
+IL_16ee: stloc.s V_108
+IL_16f0: ldloc.s V_107
+IL_16f2: ldloc.s V_12
+IL_16f4: add
+IL_16f5: stloc.s V_107
+IL_16f7: ldloc.s V_108
+IL_16f9: ldloc.s V_13
+IL_16fb: add
+IL_16fc: stloc.s V_108
+IL_16fe: ldloc.s V_107
+IL_1700: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_1705: ldc.i4.s 12
+IL_1707: add
+IL_1708: conv.r4
+IL_1709: ble.un IL_17f5
+IL_170e: ldloc.s V_107
+IL_1710: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_1715: ldsfld System.Int32 Terraria.Main::miniMapWidth
+IL_171a: add
+IL_171b: ldc.i4.s 16
+IL_171d: sub
+IL_171e: conv.r4
+IL_171f: bge.un IL_17f5
+IL_1724: ldloc.s V_108
+IL_1726: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_172b: ldc.i4.s 10
+IL_172d: add
+IL_172e: conv.r4
+IL_172f: ble.un IL_17f5
+IL_1734: ldloc.s V_108
+IL_1736: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_173b: ldsfld System.Int32 Terraria.Main::miniMapHeight
+IL_1740: add
+IL_1741: ldc.i4.s 14
+IL_1743: sub
+IL_1744: conv.r4
+IL_1745: bge.un IL_17f5
+IL_174a: ldloc.s V_107
+IL_174c: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHead
+IL_1751: ldloc.s V_105
+IL_1753: ldelem.ref
+IL_1754: call System.Int32 Terraria.Utils::Width(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_1759: ldc.i4.2
+IL_175a: div
+IL_175b: conv.r4
+IL_175c: ldloc.s V_96
+IL_175e: mul
+IL_175f: sub
+IL_1760: stloc.s V_109
+IL_1762: ldloc.s V_108
+IL_1764: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHead
+IL_1769: ldloc.s V_105
+IL_176b: ldelem.ref
+IL_176c: call System.Int32 Terraria.Utils::Height(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_1771: ldc.i4.2
+IL_1772: div
+IL_1773: conv.r4
+IL_1774: ldloc.s V_96
+IL_1776: mul
+IL_1777: sub
+IL_1778: stloc.s V_110
+IL_177a: ldloc.s V_109
+IL_177c: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHead
+IL_1781: ldloc.s V_105
+IL_1783: ldelem.ref
+IL_1784: call System.Int32 Terraria.Utils::Width(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_1789: conv.r4
+IL_178a: ldloc.s V_96
+IL_178c: mul
+IL_178d: add
+IL_178e: stloc.s V_111
+IL_1790: ldloc.s V_110
+IL_1792: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHead
+IL_1797: ldloc.s V_105
+IL_1799: ldelem.ref
+IL_179a: call System.Int32 Terraria.Utils::Height(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_179f: conv.r4
+IL_17a0: ldloc.s V_96
+IL_17a2: mul
+IL_17a3: add
+IL_17a4: stloc.s V_112
+IL_17a6: ldsfld System.Int32 Terraria.Main::mouseX
+IL_17ab: conv.r4
+IL_17ac: ldloc.s V_109
+IL_17ae: blt.un.s IL_17dc
+IL_17b0: ldsfld System.Int32 Terraria.Main::mouseX
+IL_17b5: conv.r4
+IL_17b6: ldloc.s V_111
+IL_17b8: bgt.un.s IL_17dc
+IL_17ba: ldsfld System.Int32 Terraria.Main::mouseY
+IL_17bf: conv.r4
+IL_17c0: ldloc.s V_110
+IL_17c2: blt.un.s IL_17dc
+IL_17c4: ldsfld System.Int32 Terraria.Main::mouseY
+IL_17c9: conv.r4
+IL_17ca: ldloc.s V_112
+IL_17cc: bgt.un.s IL_17dc
+IL_17ce: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_17d3: ldloc.s V_97
+IL_17d5: ldelem.ref
+IL_17d6: callvirt System.String Terraria.NPC::get_FullName()
+IL_17db: stloc.0
+IL_17dc: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_17e1: ldloc.s V_97
+IL_17e3: ldelem.ref
+IL_17e4: ldloc.s V_6
+IL_17e6: ldloc.s V_96
+IL_17e8: ldloc.s V_106
+IL_17ea: ldloc.s V_105
+IL_17ec: ldloc.s V_107
+IL_17ee: ldloc.s V_108
+IL_17f0: call System.Void Terraria.Main::DrawNPCHeadFriendly(Terraria.Entity,System.Byte,System.Single,Microsoft.Xna.Framework.Graphics.SpriteEffects,System.Int32,System.Single,System.Single)
+IL_17f5: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_17fa: ldloc.s V_97
+IL_17fc: ldelem.ref
+IL_17fd: ldfld System.Boolean Terraria.Entity::active
+IL_1802: brfalse IL_1a7b
+IL_1807: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_180c: ldloc.s V_97
+IL_180e: ldelem.ref
+IL_180f: callvirt System.Int32 Terraria.NPC::GetBossHeadTextureIndex()
+IL_1814: ldc.i4.m1
+IL_1815: beq IL_1a7b
+IL_181a: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_181f: ldloc.s V_97
+IL_1821: ldelem.ref
+IL_1822: callvirt System.Single Terraria.NPC::GetBossHeadRotation()
+IL_1827: stloc.s V_98
+IL_1829: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_182e: ldloc.s V_97
+IL_1830: ldelem.ref
+IL_1831: callvirt Microsoft.Xna.Framework.Graphics.SpriteEffects Terraria.NPC::GetBossHeadSpriteEffects()
+IL_1836: stloc.s V_99
+IL_1838: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_183d: ldloc.s V_97
+IL_183f: ldelem.ref
+IL_1840: callvirt Microsoft.Xna.Framework.Vector2 Terraria.Entity::get_Center()
+IL_1845: ldc.r4 0
+IL_184a: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_184f: ldloc.s V_97
+IL_1851: ldelem.ref
+IL_1852: ldfld System.Single Terraria.NPC::gfxOffY
+IL_1857: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_185c: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::op_Addition(Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2)
+IL_1861: stloc.s V_100
+IL_1863: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1868: ldloc.s V_97
+IL_186a: ldelem.ref
+IL_186b: ldfld System.Int32 Terraria.NPC::type
+IL_1870: ldc.i4 134
+IL_1875: bne.un IL_191b
+IL_187a: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_187f: ldloc.s V_97
+IL_1881: ldelem.ref
+IL_1882: callvirt Microsoft.Xna.Framework.Vector2 Terraria.Entity::get_Center()
+IL_1887: stloc.s V_113
+IL_1889: ldc.i4.1
+IL_188a: stloc.s V_114
+IL_188c: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1891: ldloc.s V_97
+IL_1893: ldelem.ref
+IL_1894: ldfld System.Single[] Terraria.NPC::ai
+IL_1899: ldc.i4.0
+IL_189a: ldelem.r4
+IL_189b: conv.i4
+IL_189c: stloc.s V_115
+IL_189e: br.s IL_18ce
+IL_18a0: ldloc.s V_114
+IL_18a2: ldc.i4.1
+IL_18a3: add
+IL_18a4: stloc.s V_114
+IL_18a6: ldloc.s V_113
+IL_18a8: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_18ad: ldloc.s V_115
+IL_18af: ldelem.ref
+IL_18b0: callvirt Microsoft.Xna.Framework.Vector2 Terraria.Entity::get_Center()
+IL_18b5: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::op_Addition(Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2)
+IL_18ba: stloc.s V_113
+IL_18bc: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_18c1: ldloc.s V_115
+IL_18c3: ldelem.ref
+IL_18c4: ldfld System.Single[] Terraria.NPC::ai
+IL_18c9: ldc.i4.0
+IL_18ca: ldelem.r4
+IL_18cb: conv.i4
+IL_18cc: stloc.s V_115
+IL_18ce: ldloc.s V_114
+IL_18d0: ldc.i4.s 15
+IL_18d2: bge.s IL_190b
+IL_18d4: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_18d9: ldloc.s V_115
+IL_18db: ldelem.ref
+IL_18dc: ldfld System.Boolean Terraria.Entity::active
+IL_18e1: brfalse.s IL_190b
+IL_18e3: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_18e8: ldloc.s V_115
+IL_18ea: ldelem.ref
+IL_18eb: ldfld System.Int32 Terraria.NPC::type
+IL_18f0: ldc.i4 134
+IL_18f5: blt.s IL_190b
+IL_18f7: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_18fc: ldloc.s V_115
+IL_18fe: ldelem.ref
+IL_18ff: ldfld System.Int32 Terraria.NPC::type
+IL_1904: ldc.i4 136
+IL_1909: ble.s IL_18a0
+IL_190b: ldloc.s V_113
+IL_190d: ldloc.s V_114
+IL_190f: conv.r4
+IL_1910: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::op_Division(Microsoft.Xna.Framework.Vector2,System.Single)
+IL_1915: stloc.s V_113
+IL_1917: ldloc.s V_113
+IL_1919: stloc.s V_100
+IL_191b: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1920: ldloc.s V_97
+IL_1922: ldelem.ref
+IL_1923: callvirt System.Int32 Terraria.NPC::GetBossHeadTextureIndex()
+IL_1928: stloc.s V_101
+IL_192a: ldloc.s V_100
+IL_192c: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_1931: ldc.r4 16
+IL_1936: div
+IL_1937: ldloc.s V_14
+IL_1939: sub
+IL_193a: ldloc.s V_5
+IL_193c: mul
+IL_193d: stloc.s V_102
+IL_193f: ldloc.s V_100
+IL_1941: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_1946: ldc.r4 16
+IL_194b: div
+IL_194c: ldloc.s V_15
+IL_194e: sub
+IL_194f: ldloc.s V_5
+IL_1951: mul
+IL_1952: stloc.s V_103
+IL_1954: ldloc.s V_102
+IL_1956: ldloc.3
+IL_1957: add
+IL_1958: stloc.s V_102
+IL_195a: ldloc.s V_103
+IL_195c: ldloc.s V_4
+IL_195e: add
+IL_195f: stloc.s V_103
+IL_1961: ldloc.s V_103
+IL_1963: ldc.r4 2
+IL_1968: ldloc.s V_5
+IL_196a: mul
+IL_196b: ldc.r4 5
+IL_1970: div
+IL_1971: sub
+IL_1972: stloc.s V_103
+IL_1974: ldloc.s V_102
+IL_1976: ldloc.s V_12
+IL_1978: add
+IL_1979: stloc.s V_102
+IL_197b: ldloc.s V_103
+IL_197d: ldloc.s V_13
+IL_197f: add
+IL_1980: stloc.s V_103
+IL_1982: ldloc.s V_102
+IL_1984: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_1989: ldc.i4.s 12
+IL_198b: add
+IL_198c: conv.r4
+IL_198d: ble.un IL_1a7b
+IL_1992: ldloc.s V_102
+IL_1994: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_1999: ldsfld System.Int32 Terraria.Main::miniMapWidth
+IL_199e: add
+IL_199f: ldc.i4.s 16
+IL_19a1: sub
+IL_19a2: conv.r4
+IL_19a3: bge.un IL_1a7b
+IL_19a8: ldloc.s V_103
+IL_19aa: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_19af: ldc.i4.s 10
+IL_19b1: add
+IL_19b2: conv.r4
+IL_19b3: ble.un IL_1a7b
+IL_19b8: ldloc.s V_103
+IL_19ba: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_19bf: ldsfld System.Int32 Terraria.Main::miniMapHeight
+IL_19c4: add
+IL_19c5: ldc.i4.s 14
+IL_19c7: sub
+IL_19c8: conv.r4
+IL_19c9: bge.un IL_1a7b
+IL_19ce: ldloc.s V_102
+IL_19d0: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHeadBoss
+IL_19d5: ldloc.s V_101
+IL_19d7: ldelem.ref
+IL_19d8: call System.Int32 Terraria.Utils::Width(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_19dd: ldc.i4.2
+IL_19de: div
+IL_19df: conv.r4
+IL_19e0: ldloc.s V_96
+IL_19e2: mul
+IL_19e3: sub
+IL_19e4: stloc.s V_116
+IL_19e6: ldloc.s V_103
+IL_19e8: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHeadBoss
+IL_19ed: ldloc.s V_101
+IL_19ef: ldelem.ref
+IL_19f0: call System.Int32 Terraria.Utils::Height(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_19f5: ldc.i4.2
+IL_19f6: div
+IL_19f7: conv.r4
+IL_19f8: ldloc.s V_96
+IL_19fa: mul
+IL_19fb: sub
+IL_19fc: stloc.s V_117
+IL_19fe: ldloc.s V_116
+IL_1a00: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHeadBoss
+IL_1a05: ldloc.s V_101
+IL_1a07: ldelem.ref
+IL_1a08: call System.Int32 Terraria.Utils::Width(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_1a0d: conv.r4
+IL_1a0e: ldloc.s V_96
+IL_1a10: mul
+IL_1a11: add
+IL_1a12: stloc.s V_118
+IL_1a14: ldloc.s V_117
+IL_1a16: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHeadBoss
+IL_1a1b: ldloc.s V_101
+IL_1a1d: ldelem.ref
+IL_1a1e: call System.Int32 Terraria.Utils::Height(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_1a23: conv.r4
+IL_1a24: ldloc.s V_96
+IL_1a26: mul
+IL_1a27: add
+IL_1a28: stloc.s V_119
+IL_1a2a: ldsfld System.Int32 Terraria.Main::mouseX
+IL_1a2f: conv.r4
+IL_1a30: ldloc.s V_116
+IL_1a32: blt.un.s IL_1a60
+IL_1a34: ldsfld System.Int32 Terraria.Main::mouseX
+IL_1a39: conv.r4
+IL_1a3a: ldloc.s V_118
+IL_1a3c: bgt.un.s IL_1a60
+IL_1a3e: ldsfld System.Int32 Terraria.Main::mouseY
+IL_1a43: conv.r4
+IL_1a44: ldloc.s V_117
+IL_1a46: blt.un.s IL_1a60
+IL_1a48: ldsfld System.Int32 Terraria.Main::mouseY
+IL_1a4d: conv.r4
+IL_1a4e: ldloc.s V_119
+IL_1a50: bgt.un.s IL_1a60
+IL_1a52: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1a57: ldloc.s V_97
+IL_1a59: ldelem.ref
+IL_1a5a: callvirt System.String Terraria.NPC::get_GivenOrTypeName()
+IL_1a5f: stloc.0
+IL_1a60: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_1a65: ldloc.s V_97
+IL_1a67: ldelem.ref
+IL_1a68: ldloc.s V_6
+IL_1a6a: ldloc.s V_96
+IL_1a6c: ldloc.s V_98
+IL_1a6e: ldloc.s V_99
+IL_1a70: ldloc.s V_101
+IL_1a72: ldloc.s V_102
+IL_1a74: ldloc.s V_103
+IL_1a76: call System.Void Terraria.Main::DrawNPCHeadBoss(Terraria.Entity,System.Byte,System.Single,System.Single,Microsoft.Xna.Framework.Graphics.SpriteEffects,System.Int32,System.Single,System.Single)
+IL_1a7b: ldloc.s V_97
+IL_1a7d: ldc.i4.1
+IL_1a7e: add
+IL_1a7f: stloc.s V_97
+IL_1a81: ldloc.s V_97
+IL_1a83: ldc.i4 200
+IL_1a88: blt IL_15db
+IL_1a8d: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_1a92: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_1a97: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_1a9c: ldc.i4.1
+IL_1a9d: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_1aa2: ldsfld Microsoft.Xna.Framework.Graphics.SamplerState Microsoft.Xna.Framework.Graphics.SamplerState::LinearClamp
+IL_1aa7: ldsfld Microsoft.Xna.Framework.Graphics.DepthStencilState Microsoft.Xna.Framework.Graphics.DepthStencilState::None
+IL_1aac: ldsfld Microsoft.Xna.Framework.Graphics.RasterizerState Microsoft.Xna.Framework.Graphics.RasterizerState::CullCounterClockwise
+IL_1ab1: ldnull
+IL_1ab2: ldloc.s V_25
+IL_1ab4: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState,Microsoft.Xna.Framework.Graphics.SamplerState,Microsoft.Xna.Framework.Graphics.DepthStencilState,Microsoft.Xna.Framework.Graphics.RasterizerState,Microsoft.Xna.Framework.Graphics.Effect,Microsoft.Xna.Framework.Matrix)
+IL_1ab9: ldc.i4.0
+IL_1aba: stloc.s V_120
+IL_1abc: br IL_1ec9
+IL_1ac1: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1ac6: ldloc.s V_120
+IL_1ac8: ldelem.ref
+IL_1ac9: ldfld System.Boolean Terraria.Entity::active
+IL_1ace: brfalse IL_1ec3
+IL_1ad3: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1ad8: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_1add: ldelem.ref
+IL_1ade: ldfld System.Boolean Terraria.Player::hostile
+IL_1ae3: brtrue.s IL_1af4
+IL_1ae5: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1aea: ldloc.s V_120
+IL_1aec: ldelem.ref
+IL_1aed: ldfld System.Boolean Terraria.Player::hostile
+IL_1af2: brfalse.s IL_1b2e
+IL_1af4: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1af9: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_1afe: ldelem.ref
+IL_1aff: ldfld System.Int32 Terraria.Player::team
+IL_1b04: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1b09: ldloc.s V_120
+IL_1b0b: ldelem.ref
+IL_1b0c: ldfld System.Int32 Terraria.Player::team
+IL_1b11: bne.un.s IL_1b22
+IL_1b13: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1b18: ldloc.s V_120
+IL_1b1a: ldelem.ref
+IL_1b1b: ldfld System.Int32 Terraria.Player::team
+IL_1b20: brtrue.s IL_1b2e
+IL_1b22: ldloc.s V_120
+IL_1b24: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_1b29: bne.un IL_1ec3
+IL_1b2e: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1b33: ldloc.s V_120
+IL_1b35: ldelem.ref
+IL_1b36: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_1b3b: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_1b40: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1b45: ldloc.s V_120
+IL_1b47: ldelem.ref
+IL_1b48: ldfld System.Int32 Terraria.Entity::width
+IL_1b4d: ldc.i4.2
+IL_1b4e: div
+IL_1b4f: conv.r4
+IL_1b50: add
+IL_1b51: ldc.r4 16
+IL_1b56: div
+IL_1b57: ldloc.s V_14
+IL_1b59: sub
+IL_1b5a: ldloc.s V_5
+IL_1b5c: mul
+IL_1b5d: stloc.s V_121
+IL_1b5f: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1b64: ldloc.s V_120
+IL_1b66: ldelem.ref
+IL_1b67: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_1b6c: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_1b71: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1b76: ldloc.s V_120
+IL_1b78: ldelem.ref
+IL_1b79: ldfld System.Single Terraria.Player::gfxOffY
+IL_1b7e: add
+IL_1b7f: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1b84: ldloc.s V_120
+IL_1b86: ldelem.ref
+IL_1b87: ldfld System.Int32 Terraria.Entity::height
+IL_1b8c: ldc.i4.2
+IL_1b8d: div
+IL_1b8e: conv.r4
+IL_1b8f: add
+IL_1b90: ldc.r4 16
+IL_1b95: div
+IL_1b96: ldloc.s V_15
+IL_1b98: sub
+IL_1b99: ldloc.s V_5
+IL_1b9b: mul
+IL_1b9c: stloc.s V_122
+IL_1b9e: ldloc.s V_121
+IL_1ba0: ldloc.3
+IL_1ba1: add
+IL_1ba2: stloc.s V_121
+IL_1ba4: ldloc.s V_122
+IL_1ba6: ldloc.s V_4
+IL_1ba8: add
+IL_1ba9: stloc.s V_122
+IL_1bab: ldloc.s V_121
+IL_1bad: ldc.r4 6
+IL_1bb2: sub
+IL_1bb3: stloc.s V_121
+IL_1bb5: ldloc.s V_122
+IL_1bb7: ldc.r4 6
+IL_1bbc: sub
+IL_1bbd: stloc.s V_122
+IL_1bbf: ldloc.s V_122
+IL_1bc1: ldc.r4 2
+IL_1bc6: ldloc.s V_5
+IL_1bc8: ldc.r4 5
+IL_1bcd: div
+IL_1bce: ldc.r4 2
+IL_1bd3: mul
+IL_1bd4: sub
+IL_1bd5: sub
+IL_1bd6: stloc.s V_122
+IL_1bd8: ldloc.s V_121
+IL_1bda: ldloc.s V_12
+IL_1bdc: add
+IL_1bdd: stloc.s V_121
+IL_1bdf: ldloc.s V_122
+IL_1be1: ldloc.s V_13
+IL_1be3: add
+IL_1be4: stloc.s V_122
+IL_1be6: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1beb: ldloc.s V_120
+IL_1bed: ldelem.ref
+IL_1bee: ldfld System.Boolean Terraria.Player::dead
+IL_1bf3: brtrue IL_1cfd
+IL_1bf8: ldloc.s V_121
+IL_1bfa: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_1bff: ldc.i4.6
+IL_1c00: add
+IL_1c01: conv.r4
+IL_1c02: ble.un IL_1cfd
+IL_1c07: ldloc.s V_121
+IL_1c09: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_1c0e: ldsfld System.Int32 Terraria.Main::miniMapWidth
+IL_1c13: add
+IL_1c14: ldc.i4.s 16
+IL_1c16: sub
+IL_1c17: conv.r4
+IL_1c18: bge.un IL_1cfd
+IL_1c1d: ldloc.s V_122
+IL_1c1f: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_1c24: ldc.i4.6
+IL_1c25: add
+IL_1c26: conv.r4
+IL_1c27: ble.un IL_1cfd
+IL_1c2c: ldloc.s V_122
+IL_1c2e: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_1c33: ldsfld System.Int32 Terraria.Main::miniMapHeight
+IL_1c38: add
+IL_1c39: ldc.i4.s 14
+IL_1c3b: sub
+IL_1c3c: conv.r4
+IL_1c3d: bge.un IL_1cfd
+IL_1c42: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1c47: ldloc.s V_120
+IL_1c49: ldelem.ref
+IL_1c4a: call Microsoft.Xna.Framework.Color Terraria.Main::GetPlayerHeadBordersColor(Terraria.Player)
+IL_1c4f: stloc.s V_123
+IL_1c51: ldsfld Terraria.Graphics.Renderers.MapHeadRenderer Terraria.Main::MapPlayerRenderer
+IL_1c56: ldsfld Terraria.Graphics.Camera Terraria.Main::Camera
+IL_1c5b: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1c60: ldloc.s V_120
+IL_1c62: ldelem.ref
+IL_1c63: ldloc.s V_121
+IL_1c65: ldloc.s V_122
+IL_1c67: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_1c6c: ldloc.s V_6
+IL_1c6e: conv.r4
+IL_1c6f: ldc.r4 255
+IL_1c74: div
+IL_1c75: ldloc.s V_96
+IL_1c77: ldloc.s V_123
+IL_1c79: callvirt System.Void Terraria.Graphics.Renderers.MapHeadRenderer::DrawPlayerHead(Terraria.Graphics.Camera,Terraria.Player,Microsoft.Xna.Framework.Vector2,System.Single,System.Single,Microsoft.Xna.Framework.Color)
+IL_1c7e: ldloc.s V_120
+IL_1c80: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_1c85: beq.s IL_1cfd
+IL_1c87: ldloc.s V_121
+IL_1c89: ldc.r4 4
+IL_1c8e: add
+IL_1c8f: ldc.r4 14
+IL_1c94: ldloc.s V_96
+IL_1c96: mul
+IL_1c97: sub
+IL_1c98: stloc.s V_124
+IL_1c9a: ldloc.s V_122
+IL_1c9c: ldc.r4 2
+IL_1ca1: add
+IL_1ca2: ldc.r4 14
+IL_1ca7: ldloc.s V_96
+IL_1ca9: mul
+IL_1caa: sub
+IL_1cab: stloc.s V_125
+IL_1cad: ldloc.s V_124
+IL_1caf: ldc.r4 28
+IL_1cb4: ldloc.s V_96
+IL_1cb6: mul
+IL_1cb7: add
+IL_1cb8: stloc.s V_126
+IL_1cba: ldloc.s V_125
+IL_1cbc: ldc.r4 28
+IL_1cc1: ldloc.s V_96
+IL_1cc3: mul
+IL_1cc4: add
+IL_1cc5: stloc.s V_127
+IL_1cc7: ldsfld System.Int32 Terraria.Main::mouseX
+IL_1ccc: conv.r4
+IL_1ccd: ldloc.s V_124
+IL_1ccf: blt.un.s IL_1cfd
+IL_1cd1: ldsfld System.Int32 Terraria.Main::mouseX
+IL_1cd6: conv.r4
+IL_1cd7: ldloc.s V_126
+IL_1cd9: bgt.un.s IL_1cfd
+IL_1cdb: ldsfld System.Int32 Terraria.Main::mouseY
+IL_1ce0: conv.r4
+IL_1ce1: ldloc.s V_125
+IL_1ce3: blt.un.s IL_1cfd
+IL_1ce5: ldsfld System.Int32 Terraria.Main::mouseY
+IL_1cea: conv.r4
+IL_1ceb: ldloc.s V_127
+IL_1ced: bgt.un.s IL_1cfd
+IL_1cef: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1cf4: ldloc.s V_120
+IL_1cf6: ldelem.ref
+IL_1cf7: ldfld System.String Terraria.Player::name
+IL_1cfc: stloc.0
+IL_1cfd: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1d02: ldloc.s V_120
+IL_1d04: ldelem.ref
+IL_1d05: ldfld System.Boolean Terraria.Player::showLastDeath
+IL_1d0a: brfalse IL_1ec3
+IL_1d0f: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1d14: ldloc.s V_120
+IL_1d16: ldelem.ref
+IL_1d17: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Player::lastDeathPostion
+IL_1d1c: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_1d21: ldc.r4 16
+IL_1d26: div
+IL_1d27: ldloc.s V_14
+IL_1d29: sub
+IL_1d2a: ldloc.s V_5
+IL_1d2c: mul
+IL_1d2d: stloc.s V_121
+IL_1d2f: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1d34: ldloc.s V_120
+IL_1d36: ldelem.ref
+IL_1d37: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Player::lastDeathPostion
+IL_1d3c: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_1d41: ldc.r4 16
+IL_1d46: div
+IL_1d47: ldloc.s V_15
+IL_1d49: sub
+IL_1d4a: ldloc.s V_5
+IL_1d4c: mul
+IL_1d4d: stloc.s V_122
+IL_1d4f: ldloc.s V_121
+IL_1d51: ldloc.3
+IL_1d52: add
+IL_1d53: stloc.s V_121
+IL_1d55: ldloc.s V_122
+IL_1d57: ldloc.s V_4
+IL_1d59: add
+IL_1d5a: stloc.s V_122
+IL_1d5c: ldloc.s V_122
+IL_1d5e: ldc.r4 2
+IL_1d63: ldloc.s V_5
+IL_1d65: ldc.r4 5
+IL_1d6a: div
+IL_1d6b: ldc.r4 2
+IL_1d70: mul
+IL_1d71: sub
+IL_1d72: sub
+IL_1d73: stloc.s V_122
+IL_1d75: ldloc.s V_121
+IL_1d77: ldloc.s V_12
+IL_1d79: add
+IL_1d7a: stloc.s V_121
+IL_1d7c: ldloc.s V_122
+IL_1d7e: ldloc.s V_13
+IL_1d80: add
+IL_1d81: stloc.s V_122
+IL_1d83: ldloc.s V_121
+IL_1d85: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_1d8a: ldc.i4.8
+IL_1d8b: add
+IL_1d8c: conv.r4
+IL_1d8d: ble.un IL_1ec3
+IL_1d92: ldloc.s V_121
+IL_1d94: ldsfld System.Int32 Terraria.Main::miniMapX
+IL_1d99: ldsfld System.Int32 Terraria.Main::miniMapWidth
+IL_1d9e: add
+IL_1d9f: ldc.i4.s 18
+IL_1da1: sub
+IL_1da2: conv.r4
+IL_1da3: bge.un IL_1ec3
+IL_1da8: ldloc.s V_122
+IL_1daa: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_1daf: ldc.i4.8
+IL_1db0: add
+IL_1db1: conv.r4
+IL_1db2: ble.un IL_1ec3
+IL_1db7: ldloc.s V_122
+IL_1db9: ldsfld System.Int32 Terraria.Main::miniMapY
+IL_1dbe: ldsfld System.Int32 Terraria.Main::miniMapHeight
+IL_1dc3: add
+IL_1dc4: ldc.i4.s 16
+IL_1dc6: sub
+IL_1dc7: conv.r4
+IL_1dc8: bge.un IL_1ec3
+IL_1dcd: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_1dd2: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D> Terraria.GameContent.TextureAssets::MapDeath
+IL_1dd7: callvirt !0 ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>::get_Value()
+IL_1ddc: ldloc.s V_121
+IL_1dde: ldloc.s V_122
+IL_1de0: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_1de5: ldc.i4.0
+IL_1de6: ldc.i4.0
+IL_1de7: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D> Terraria.GameContent.TextureAssets::MapDeath
+IL_1dec: call System.Int32 Terraria.Utils::Width(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_1df1: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D> Terraria.GameContent.TextureAssets::MapDeath
+IL_1df6: call System.Int32 Terraria.Utils::Height(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_1dfb: newobj System.Void Microsoft.Xna.Framework.Rectangle::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_1e00: newobj System.Void System.Nullable`1<Microsoft.Xna.Framework.Rectangle>::.ctor(!0)
+IL_1e05: call Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_White()
+IL_1e0a: ldc.r4 0
+IL_1e0f: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D> Terraria.GameContent.TextureAssets::MapDeath
+IL_1e14: call System.Int32 Terraria.Utils::Width(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_1e19: conv.r4
+IL_1e1a: ldc.r4 0.5
+IL_1e1f: mul
+IL_1e20: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D> Terraria.GameContent.TextureAssets::MapDeath
+IL_1e25: call System.Int32 Terraria.Utils::Height(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_1e2a: conv.r4
+IL_1e2b: ldc.r4 0.5
+IL_1e30: mul
+IL_1e31: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_1e36: ldloc.s V_96
+IL_1e38: ldc.i4.0
+IL_1e39: ldc.r4 0
+IL_1e3e: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Draw(Microsoft.Xna.Framework.Graphics.Texture2D,Microsoft.Xna.Framework.Vector2,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,Microsoft.Xna.Framework.Color,System.Single,Microsoft.Xna.Framework.Vector2,System.Single,Microsoft.Xna.Framework.Graphics.SpriteEffects,System.Single)
+IL_1e43: ldloc.s V_121
+IL_1e45: ldc.r4 4
+IL_1e4a: add
+IL_1e4b: ldc.r4 14
+IL_1e50: ldloc.s V_96
+IL_1e52: mul
+IL_1e53: sub
+IL_1e54: stloc.s V_128
+IL_1e56: ldloc.s V_122
+IL_1e58: ldc.r4 2
+IL_1e5d: add
+IL_1e5e: ldc.r4 14
+IL_1e63: ldloc.s V_96
+IL_1e65: mul
+IL_1e66: sub
+IL_1e67: stloc.s V_129
+IL_1e69: ldloc.s V_128
+IL_1e6b: ldc.r4 4
+IL_1e70: sub
+IL_1e71: stloc.s V_128
+IL_1e73: ldloc.s V_129
+IL_1e75: ldc.r4 4
+IL_1e7a: sub
+IL_1e7b: stloc.s V_129
+IL_1e7d: ldloc.s V_128
+IL_1e7f: ldc.r4 28
+IL_1e84: ldloc.s V_96
+IL_1e86: mul
+IL_1e87: add
+IL_1e88: stloc.s V_130
+IL_1e8a: ldloc.s V_129
+IL_1e8c: ldc.r4 28
+IL_1e91: ldloc.s V_96
+IL_1e93: mul
+IL_1e94: add
+IL_1e95: stloc.s V_131
+IL_1e97: ldsfld System.Int32 Terraria.Main::mouseX
+IL_1e9c: conv.r4
+IL_1e9d: ldloc.s V_128
+IL_1e9f: blt.un.s IL_1ec3
+IL_1ea1: ldsfld System.Int32 Terraria.Main::mouseX
+IL_1ea6: conv.r4
+IL_1ea7: ldloc.s V_130
+IL_1ea9: bgt.un.s IL_1ec3
+IL_1eab: ldsfld System.Int32 Terraria.Main::mouseY
+IL_1eb0: conv.r4
+IL_1eb1: ldloc.s V_129
+IL_1eb3: blt.un.s IL_1ec3
+IL_1eb5: ldsfld System.Int32 Terraria.Main::mouseY
+IL_1eba: conv.r4
+IL_1ebb: ldloc.s V_131
+IL_1ebd: bgt.un.s IL_1ec3
+IL_1ebf: ldloc.s V_120
+IL_1ec1: stloc.s V_28
+IL_1ec3: ldloc.s V_120
+IL_1ec5: ldc.i4.1
+IL_1ec6: add
+IL_1ec7: stloc.s V_120
+IL_1ec9: ldloc.s V_120
+IL_1ecb: ldc.i4 255
+IL_1ed0: blt IL_1ac1
+IL_1ed5: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_1eda: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_1edf: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_1ee4: ldc.i4.0
+IL_1ee5: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_1eea: ldsfld Microsoft.Xna.Framework.Graphics.SamplerState Microsoft.Xna.Framework.Graphics.SamplerState::PointClamp
+IL_1eef: ldsfld Microsoft.Xna.Framework.Graphics.DepthStencilState Microsoft.Xna.Framework.Graphics.DepthStencilState::None
+IL_1ef4: ldsfld Microsoft.Xna.Framework.Graphics.RasterizerState Microsoft.Xna.Framework.Graphics.RasterizerState::CullCounterClockwise
+IL_1ef9: ldnull
+IL_1efa: ldloc.s V_25
+IL_1efc: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState,Microsoft.Xna.Framework.Graphics.SamplerState,Microsoft.Xna.Framework.Graphics.DepthStencilState,Microsoft.Xna.Framework.Graphics.RasterizerState,Microsoft.Xna.Framework.Graphics.Effect,Microsoft.Xna.Framework.Matrix)
+IL_1f01: ldsfld Terraria.GameContent.UI.Minimap.MinimapFrameManager Terraria.Main::MinimapFrameManagerInstance
+IL_1f06: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_1f0b: callvirt System.Void Terraria.GameContent.UI.Minimap.MinimapFrameManager::DrawForeground(Microsoft.Xna.Framework.Graphics.SpriteBatch)
+IL_1f10: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_1f15: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_1f1a: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_1f1f: ldc.i4.0
+IL_1f20: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_1f25: ldsfld Microsoft.Xna.Framework.Graphics.SamplerState Microsoft.Xna.Framework.Graphics.SamplerState::PointClamp
+IL_1f2a: ldsfld Microsoft.Xna.Framework.Graphics.DepthStencilState Microsoft.Xna.Framework.Graphics.DepthStencilState::None
+IL_1f2f: ldsfld Microsoft.Xna.Framework.Graphics.RasterizerState Microsoft.Xna.Framework.Graphics.RasterizerState::CullCounterClockwise
+IL_1f34: ldnull
+IL_1f35: ldloc.s V_23
+IL_1f37: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState,Microsoft.Xna.Framework.Graphics.SamplerState,Microsoft.Xna.Framework.Graphics.DepthStencilState,Microsoft.Xna.Framework.Graphics.RasterizerState,Microsoft.Xna.Framework.Graphics.Effect,Microsoft.Xna.Framework.Matrix)
+IL_1f3c: ldloc.s V_28
+IL_1f3e: ldc.i4.m1
+IL_1f3f: beq.s IL_1f7d
+IL_1f41: call System.DateTime System.DateTime::get_Now()
+IL_1f46: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1f4b: ldloc.s V_28
+IL_1f4d: ldelem.ref
+IL_1f4e: ldfld System.DateTime Terraria.Player::lastDeathTime
+IL_1f53: call System.TimeSpan System.DateTime::op_Subtraction(System.DateTime,System.DateTime)
+IL_1f58: stloc.s V_132
+IL_1f5a: ldstr "Game.PlayerDeathTime"
+IL_1f5f: ldsfld Terraria.Player[] Terraria.Main::player
+IL_1f64: ldloc.s V_28
+IL_1f66: ldelem.ref
+IL_1f67: ldfld System.String Terraria.Player::name
+IL_1f6c: ldloc.s V_132
+IL_1f6e: ldc.i4.0
+IL_1f6f: ldc.i4.0
+IL_1f70: call System.String Terraria.Lang::LocalizedDuration(System.TimeSpan,System.Boolean,System.Boolean)
+IL_1f75: call System.String Terraria.Localization.Language::GetTextValue(System.String,System.Object,System.Object)
+IL_1f7a: stloc.0
+IL_1f7b: br.s IL_1f94
+IL_1f7d: ldloc.s V_27
+IL_1f7f: brfalse.s IL_1f94
+IL_1f81: ldloc.s V_27
+IL_1f83: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_1f88: ldloca.s V_0
+IL_1f8a: ldc.r4 1
+IL_1f8f: call System.Void Terraria.GameContent.CoinLossRevengeSystem/RevengeMarker::UseMouseOver(Microsoft.Xna.Framework.Graphics.SpriteBatch,System.String&,System.Single)
+IL_1f94: ldsfld System.Boolean Terraria.Main::mapFullscreen
+IL_1f99: brfalse IL_2e69
+IL_1f9e: ldc.r4 0
+IL_1fa3: ldloc.1
+IL_1fa4: sub
+IL_1fa5: ldsfld System.Int32 Terraria.Main::mouseX
+IL_1faa: conv.r4
+IL_1fab: add
+IL_1fac: ldloc.s V_5
+IL_1fae: div
+IL_1faf: ldloc.s V_8
+IL_1fb1: add
+IL_1fb2: conv.i4
+IL_1fb3: stloc.s V_133
+IL_1fb5: ldc.r4 0
+IL_1fba: ldloc.2
+IL_1fbb: sub
+IL_1fbc: ldsfld System.Int32 Terraria.Main::mouseY
+IL_1fc1: conv.r4
+IL_1fc2: add
+IL_1fc3: ldloc.s V_5
+IL_1fc5: div
+IL_1fc6: ldloc.s V_9
+IL_1fc8: add
+IL_1fc9: conv.i4
+IL_1fca: stloc.s V_134
+IL_1fcc: ldc.i4.0
+IL_1fcd: stloc.s V_135
+IL_1fcf: ldloc.s V_133
+IL_1fd1: conv.r4
+IL_1fd2: ldloc.s V_8
+IL_1fd4: bge.un.s IL_1fd9
+IL_1fd6: ldc.i4.1
+IL_1fd7: stloc.s V_135
+IL_1fd9: ldloc.s V_133
+IL_1fdb: conv.r4
+IL_1fdc: ldloc.s V_10
+IL_1fde: blt.un.s IL_1fe3
+IL_1fe0: ldc.i4.1
+IL_1fe1: stloc.s V_135
+IL_1fe3: ldloc.s V_134
+IL_1fe5: conv.r4
+IL_1fe6: ldloc.s V_9
+IL_1fe8: bge.un.s IL_1fed
+IL_1fea: ldc.i4.1
+IL_1feb: stloc.s V_135
+IL_1fed: ldloc.s V_134
+IL_1fef: conv.r4
+IL_1ff0: ldloc.s V_11
+IL_1ff2: blt.un.s IL_1ff7
+IL_1ff4: ldc.i4.1
+IL_1ff5: stloc.s V_135
+IL_1ff7: ldloc.s V_135
+IL_1ff9: brtrue IL_2357
+IL_1ffe: ldsfld Terraria.Map.WorldMap Terraria.Main::Map
+IL_2003: ldloc.s V_133
+IL_2005: ldloc.s V_134
+IL_2007: callvirt Terraria.Map.MapTile Terraria.Map.WorldMap::get_Item(System.Int32,System.Int32)
+IL_200c: ldfld System.Byte Terraria.Map.MapTile::Light
+IL_2011: ldc.i4.s 40
+IL_2013: ble IL_2357
+IL_2018: ldsfld Terraria.Map.WorldMap Terraria.Main::Map
+IL_201d: ldloc.s V_133
+IL_201f: ldloc.s V_134
+IL_2021: callvirt Terraria.Map.MapTile Terraria.Map.WorldMap::get_Item(System.Int32,System.Int32)
+IL_2026: ldfld System.UInt16 Terraria.Map.MapTile::Type
+IL_202b: stloc.s V_142
+IL_202d: ldsfld System.UInt16[] Terraria.Map.MapHelper::tileLookup
+IL_2032: ldc.i4.s 21
+IL_2034: ldelem.u2
+IL_2035: stloc.s V_143
+IL_2037: ldsfld System.UInt16[] Terraria.Map.MapHelper::tileLookup
+IL_203c: ldc.i4 441
+IL_2041: ldelem.u2
+IL_2042: stloc.s V_144
+IL_2044: ldsfld System.Int32[] Terraria.Map.MapHelper::tileOptionCounts
+IL_2049: ldc.i4.s 21
+IL_204b: ldelem.i4
+IL_204c: stloc.s V_145
+IL_204e: ldsfld System.UInt16[] Terraria.Map.MapHelper::tileLookup
+IL_2053: ldc.i4 467
+IL_2058: ldelem.u2
+IL_2059: stloc.s V_146
+IL_205b: ldsfld System.UInt16[] Terraria.Map.MapHelper::tileLookup
+IL_2060: ldc.i4 468
+IL_2065: ldelem.u2
+IL_2066: stloc.s V_147
+IL_2068: ldsfld System.Int32[] Terraria.Map.MapHelper::tileOptionCounts
+IL_206d: ldc.i4 467
+IL_2072: ldelem.i4
+IL_2073: stloc.s V_148
+IL_2075: ldsfld System.UInt16[] Terraria.Map.MapHelper::tileLookup
+IL_207a: ldc.i4.s 88
+IL_207c: ldelem.u2
+IL_207d: stloc.s V_149
+IL_207f: ldsfld System.Int32[] Terraria.Map.MapHelper::tileOptionCounts
+IL_2084: ldc.i4.s 88
+IL_2086: ldelem.i4
+IL_2087: stloc.s V_150
+IL_2089: ldsfld Terraria.Localization.LocalizedText[] Terraria.Lang::chestType
+IL_208e: stloc.s V_151
+IL_2090: ldsfld Terraria.Localization.LocalizedText[] Terraria.Lang::chestType2
+IL_2095: stloc.s V_152
+IL_2097: ldloc.s V_142
+IL_2099: ldloc.s V_143
+IL_209b: blt.s IL_2106
+IL_209d: ldloc.s V_142
+IL_209f: ldloc.s V_143
+IL_20a1: ldloc.s V_145
+IL_20a3: add
+IL_20a4: bge.s IL_2106
+IL_20a6: ldsflda Terraria.Tilemap Terraria.Main::tile
+IL_20ab: ldloc.s V_133
+IL_20ad: ldloc.s V_134
+IL_20af: call Terraria.Tile Terraria.Tilemap::get_Item(System.Int32,System.Int32)
+IL_20b4: stloc.s V_153
+IL_20b6: ldloc.s V_153
+IL_20b8: ldnull
+IL_20b9: call System.Boolean Terraria.Tile::op_Inequality(Terraria.Tile,System.ArgumentException)
+IL_20be: brfalse IL_2357
+IL_20c3: ldloc.s V_133
+IL_20c5: stloc.s V_154
+IL_20c7: ldloc.s V_134
+IL_20c9: stloc.s V_155
+IL_20cb: ldloca.s V_153
+IL_20cd: call System.Int16& Terraria.Tile::get_frameX()
+IL_20d2: ldind.i2
+IL_20d3: ldc.i4.s 36
+IL_20d5: rem
+IL_20d6: brfalse.s IL_20de
+IL_20d8: ldloc.s V_154
+IL_20da: ldc.i4.1
+IL_20db: sub
+IL_20dc: stloc.s V_154
+IL_20de: ldloca.s V_153
+IL_20e0: call System.Int16& Terraria.Tile::get_frameY()
+IL_20e5: ldind.i2
+IL_20e6: ldc.i4.s 36
+IL_20e8: rem
+IL_20e9: brfalse.s IL_20f1
+IL_20eb: ldloc.s V_155
+IL_20ed: ldc.i4.1
+IL_20ee: sub
+IL_20ef: stloc.s V_155
+IL_20f1: ldloc.s V_151
+IL_20f3: ldloc.s V_153
+IL_20f5: ldloc.s V_154
+IL_20f7: ldloc.s V_155
+IL_20f9: ldc.i4.s 36
+IL_20fb: call System.String Terraria.Main::DrawMap_FindChestName(Terraria.Localization.LocalizedText[],Terraria.Tile,System.Int32,System.Int32,System.Int32)
+IL_2100: stloc.0
+IL_2101: br IL_2357
+IL_2106: ldloc.s V_142
+IL_2108: ldloc.s V_146
+IL_210a: blt.s IL_2175
+IL_210c: ldloc.s V_142
+IL_210e: ldloc.s V_146
+IL_2110: ldloc.s V_148
+IL_2112: add
+IL_2113: bge.s IL_2175
+IL_2115: ldsflda Terraria.Tilemap Terraria.Main::tile
+IL_211a: ldloc.s V_133
+IL_211c: ldloc.s V_134
+IL_211e: call Terraria.Tile Terraria.Tilemap::get_Item(System.Int32,System.Int32)
+IL_2123: stloc.s V_156
+IL_2125: ldloc.s V_156
+IL_2127: ldnull
+IL_2128: call System.Boolean Terraria.Tile::op_Inequality(Terraria.Tile,System.ArgumentException)
+IL_212d: brfalse IL_2357
+IL_2132: ldloc.s V_133
+IL_2134: stloc.s V_157
+IL_2136: ldloc.s V_134
+IL_2138: stloc.s V_158
+IL_213a: ldloca.s V_156
+IL_213c: call System.Int16& Terraria.Tile::get_frameX()
+IL_2141: ldind.i2
+IL_2142: ldc.i4.s 36
+IL_2144: rem
+IL_2145: brfalse.s IL_214d
+IL_2147: ldloc.s V_157
+IL_2149: ldc.i4.1
+IL_214a: sub
+IL_214b: stloc.s V_157
+IL_214d: ldloca.s V_156
+IL_214f: call System.Int16& Terraria.Tile::get_frameY()
+IL_2154: ldind.i2
+IL_2155: ldc.i4.s 36
+IL_2157: rem
+IL_2158: brfalse.s IL_2160
+IL_215a: ldloc.s V_158
+IL_215c: ldc.i4.1
+IL_215d: sub
+IL_215e: stloc.s V_158
+IL_2160: ldloc.s V_152
+IL_2162: ldloc.s V_156
+IL_2164: ldloc.s V_157
+IL_2166: ldloc.s V_158
+IL_2168: ldc.i4.s 36
+IL_216a: call System.String Terraria.Main::DrawMap_FindChestName(Terraria.Localization.LocalizedText[],Terraria.Tile,System.Int32,System.Int32,System.Int32)
+IL_216f: stloc.0
+IL_2170: br IL_2357
+IL_2175: ldloc.s V_142
+IL_2177: ldloc.s V_144
+IL_2179: blt.s IL_21e8
+IL_217b: ldloc.s V_142
+IL_217d: ldloc.s V_144
+IL_217f: ldloc.s V_145
+IL_2181: add
+IL_2182: bge.s IL_21e8
+IL_2184: ldsflda Terraria.Tilemap Terraria.Main::tile
+IL_2189: ldloc.s V_133
+IL_218b: ldloc.s V_134
+IL_218d: call Terraria.Tile Terraria.Tilemap::get_Item(System.Int32,System.Int32)
+IL_2192: stloc.s V_159
+IL_2194: ldloc.s V_159
+IL_2196: ldnull
+IL_2197: call System.Boolean Terraria.Tile::op_Inequality(Terraria.Tile,System.ArgumentException)
+IL_219c: brfalse IL_2357
+IL_21a1: ldloc.s V_133
+IL_21a3: stloc.s V_160
+IL_21a5: ldloc.s V_134
+IL_21a7: stloc.s V_161
+IL_21a9: ldloca.s V_159
+IL_21ab: call System.Int16& Terraria.Tile::get_frameX()
+IL_21b0: ldind.i2
+IL_21b1: ldc.i4.s 36
+IL_21b3: rem
+IL_21b4: brfalse.s IL_21bc
+IL_21b6: ldloc.s V_160
+IL_21b8: ldc.i4.1
+IL_21b9: sub
+IL_21ba: stloc.s V_160
+IL_21bc: ldloca.s V_159
+IL_21be: call System.Int16& Terraria.Tile::get_frameY()
+IL_21c3: ldind.i2
+IL_21c4: ldc.i4.s 36
+IL_21c6: rem
+IL_21c7: brfalse.s IL_21cf
+IL_21c9: ldloc.s V_161
+IL_21cb: ldc.i4.1
+IL_21cc: sub
+IL_21cd: stloc.s V_161
+IL_21cf: ldloc.s V_151
+IL_21d1: ldloca.s V_159
+IL_21d3: call System.Int16& Terraria.Tile::get_frameX()
+IL_21d8: ldind.i2
+IL_21d9: ldc.i4.s 36
+IL_21db: div
+IL_21dc: ldelem.ref
+IL_21dd: callvirt System.String Terraria.Localization.LocalizedText::get_Value()
+IL_21e2: stloc.0
+IL_21e3: br IL_2357
+IL_21e8: ldloc.s V_142
+IL_21ea: ldloc.s V_147
+IL_21ec: blt.s IL_225b
+IL_21ee: ldloc.s V_142
+IL_21f0: ldloc.s V_147
+IL_21f2: ldloc.s V_148
+IL_21f4: add
+IL_21f5: bge.s IL_225b
+IL_21f7: ldsflda Terraria.Tilemap Terraria.Main::tile
+IL_21fc: ldloc.s V_133
+IL_21fe: ldloc.s V_134
+IL_2200: call Terraria.Tile Terraria.Tilemap::get_Item(System.Int32,System.Int32)
+IL_2205: stloc.s V_162
+IL_2207: ldloc.s V_162
+IL_2209: ldnull
+IL_220a: call System.Boolean Terraria.Tile::op_Inequality(Terraria.Tile,System.ArgumentException)
+IL_220f: brfalse IL_2357
+IL_2214: ldloc.s V_133
+IL_2216: stloc.s V_163
+IL_2218: ldloc.s V_134
+IL_221a: stloc.s V_164
+IL_221c: ldloca.s V_162
+IL_221e: call System.Int16& Terraria.Tile::get_frameX()
+IL_2223: ldind.i2
+IL_2224: ldc.i4.s 36
+IL_2226: rem
+IL_2227: brfalse.s IL_222f
+IL_2229: ldloc.s V_163
+IL_222b: ldc.i4.1
+IL_222c: sub
+IL_222d: stloc.s V_163
+IL_222f: ldloca.s V_162
+IL_2231: call System.Int16& Terraria.Tile::get_frameY()
+IL_2236: ldind.i2
+IL_2237: ldc.i4.s 36
+IL_2239: rem
+IL_223a: brfalse.s IL_2242
+IL_223c: ldloc.s V_164
+IL_223e: ldc.i4.1
+IL_223f: sub
+IL_2240: stloc.s V_164
+IL_2242: ldloc.s V_152
+IL_2244: ldloca.s V_162
+IL_2246: call System.Int16& Terraria.Tile::get_frameX()
+IL_224b: ldind.i2
+IL_224c: ldc.i4.s 36
+IL_224e: div
+IL_224f: ldelem.ref
+IL_2250: callvirt System.String Terraria.Localization.LocalizedText::get_Value()
+IL_2255: stloc.0
+IL_2256: br IL_2357
+IL_225b: ldloc.s V_142
+IL_225d: ldloc.s V_149
+IL_225f: blt IL_2332
+IL_2264: ldloc.s V_142
+IL_2266: ldloc.s V_149
+IL_2268: ldloc.s V_150
+IL_226a: add
+IL_226b: bge IL_2332
+IL_2270: ldsflda Terraria.Tilemap Terraria.Main::tile
+IL_2275: ldloc.s V_133
+IL_2277: ldloc.s V_134
+IL_2279: call Terraria.Tile Terraria.Tilemap::get_Item(System.Int32,System.Int32)
+IL_227e: stloc.s V_165
+IL_2280: ldloc.s V_165
+IL_2282: ldnull
+IL_2283: call System.Boolean Terraria.Tile::op_Inequality(Terraria.Tile,System.ArgumentException)
+IL_2288: brfalse IL_2357
+IL_228d: ldloc.s V_134
+IL_228f: stloc.s V_166
+IL_2291: ldloc.s V_133
+IL_2293: ldloca.s V_165
+IL_2295: call System.Int16& Terraria.Tile::get_frameX()
+IL_229a: ldind.i2
+IL_229b: ldc.i4.s 54
+IL_229d: rem
+IL_229e: ldc.i4.s 18
+IL_22a0: div
+IL_22a1: sub
+IL_22a2: ldloca.s V_165
+IL_22a4: call System.Int16& Terraria.Tile::get_frameY()
+IL_22a9: ldind.i2
+IL_22aa: ldc.i4.s 36
+IL_22ac: rem
+IL_22ad: brfalse.s IL_22b5
+IL_22af: ldloc.s V_166
+IL_22b1: ldc.i4.1
+IL_22b2: sub
+IL_22b3: stloc.s V_166
+IL_22b5: ldloc.s V_166
+IL_22b7: call System.Int32 Terraria.Chest::FindChest(System.Int32,System.Int32)
+IL_22bc: stloc.s V_167
+IL_22be: ldloc.s V_167
+IL_22c0: ldc.i4.0
+IL_22c1: blt.s IL_2323
+IL_22c3: ldsfld Terraria.Chest[] Terraria.Main::chest
+IL_22c8: ldloc.s V_167
+IL_22ca: ldelem.ref
+IL_22cb: ldfld System.String Terraria.Chest::name
+IL_22d0: ldstr ""
+IL_22d5: call System.Boolean System.String::op_Inequality(System.String,System.String)
+IL_22da: brfalse.s IL_230b
+IL_22dc: ldsfld Terraria.Localization.LocalizedText[] Terraria.Lang::dresserType
+IL_22e1: ldloca.s V_165
+IL_22e3: call System.Int16& Terraria.Tile::get_frameX()
+IL_22e8: ldind.i2
+IL_22e9: ldc.i4.s 54
+IL_22eb: div
+IL_22ec: ldelem.ref
+IL_22ed: callvirt System.String Terraria.Localization.LocalizedText::get_Value()
+IL_22f2: ldstr ": "
+IL_22f7: ldsfld Terraria.Chest[] Terraria.Main::chest
+IL_22fc: ldloc.s V_167
+IL_22fe: ldelem.ref
+IL_22ff: ldfld System.String Terraria.Chest::name
+IL_2304: call System.String System.String::Concat(System.String,System.String,System.String)
+IL_2309: br.s IL_232f
+IL_230b: ldsfld Terraria.Localization.LocalizedText[] Terraria.Lang::dresserType
+IL_2310: ldloca.s V_165
+IL_2312: call System.Int16& Terraria.Tile::get_frameX()
+IL_2317: ldind.i2
+IL_2318: ldc.i4.s 54
+IL_231a: div
+IL_231b: ldelem.ref
+IL_231c: callvirt System.String Terraria.Localization.LocalizedText::get_Value()
+IL_2321: br.s IL_232f
+IL_2323: ldsfld Terraria.Localization.LocalizedText[] Terraria.Lang::dresserType
+IL_2328: ldc.i4.0
+IL_2329: ldelem.ref
+IL_232a: callvirt System.String Terraria.Localization.LocalizedText::get_Value()
+IL_232f: stloc.0
+IL_2330: br.s IL_2357
+IL_2332: ldloc.s V_142
+IL_2334: call System.String Terraria.Lang::GetMapObjectName(System.Int32)
+IL_2339: stloc.0
+IL_233a: ldsfld Terraria.ModLoader.MapLegend Terraria.Lang::_mapLegendCache
+IL_233f: ldsfld Terraria.Map.WorldMap Terraria.Main::Map
+IL_2344: ldloc.s V_133
+IL_2346: ldloc.s V_134
+IL_2348: callvirt Terraria.Map.MapTile Terraria.Map.WorldMap::get_Item(System.Int32,System.Int32)
+IL_234d: ldloc.s V_133
+IL_234f: ldloc.s V_134
+IL_2351: callvirt System.String Terraria.ModLoader.MapLegend::FromTile(Terraria.Map.MapTile,System.Int32,System.Int32)
+IL_2356: stloc.0
+IL_2357: ldloc.s V_5
+IL_2359: ldc.r4 0.25
+IL_235e: mul
+IL_235f: ldc.r4 2
+IL_2364: mul
+IL_2365: ldc.r4 1
+IL_236a: add
+IL_236b: ldc.r4 3
+IL_2370: div
+IL_2371: stloc.s V_136
+IL_2373: ldloc.s V_136
+IL_2375: ldc.r4 1
+IL_237a: ble.un.s IL_2383
+IL_237c: ldc.r4 1
+IL_2381: stloc.s V_136
+IL_2383: ldc.r4 1
+IL_2388: stloc.s V_136
+IL_238a: call System.Single Terraria.Main::get_UIScale()
+IL_238f: stloc.s V_136
+IL_2391: ldsfld Terraria.GameContent.CoinLossRevengeSystem Terraria.NPC::RevengeManager
+IL_2396: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_239b: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::get_Zero()
+IL_23a0: ldloc.1
+IL_23a1: ldc.r4 10
+IL_23a6: ldloc.s V_5
+IL_23a8: mul
+IL_23a9: sub
+IL_23aa: ldloc.2
+IL_23ab: ldc.r4 10
+IL_23b0: ldloc.s V_5
+IL_23b2: mul
+IL_23b3: sub
+IL_23b4: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_23b9: ldloca.s V_76
+IL_23bb: initobj System.Nullable`1<Microsoft.Xna.Framework.Rectangle>
+IL_23c1: ldloc.s V_76
+IL_23c3: ldloc.s V_5
+IL_23c5: ldloc.s V_136
+IL_23c7: ldloca.s V_0
+IL_23c9: callvirt Terraria.GameContent.CoinLossRevengeSystem/RevengeMarker Terraria.GameContent.CoinLossRevengeSystem::DrawMapIcons(Microsoft.Xna.Framework.Graphics.SpriteBatch,Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,System.Single,System.Single,System.String&)
+IL_23ce: stloc.s V_27
+IL_23d0: ldarg.0
+IL_23d1: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_23d6: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::get_Zero()
+IL_23db: ldloc.1
+IL_23dc: ldc.r4 10
+IL_23e1: ldloc.s V_5
+IL_23e3: mul
+IL_23e4: sub
+IL_23e5: ldloc.2
+IL_23e6: ldc.r4 10
+IL_23eb: ldloc.s V_5
+IL_23ed: mul
+IL_23ee: sub
+IL_23ef: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_23f4: ldloca.s V_76
+IL_23f6: initobj System.Nullable`1<Microsoft.Xna.Framework.Rectangle>
+IL_23fc: ldloc.s V_76
+IL_23fe: ldloc.s V_5
+IL_2400: ldloc.s V_136
+IL_2402: ldloca.s V_0
+IL_2404: call System.Void Terraria.Main::DrawMiscMapIcons(Microsoft.Xna.Framework.Graphics.SpriteBatch,Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,System.Single,System.Single,System.String&)
+IL_2409: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_240e: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_2413: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_2418: ldc.i4.1
+IL_2419: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_241e: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState)
+IL_2423: ldc.i4.0
+IL_2424: stloc.s V_168
+IL_2426: br IL_2815
+IL_242b: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_2430: ldloc.s V_168
+IL_2432: ldelem.ref
+IL_2433: ldfld System.Boolean Terraria.Entity::active
+IL_2438: brfalse IL_25e3
+IL_243d: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_2442: ldloc.s V_168
+IL_2444: ldelem.ref
+IL_2445: ldfld System.Boolean Terraria.NPC::townNPC
+IL_244a: brfalse IL_25e3
+IL_244f: ldsfld Terraria.GameContent.TownNPCProfiles Terraria.GameContent.TownNPCProfiles::Instance
+IL_2454: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_2459: ldloc.s V_168
+IL_245b: ldelem.ref
+IL_245c: ldloca.s V_179
+IL_245e: callvirt System.Boolean Terraria.GameContent.TownNPCProfiles::GetProfile(Terraria.NPC,Terraria.GameContent.ITownNPCProfile&)
+IL_2463: brfalse.s IL_2476
+IL_2465: ldloc.s V_179
+IL_2467: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_246c: ldloc.s V_168
+IL_246e: ldelem.ref
+IL_246f: callvirt System.Int32 Terraria.GameContent.ITownNPCProfile::GetHeadTextureIndex(Terraria.NPC)
+IL_2474: br.s IL_2488
+IL_2476: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_247b: ldloc.s V_168
+IL_247d: ldelem.ref
+IL_247e: ldfld System.Int32 Terraria.NPC::type
+IL_2483: call System.Int32 Terraria.NPC::TypeToDefaultHeadIndex(System.Int32)
+IL_2488: stloc.s V_180
+IL_248a: ldloc.s V_180
+IL_248c: ldc.i4.0
+IL_248d: ble IL_25e3
+IL_2492: ldc.i4.0
+IL_2493: stloc.s V_181
+IL_2495: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_249a: ldloc.s V_168
+IL_249c: ldelem.ref
+IL_249d: ldfld System.Int32 Terraria.Entity::direction
+IL_24a2: ldc.i4.0
+IL_24a3: ble.s IL_24a8
+IL_24a5: ldc.i4.1
+IL_24a6: stloc.s V_181
+IL_24a8: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_24ad: ldloc.s V_168
+IL_24af: ldelem.ref
+IL_24b0: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_24b5: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_24ba: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_24bf: ldloc.s V_168
+IL_24c1: ldelem.ref
+IL_24c2: ldfld System.Int32 Terraria.Entity::width
+IL_24c7: ldc.i4.2
+IL_24c8: div
+IL_24c9: conv.r4
+IL_24ca: add
+IL_24cb: ldc.r4 16
+IL_24d0: div
+IL_24d1: ldloc.s V_5
+IL_24d3: mul
+IL_24d4: stloc.s V_182
+IL_24d6: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_24db: ldloc.s V_168
+IL_24dd: ldelem.ref
+IL_24de: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_24e3: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_24e8: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_24ed: ldloc.s V_168
+IL_24ef: ldelem.ref
+IL_24f0: ldfld System.Single Terraria.NPC::gfxOffY
+IL_24f5: add
+IL_24f6: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_24fb: ldloc.s V_168
+IL_24fd: ldelem.ref
+IL_24fe: ldfld System.Int32 Terraria.Entity::height
+IL_2503: ldc.i4.2
+IL_2504: div
+IL_2505: conv.r4
+IL_2506: add
+IL_2507: ldc.r4 16
+IL_250c: div
+IL_250d: ldloc.s V_5
+IL_250f: mul
+IL_2510: stloc.s V_183
+IL_2512: ldloc.s V_182
+IL_2514: ldloc.1
+IL_2515: add
+IL_2516: stloc.s V_182
+IL_2518: ldloc.s V_183
+IL_251a: ldloc.2
+IL_251b: add
+IL_251c: stloc.s V_183
+IL_251e: ldloc.s V_182
+IL_2520: ldc.r4 10
+IL_2525: ldloc.s V_5
+IL_2527: mul
+IL_2528: sub
+IL_2529: stloc.s V_182
+IL_252b: ldloc.s V_183
+IL_252d: ldc.r4 10
+IL_2532: ldloc.s V_5
+IL_2534: mul
+IL_2535: sub
+IL_2536: stloc.s V_183
+IL_2538: ldloc.s V_182
+IL_253a: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHead
+IL_253f: ldloc.s V_180
+IL_2541: ldelem.ref
+IL_2542: call System.Int32 Terraria.Utils::Width(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_2547: ldc.i4.2
+IL_2548: div
+IL_2549: conv.r4
+IL_254a: ldloc.s V_136
+IL_254c: mul
+IL_254d: sub
+IL_254e: stloc.s V_184
+IL_2550: ldloc.s V_183
+IL_2552: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHead
+IL_2557: ldloc.s V_180
+IL_2559: ldelem.ref
+IL_255a: call System.Int32 Terraria.Utils::Height(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_255f: ldc.i4.2
+IL_2560: div
+IL_2561: conv.r4
+IL_2562: ldloc.s V_136
+IL_2564: mul
+IL_2565: sub
+IL_2566: stloc.s V_185
+IL_2568: ldloc.s V_184
+IL_256a: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHead
+IL_256f: ldloc.s V_180
+IL_2571: ldelem.ref
+IL_2572: call System.Int32 Terraria.Utils::Width(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_2577: conv.r4
+IL_2578: ldloc.s V_136
+IL_257a: mul
+IL_257b: add
+IL_257c: stloc.s V_186
+IL_257e: ldloc.s V_185
+IL_2580: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHead
+IL_2585: ldloc.s V_180
+IL_2587: ldelem.ref
+IL_2588: call System.Int32 Terraria.Utils::Height(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_258d: conv.r4
+IL_258e: ldloc.s V_136
+IL_2590: mul
+IL_2591: add
+IL_2592: stloc.s V_187
+IL_2594: ldsfld System.Int32 Terraria.Main::mouseX
+IL_2599: conv.r4
+IL_259a: ldloc.s V_184
+IL_259c: blt.un.s IL_25ca
+IL_259e: ldsfld System.Int32 Terraria.Main::mouseX
+IL_25a3: conv.r4
+IL_25a4: ldloc.s V_186
+IL_25a6: bgt.un.s IL_25ca
+IL_25a8: ldsfld System.Int32 Terraria.Main::mouseY
+IL_25ad: conv.r4
+IL_25ae: ldloc.s V_185
+IL_25b0: blt.un.s IL_25ca
+IL_25b2: ldsfld System.Int32 Terraria.Main::mouseY
+IL_25b7: conv.r4
+IL_25b8: ldloc.s V_187
+IL_25ba: bgt.un.s IL_25ca
+IL_25bc: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_25c1: ldloc.s V_168
+IL_25c3: ldelem.ref
+IL_25c4: callvirt System.String Terraria.NPC::get_FullName()
+IL_25c9: stloc.0
+IL_25ca: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_25cf: ldloc.s V_168
+IL_25d1: ldelem.ref
+IL_25d2: ldloc.s V_6
+IL_25d4: ldloc.s V_136
+IL_25d6: ldloc.s V_181
+IL_25d8: ldloc.s V_180
+IL_25da: ldloc.s V_182
+IL_25dc: ldloc.s V_183
+IL_25de: call System.Void Terraria.Main::DrawNPCHeadFriendly(Terraria.Entity,System.Byte,System.Single,Microsoft.Xna.Framework.Graphics.SpriteEffects,System.Int32,System.Single,System.Single)
+IL_25e3: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_25e8: ldloc.s V_168
+IL_25ea: ldelem.ref
+IL_25eb: ldfld System.Boolean Terraria.Entity::active
+IL_25f0: brfalse IL_280f
+IL_25f5: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_25fa: ldloc.s V_168
+IL_25fc: ldelem.ref
+IL_25fd: callvirt System.Int32 Terraria.NPC::GetBossHeadTextureIndex()
+IL_2602: ldc.i4.m1
+IL_2603: beq IL_280f
+IL_2608: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_260d: ldloc.s V_168
+IL_260f: ldelem.ref
+IL_2610: callvirt System.Single Terraria.NPC::GetBossHeadRotation()
+IL_2615: stloc.s V_169
+IL_2617: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_261c: ldloc.s V_168
+IL_261e: ldelem.ref
+IL_261f: callvirt Microsoft.Xna.Framework.Graphics.SpriteEffects Terraria.NPC::GetBossHeadSpriteEffects()
+IL_2624: stloc.s V_170
+IL_2626: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_262b: ldloc.s V_168
+IL_262d: ldelem.ref
+IL_262e: callvirt Microsoft.Xna.Framework.Vector2 Terraria.Entity::get_Center()
+IL_2633: ldc.r4 0
+IL_2638: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_263d: ldloc.s V_168
+IL_263f: ldelem.ref
+IL_2640: ldfld System.Single Terraria.NPC::gfxOffY
+IL_2645: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_264a: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::op_Addition(Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2)
+IL_264f: stloc.s V_171
+IL_2651: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_2656: ldloc.s V_168
+IL_2658: ldelem.ref
+IL_2659: ldfld System.Int32 Terraria.NPC::type
+IL_265e: ldc.i4 134
+IL_2663: bne.un IL_2709
+IL_2668: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_266d: ldloc.s V_168
+IL_266f: ldelem.ref
+IL_2670: callvirt Microsoft.Xna.Framework.Vector2 Terraria.Entity::get_Center()
+IL_2675: stloc.s V_188
+IL_2677: ldc.i4.1
+IL_2678: stloc.s V_189
+IL_267a: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_267f: ldloc.s V_168
+IL_2681: ldelem.ref
+IL_2682: ldfld System.Single[] Terraria.NPC::ai
+IL_2687: ldc.i4.0
+IL_2688: ldelem.r4
+IL_2689: conv.i4
+IL_268a: stloc.s V_190
+IL_268c: br.s IL_26bc
+IL_268e: ldloc.s V_189
+IL_2690: ldc.i4.1
+IL_2691: add
+IL_2692: stloc.s V_189
+IL_2694: ldloc.s V_188
+IL_2696: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_269b: ldloc.s V_190
+IL_269d: ldelem.ref
+IL_269e: callvirt Microsoft.Xna.Framework.Vector2 Terraria.Entity::get_Center()
+IL_26a3: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::op_Addition(Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2)
+IL_26a8: stloc.s V_188
+IL_26aa: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_26af: ldloc.s V_190
+IL_26b1: ldelem.ref
+IL_26b2: ldfld System.Single[] Terraria.NPC::ai
+IL_26b7: ldc.i4.0
+IL_26b8: ldelem.r4
+IL_26b9: conv.i4
+IL_26ba: stloc.s V_190
+IL_26bc: ldloc.s V_189
+IL_26be: ldc.i4.s 15
+IL_26c0: bge.s IL_26f9
+IL_26c2: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_26c7: ldloc.s V_190
+IL_26c9: ldelem.ref
+IL_26ca: ldfld System.Boolean Terraria.Entity::active
+IL_26cf: brfalse.s IL_26f9
+IL_26d1: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_26d6: ldloc.s V_190
+IL_26d8: ldelem.ref
+IL_26d9: ldfld System.Int32 Terraria.NPC::type
+IL_26de: ldc.i4 134
+IL_26e3: blt.s IL_26f9
+IL_26e5: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_26ea: ldloc.s V_190
+IL_26ec: ldelem.ref
+IL_26ed: ldfld System.Int32 Terraria.NPC::type
+IL_26f2: ldc.i4 136
+IL_26f7: ble.s IL_268e
+IL_26f9: ldloc.s V_188
+IL_26fb: ldloc.s V_189
+IL_26fd: conv.r4
+IL_26fe: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::op_Division(Microsoft.Xna.Framework.Vector2,System.Single)
+IL_2703: stloc.s V_188
+IL_2705: ldloc.s V_188
+IL_2707: stloc.s V_171
+IL_2709: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_270e: ldloc.s V_168
+IL_2710: ldelem.ref
+IL_2711: callvirt System.Int32 Terraria.NPC::GetBossHeadTextureIndex()
+IL_2716: stloc.s V_172
+IL_2718: ldloc.s V_171
+IL_271a: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_271f: ldc.r4 16
+IL_2724: div
+IL_2725: ldloc.s V_5
+IL_2727: mul
+IL_2728: stloc.s V_173
+IL_272a: ldloc.s V_171
+IL_272c: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_2731: ldc.r4 16
+IL_2736: div
+IL_2737: ldloc.s V_5
+IL_2739: mul
+IL_273a: stloc.s V_174
+IL_273c: ldloc.s V_173
+IL_273e: ldloc.1
+IL_273f: add
+IL_2740: stloc.s V_173
+IL_2742: ldloc.s V_174
+IL_2744: ldloc.2
+IL_2745: add
+IL_2746: stloc.s V_174
+IL_2748: ldloc.s V_173
+IL_274a: ldc.r4 10
+IL_274f: ldloc.s V_5
+IL_2751: mul
+IL_2752: sub
+IL_2753: stloc.s V_173
+IL_2755: ldloc.s V_174
+IL_2757: ldc.r4 10
+IL_275c: ldloc.s V_5
+IL_275e: mul
+IL_275f: sub
+IL_2760: stloc.s V_174
+IL_2762: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_2767: ldloc.s V_168
+IL_2769: ldelem.ref
+IL_276a: ldloc.s V_6
+IL_276c: ldloc.s V_136
+IL_276e: ldloc.s V_169
+IL_2770: ldloc.s V_170
+IL_2772: ldloc.s V_172
+IL_2774: ldloc.s V_173
+IL_2776: ldloc.s V_174
+IL_2778: call System.Void Terraria.Main::DrawNPCHeadBoss(Terraria.Entity,System.Byte,System.Single,System.Single,Microsoft.Xna.Framework.Graphics.SpriteEffects,System.Int32,System.Single,System.Single)
+IL_277d: ldloc.s V_173
+IL_277f: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHeadBoss
+IL_2784: ldloc.s V_172
+IL_2786: ldelem.ref
+IL_2787: call System.Int32 Terraria.Utils::Width(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_278c: ldc.i4.2
+IL_278d: div
+IL_278e: conv.r4
+IL_278f: ldloc.s V_136
+IL_2791: mul
+IL_2792: sub
+IL_2793: stloc.s V_175
+IL_2795: ldloc.s V_174
+IL_2797: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHeadBoss
+IL_279c: ldloc.s V_172
+IL_279e: ldelem.ref
+IL_279f: call System.Int32 Terraria.Utils::Height(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_27a4: ldc.i4.2
+IL_27a5: div
+IL_27a6: conv.r4
+IL_27a7: ldloc.s V_136
+IL_27a9: mul
+IL_27aa: sub
+IL_27ab: stloc.s V_176
+IL_27ad: ldloc.s V_175
+IL_27af: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHeadBoss
+IL_27b4: ldloc.s V_172
+IL_27b6: ldelem.ref
+IL_27b7: call System.Int32 Terraria.Utils::Width(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_27bc: conv.r4
+IL_27bd: ldloc.s V_136
+IL_27bf: mul
+IL_27c0: add
+IL_27c1: stloc.s V_177
+IL_27c3: ldloc.s V_176
+IL_27c5: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::NpcHeadBoss
+IL_27ca: ldloc.s V_172
+IL_27cc: ldelem.ref
+IL_27cd: call System.Int32 Terraria.Utils::Height(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_27d2: conv.r4
+IL_27d3: ldloc.s V_136
+IL_27d5: mul
+IL_27d6: add
+IL_27d7: stloc.s V_178
+IL_27d9: ldsfld System.Int32 Terraria.Main::mouseX
+IL_27de: conv.r4
+IL_27df: ldloc.s V_175
+IL_27e1: blt.un.s IL_280f
+IL_27e3: ldsfld System.Int32 Terraria.Main::mouseX
+IL_27e8: conv.r4
+IL_27e9: ldloc.s V_177
+IL_27eb: bgt.un.s IL_280f
+IL_27ed: ldsfld System.Int32 Terraria.Main::mouseY
+IL_27f2: conv.r4
+IL_27f3: ldloc.s V_176
+IL_27f5: blt.un.s IL_280f
+IL_27f7: ldsfld System.Int32 Terraria.Main::mouseY
+IL_27fc: conv.r4
+IL_27fd: ldloc.s V_178
+IL_27ff: bgt.un.s IL_280f
+IL_2801: ldsfld Terraria.NPC[] Terraria.Main::npc
+IL_2806: ldloc.s V_168
+IL_2808: ldelem.ref
+IL_2809: callvirt System.String Terraria.NPC::get_GivenOrTypeName()
+IL_280e: stloc.0
+IL_280f: ldloc.s V_168
+IL_2811: ldc.i4.1
+IL_2812: add
+IL_2813: stloc.s V_168
+IL_2815: ldloc.s V_168
+IL_2817: ldc.i4 200
+IL_281c: blt IL_242b
+IL_2821: ldc.i4.0
+IL_2822: stloc.s V_137
+IL_2824: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_2829: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_282e: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_2833: ldc.i4.1
+IL_2834: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_2839: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState)
+IL_283e: ldc.i4.0
+IL_283f: stloc.s V_191
+IL_2841: br IL_28d9
+IL_2846: ldsfld Terraria.Player[] Terraria.Main::player
+IL_284b: ldloc.s V_191
+IL_284d: ldelem.ref
+IL_284e: ldfld System.Boolean Terraria.Entity::active
+IL_2853: brfalse.s IL_28d3
+IL_2855: ldsfld Terraria.Player[] Terraria.Main::player
+IL_285a: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_285f: ldelem.ref
+IL_2860: ldfld System.Boolean Terraria.Player::hostile
+IL_2865: brtrue.s IL_2876
+IL_2867: ldsfld Terraria.Player[] Terraria.Main::player
+IL_286c: ldloc.s V_191
+IL_286e: ldelem.ref
+IL_286f: ldfld System.Boolean Terraria.Player::hostile
+IL_2874: brfalse.s IL_28ad
+IL_2876: ldsfld Terraria.Player[] Terraria.Main::player
+IL_287b: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_2880: ldelem.ref
+IL_2881: ldfld System.Int32 Terraria.Player::team
+IL_2886: ldsfld Terraria.Player[] Terraria.Main::player
+IL_288b: ldloc.s V_191
+IL_288d: ldelem.ref
+IL_288e: ldfld System.Int32 Terraria.Player::team
+IL_2893: bne.un.s IL_28a4
+IL_2895: ldsfld Terraria.Player[] Terraria.Main::player
+IL_289a: ldloc.s V_191
+IL_289c: ldelem.ref
+IL_289d: ldfld System.Int32 Terraria.Player::team
+IL_28a2: brtrue.s IL_28ad
+IL_28a4: ldloc.s V_191
+IL_28a6: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_28ab: bne.un.s IL_28d3
+IL_28ad: ldsfld Terraria.Player[] Terraria.Main::player
+IL_28b2: ldloc.s V_191
+IL_28b4: ldelem.ref
+IL_28b5: ldfld System.Boolean Terraria.Player::showLastDeath
+IL_28ba: brfalse.s IL_28d3
+IL_28bc: ldloc.1
+IL_28bd: ldloc.2
+IL_28be: ldloc.s V_5
+IL_28c0: ldloc.s V_14
+IL_28c2: ldloc.s V_15
+IL_28c4: ldloc.s V_136
+IL_28c6: ldloc.s V_191
+IL_28c8: call System.Boolean Terraria.Main::DrawPlayerDeathMarker(System.Single,System.Single,System.Single,System.Single,System.Single,System.Single,System.Int32)
+IL_28cd: brfalse.s IL_28d3
+IL_28cf: ldloc.s V_191
+IL_28d1: stloc.s V_28
+IL_28d3: ldloc.s V_191
+IL_28d5: ldc.i4.1
+IL_28d6: add
+IL_28d7: stloc.s V_191
+IL_28d9: ldloc.s V_191
+IL_28db: ldc.i4 255
+IL_28e0: blt IL_2846
+IL_28e5: ldloc.s V_28
+IL_28e7: ldc.i4.m1
+IL_28e8: beq.s IL_2926
+IL_28ea: call System.DateTime System.DateTime::get_Now()
+IL_28ef: ldsfld Terraria.Player[] Terraria.Main::player
+IL_28f4: ldloc.s V_28
+IL_28f6: ldelem.ref
+IL_28f7: ldfld System.DateTime Terraria.Player::lastDeathTime
+IL_28fc: call System.TimeSpan System.DateTime::op_Subtraction(System.DateTime,System.DateTime)
+IL_2901: stloc.s V_192
+IL_2903: ldstr "Game.PlayerDeathTime"
+IL_2908: ldsfld Terraria.Player[] Terraria.Main::player
+IL_290d: ldloc.s V_28
+IL_290f: ldelem.ref
+IL_2910: ldfld System.String Terraria.Player::name
+IL_2915: ldloc.s V_192
+IL_2917: ldc.i4.0
+IL_2918: ldc.i4.0
+IL_2919: call System.String Terraria.Lang::LocalizedDuration(System.TimeSpan,System.Boolean,System.Boolean)
+IL_291e: call System.String Terraria.Localization.Language::GetTextValue(System.String,System.Object,System.Object)
+IL_2923: stloc.0
+IL_2924: br.s IL_2980
+IL_2926: ldloc.s V_27
+IL_2928: brfalse.s IL_2980
+IL_292a: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_292f: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_2934: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_2939: ldc.i4.0
+IL_293a: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_293f: ldsfld Microsoft.Xna.Framework.Graphics.SamplerState Microsoft.Xna.Framework.Graphics.SamplerState::PointClamp
+IL_2944: ldsfld Microsoft.Xna.Framework.Graphics.DepthStencilState Microsoft.Xna.Framework.Graphics.DepthStencilState::None
+IL_2949: ldsfld Microsoft.Xna.Framework.Graphics.RasterizerState Microsoft.Xna.Framework.Graphics.RasterizerState::CullCounterClockwise
+IL_294e: ldnull
+IL_294f: ldloc.s V_23
+IL_2951: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState,Microsoft.Xna.Framework.Graphics.SamplerState,Microsoft.Xna.Framework.Graphics.DepthStencilState,Microsoft.Xna.Framework.Graphics.RasterizerState,Microsoft.Xna.Framework.Graphics.Effect,Microsoft.Xna.Framework.Matrix)
+IL_2956: ldloc.s V_27
+IL_2958: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_295d: ldloca.s V_0
+IL_295f: ldloc.s V_136
+IL_2961: callvirt System.Void Terraria.GameContent.CoinLossRevengeSystem/RevengeMarker::UseMouseOver(Microsoft.Xna.Framework.Graphics.SpriteBatch,System.String&,System.Single)
+IL_2966: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_296b: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_2970: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_2975: ldc.i4.1
+IL_2976: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_297b: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState)
+IL_2980: ldc.i4.0
+IL_2981: stloc.s V_193
+IL_2983: br IL_2cbf
+IL_2988: ldsfld Terraria.Player[] Terraria.Main::player
+IL_298d: ldloc.s V_193
+IL_298f: ldelem.ref
+IL_2990: ldfld System.Boolean Terraria.Entity::active
+IL_2995: brfalse IL_2cb9
+IL_299a: ldsfld Terraria.Player[] Terraria.Main::player
+IL_299f: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_29a4: ldelem.ref
+IL_29a5: ldfld System.Boolean Terraria.Player::hostile
+IL_29aa: brtrue.s IL_29bb
+IL_29ac: ldsfld Terraria.Player[] Terraria.Main::player
+IL_29b1: ldloc.s V_193
+IL_29b3: ldelem.ref
+IL_29b4: ldfld System.Boolean Terraria.Player::hostile
+IL_29b9: brfalse.s IL_29f5
+IL_29bb: ldsfld Terraria.Player[] Terraria.Main::player
+IL_29c0: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_29c5: ldelem.ref
+IL_29c6: ldfld System.Int32 Terraria.Player::team
+IL_29cb: ldsfld Terraria.Player[] Terraria.Main::player
+IL_29d0: ldloc.s V_193
+IL_29d2: ldelem.ref
+IL_29d3: ldfld System.Int32 Terraria.Player::team
+IL_29d8: bne.un.s IL_29e9
+IL_29da: ldsfld Terraria.Player[] Terraria.Main::player
+IL_29df: ldloc.s V_193
+IL_29e1: ldelem.ref
+IL_29e2: ldfld System.Int32 Terraria.Player::team
+IL_29e7: brtrue.s IL_29f5
+IL_29e9: ldloc.s V_193
+IL_29eb: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_29f0: bne.un IL_2cb9
+IL_29f5: ldsfld Terraria.Player[] Terraria.Main::player
+IL_29fa: ldloc.s V_193
+IL_29fc: ldelem.ref
+IL_29fd: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_2a02: ldfld System.Single Microsoft.Xna.Framework.Vector2::X
+IL_2a07: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2a0c: ldloc.s V_193
+IL_2a0e: ldelem.ref
+IL_2a0f: ldfld System.Int32 Terraria.Entity::width
+IL_2a14: ldc.i4.2
+IL_2a15: div
+IL_2a16: conv.r4
+IL_2a17: add
+IL_2a18: ldc.r4 16
+IL_2a1d: div
+IL_2a1e: ldloc.s V_14
+IL_2a20: sub
+IL_2a21: ldloc.s V_5
+IL_2a23: mul
+IL_2a24: stloc.s V_194
+IL_2a26: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2a2b: ldloc.s V_193
+IL_2a2d: ldelem.ref
+IL_2a2e: ldflda Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_2a33: ldfld System.Single Microsoft.Xna.Framework.Vector2::Y
+IL_2a38: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2a3d: ldloc.s V_193
+IL_2a3f: ldelem.ref
+IL_2a40: ldfld System.Single Terraria.Player::gfxOffY
+IL_2a45: add
+IL_2a46: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2a4b: ldloc.s V_193
+IL_2a4d: ldelem.ref
+IL_2a4e: ldfld System.Int32 Terraria.Entity::height
+IL_2a53: ldc.i4.2
+IL_2a54: div
+IL_2a55: conv.r4
+IL_2a56: add
+IL_2a57: ldc.r4 16
+IL_2a5c: div
+IL_2a5d: ldloc.s V_15
+IL_2a5f: sub
+IL_2a60: ldloc.s V_5
+IL_2a62: mul
+IL_2a63: stloc.s V_195
+IL_2a65: ldloc.s V_194
+IL_2a67: ldloc.1
+IL_2a68: add
+IL_2a69: stloc.s V_194
+IL_2a6b: ldloc.s V_195
+IL_2a6d: ldloc.2
+IL_2a6e: add
+IL_2a6f: stloc.s V_195
+IL_2a71: ldloc.s V_194
+IL_2a73: ldc.r4 6
+IL_2a78: sub
+IL_2a79: stloc.s V_194
+IL_2a7b: ldloc.s V_195
+IL_2a7d: ldc.r4 2
+IL_2a82: sub
+IL_2a83: stloc.s V_195
+IL_2a85: ldloc.s V_195
+IL_2a87: ldc.r4 2
+IL_2a8c: ldloc.s V_5
+IL_2a8e: ldc.r4 5
+IL_2a93: div
+IL_2a94: ldc.r4 2
+IL_2a99: mul
+IL_2a9a: sub
+IL_2a9b: sub
+IL_2a9c: stloc.s V_195
+IL_2a9e: ldloc.s V_194
+IL_2aa0: ldc.r4 10
+IL_2aa5: ldloc.s V_5
+IL_2aa7: mul
+IL_2aa8: sub
+IL_2aa9: stloc.s V_194
+IL_2aab: ldloc.s V_195
+IL_2aad: ldc.r4 10
+IL_2ab2: ldloc.s V_5
+IL_2ab4: mul
+IL_2ab5: sub
+IL_2ab6: stloc.s V_195
+IL_2ab8: ldloc.s V_194
+IL_2aba: ldc.r4 4
+IL_2abf: add
+IL_2ac0: ldc.r4 14
+IL_2ac5: ldloc.s V_136
+IL_2ac7: mul
+IL_2ac8: sub
+IL_2ac9: stloc.s V_196
+IL_2acb: ldloc.s V_195
+IL_2acd: ldc.r4 2
+IL_2ad2: add
+IL_2ad3: ldc.r4 14
+IL_2ad8: ldloc.s V_136
+IL_2ada: mul
+IL_2adb: sub
+IL_2adc: stloc.s V_197
+IL_2ade: ldloc.s V_196
+IL_2ae0: ldc.r4 28
+IL_2ae5: ldloc.s V_136
+IL_2ae7: mul
+IL_2ae8: add
+IL_2ae9: stloc.s V_198
+IL_2aeb: ldloc.s V_197
+IL_2aed: ldc.r4 28
+IL_2af2: ldloc.s V_136
+IL_2af4: mul
+IL_2af5: add
+IL_2af6: stloc.s V_199
+IL_2af8: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2afd: ldloc.s V_193
+IL_2aff: ldelem.ref
+IL_2b00: ldfld System.Boolean Terraria.Player::dead
+IL_2b05: brtrue IL_2cb9
+IL_2b0a: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2b0f: ldloc.s V_193
+IL_2b11: ldelem.ref
+IL_2b12: call Microsoft.Xna.Framework.Color Terraria.Main::GetPlayerHeadBordersColor(Terraria.Player)
+IL_2b17: stloc.s V_200
+IL_2b19: ldsfld Terraria.Graphics.Renderers.MapHeadRenderer Terraria.Main::MapPlayerRenderer
+IL_2b1e: ldsfld Terraria.Graphics.Camera Terraria.Main::Camera
+IL_2b23: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2b28: ldloc.s V_193
+IL_2b2a: ldelem.ref
+IL_2b2b: ldloc.s V_194
+IL_2b2d: ldloc.s V_195
+IL_2b2f: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_2b34: ldloc.s V_6
+IL_2b36: conv.r4
+IL_2b37: ldc.r4 255
+IL_2b3c: div
+IL_2b3d: ldloc.s V_136
+IL_2b3f: ldloc.s V_200
+IL_2b41: callvirt System.Void Terraria.Graphics.Renderers.MapHeadRenderer::DrawPlayerHead(Terraria.Graphics.Camera,Terraria.Player,Microsoft.Xna.Framework.Vector2,System.Single,System.Single,Microsoft.Xna.Framework.Color)
+IL_2b46: ldsfld System.Int32 Terraria.Main::mouseX
+IL_2b4b: conv.r4
+IL_2b4c: ldloc.s V_196
+IL_2b4e: blt.un IL_2cb9
+IL_2b53: ldsfld System.Int32 Terraria.Main::mouseX
+IL_2b58: conv.r4
+IL_2b59: ldloc.s V_198
+IL_2b5b: bgt.un IL_2cb9
+IL_2b60: ldsfld System.Int32 Terraria.Main::mouseY
+IL_2b65: conv.r4
+IL_2b66: ldloc.s V_197
+IL_2b68: blt.un IL_2cb9
+IL_2b6d: ldsfld System.Int32 Terraria.Main::mouseY
+IL_2b72: conv.r4
+IL_2b73: ldloc.s V_199
+IL_2b75: bgt.un IL_2cb9
+IL_2b7a: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2b7f: ldloc.s V_193
+IL_2b81: ldelem.ref
+IL_2b82: ldfld System.String Terraria.Player::name
+IL_2b87: stloc.0
+IL_2b88: ldloc.s V_193
+IL_2b8a: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_2b8f: beq IL_2cb9
+IL_2b94: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2b99: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_2b9e: ldelem.ref
+IL_2b9f: ldfld System.Int32 Terraria.Player::team
+IL_2ba4: ldc.i4.0
+IL_2ba5: ble IL_2cb9
+IL_2baa: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2baf: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_2bb4: ldelem.ref
+IL_2bb5: ldfld System.Int32 Terraria.Player::team
+IL_2bba: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2bbf: ldloc.s V_193
+IL_2bc1: ldelem.ref
+IL_2bc2: ldfld System.Int32 Terraria.Player::team
+IL_2bc7: bne.un IL_2cb9
+IL_2bcc: ldsfld System.Int32 Terraria.Main::netMode
+IL_2bd1: ldc.i4.1
+IL_2bd2: bne.un IL_2cb9
+IL_2bd7: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2bdc: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_2be1: ldelem.ref
+IL_2be2: callvirt System.Boolean Terraria.Player::HasUnityPotion()
+IL_2be7: brfalse IL_2cb9
+IL_2bec: ldloc.s V_137
+IL_2bee: brtrue IL_2cb9
+IL_2bf3: ldsfld System.Boolean Terraria.Main::cancelWormHole
+IL_2bf8: brtrue IL_2cb9
+IL_2bfd: ldc.i4.1
+IL_2bfe: stloc.s V_137
+IL_2c00: ldarg.0
+IL_2c01: ldfld System.Boolean Terraria.Main::unityMouseOver
+IL_2c06: brtrue.s IL_2c1d
+IL_2c08: ldc.i4.s 12
+IL_2c0a: ldc.i4.m1
+IL_2c0b: ldc.i4.m1
+IL_2c0c: ldc.i4.1
+IL_2c0d: ldc.r4 1
+IL_2c12: ldc.r4 0
+IL_2c17: call Microsoft.Xna.Framework.Audio.SoundEffectInstance Terraria.Audio.SoundEngine::PlaySound(System.Int32,System.Int32,System.Int32,System.Int32,System.Single,System.Single)
+IL_2c1c: pop
+IL_2c1d: ldarg.0
+IL_2c1e: ldc.i4.1
+IL_2c1f: stfld System.Boolean Terraria.Main::unityMouseOver
+IL_2c24: ldsfld Microsoft.Xna.Framework.Color Terraria.Main::OurFavoriteColor
+IL_2c29: stloc.s V_200
+IL_2c2b: ldsfld Terraria.Graphics.Renderers.MapHeadRenderer Terraria.Main::MapPlayerRenderer
+IL_2c30: ldsfld Terraria.Graphics.Camera Terraria.Main::Camera
+IL_2c35: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2c3a: ldloc.s V_193
+IL_2c3c: ldelem.ref
+IL_2c3d: ldloc.s V_194
+IL_2c3f: ldloc.s V_195
+IL_2c41: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_2c46: ldc.r4 1
+IL_2c4b: ldloc.s V_136
+IL_2c4d: ldc.r4 0.5
+IL_2c52: add
+IL_2c53: ldloc.s V_200
+IL_2c55: callvirt System.Void Terraria.Graphics.Renderers.MapHeadRenderer::DrawPlayerHead(Terraria.Graphics.Camera,Terraria.Player,Microsoft.Xna.Framework.Vector2,System.Single,System.Single,Microsoft.Xna.Framework.Color)
+IL_2c5a: ldstr "Game.TeleportTo"
+IL_2c5f: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2c64: ldloc.s V_193
+IL_2c66: ldelem.ref
+IL_2c67: ldfld System.String Terraria.Player::name
+IL_2c6c: call System.String Terraria.Localization.Language::GetTextValue(System.String,System.Object)
+IL_2c71: stloc.0
+IL_2c72: ldsfld System.Boolean Terraria.Main::mouseLeft
+IL_2c77: brfalse.s IL_2cb9
+IL_2c79: ldsfld System.Boolean Terraria.Main::mouseLeftRelease
+IL_2c7e: brfalse.s IL_2cb9
+IL_2c80: ldc.i4.0
+IL_2c81: stsfld System.Boolean Terraria.Main::mouseLeftRelease
+IL_2c86: ldc.i4.0
+IL_2c87: stsfld System.Boolean Terraria.Main::mapFullscreen
+IL_2c8c: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2c91: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_2c96: ldelem.ref
+IL_2c97: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2c9c: ldloc.s V_193
+IL_2c9e: ldelem.ref
+IL_2c9f: ldfld Microsoft.Xna.Framework.Vector2 Terraria.Entity::position
+IL_2ca4: callvirt System.Void Terraria.Player::UnityTeleport(Microsoft.Xna.Framework.Vector2)
+IL_2ca9: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2cae: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_2cb3: ldelem.ref
+IL_2cb4: callvirt System.Void Terraria.Player::TakeUnityPotion()
+IL_2cb9: ldloc.s V_193
+IL_2cbb: ldc.i4.1
+IL_2cbc: add
+IL_2cbd: stloc.s V_193
+IL_2cbf: ldloc.s V_193
+IL_2cc1: ldc.i4 255
+IL_2cc6: blt IL_2988
+IL_2ccb: ldc.i4.0
+IL_2ccc: stsfld System.Boolean Terraria.Main::cancelWormHole
+IL_2cd1: ldsfld Terraria.Map.MapIconOverlay Terraria.Main::MapIcons
+IL_2cd6: call Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::get_Zero()
+IL_2cdb: ldloc.1
+IL_2cdc: ldc.r4 10
+IL_2ce1: ldloc.s V_5
+IL_2ce3: mul
+IL_2ce4: sub
+IL_2ce5: ldloc.2
+IL_2ce6: ldc.r4 10
+IL_2ceb: ldloc.s V_5
+IL_2ced: mul
+IL_2cee: sub
+IL_2cef: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_2cf4: ldloca.s V_76
+IL_2cf6: initobj System.Nullable`1<Microsoft.Xna.Framework.Rectangle>
+IL_2cfc: ldloc.s V_76
+IL_2cfe: ldloc.s V_5
+IL_2d00: ldloc.s V_136
+IL_2d02: ldloca.s V_0
+IL_2d04: callvirt System.Void Terraria.Map.MapIconOverlay::Draw(Microsoft.Xna.Framework.Vector2,Microsoft.Xna.Framework.Vector2,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,System.Single,System.Single,System.String&)
+IL_2d09: ldloc.s V_137
+IL_2d0b: brtrue.s IL_2d1c
+IL_2d0d: ldarg.0
+IL_2d0e: ldfld System.Boolean Terraria.Main::unityMouseOver
+IL_2d13: brfalse.s IL_2d1c
+IL_2d15: ldarg.0
+IL_2d16: ldc.i4.0
+IL_2d17: stfld System.Boolean Terraria.Main::unityMouseOver
+IL_2d1c: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_2d21: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_2d26: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_2d2b: ldc.i4.0
+IL_2d2c: ldsfld Microsoft.Xna.Framework.Graphics.BlendState Microsoft.Xna.Framework.Graphics.BlendState::AlphaBlend
+IL_2d31: ldsfld Microsoft.Xna.Framework.Graphics.SamplerState Terraria.Main::SamplerStateForCursor
+IL_2d36: ldsfld Microsoft.Xna.Framework.Graphics.DepthStencilState Microsoft.Xna.Framework.Graphics.DepthStencilState::None
+IL_2d3b: ldsfld Microsoft.Xna.Framework.Graphics.RasterizerState Microsoft.Xna.Framework.Graphics.RasterizerState::CullCounterClockwise
+IL_2d40: ldnull
+IL_2d41: call Microsoft.Xna.Framework.Matrix Terraria.Main::get_UIScaleMatrix()
+IL_2d46: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin(Microsoft.Xna.Framework.Graphics.SpriteSortMode,Microsoft.Xna.Framework.Graphics.BlendState,Microsoft.Xna.Framework.Graphics.SamplerState,Microsoft.Xna.Framework.Graphics.DepthStencilState,Microsoft.Xna.Framework.Graphics.RasterizerState,Microsoft.Xna.Framework.Graphics.Effect,Microsoft.Xna.Framework.Matrix)
+IL_2d4b: call System.Void Terraria.GameInput.PlayerInput::SetZoom_UI()
+IL_2d50: ldc.i4.s 10
+IL_2d52: stloc.s V_138
+IL_2d54: ldsfld System.Int32 Terraria.Main::screenHeight
+IL_2d59: ldc.i4.s 40
+IL_2d5b: sub
+IL_2d5c: stloc.s V_139
+IL_2d5e: ldsfld System.Boolean Terraria.Main::showFrameRate
+IL_2d63: brfalse.s IL_2d6c
+IL_2d65: ldloc.s V_139
+IL_2d67: ldc.i4.s 15
+IL_2d69: sub
+IL_2d6a: stloc.s V_139
+IL_2d6c: ldc.i4.0
+IL_2d6d: stloc.s V_140
+IL_2d6f: ldc.i4 130
+IL_2d74: stloc.s V_141
+IL_2d76: ldsfld System.Int32 Terraria.Main::mouseX
+IL_2d7b: ldloc.s V_138
+IL_2d7d: blt.s IL_2de7
+IL_2d7f: ldsfld System.Int32 Terraria.Main::mouseX
+IL_2d84: ldloc.s V_138
+IL_2d86: ldc.i4.s 32
+IL_2d88: add
+IL_2d89: bgt.s IL_2de7
+IL_2d8b: ldsfld System.Int32 Terraria.Main::mouseY
+IL_2d90: ldloc.s V_139
+IL_2d92: blt.s IL_2de7
+IL_2d94: ldsfld System.Int32 Terraria.Main::mouseY
+IL_2d99: ldloc.s V_139
+IL_2d9b: ldc.i4.s 30
+IL_2d9d: add
+IL_2d9e: bgt.s IL_2de7
+IL_2da0: ldc.i4 255
+IL_2da5: stloc.s V_141
+IL_2da7: ldloc.s V_140
+IL_2da9: ldc.i4.4
+IL_2daa: add
+IL_2dab: stloc.s V_140
+IL_2dad: ldsfld Terraria.Player[] Terraria.Main::player
+IL_2db2: ldsfld System.Int32 Terraria.Main::myPlayer
+IL_2db7: ldelem.ref
+IL_2db8: ldc.i4.1
+IL_2db9: stfld System.Boolean Terraria.Player::mouseInterface
+IL_2dbe: ldsfld System.Boolean Terraria.Main::mouseLeft
+IL_2dc3: brfalse.s IL_2de7
+IL_2dc5: ldsfld System.Boolean Terraria.Main::mouseLeftRelease
+IL_2dca: brfalse.s IL_2de7
+IL_2dcc: ldc.i4.s 10
+IL_2dce: ldc.i4.m1
+IL_2dcf: ldc.i4.m1
+IL_2dd0: ldc.i4.1
+IL_2dd1: ldc.r4 1
+IL_2dd6: ldc.r4 0
+IL_2ddb: call Microsoft.Xna.Framework.Audio.SoundEffectInstance Terraria.Audio.SoundEngine::PlaySound(System.Int32,System.Int32,System.Int32,System.Int32,System.Single,System.Single)
+IL_2de0: pop
+IL_2de1: ldc.i4.0
+IL_2de2: stsfld System.Boolean Terraria.Main::mapFullscreen
+IL_2de7: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_2dec: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::MapIcon
+IL_2df1: ldloc.s V_140
+IL_2df3: ldelem.ref
+IL_2df4: callvirt !0 ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>::get_Value()
+IL_2df9: ldloc.s V_138
+IL_2dfb: conv.r4
+IL_2dfc: ldloc.s V_139
+IL_2dfe: conv.r4
+IL_2dff: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_2e04: ldc.i4.0
+IL_2e05: ldc.i4.0
+IL_2e06: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::MapIcon
+IL_2e0b: ldloc.s V_140
+IL_2e0d: ldelem.ref
+IL_2e0e: call System.Int32 Terraria.Utils::Width(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_2e13: ldsfld ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>[] Terraria.GameContent.TextureAssets::MapIcon
+IL_2e18: ldloc.s V_140
+IL_2e1a: ldelem.ref
+IL_2e1b: call System.Int32 Terraria.Utils::Height(ReLogic.Content.Asset`1<Microsoft.Xna.Framework.Graphics.Texture2D>)
+IL_2e20: newobj System.Void Microsoft.Xna.Framework.Rectangle::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_2e25: newobj System.Void System.Nullable`1<Microsoft.Xna.Framework.Rectangle>::.ctor(!0)
+IL_2e2a: ldloc.s V_141
+IL_2e2c: ldloc.s V_141
+IL_2e2e: ldloc.s V_141
+IL_2e30: ldloc.s V_141
+IL_2e32: newobj System.Void Microsoft.Xna.Framework.Color::.ctor(System.Int32,System.Int32,System.Int32,System.Int32)
+IL_2e37: ldc.r4 0
+IL_2e3c: ldloca.s V_74
+IL_2e3e: initobj Microsoft.Xna.Framework.Vector2
+IL_2e44: ldloc.s V_74
+IL_2e46: ldc.r4 1
+IL_2e4b: ldc.i4.0
+IL_2e4c: ldc.r4 0
+IL_2e51: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Draw(Microsoft.Xna.Framework.Graphics.Texture2D,Microsoft.Xna.Framework.Vector2,System.Nullable`1<Microsoft.Xna.Framework.Rectangle>,Microsoft.Xna.Framework.Color,System.Single,Microsoft.Xna.Framework.Vector2,System.Single,Microsoft.Xna.Framework.Graphics.SpriteEffects,System.Single)
+IL_2e56: ldloca.s V_0
+IL_2e58: call System.Void Terraria.ModLoader.SystemLoader::PostDrawFullscreenMap(System.String&)
+IL_2e5d: ldc.i4.0
+IL_2e5e: call Microsoft.Xna.Framework.Vector2 Terraria.Main::DrawThickCursor(System.Boolean)
+IL_2e63: ldc.i4.0
+IL_2e64: call System.Void Terraria.Main::DrawCursor(Microsoft.Xna.Framework.Vector2,System.Boolean)
+IL_2e69: ldloc.s V_21
+IL_2e6b: stsfld System.Int32 Terraria.Main::mouseX
+IL_2e70: ldloc.s V_22
+IL_2e72: stsfld System.Int32 Terraria.Main::mouseY
+IL_2e77: ldc.r4 3
+IL_2e7c: stloc.s V_33
+IL_2e7e: ldloca.s V_33
+IL_2e80: ldsflda System.Single Terraria.Main::inventoryScale
+IL_2e85: call System.Void Terraria.Utils::Swap<System.Single>(T&,T&)
+IL_2e8a: ldloc.0
+IL_2e8b: ldstr ""
+IL_2e90: call System.Boolean System.String::op_Inequality(System.String,System.String)
+IL_2e95: brfalse.s IL_2ea5
+IL_2e97: ldarg.0
+IL_2e98: ldloc.0
+IL_2e99: ldc.i4.0
+IL_2e9a: ldc.i4.0
+IL_2e9b: ldc.i4.m1
+IL_2e9c: ldc.i4.m1
+IL_2e9d: ldc.i4.m1
+IL_2e9e: ldc.i4.m1
+IL_2e9f: ldc.i4.0
+IL_2ea0: call System.Void Terraria.Main::MouseText(System.String,System.Int32,System.Byte,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)
+IL_2ea5: ldloca.s V_33
+IL_2ea7: ldsflda System.Single Terraria.Main::inventoryScale
+IL_2eac: call System.Void Terraria.Utils::Swap<System.Single>(T&,T&)
+IL_2eb1: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_2eb6: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::End()
+IL_2ebb: ldloc.s V_14
+IL_2ebd: ldloc.s V_8
+IL_2ebf: bge.un.s IL_2ecc
+IL_2ec1: ldloc.1
+IL_2ec2: ldloc.s V_14
+IL_2ec4: ldloc.s V_8
+IL_2ec6: sub
+IL_2ec7: ldloc.s V_5
+IL_2ec9: mul
+IL_2eca: add
+IL_2ecb: stloc.1
+IL_2ecc: ldloc.s V_15
+IL_2ece: ldloc.s V_9
+IL_2ed0: bge.un.s IL_2edd
+IL_2ed2: ldloc.2
+IL_2ed3: ldloc.s V_15
+IL_2ed5: ldloc.s V_9
+IL_2ed7: sub
+IL_2ed8: ldloc.s V_5
+IL_2eda: mul
+IL_2edb: add
+IL_2edc: stloc.2
+IL_2edd: ldsfld System.Boolean Terraria.Main::mapFullscreen
+IL_2ee2: brfalse.s IL_2efe
+IL_2ee4: ldsfld System.Action`2<Microsoft.Xna.Framework.Vector2,System.Single> Terraria.Main::OnPostFullscreenMapDraw
+IL_2ee9: brfalse.s IL_2efe
+IL_2eeb: ldsfld System.Action`2<Microsoft.Xna.Framework.Vector2,System.Single> Terraria.Main::OnPostFullscreenMapDraw
+IL_2ef0: ldloc.1
+IL_2ef1: ldloc.2
+IL_2ef2: newobj System.Void Microsoft.Xna.Framework.Vector2::.ctor(System.Single,System.Single)
+IL_2ef7: ldloc.s V_5
+IL_2ef9: callvirt System.Void System.Action`2<Microsoft.Xna.Framework.Vector2,System.Single>::Invoke(!0,!1)
+IL_2efe: leave.s IL_2f07
+IL_2f00: call System.Void Terraria.TimeLogger::DrawException(System.Exception)
+IL_2f05: leave.s IL_2f07
+IL_2f07: ldsfld Microsoft.Xna.Framework.Graphics.SpriteBatch Terraria.Main::spriteBatch
+IL_2f0c: callvirt System.Void Microsoft.Xna.Framework.Graphics.SpriteBatch::Begin()
+IL_2f11: call System.Void Terraria.GameInput.PlayerInput::SetZoom_Unscaled()
+IL_2f16: ldc.i4.s 9
+IL_2f18: call System.Void Terraria.TimeLogger::DetailedDrawTime(System.Int32)
+IL_2f1d: ret

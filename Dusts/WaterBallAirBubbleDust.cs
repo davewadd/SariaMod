@@ -1,19 +1,19 @@
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ModLoader;
-using SariaMod.Items.Sapphire;
 
 namespace SariaMod.Dusts
 {
-    internal sealed class WaterBallAirBubbleDust : ModDust
+    internal class WaterBallAirBubbleDust : ModDust
     {
         public override string Texture => "SariaMod/Dusts/BubbleDust";
+        protected virtual float LiquidScaleDecay => 0.997f;
 
         public override void OnSpawn(Dust dust)
         {
             dust.velocity *= 0.2f;
             dust.noGravity = true;
-            dust.noLight = false;
+            dust.noLight = true;
 
             float sizeRoll = Main.rand.NextFloat();
             if (sizeRoll < 0.6f)
@@ -31,33 +31,33 @@ namespace SariaMod.Dusts
             dust.position += dust.velocity;
             dust.rotation += dust.velocity.X * 0.1f;
 
-            float lightStrength = dust.scale * 0.15f;
-            Lighting.AddLight(
-                dust.position,
-                0.1f * lightStrength,
-                0.2f * lightStrength,
-                0.4f * lightStrength);
-
             float radius = 4f * dust.scale;
             Vector2 topEdge = dust.position - new Vector2(0f, radius);
-            Rectangle bubbleHitbox = new Rectangle(
-                (int)(topEdge.X - 1f),
-                (int)(topEdge.Y - 1f),
-                2,
-                2);
-            bool inWaterBall = WaterBall.IsInsideAnyWaterBall(bubbleHitbox);
-            bool inTileLiquid = Collision.WetCollision(topEdge, 1, 1);
-            if (!inWaterBall && !inTileLiquid)
+            if (!Collision.WetCollision(topEdge, 1, 1))
             {
                 dust.active = false;
                 return false;
             }
 
-            dust.scale *= 0.997f;
+            dust.scale *= LiquidScaleDecay;
             if (dust.scale < 0.3f)
                 dust.active = false;
 
             return false;
+        }
+
+        public override Color? GetAlpha(Dust dust, Color lightColor)
+        {
+            int brightest = System.Math.Max(lightColor.R, System.Math.Max(lightColor.G, lightColor.B));
+            // A faint blue-gray floor keeps the bubble itself readable in
+            // darkness without adding light to the surrounding world.
+            float lift = 1f + 0.18f * (1f - brightest / 255f);
+            Color tint = new Color(
+                System.Math.Clamp((int)(lightColor.R * lift), 55, 255),
+                System.Math.Clamp((int)(lightColor.G * lift), 70, 255),
+                System.Math.Clamp((int)(lightColor.B * lift), 85, 255),
+                255);
+            return tint * MathHelper.Clamp(1f - dust.alpha / 255f, 0f, 1f);
         }
     }
 }

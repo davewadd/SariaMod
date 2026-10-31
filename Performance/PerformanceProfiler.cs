@@ -10,7 +10,7 @@ namespace SariaMod.Performance
     /// focused SariaMod hot paths. Measurement consists of two timestamp reads
     /// and fixed-array additions, with no hot-path heap allocation.
     /// </summary>
-    public static class PerformanceProfiler
+    public static partial class PerformanceProfiler
     {
         private const int HistoryLength = 600;
         private const int HitchPreFrames = 120;
@@ -116,6 +116,126 @@ namespace SariaMod.Performance
             "Tile heat field update",
             "Tile heat effects update",
             "Tile heat screen update",
+            "Heat visual cache (inclusive)",
+            "Heat artwork field",
+            "Heat artwork persistence",
+            "Heat hazard band build",
+            "Heat terrain draw (inclusive)",
+            "Heat terrain foundation submit",
+            "Heat native relief submit",
+            "Heat terrain batch flush",
+            "Heat hazard band draw (inclusive)",
+            "Heat hazard band batch flush",
+            "Heat vignette draw",
+            "Frost apply (inclusive)",
+            "Frost update (inclusive)",
+            "Frost visual cache (inclusive)",
+            "Frost wall cache",
+            "Frost terrain material cache",
+            "Frost mist cache",
+            "Frost lighting",
+            "Frost particle emission",
+            "Frost breath proximity",
+            "Frost terrain draw (inclusive)",
+            "Frost terrain batch flush",
+            "Frost native tile lighting",
+            "Frost mist draw",
+            "Frost screen update",
+            "Frost vignette draw",
+            "Thermal sprite coating CPU",
+            "Thermal coated batch flush (includes native)",
+            "NPC AI (inclusive, recording)",
+            "NPC vanilla AI (recording)",
+            "Projectile AI (inclusive, recording)",
+            "Projectile vanilla AI (recording)",
+            "NPC hit effects (inclusive, recording)",
+            "NPC death check (inclusive, recording)",
+            "Projectile kill (inclusive, recording)",
+            "SariaMod global NPC AI (recording)",
+            "SariaMod NPC hit effects (recording)",
+            "SariaMod NPC on-kill (recording)",
+            "Saria companion AI (inclusive)",
+            "SariaMod NPC sound playback (recording)",
+            "Saria follow trail (inclusive)",
+            "Saria follow route (inclusive)",
+            "Saria path search (inclusive)",
+            "Saria follow steering",
+            "Saria follow recovery",
+            "Saria follow water movement",
+            "Saria remote follow",
+            "Saria follow route validation",
+            "Locator visual update (inclusive)",
+            "Locator original effect update",
+            "Locator shimmer emission",
+            "Locator shimmer particle update",
+            "Locator visual draw (inclusive)",
+            "Locator original triangle draw",
+            "Locator diamond rings",
+            "Locator core and light",
+            "Locator tail draw (inclusive)",
+            "Locator tail geometry",
+            "Locator tail batch flush (shared)",
+            "Locator tail GPU submission",
+            "Locator tail batch restore",
+            "Locator tail lighting",
+            "Locator ring pattern update",
+            "Psychic body update",
+            "Psychic pellet group update",
+            "Psychic pellet flight update",
+            "Full drawing (inclusive)",
+            "Frame presentation and waits",
+            "Terrain drawing (inclusive)",
+            "Background drawing (inclusive)",
+            "Liquid drawing (inclusive)",
+            "NPC drawing (inclusive)",
+            "Projectile drawing (inclusive)",
+            "Player drawing (inclusive)",
+            "Dust and gore drawing",
+            "Interface drawing (inclusive)",
+            "Map preparation and drawing",
+            "Lighting preparation",
+            "Render target preparation",
+            "Camera and destination lighting",
+            "Asset transfer after drawing",
+            "Pellet separation scans",
+            "Pellet target searches",
+            "Pellet field searches",
+            "Lightning and triangle emission",
+            "Lightning and triangle update (includes lights)",
+            "Lightning and triangle sprite preparation",
+            "Lightning and triangle camera checks",
+            "Pellet batch assembly (flight and orbit)",
+            "Pellet heads",
+            "Pellet orbit visual update",
+            "Pellet orbit drawing (inclusive)",
+            "Pellet orbit GPU submission",
+            "Psychic guided triangles",
+            "Psychic sprite GPU submission",
+            "Pellet tail curve sampling",
+            "Pellet tail vertices and alpha hooks",
+            "Psychic hit visual update",
+            "Psychic hit visual drawing",
+            "Pellet startup sound",
+            "Pellet native damage checks",
+            "Field hit pellet spawning",
+            "Barrier reserve visual update",
+            "Barrier reserve drawing",
+            "Psychic field flare drawing",
+            "Psychic tile surface sampling",
+            "Psychic tile surface drawing",
+            "Psychic enemy field marks",
+            "Psychic enemy mark drawing",
+            "Psychic field crossing detection",
+            "Native tile drawing",
+            "Native wall drawing",
+            "Native foreground tile rebuild",
+            "Native background tile rebuild",
+            "Native wall rebuild",
+            "Psychic tile material preparation",
+            "Psychic tile foundation submission",
+            "Psychic tile relief submission",
+            "Psychic tile batch flush",
+            "Hookshot dash hitbox damage (native)",
         };
 
         private static readonly string[] CounterNames =
@@ -178,11 +298,124 @@ namespace SariaMod.Performance
             "Hookshot trail recovery successes/s",
             "Hookshot trail recovery failures/s",
             "Hookshot trail recovery samples/s",
-            "Hookshot last resolver"
+            "Hookshot last resolver",
+            "Heat visual cells",
+            "Heat artwork cells",
+            "Heat lingering artwork cells",
+            "Heat beam samples",
+            "Heat band sources",
+            "Heat band nodes",
+            "Heat band quads/s",
+            "Heat terrain quads/s",
+            "Frost active tiles",
+            "Frost active walls",
+            "Frost visible tiles",
+            "Frost visible walls",
+            "Frost geometry checks/s",
+            "Frost mist sources",
+            "Frost terrain quads/s",
+            "Frost mist sprites/s",
+            "Frost native tile tints/s",
+            "Frost edge light sources",
+            "Frost emitted particles/s",
+            "Thermal heat coats/s",
+            "Thermal frost coats/s",
+            "Thermal wall coats/s",
+            "Thermal coated flushes/s",
+            "Thermal coating cap skips/s",
+            "Thermal heat coating rollovers/s",
+            "Thermal frost coating rollovers/s",
+            "Sarias following",
+            "Follow trail dots",
+            "Follow path nodes",
+            "Follow teleport windups",
+            "Saria path searches/s",
+            "Saria failed paths/s",
+            "Saria path nodes visited/s",
+            "Saria path node limits/s",
+            "Saria unchanged failed paths reused/s",
+            "Manual locators",
+            "Saria locators",
+            "Loop locators",
+            "Locator loose shimmers",
+            "Locator draws/s",
+            "Locator tail vertices/s",
+            "Locator tail triangles/s",
+            "Locator tail batch flushes/s",
+            "Locator original triangles/s",
+            "Locator shimmers spawned/s",
+            "Locator shimmers rejected/s",
+            "Locator original dust spawned/s",
+            "Locator original dust rejected/s",
+            "Locator ring shimmers",
+            "Psychic pellets created/s",
+            "Psychic pellets released/s",
+            "Psychic regroup events/s",
+            "Psychic pellets recovered/s",
+            "Psychic bodies",
+            "Psychic pellet groups",
+            "Locator pellets",
+            "Stored psychic pellets",
+            "Shape dust slots",
+            "Shape points",
+            "Lightning bolts",
+            "Triangle shapes",
+            "Flight pellets",
+            "Orbit pellets",
+            "Psychic hit visuals",
+            "Shape point updates/s",
+            "Shape sprites submitted/s",
+            "Shape lights/s",
+            "Pellet heads/s",
+            "Flight batches/s",
+            "Orbit batches/s",
+            "Tail alpha calls/s",
+            "Separation scans/s",
+            "Target searches/s",
+            "Field searches/s",
+            "Pellet lightning suppressed/s",
+            "Pellet triangles suppressed/s",
+            "Visible pellets (visual budget)",
+            "Field pellet spawn attempts/s",
+            "Field pellet attempts without a slot/s",
+            "Barrier reserve visuals",
+            "Visible reserve trails",
+            "Visible reserve heads",
+            "Reserve trail samples",
+            "Reserve geometry submissions",
+            "Offscreen reserve segments skipped",
+            "Active psychic fields",
+            "Moving psychic fields",
+            "Opening psychic fields",
+            "Closing psychic fields",
+            "Field zoom (per thousand)",
+            "Field animation clock (milliseconds)",
+            "Field camera X",
+            "Field camera Y",
+            "Active Sarias",
+            "Other projectiles (excluding Sarias and fields)",
+            "Entity sample update tick",
+            "Psychic tile candidates per update",
+            "Psychic tile surface samples",
+            "Psychic tile quads per draw",
+            "Psychic impact carriers",
+            "Admitted psychic impact animations",
+            "Damaging psychic small projectiles",
+            "Water summon cores",
+            "Water summon fields",
+            "Rova centers",
+            "DEBUG mode (1 ON, 0 OFF)",
+            "Hookshot dash hits",
+            "Hookshot dash kills",
+            "GPU 3D use, this game (%)",
+            "GPU 3D use, all apps on this graphics card (%)",
+            "GPU dedicated memory, this game (MB)",
+            "Swarm pellets",
         };
 
         private static bool _initialized;
         private static bool _enabled = true;
+        private static bool _updateCategoriesDirty;
         private static int _updateHead;
         private static int _updateHistoryCount;
         private static int _renderHead;
@@ -230,7 +463,13 @@ namespace SariaMod.Performance
         public static bool Enabled
         {
             get => _enabled;
-            set => _enabled = value;
+            set
+            {
+                if (_enabled == value) return;
+                _enabled = value;
+                if (_initialized) Reset();
+                else PerformanceFrameDiagnostics.Reset();
+            }
         }
 
         public static bool IsCaptureEnabled => PerformanceTelemetryWriter.IsRecording;
@@ -238,8 +477,27 @@ namespace SariaMod.Performance
         public static string SessionRecordingPath => PerformanceTelemetryWriter.SessionLogPath;
         public static string SpikeRecordingPath => PerformanceTelemetryWriter.SpikeLogPath;
 
+        internal static long CurrentUpdateSequence => _updateSequence + (_updateStartTimestamp != 0L ? 1L : 0L);
+
+        internal static long GetUpdateCategoryTicks(PerformanceCategory category)
+        {
+            return CurrentUpdateCategoryTicks[(int)category];
+        }
+
+        internal static bool IsMeasurementCurrent(long timestamp)
+        {
+            return _initialized && _enabled && timestamp >= _measurementEpochStartTimestamp;
+        }
+
+        internal static void CopyUpdateCategoryTicks(long[] destination)
+        {
+            Array.Copy(CurrentUpdateCategoryTicks, destination, CategoryCount);
+        }
+
         internal static void Initialize()
         {
+            if (CategoryNames.Length != CategoryCount || CounterNames.Length != CounterCount)
+                throw new InvalidOperationException("Performance names must match their enum slots.");
             if (CategoryDomains.Length != CategoryCount)
                 throw new InvalidOperationException("Every performance category must have one timing domain.");
 
@@ -255,6 +513,7 @@ namespace SariaMod.Performance
 
         internal static void Shutdown()
         {
+            PerformanceSlowdownCapture.EndWorld();
             if (_activeHitch != null)
                 FinishHitchCapture();
             _initialized = false;
@@ -307,6 +566,7 @@ namespace SariaMod.Performance
             {
                 CurrentUpdateCategoryTicks[index] += elapsed;
                 CurrentUpdateCategoryCalls[index]++;
+                _updateCategoriesDirty = true;
             }
         }
 
@@ -386,8 +646,13 @@ namespace SariaMod.Performance
             if (_activeHitch != null)
                 FinishHitchCapture();
 
+            PerformanceFrameDiagnostics.Reset();
+            _lastSpikeSummary = string.Empty;
+            _lastSpikeNextCheck = string.Empty;
+
             Array.Clear(CurrentUpdateCategoryTicks, 0, CurrentUpdateCategoryTicks.Length);
             Array.Clear(CurrentUpdateCategoryCalls, 0, CurrentUpdateCategoryCalls.Length);
+            _updateCategoriesDirty = false;
             Array.Clear(CurrentRenderCategoryTicks, 0, CurrentRenderCategoryTicks.Length);
             Array.Clear(CurrentRenderCategoryCalls, 0, CurrentRenderCategoryCalls.Length);
             Array.Clear(CurrentCategoryDepth, 0, CurrentCategoryDepth.Length);
@@ -515,6 +780,7 @@ namespace SariaMod.Performance
                 CurrentUpdateCategoryTicks[category] = 0L;
                 CurrentUpdateCategoryCalls[category] = 0;
             }
+            _updateCategoriesDirty = false;
 
             _updateHead = (_updateHead + 1) % HistoryLength;
             if (_updateHistoryCount < HistoryLength)
@@ -551,6 +817,25 @@ namespace SariaMod.Performance
             PublishSnapshot(false);
         }
 
+        internal static void DiscardUpdate()
+        {
+            _updateStartTimestamp = 0L;
+            // The frame limiter usually returns without any instrumented work.
+            // Do not walk category arrays, advance histories or publish snapshots
+            // for those hundreds of thousands of polling calls per second.
+            if (!_updateCategoriesDirty)
+                return;
+
+            for (int category = 0; category < CategoryCount; category++)
+            {
+                if (CategoryDomains[category] != CategoryDomain.Update)
+                    continue;
+                CurrentUpdateCategoryTicks[category] = 0L;
+                CurrentUpdateCategoryCalls[category] = 0;
+            }
+            _updateCategoriesDirty = false;
+        }
+
         internal static void RecordFrame()
         {
             if (!_initialized || !_enabled)
@@ -561,6 +846,7 @@ namespace SariaMod.Performance
             if (_lastFrameTimestamp == 0L)
             {
                 _lastFrameTimestamp = now;
+                PerformanceFrameDiagnostics.Take(0, 0, false);
                 ClearPendingFrameUpdateLink();
                 UpdateRatesIfDue(now);
                 PublishSnapshot(false);
@@ -569,7 +855,7 @@ namespace SariaMod.Performance
 
             double frameMilliseconds = (now - _lastFrameTimestamp) * TimestampToMilliseconds;
             _lastFrameTimestamp = now;
-            if (frameMilliseconds < 0d || frameMilliseconds > 60000d)
+            if (frameMilliseconds < 0d)
             {
                 ClearPendingFrameUpdateLink();
                 UpdateRatesIfDue(now);
@@ -602,9 +888,13 @@ namespace SariaMod.Performance
             if (!_initialized || !_enabled)
                 return;
 
+            long now = Stopwatch.GetTimestamp();
+            double frameMilliseconds = _lastFrameTimestamp == 0L ? _lastUpdateMilliseconds
+                : (now - _lastFrameTimestamp) * TimestampToMilliseconds;
+            _lastFrameTimestamp = now;
             bool hasFreshUpdate = _pendingFrameUpdateCount > 0;
             RecordFrameSample(
-                _lastUpdateMilliseconds,
+                frameMilliseconds,
                 hasFreshUpdate ? _pendingFrameUpdateMilliseconds : 0d,
                 false,
                 -1,
@@ -662,7 +952,12 @@ namespace SariaMod.Performance
                 linkedUpdateUtc,
                 updateAgeMilliseconds,
                 hasFreshUpdate,
-                linkedUpdateCount);
+                linkedUpdateCount)
+            {
+                Diagnostics = PerformanceFrameDiagnostics.Take(frameMilliseconds, updateMilliseconds, !countFrameRate),
+                PsychicDebug = global::SariaMod.Diagnostics.PsychicPelletFastMode.Enabled
+            };
+            SetCounter(PerformanceCounter.PsychicDebugMode, sample.PsychicDebug ? 1L : 0L);
             int frameIndex = _frameHead;
             FrameHistory[frameIndex] = frameMilliseconds;
             FrameSamples[frameIndex] = sample;
@@ -696,10 +991,16 @@ namespace SariaMod.Performance
             if (countFrameRate)
                 _framesSinceRate++;
 
-            bool hitch = frameMilliseconds >= HitchThresholdMilliseconds
-                || _pendingUpdateHitchMilliseconds >= HitchThresholdMilliseconds;
+            PerformanceSlowdownReason automaticReason = PerformanceSlowdownCapture.Evaluate(
+                Stopwatch.GetTimestamp(), frameMilliseconds, _pendingUpdateHitchMilliseconds,
+                linkedUpdateCount, Terraria.Main.gameMenu && !Terraria.Main.dedServ,
+                Terraria.Main.gamePaused, Terraria.Main.dedServ);
+            bool hitch = automaticReason != PerformanceSlowdownReason.None
+                || (PerformanceTelemetryWriter.IsRecording
+                    && (frameMilliseconds >= HitchThresholdMilliseconds
+                        || _pendingUpdateHitchMilliseconds >= HitchThresholdMilliseconds));
             if (_activeHitch == null && hitch)
-                StartHitchCapture();
+                StartHitchCapture(automaticReason);
             else if (_activeHitch != null)
                 _activeHitch.AddPostFrame(
                     sample,
@@ -729,21 +1030,23 @@ namespace SariaMod.Performance
                 PendingUpdateCategoryTicks.Length);
         }
 
-        private static void StartHitchCapture()
+        private static void StartHitchCapture(PerformanceSlowdownReason automaticReason)
         {
             ActiveHitchCapture capture = new ActiveHitchCapture(
                 HitchPreFrames + HitchPostFrames,
-                PerformanceTelemetryWriter.IsRecording);
+                PerformanceTelemetryWriter.IsRecording || automaticReason != PerformanceSlowdownReason.None,
+                automaticReason);
             int available = Math.Min(HitchPreFrames, _frameHistoryCount);
             int start = (_frameHead - available + HistoryLength) % HistoryLength;
             for (int index = 0; index < available; index++)
             {
                 int sourceIndex = (start + index) % HistoryLength;
                 PerformanceFrameSample sample = FrameSamples[sourceIndex];
-                bool slow =
-                    sample.FrameMilliseconds >= HitchThresholdMilliseconds
-                    || FrameMaximumUpdateMilliseconds[sourceIndex]
-                        >= HitchThresholdMilliseconds;
+                bool slow = automaticReason == PerformanceSlowdownReason.None
+                    ? sample.FrameMilliseconds >= HitchThresholdMilliseconds
+                        || FrameMaximumUpdateMilliseconds[sourceIndex] >= HitchThresholdMilliseconds
+                    : sample.FrameMilliseconds >= PerformanceSlowdownCapture.LongFrameMilliseconds
+                        || FrameMaximumUpdateMilliseconds[sourceIndex] > 1000d / PerformanceSlowdownCapture.MinimumRate;
                 capture.AddPreFrame(
                     sample,
                     FrameCategoryTickHistory,
@@ -777,8 +1080,11 @@ namespace SariaMod.Performance
                 return;
 
             _lastHitchMilliseconds = Math.Max(capture.MaximumFrameMilliseconds, capture.MaximumUpdateMilliseconds);
+            capture.Assessment = AssessHitch(capture);
+            _lastSpikeSummary = capture.Assessment.Summary;
+            _lastSpikeNextCheck = capture.Assessment.NextCheck;
             if (capture.WriteEnabledAtTrigger
-                && PerformanceTelemetryWriter.EnqueueSpike(BuildHitchJson(capture), true))
+                && PerformanceTelemetryWriter.EnqueueSpike(() => BuildHitchJson(capture)))
             {
                 _lastCapturePath = PerformanceTelemetryWriter.SpikeLogPath;
             }
@@ -998,7 +1304,45 @@ namespace SariaMod.Performance
                 || counter == PerformanceCounter.HookshotTrailRecoveryAttempts
                 || counter == PerformanceCounter.HookshotTrailRecoverySuccesses
                 || counter == PerformanceCounter.HookshotTrailRecoveryFailures
-                || counter == PerformanceCounter.HookshotTrailRecoverySamples;
+                || counter == PerformanceCounter.HookshotTrailRecoverySamples
+                || counter == PerformanceCounter.HeatBandDraws
+                || counter == PerformanceCounter.HeatTerrainDraws
+                || counter == PerformanceCounter.FrostGeometryChecks
+                || counter == PerformanceCounter.FrostMaterialDraws
+                || counter == PerformanceCounter.FrostMistDraws
+                || counter == PerformanceCounter.FrostNativeTints
+                || counter == PerformanceCounter.FrostParticleSpawns
+                || counter == PerformanceCounter.ThermalHeatCoats
+                || counter == PerformanceCounter.ThermalFrostCoats
+                || counter == PerformanceCounter.ThermalWallCoats
+                || counter == PerformanceCounter.ThermalCoatingFlushes
+                || counter == PerformanceCounter.ThermalCoatingCapSkips
+                || counter == PerformanceCounter.ThermalHeatCoatingRollovers
+                || counter == PerformanceCounter.ThermalFrostCoatingRollovers
+                || counter == PerformanceCounter.SariaPathSearches
+                || counter == PerformanceCounter.SariaPathFailures
+                || counter == PerformanceCounter.SariaPathExpandedNodes
+                || counter == PerformanceCounter.SariaPathNodeLimits
+                || counter == PerformanceCounter.SariaPathCacheHits
+                || counter == PerformanceCounter.LocatorDraws
+                || counter == PerformanceCounter.LocatorTrailVertices
+                || counter == PerformanceCounter.LocatorTrailPrimitives
+                || counter == PerformanceCounter.LocatorTrailFlushes
+                || counter == PerformanceCounter.LocatorTrianglesDrawn
+                || counter == PerformanceCounter.LocatorShimmersSpawned
+                || counter == PerformanceCounter.LocatorShimmersRejected
+                || counter == PerformanceCounter.LocatorOriginalDustSpawned
+                || counter == PerformanceCounter.LocatorOriginalDustRejected
+                || counter == PerformanceCounter.PsychicPelletsCreated
+                || counter == PerformanceCounter.PsychicPelletsReleased
+                || counter == PerformanceCounter.PsychicRegroups
+                || counter == PerformanceCounter.PsychicPelletsRecovered
+                || counter == PerformanceCounter.FieldPelletSpawnAttempts
+                || counter == PerformanceCounter.FieldPelletSentinelSpawns
+                || counter == PerformanceCounter.HookshotDashHits
+                || counter == PerformanceCounter.HookshotDashKills
+                || (counter >= PerformanceCounter.LocatorShapePointsUpdated
+                    && counter <= PerformanceCounter.LocatorPelletTrianglesSuppressed);
         }
 
         private static string BuildHitchJson(ActiveHitchCapture capture)
@@ -1006,6 +1350,40 @@ namespace SariaMod.Performance
             StringBuilder builder = new StringBuilder(65536);
             builder.Append('{');
             builder.Append("\"utc\":\"").Append(capture.TriggerUtc.ToString("O", CultureInfo.InvariantCulture)).Append('\"');
+            builder.Append(",\"loadedModuleId\":\"").Append(typeof(PerformanceProfiler).Assembly.ManifestModule.ModuleVersionId).Append('\"');
+            builder.Append(",\"alphaCompatibility\":").Append(System.Text.Json.JsonSerializer.Serialize(
+                Diagnostics.LocatorAlphaCompatibilityDiagnostics.CaptureState()));
+            builder.Append(",\"pelletSoundPlayback\":").Append(System.Text.Json.JsonSerializer.Serialize(
+                Diagnostics.LocatorPelletSoundDiagnostics.CaptureState()));
+            builder.Append(",\"pelletVanillaAI\":").Append(System.Text.Json.JsonSerializer.Serialize(
+                Diagnostics.LocatorPelletVanillaAIDiagnostics.CaptureState()));
+            builder.Append(",\"pelletCollision\":").Append(System.Text.Json.JsonSerializer.Serialize(
+                Diagnostics.LocatorPelletCombatDiagnostics.CaptureState()));
+            builder.Append(",\"pelletDefaults\":").Append(System.Text.Json.JsonSerializer.Serialize(
+                Diagnostics.LocatorPelletCombatDiagnostics.CaptureDefaults()));
+            // DEBUG left-click switch when the capture was written; each frame
+            // below also carries its own "debug" value, since it can change mid-window.
+            builder.Append(",\"debugAtWrite\":\"").Append(global::SariaMod.Diagnostics.PsychicPelletFastMode.Enabled ? "ON" : "OFF").Append('\"');
+            builder.Append(",\"schemaVersion\":2,\"assessment\":")
+                .Append(System.Text.Json.JsonSerializer.Serialize(capture.Assessment ?? AssessHitch(capture), FrameJsonOptions));
+            builder.Append(",\"automatic\":").Append(capture.AutomaticReason != PerformanceSlowdownReason.None ? "true" : "false");
+            builder.Append(",\"trigger\":\"").Append(capture.AutomaticReason).Append('\"');
+            builder.Append(",\"startupGraceSeconds\":15,\"longFrameThresholdMs\":20,\"minimumRate\":58");
+            PerformanceSnapshot context = capture.Context;
+            builder.Append(",\"followAtTrigger\":").Append(System.Text.Json.JsonSerializer.Serialize(capture.FollowStates));
+            builder.Append(",\"locatorAtTrigger\":").Append(System.Text.Json.JsonSerializer.Serialize(capture.LocatorState));
+            builder.Append(",\"context\":").Append(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                utc = context.UtcTime,
+                fps = context.FramesPerSecond,
+                ups = context.UpdatesPerSecond,
+                allocatedBytesPerSecond = context.AllocatedBytesPerSecond,
+                managedMemoryBytes = context.ManagedMemoryBytes,
+                gc0 = context.GenerationZeroCollections,
+                gc1 = context.GenerationOneCollections,
+                gc2 = context.GenerationTwoCollections,
+                counters = context.Counters
+            }));
             builder.Append(",\"maximumFrameMs\":").Append(capture.MaximumFrameMilliseconds.ToString("0.###", CultureInfo.InvariantCulture));
             builder.Append(",\"maximumUpdateMs\":").Append(capture.MaximumUpdateMilliseconds.ToString("0.###", CultureInfo.InvariantCulture));
             builder.Append(",\"slowSamples\":").Append(capture.SlowSamples.ToString(CultureInfo.InvariantCulture));
@@ -1035,6 +1413,8 @@ namespace SariaMod.Performance
                 builder.Append(",\"updateAgeMs\":").Append(sample.UpdateAgeMilliseconds.ToString("0.###", CultureInfo.InvariantCulture));
                 builder.Append(",\"updateFresh\":").Append(sample.HasFreshUpdate ? "true" : "false");
                 builder.Append(",\"linkedUpdateCount\":").Append(sample.LinkedUpdateCount.ToString(CultureInfo.InvariantCulture));
+                builder.Append(",\"debug\":\"").Append(sample.PsychicDebug ? "ON" : "OFF").Append('\"');
+                builder.Append(",\"frameContext\":").Append(System.Text.Json.JsonSerializer.Serialize(sample.Diagnostics, FrameContextJsonOptions));
                 builder.Append(",\"categoryMs\":");
                 AppendCategoryArray(
                     builder,
@@ -1059,6 +1439,8 @@ namespace SariaMod.Performance
                 builder.Append(",\"updateAgeMs\":").Append(maximumFrame.UpdateAgeMilliseconds.ToString("0.###", CultureInfo.InvariantCulture));
                 builder.Append(",\"updateFresh\":").Append(maximumFrame.HasFreshUpdate ? "true" : "false");
                 builder.Append(",\"linkedUpdateCount\":").Append(maximumFrame.LinkedUpdateCount.ToString(CultureInfo.InvariantCulture));
+                builder.Append(",\"debug\":\"").Append(maximumFrame.PsychicDebug ? "ON" : "OFF").Append('\"');
+                builder.Append(",\"frameContext\":").Append(System.Text.Json.JsonSerializer.Serialize(maximumFrame.Diagnostics, FrameContextJsonOptions));
                 builder.Append(",\"categories\":");
                 AppendCategoryObject(builder, capture.MaximumFrameCategoryTicks);
                 builder.Append('}');
@@ -1176,7 +1558,65 @@ namespace SariaMod.Performance
                 PerformanceCategory.TileHeatVisualStatesUpdate,
                 PerformanceCategory.TileHeatFieldUpdate,
                 PerformanceCategory.TileHeatEffectsUpdate,
-                PerformanceCategory.TileHeatScreenUpdate);
+                PerformanceCategory.TileHeatScreenUpdate,
+                PerformanceCategory.HeatVisualCache,
+                PerformanceCategory.HeatArtworkBuild,
+                PerformanceCategory.HeatArtworkPersistence,
+                PerformanceCategory.HeatHazardBandBuild,
+                PerformanceCategory.FrostApply,
+                PerformanceCategory.FrostUpdate,
+                PerformanceCategory.FrostVisualCache,
+                PerformanceCategory.FrostWallCache,
+                PerformanceCategory.FrostMaterialCache,
+                PerformanceCategory.FrostMistCache,
+                PerformanceCategory.FrostLighting,
+                PerformanceCategory.FrostParticles,
+                PerformanceCategory.FrostBreath,
+                PerformanceCategory.FrostScreenUpdate,
+                PerformanceCategory.NpcAI,
+                PerformanceCategory.NpcVanillaAI,
+                PerformanceCategory.ProjectileAI,
+                PerformanceCategory.ProjectileVanillaAI,
+                PerformanceCategory.NpcHitEffect,
+                PerformanceCategory.NpcDeathCheck,
+                PerformanceCategory.ProjectileKill,
+                PerformanceCategory.SariaNpcAI,
+                PerformanceCategory.SariaNpcHitEffect,
+                PerformanceCategory.SariaNpcKill,
+                PerformanceCategory.SariaAI,
+                PerformanceCategory.SariaSound,
+                PerformanceCategory.SariaFollowTrail,
+                PerformanceCategory.SariaFollowRoute,
+                PerformanceCategory.SariaPathfinding,
+                PerformanceCategory.SariaFollowSteering,
+                PerformanceCategory.SariaFollowRecovery,
+                PerformanceCategory.SariaFollowSurfaces,
+                PerformanceCategory.SariaFollowRemote,
+                PerformanceCategory.SariaFollowValidation,
+                PerformanceCategory.LocatorVisualUpdate,
+                PerformanceCategory.LocatorOriginalEffects,
+                PerformanceCategory.LocatorShimmerEmission,
+                PerformanceCategory.LocatorShimmerUpdate,
+                PerformanceCategory.LocatorRingUpdate,
+                PerformanceCategory.PsychicBodyUpdate,
+                PerformanceCategory.PsychicGroupUpdate,
+                PerformanceCategory.PsychicPelletUpdate,
+                PerformanceCategory.LocatorPelletSeparation,
+                PerformanceCategory.LocatorPelletTargeting,
+                PerformanceCategory.LocatorPelletFieldSearch,
+                PerformanceCategory.LocatorShapeSpawn,
+                PerformanceCategory.LocatorShapeUpdate,
+                PerformanceCategory.LocatorOrbitUpdate,
+                PerformanceCategory.PsychicGuidedDustUpdate,
+                PerformanceCategory.PsychicHitVisualUpdate,
+                PerformanceCategory.LocatorPelletStartupSound,
+                PerformanceCategory.LocatorPelletDamage,
+                PerformanceCategory.FieldPelletSpawn,
+                PerformanceCategory.HookshotDashDamage,
+                PerformanceCategory.PsychicReserveUpdate,
+                PerformanceCategory.PsychicTileUpdate,
+                PerformanceCategory.PsychicFieldEnemyMarks,
+                PerformanceCategory.PsychicFieldCrossings);
             AssignCategoryDomain(
                 domains,
                 CategoryDomain.Render,
@@ -1196,7 +1636,69 @@ namespace SariaMod.Performance
                 PerformanceCategory.TileHeatAlphaSubmit,
                 PerformanceCategory.TileHeatAlphaEnd,
                 PerformanceCategory.TileHeatAdditiveSubmit,
-                PerformanceCategory.TileHeatAdditiveEnd);
+                PerformanceCategory.TileHeatAdditiveEnd,
+                PerformanceCategory.HeatTerrainDraw,
+                PerformanceCategory.HeatTerrainFoundation,
+                PerformanceCategory.HeatTerrainRelief,
+                PerformanceCategory.HeatTerrainFlush,
+                PerformanceCategory.HeatHazardBandDraw,
+                PerformanceCategory.HeatHazardBandFlush,
+                PerformanceCategory.HeatVignetteDraw,
+                PerformanceCategory.FrostMaterialDraw,
+                PerformanceCategory.FrostMaterialFlush,
+                PerformanceCategory.FrostNativeLighting,
+                PerformanceCategory.TerrainTileDraw,
+                PerformanceCategory.TerrainWallDraw,
+                PerformanceCategory.TerrainTileRebuild,
+                PerformanceCategory.TerrainBackTileRebuild,
+                PerformanceCategory.TerrainWallRebuild,
+                PerformanceCategory.PsychicTilePrepare,
+                PerformanceCategory.PsychicTileFoundation,
+                PerformanceCategory.PsychicTileRelief,
+                PerformanceCategory.PsychicTileFlush,
+                PerformanceCategory.FrostMistDraw,
+                PerformanceCategory.FrostVignetteDraw,
+                PerformanceCategory.ThermalSpriteCoating,
+                PerformanceCategory.ThermalSpriteFlush,
+                PerformanceCategory.LocatorVisualDraw,
+                PerformanceCategory.LocatorTriangleDraw,
+                PerformanceCategory.LocatorRingDraw,
+                PerformanceCategory.LocatorCoreDraw,
+                PerformanceCategory.LocatorTrailDraw,
+                PerformanceCategory.LocatorTrailBuild,
+                PerformanceCategory.LocatorTrailFlush,
+                PerformanceCategory.LocatorTrailSubmit,
+                PerformanceCategory.LocatorTrailRestore,
+                PerformanceCategory.LocatorTrailLighting,
+                PerformanceCategory.FullDraw,
+                PerformanceCategory.FramePresentation,
+                PerformanceCategory.DrawTerrain,
+                PerformanceCategory.DrawBackground,
+                PerformanceCategory.DrawLiquids,
+                PerformanceCategory.DrawNpcs,
+                PerformanceCategory.DrawProjectiles,
+                PerformanceCategory.DrawPlayers,
+                PerformanceCategory.DrawParticles,
+                PerformanceCategory.DrawInterface,
+                PerformanceCategory.DrawMap,
+                PerformanceCategory.DrawLighting,
+                PerformanceCategory.DrawRenderTargets,
+                PerformanceCategory.DrawCamera,
+                PerformanceCategory.DrawAssetTransfer,
+                PerformanceCategory.LocatorShapeDraw,
+                PerformanceCategory.LocatorShapeVisibility,
+                PerformanceCategory.LocatorFlightGeometry,
+                PerformanceCategory.LocatorHeadDraw,
+                PerformanceCategory.LocatorOrbitDraw,
+                PerformanceCategory.LocatorOrbitSubmit,
+                PerformanceCategory.PsychicSpriteSubmit,
+                PerformanceCategory.LocatorTrailSampling,
+                PerformanceCategory.LocatorTrailVertices,
+                PerformanceCategory.PsychicHitVisualDraw,
+                PerformanceCategory.PsychicReserveDraw,
+                PerformanceCategory.PsychicFieldDraw,
+                PerformanceCategory.PsychicTileDraw,
+                PerformanceCategory.PsychicFieldEnemyDraw);
 
             for (int category = 0; category < domains.Length; category++)
             {
@@ -1249,7 +1751,7 @@ namespace SariaMod.Performance
 
         private sealed class ActiveHitchCapture
         {
-            public ActiveHitchCapture(int capacity, bool writeEnabledAtTrigger)
+            public ActiveHitchCapture(int capacity, bool writeEnabledAtTrigger, PerformanceSlowdownReason automaticReason)
             {
                 Samples = new PerformanceFrameSample[capacity];
                 SampleCategoryTicks = new long[capacity * CategoryCount];
@@ -1257,11 +1759,24 @@ namespace SariaMod.Performance
                 MaximumUpdateCategoryTicks = new long[CategoryCount];
                 TriggerUtc = DateTime.UtcNow;
                 WriteEnabledAtTrigger = writeEnabledAtTrigger;
+                AutomaticReason = automaticReason;
+                Context = _latestSnapshot;
+                FollowStates = SariaFollowPerformanceDiagnostics.CaptureStates();
+                LocatorState = Diagnostics.LocatorVisualDiagnostics.CaptureState();
+                CoverageNote = PerformanceFrameHooks.CoverageNote;
+                Headless = Terraria.Main.dedServ;
                 RemainingPostFrames = HitchPostFrames;
             }
 
             public DateTime TriggerUtc { get; }
             public bool WriteEnabledAtTrigger { get; }
+            public PerformanceSlowdownReason AutomaticReason { get; }
+            public PerformanceSnapshot Context { get; }
+            public string CoverageNote { get; }
+            public bool Headless { get; }
+            public PerformanceSpikeAssessment Assessment { get; set; }
+            public SariaFollowPerformanceEntry[] FollowStates { get; }
+            public Diagnostics.LocatorPerformanceState LocatorState { get; }
             public PerformanceFrameSample[] Samples { get; }
             public long[] SampleCategoryTicks { get; }
             public long[] MaximumFrameCategoryTicks { get; }

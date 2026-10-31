@@ -1,0 +1,52 @@
+Fire meteor contact, sound, knockback and processing, October 19, 2026
+
+Scope: Eruption and Rova falling meteors, radial fire-blast knockback, forward
+Rova impact knockback, and avoidable processing. No asset, particle-count,
+damage, trajectory, animation, sound clip, pitch or volume changes.
+
+Meteor contact must use damage eligibility rather than homing eligibility.
+FlameMeteorMotion previously rejected damageable NPCs that CanBeChasedBy would
+not select. The descending contact sweep now includes those enemies. Existing
+water extinguishing, ascent behavior and tile handling remain in place.
+A conservative bounding rectangle rejects distant NPCs before the exact swept
+collision check. Zero-length water sweeps no longer sample the same place twice.
+
+Fire sound styles allow overlapping instances. Terraria compares sound paths,
+so changing Identifier alone cannot protect one meteor from another explosion
+using the same clip. Participating normal and deep fire explosion styles share
+the overlap setting. Explosion2/3 server AI no longer duplicates the owner's
+sound event; the existing sound relay still broadcasts it once.
+
+FireBlastKnockback redirects the actual native hit impulse, preserving native
+strength, resistance, critical scaling and the NPC's prior motion. Fire blasts
+push away from their center. The Rova pulse and its Explosion3 use the beam
+direction. Terraria sends its native strike before OnHitNPC, so packet 27 sends
+the owner correction to the server, validates source/contact, prevents duplicate
+application, and uses native NPC synchronization. It does not apply damage.
+
+Rova's fixed extension and angular schedules are computed once. Distance queries
+use binary search. The impact pulse caches its validated parent projectile slot.
+Exact original floating-point results are retained across 8,201 tested distances.
+
+Validation:
+- Staged mod build succeeded, 0 errors and 116 existing warnings.
+- Eruption runtime harness: 263 checks, including actual native knockback,
+  airborne contact for both meteor types, packet validation, independent sound
+  settings, and smoke rendering through FNA.
+- Rova core visual harness: 407 checks, including existing particles, layering,
+  impact behavior, water, and combined beam rendering.
+- Rova targeting runtime harness: 199 checks, including committed charges and
+  exact schedule equivalence.
+- Swept contact parity: 24,000 candidate comparisons.
+- 200 distant active NPCs: contact CPU 0.014543 ms to 0.002950 ms per query.
+- Beam travel query CPU: 0.001011 ms to 0.000016 ms per query.
+These are focused benchmarks, not claims about whole-game FPS.
+Live gameplay, audible playback, and a connected multiplayer session were not
+observed. Packet/native-hit paths were exercised in the runtime harness instead.
+
+Installed the tested package and verified SHA256:
+A6D2861E1D5ABC04EF9BF29ADC365FD112AFE564544FB3A4E248FC4B5E551075
+This package also includes the previous committed-charge fix. The previous mod
+package is backed up under Performance/Temporary/Builds/FireMeteorImpact/.
+Test images were removed after verification. Logs and source baselines remain
+under Performance/Temporary for follow-up on this update.

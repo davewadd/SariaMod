@@ -27,6 +27,7 @@ namespace SariaMod.Items.Sapphire
             base.DisplayName.SetDefault("Saria");
             ProjectileID.Sets.TrailCacheLength[base.Projectile.type] = 6;
             ProjectileID.Sets.TrailingMode[base.Projectile.type] = 0;
+            ProjectileID.Sets.NoLiquidDistortion[Type] = true;
         }
         public override void SetDefaults()
         {
@@ -52,9 +53,6 @@ namespace SariaMod.Items.Sapphire
         }
         public override void AI()
         {
-            // Prevent water ripple effects
-            Projectile.wet = false;
-            
             Player player = Main.player[base.Projectile.owner];
             Player player2 = Main.LocalPlayer;
             FairyPlayer modPlayer = player.Fairy();

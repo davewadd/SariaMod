@@ -24,11 +24,15 @@ namespace SariaMod.Netcode
             DerpyRodAIMode aiMode,
             DerpyRodCondition condition,
             int durationSeconds,
-            int healthPercent)
+            int healthPercent,
+            int spawnCount = 1,
+            bool dropLoot = true)
         {
             if (Main.netMode != NetmodeID.MultiplayerClient
                 || player == null
                 || player.whoAmI != Main.myPlayer
+                || spawnCount < 1
+                || spawnCount > DerpyRodUISystem.MaximumSpawnCount
                 || !IsValidRequest(
                     player,
                     spawnPosition,
@@ -50,8 +54,47 @@ namespace SariaMod.Netcode
             packet.Write((byte)healthPercent);
             packet.Write(spawnPosition.X);
             packet.Write(spawnPosition.Y);
+            packet.Write((short)spawnCount);
+            packet.Write(dropLoot);
             NetworkProfiler.RecordSend(PacketId, packet);
             packet.Send();
+        }
+
+        internal static int SpawnBatchOnServer(
+            Player player,
+            Vector2 spawnPosition,
+            int npcIndex,
+            DerpyRodAIMode aiMode,
+            DerpyRodCondition condition,
+            int durationSeconds,
+            int healthPercent,
+            int spawnCount,
+            bool dropLoot = true)
+        {
+            if (Main.netMode == NetmodeID.MultiplayerClient
+                || spawnCount < 1
+                || spawnCount > DerpyRodUISystem.MaximumSpawnCount
+                || !IsValidRequest(player, spawnPosition, npcIndex, aiMode, condition, durationSeconds, healthPercent))
+            {
+                return 0;
+            }
+
+            int availableCount = 0;
+            for (int i = 0; i < Main.maxNPCs && availableCount < spawnCount; i++)
+            {
+                if (!Main.npc[i].active)
+                    availableCount++;
+            }
+
+            int spawnedCount = 0;
+            for (int i = 0; i < availableCount; i++)
+            {
+                if (SpawnOnServer(player, spawnPosition, npcIndex, aiMode, condition, durationSeconds, healthPercent, dropLoot) < 0)
+                    break;
+                spawnedCount++;
+            }
+
+            return spawnedCount;
         }
 
         internal static int SpawnOnServer(
@@ -61,7 +104,8 @@ namespace SariaMod.Netcode
             DerpyRodAIMode aiMode,
             DerpyRodCondition condition,
             int durationSeconds,
-            int healthPercent)
+            int healthPercent,
+            bool dropLoot = true)
         {
             if (Main.netMode == NetmodeID.MultiplayerClient
                 || player == null
@@ -83,7 +127,7 @@ namespace SariaMod.Netcode
                 (int)spawnPosition.X,
                 (int)spawnPosition.Y,
                 npcType);
-            if (!Main.npc.IndexInRange(npcIndexInWorld))
+            if (npcIndexInWorld < 0 || npcIndexInWorld >= Main.maxNPCs)
                 return -1;
 
             NPC npc = Main.npc[npcIndexInWorld];
@@ -97,6 +141,8 @@ namespace SariaMod.Netcode
                 aiMode,
                 condition,
                 durationSeconds);
+            npc.GetGlobalNPC<DerpyRodGlobalNPC>().SpawnHealthPercent = healthPercent;
+            npc.GetGlobalNPC<DerpyRodGlobalNPC>().NoLoot = !dropLoot;
             ApplyCondition(npc, condition, durationSeconds);
             npc.netUpdate = true;
 
@@ -130,6 +176,8 @@ namespace SariaMod.Netcode
                 int durationSeconds = reader.ReadInt16();
                 int healthPercent = reader.ReadByte();
                 Vector2 spawnPosition = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+                int spawnCount = reader.ReadInt16();
+                bool dropLoot = reader.ReadBoolean();
 
                 Player player = Main.player[whoAmI];
                 if (player == null
@@ -149,14 +197,16 @@ namespace SariaMod.Netcode
                     return;
                 }
 
-                SpawnOnServer(
+                SpawnBatchOnServer(
                     player,
                     spawnPosition,
                     npcIndex,
                     aiMode,
                     condition,
                     durationSeconds,
-                    healthPercent);
+                    healthPercent,
+                    spawnCount,
+                    dropLoot);
             }
             catch (EndOfStreamException)
             {
@@ -217,6 +267,10 @@ namespace SariaMod.Netcode
 
                 case DerpyRodCondition.Burned:
                     npc.AddBuff(ModContent.BuffType<Burning2>(), durationTicks);
+                    break;
+
+                case DerpyRodCondition.Frozen:
+                    DerpyRodFrozenSpawns.Queue(npc, durationTicks);
                     break;
             }
         }

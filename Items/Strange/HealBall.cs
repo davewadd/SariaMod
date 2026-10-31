@@ -13,7 +13,7 @@ namespace SariaMod.Items.Strange
         public int RightClickTimer;
         public bool RightClickShort;
         public bool RightCharging;
-        internal const int RightHoldThresholdTicks = 30;
+        internal const int RightHoldThresholdTicks = 15;
         private bool wasRightClickShortLastFrame;
         private bool hasUntargetedThisHold; // Track if we've cleared targeting when crossing threshold
 
@@ -29,7 +29,7 @@ namespace SariaMod.Items.Strange
         public override void SetStaticDefaults()
         {
             DisplayName.SetDefault("HealBall");
-            Tooltip.SetDefault(MiscUtilities.ColorMessage("Calls on Saria, the Champion of Foresight!", new Color(135, 206, 180)) + "\n" + MiscUtilities.ColorMessage("Requires 3 minion slots to summon but doens't occupy the slots", new Color(50, 200, 250)) + "\n" + MiscUtilities.ColorMessage("Saria will level up as you battle with her!", new Color(0, 200, 250, 200)) + "\n " + MiscUtilities.ColorMessage("As she levels up, she learns new attacks and gives added buffs depending on what biome she is in", new Color(0, 200, 250, 200)) + "\n" + MiscUtilities.ColorMessage("Left Click to change available forms, Hold left to start a charged attack!", new Color(0, 20, 250, 200)) + "\n " + MiscUtilities.ColorMessage("You must hold the Pokeball for Saria to target enemies!", new Color(0, 20, 250, 200)));
+            Tooltip.SetDefault(MiscUtilities.ColorMessage("Calls on Saria, the Champion of Foresight!", new Color(135, 206, 180)) + "\n" + MiscUtilities.ColorMessage("Uses 3 minion slots. With fewer slots, Saria stays in her first form and cannot attack.", new Color(50, 200, 250)) + "\n" + MiscUtilities.ColorMessage("Saria will level up as you battle with her!", new Color(0, 200, 250, 200)) + "\n " + MiscUtilities.ColorMessage("As she levels up, she learns new attacks and gives added buffs depending on what biome she is in", new Color(0, 200, 250, 200)) + "\n" + MiscUtilities.ColorMessage("Left Click to change available forms, Hold left to start a charged attack!", new Color(0, 20, 250, 200)) + "\n " + MiscUtilities.ColorMessage("You must hold the Pokeball for Saria to target enemies!", new Color(0, 20, 250, 200)));
             ItemID.Sets.GamepadWholeScreenUseRange[Item.type] = true;
             ItemID.Sets.LockOnIgnoresCollision[Item.type] = true;
         }
@@ -70,7 +70,8 @@ namespace SariaMod.Items.Strange
 
             // Link Cable input is captured by FairyPlayer.SetControls, which still runs
             // while frozen, webbed, stoned, or otherwise blocked from using this item.
-            if (fairyPlayer.LinkCable)
+            if (fairyPlayer.HealBallMouseInputBlocked || fairyPlayer.LinkCable
+                || (fairyPlayer.TryGetOwnedSaria(out Saria heldSaria, out _) && heldSaria.IsSummonWeakened))
             {
                 ResetRightClickState();
                 return;
@@ -89,7 +90,7 @@ namespace SariaMod.Items.Strange
                 // Leave an existing target untouched while the input is undecided.
                 // This preserves the same-enemy toggle when the button is released.
 
-                // Z-Target Window: timer > 30
+                // Z-Target begins once the press crosses the shared hold window.
                 if (RightClickTimer > RightHoldThresholdTicks)
                 {
                     RightCharging = true;
@@ -129,6 +130,12 @@ namespace SariaMod.Items.Strange
         }
         public override bool CanUseItem(Player player)
         {
+            if (player.Fairy().HealBallMouseInputBlocked)
+                return false;
+            // Left click still opens the shared form/dialogue menu when weak.
+            if (player.altFunctionUse == 2
+                && player.Fairy().TryGetOwnedSaria(out Saria saria, out _) && saria.IsSummonWeakened)
+                return false;
             if (player.GetModPlayer<FairyPlayer>().LinkCableControlActive)
                 return false;
 
@@ -148,12 +155,19 @@ namespace SariaMod.Items.Strange
         }
         public override bool Shoot(Player player, EntitySource_ItemUse_WithAmmo source, Vector2 position, Vector2 velocity, int type, int damage, float knockback)
         {
+            if (player.Fairy().HealBallMouseInputBlocked)
+                return false;
+            // A weak left click is handled by Saria's menu timer, without a charge projectile.
+            if (player.Fairy().TryGetOwnedSaria(out Saria saria, out _) && saria.IsSummonWeakened)
+                return false;
             if (player.GetModPlayer<FairyPlayer>().LinkCableControlActive)
                 return false;
 
             // This is needed so the buff that keeps your minion alive and allows you to despawn it properly applies
             int owner = player.whoAmI;
-            if (player.altFunctionUse != 2 && (player.ownedProjectileCounts[ModContent.ProjectileType<Saria>()] <= 0f))
+            // Saria.CountRealSarias: Testing Staff test Sarias do not count.
+            int realSarias = Saria.CountRealSarias(player);
+            if (player.altFunctionUse != 2 && realSarias <= 0)
             {
                 if (player.direction == -1)
                 {
@@ -164,11 +178,12 @@ namespace SariaMod.Items.Strange
                     Projectile.NewProjectile(Item.GetSource_FromThis(), position.X + 0, position.Y + 0, velocity.X, velocity.Y, ModContent.ProjectileType<HealBallProjectile>(), damage, 0f, player.whoAmI);
                 }
             }
-            else if (player.altFunctionUse != 2 && (player.ownedProjectileCounts[ModContent.ProjectileType<Saria>()] > 0f))
+            else if (player.altFunctionUse != 2 && realSarias > 0)
             {
                 for (int i = 0; i < 1000; i++)
                 {
-                    if (Main.projectile[i].active && Main.projectile[i].ModProjectile is Saria modProjectile && ((Main.projectile[i].owner == owner)))
+                    if (Main.projectile[i].active && Main.projectile[i].ModProjectile is Saria modProjectile && ((Main.projectile[i].owner == owner))
+                        && !modProjectile.IsTestSaria)
                     {
                         if (modProjectile.ChangeForm <= 0)
                         {
@@ -181,6 +196,8 @@ namespace SariaMod.Items.Strange
         }
         public override bool AltFunctionUse(Player player)
         {
+            if (player.Fairy().HealBallMouseInputBlocked)
+                return false;
             // Disable NPC targeting entirely while LinkCable is active — right-click
             // is used for marker placement in that mode, not combat targeting.
             if (player.GetModPlayer<FairyPlayer>().LinkCable)

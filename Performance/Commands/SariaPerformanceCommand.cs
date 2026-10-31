@@ -15,11 +15,18 @@ namespace SariaMod.Performance.Commands
     {
         public override string Command => "sariaperf";
         public override CommandType Type => CommandType.Chat;
-        public override string Usage => "/sariaperf [open|close|toggle|reset|capture [seconds]|record [on|off]|status]";
+        public override string Usage => "/sariaperf [open|close|psychic|all|toggle|reset|capture [seconds]|record [on|off]|status]";
         public override string Description => "Controls the SariaMod performance dashboard and capture logger.";
 
         public override void Action(CommandCaller caller, string input, string[] args)
         {
+            if (args.Length > 0 && (EqualsArgument(args[0], "psychic") || EqualsArgument(args[0], "all")))
+            {
+                PerformanceProfilerUiAdapter.SetPsychicFocus(EqualsArgument(args[0], "psychic"));
+                PerformanceProfilerUIPanel.SetPanelOpen(true);
+                Reply(caller, PerformanceProfilerUiAdapter.PsychicFocus ? "Psychic performance view opened." : "All performance subsystems shown.");
+                return;
+            }
             if (args.Length == 0 || EqualsArgument(args[0], "toggle"))
             {
                 PerformanceProfilerUIPanel.TogglePanel();

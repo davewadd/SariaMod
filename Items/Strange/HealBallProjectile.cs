@@ -1,5 +1,4 @@
 using Microsoft.Xna.Framework;
-using SariaMod.Buffs;
 using System;
 using Terraria;
 using Terraria.Audio;
@@ -88,13 +87,11 @@ namespace SariaMod.Items.Strange
                 dust.noGravity = true;
                 dust.scale *= 3.9f;
             }
-            SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Pokeball"), Projectile.Center);
-            if ((player.ownedProjectileCounts[ModContent.ProjectileType<Saria>()] <= 0f)
-                && (player.maxMinions >= 3)
+            SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Pokeball") { Volume = 0.8f }, Projectile.Center);
+            if ((Saria.CountRealSarias(player) <= 0)
                 && (HoldingHealBallInInventory || HoldingHealBall))
             {
                 player.AddBuff(ModContent.BuffType<SariaBuff>(), 30000);
-                player.AddBuff(ModContent.BuffType<XPBuff>(), 500);
                 if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 0, Projectile.position.Y + 0, 0, 0, ModContent.ProjectileType<Saria>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
                 if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 0, Projectile.position.Y + 0, 0, 0, ModContent.ProjectileType<ReturnBall>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, base.Projectile.whoAmI);
             }

@@ -13,6 +13,8 @@ namespace SariaMod.Items.Sapphire
 {
     public class IceBarrier : CircularHitboxProjectile
     {
+        private readonly IceBarrierBurstVisuals burstVisuals = new IceBarrierBurstVisuals();
+
         private static readonly SoundStyle IceBarrierBreakSound =
             new SoundStyle("SariaMod/Sounds/Water2")
             {
@@ -49,24 +51,12 @@ namespace SariaMod.Items.Sapphire
             Player player = Main.player[base.Projectile.owner];
             Player player2 = Main.LocalPlayer;
             FairyPlayer modPlayer = player.Fairy();
-            Lighting.AddLight(base.Projectile.Center, 0f, 0.5f, 0f);
+            burstVisuals.Update(Projectile, GetCircularHitboxRadius());
             int Yesh = ((player2.statManaMax2) / 8);
             int Yesh2 = ((player2.statManaMax2) / 5);
             int sariaLevel = modPlayer.Sarialevel;
             if (Projectile.timeLeft == 24)
             {
-                for (int i = 0; i < 50; i++)
-                {
-                    Vector2 speed = Main.rand.NextVector2CircularEdge(0.45f, 0.45f);
-                    Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<SnowRing>(), speed * -18, Scale: 5.1f);
-                    d.noGravity = true;
-                }
-                for (int i = 0; i < 50; i++)
-                {
-                    Vector2 speed = Main.rand.NextVector2CircularEdge(.35f, .35f);
-                    Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<SnowRingFog>(), speed * 20, Scale: 5.1f);
-                    d.noGravity = true;
-                }
                 SoundEngine.PlaySound(IceBarrierBreakSound, Projectile.Center);
             }
             Projectile.SariaBaseDamage();
@@ -105,6 +95,11 @@ namespace SariaMod.Items.Sapphire
                 }
             }
         }
+        public override bool PreDraw(ref Color lightColor)
+        {
+            return false;
+        }
+
         protected override float GetCircularHitboxDiameter()
         {
             return SapphireBarrierHealing.ProjectileCollisionRadius * 2f;
