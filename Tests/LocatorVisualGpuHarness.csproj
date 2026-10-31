@@ -11,6 +11,8 @@
     <Compile Include="PsychicSpriteGpuTests.cs" />
     <Compile Include="PsychicPelletOrbitGpuTests.cs" />
     <Compile Include="PsychicChargingArmGpuTests.cs" />
+    <Compile Include="PsychicRingDustGpuTests.cs" />
+    <Compile Include="PsychicHandSequenceGpuTests.cs" />
     <Reference Include="../bin/Debug/net6.0/SariaMod.dll" />
     <Reference Include="$(TmlInstall)/tModLoader.dll" Private="false" />
     <Reference Include="$(TmlInstall)/Libraries/FNA/1.0.0/FNA.dll" Private="false" />

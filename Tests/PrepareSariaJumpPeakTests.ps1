@@ -28,6 +28,7 @@ internal static partial class SariaLinkCableRuntimeTests
         int MoveTimer = Get<int>(saria, "MoveTimer"), Eating = saria.Eating;
         int ChannelState = saria.ChannelState, IsCharging = saria.IsCharging;
         bool NotActive = true, SariaZoneSnow = false;
+        bool IsTestSaria = Get<bool>(saria, "IsTestSaria");
         uint psychicAnimationFrameStep = 0;
         void ApplySubmergedWalkingFrame(int frame) => Call(saria, "ApplySubmergedWalkingFrame", frame);
         void PlaySyncedSariaSound(SariaSoundId sound) { }

@@ -54,7 +54,7 @@ internal static partial class SariaLinkCableRuntimeTests
             var menuIndex = typeof(TestingStaffUISystem).GetMethod("GetMenuProjectileIndex", All);
             int[] menu = Enumerable.Range(0, TestingStaffUISystem.ProjectileOptionCount)
                 .Select(row => (int)menuIndex.Invoke(null, new object[] { row })).ToArray();
-            Check(menu.Length == 22 && menu.Distinct().Count() == 22 && menu[0] == TestingStaffUISystem.TestSariaIndex
+            Check(menu.Length == 22 && menu.Distinct().Count() == 22 && menu[0] == (int)typeof(TestingStaffUISystem).GetField("TestSariaIndex", All).GetValue(null)
                 && menu[8] == 18 && menu[9] == 19 && menu[10] == 5,
                 "new menu row preserves existing projectile selection identities");
             GameMain.myPlayer = 1; int previous = calls;

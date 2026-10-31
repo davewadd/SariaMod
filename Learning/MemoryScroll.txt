@@ -150,9 +150,10 @@ This afternoon (2026-10-31):
 ----------------------------------------------------------------
 4. OPEN / NEXT STEPS (in the order the user was heading)
 ----------------------------------------------------------------
-A. STAFFS FOLDER MOVE - the user asked for it; the full list below was given and
-   the user had not yet said "go" (they switched to Claude Code to do it with real
-   file moves). Ask them to confirm, and whether to update the 9 test files.
+A. STAFFS FOLDER MOVE - DONE 2026-10-31 in Claude Code (see section 9). The user
+   chose to KEEP the namespace SariaMod.Items.Strange (AGENTS.md rule), so only
+   the 4 items got explicit Texture paths; none of the files below needed edits.
+   The user tested the staff in game and it works. Original plan kept for reference:
    Move from Items/Strange to a new Items/Staffs, namespace
    SariaMod.Items.Strange -> SariaMod.Items.Staffs (tModLoader finds textures by
    namespace path, so the .png files move with them). Saved items are kept
@@ -318,4 +319,31 @@ assumes a pellet is a Projectile), VegetaBuildReport.md, WhisReview.md.
    were not built yet).
 3. Ask whether to go ahead with the staffs move (section 4A) exactly as listed,
    and whether to update the 9 test files. Then do it with real file moves and a
-   build.
+   build. (Done; next is section 4B, then 4C.)
+
+----------------------------------------------------------------
+9. CLAUDE CODE SESSION, 2026-10-31 (evening)
+----------------------------------------------------------------
+- Working branch is DavidAdditions (AGENTS.md updated). Never push; the user
+  wants everything kept on this computer for now.
+- git is not on PATH. Use Visual Studio's copy:
+  C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\TeamFoundation\Team Explorer\Git\cmd\git.exe
+- A stale .git/index.lock (from 2026-09-18) had blocked git for six weeks; it was
+  removed. Nothing had been committed since 2026-09-13. Two local commits now
+  hold everything: 8d5adb3 (all work since Sept 13) and 658515e (AGENTS.md).
+- Staffs: 36 files moved Items/Strange -> Items/Staffs, namespace unchanged,
+  Texture overrides added to TestingStaff, DerpyRod, FeelingRod, SillyStick.
+- Codex leftovers removed: Tools/Assets/obj and Tools/Assets/__pycache__ (Recycle
+  Bin). The Codex app's own data in C:\Users\david\.codex was left alone.
+- Test harnesses: all 38 in Tests/ build. Fixed: LocatorVisualGpuHarness was
+  missing PsychicRingDustGpuTests.cs and PsychicHandSequenceGpuTests.cs;
+  TestingStaffCountRuntimeTests read the internal TestSariaIndex directly (now by
+  reflection); SariaWeakDialogueRuntimeTests drove the deleted FormChangeOverlay
+  (those checks removed, the press/capacity/conversation/charge checks kept).
+- Performance/Temporary/Reports/SariaJumpPeakAnimationFixture.cs is GENERATED
+  from Items/Strange/Saria.AI.cs by Tests/PrepareSariaJumpPeakTests.ps1 on every
+  harness build. Edit the script, never the fixture. (The script now declares
+  IsTestSaria for the copied code.) The other Prepare*.ps1 scripts work the same.
+- Learning/Performance/Research/SariaMusicBox*.txt and SariaSentry*IL.txt are
+  decompiled Terraria/tModLoader code. They are committed locally; do not push
+  them anywhere public.

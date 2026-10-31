@@ -670,7 +670,7 @@ internal static partial class SariaLinkCableRuntimeTests
             entries.SetValue(Activator.CreateInstance(entry, All, null, new object[] { (ushort)0, global }, null), 0);
             entries.SetValue(Activator.CreateInstance(entry, All, null, new object[] { (ushort)1, pelletSource }, null), 1);
             globals.SetValue(shot, entries);
-            Check(TestingStaffUISystem.ProjectileOptionCount == 20
+            Check(TestingStaffUISystem.ProjectileOptionCount == 22
                 && TestingStaffUISystem.GetProjectileName(13) == "FlashBarrier"
                 && TestingStaffUISystem.GetProjectileName(16) == "Psychic"
                 && TestingStaffUISystem.GetProjectileName(18) == "oldpsychic"
