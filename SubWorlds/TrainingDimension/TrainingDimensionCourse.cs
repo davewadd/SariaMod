@@ -6,7 +6,7 @@ namespace SariaMod.SubWorlds
 {
     internal static partial class TrainingDimensionCourse
     {
-        internal const int Version = 4;
+        internal const int Version = 5;
         internal const int Width = 4200;
         internal const int Height = 800;
         internal const int Floor = 230;
@@ -103,6 +103,7 @@ namespace SariaMod.SubWorlds
             for (int x = 249; x <= 885; x++)
             for (int y = 215; y <= 248; y++)
                 WorldGen.SquareTileFrame(x, y, true);
+            LinkHouseTeleporter();
         }
 
         private static void Wood(int x, int y, int width, int height)

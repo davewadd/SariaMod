@@ -165,6 +165,13 @@ namespace SariaMod.SubWorlds
                 if (expandedAreasBuilt != TrainingDimensionCourse.AllExpandedAreas)
                     Main.NewText("TrainingDimension: an occupied expansion area was kept as you built it. Skip its unavailable objectives.", Color.LightPink);
             }
+            if (courseVersion < 5)
+            {
+                if (castleBuilt && TrainingDimensionCourse.LinkHouseTeleporter() > 0)
+                    Main.NewText("TrainingDimension: added a teleporter in the starting house, wired to the castle teleporter. Stand on a pad and flip its switch.", Color.LightPink);
+                else
+                    Main.NewText("TrainingDimension: the starting house or castle teleporter was changed, so the castle teleporter link was not added.", Color.LightPink);
+            }
             courseVersion = TrainingDimensionCourse.Version;
         }
 

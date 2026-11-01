@@ -46,6 +46,40 @@ internal static partial class TrainingDimensionRuntimeTests
             cells[i].Apply(GameMain.tile[area.Left + i % area.Width, area.Top + i / area.Width]);
     }
 
+    private static void CheckHouseTeleporter()
+    {
+        var house = (Point)Feature("TrainingDimensionCourse").GetField("HouseTeleporter", All).GetValue(null);
+        var castle = (Point)Feature("TrainingDimensionCourse").GetField("CastleTeleporter", All).GetValue(null);
+        Check(Enumerable.Range(-1, 3).All(dx => GameMain.tile[house.X + dx, house.Y].HasTile
+            && GameMain.tile[house.X + dx, house.Y].TileType == TileID.Teleporter
+            && GameMain.tile[house.X + dx, house.Y].TileFrameX == (dx + 1) * 18)
+            && GameMain.tile[house.X, house.Y - 1].TileType == TileID.Switches && GameMain.tile[house.X, house.Y - 1].YellowWire,
+            "starting house has a teleporter pad with a wired switch above it");
+        var seen = new HashSet<Point> { house };
+        var pending = new Queue<Point>(seen);
+        while (pending.Count > 0)
+        {
+            Point cell = pending.Dequeue();
+            foreach (Point next in new[] { new Point(cell.X + 1, cell.Y), new Point(cell.X - 1, cell.Y),
+                new Point(cell.X, cell.Y + 1), new Point(cell.X, cell.Y - 1) })
+                if (next.X >= 0 && next.Y >= 0 && next.X < GameMain.maxTilesX && next.Y < GameMain.maxTilesY
+                    && GameMain.tile[next.X, next.Y].YellowWire && seen.Add(next)) pending.Enqueue(next);
+        }
+        var pads = seen.Where(cell => GameMain.tile[cell.X, cell.Y].HasTile && GameMain.tile[cell.X, cell.Y].TileType == TileID.Teleporter)
+            .Select(cell => cell.X - GameMain.tile[cell.X, cell.Y].TileFrameX / 18 % 3 + cell.Y * 10000).Distinct().Count();
+        Check(seen.Contains(castle) && pads == 2, "house pad shares one yellow circuit with the castle pad and no other teleporter");
+        var castleArea = new Rectangle(1200, 120, 979, 265);
+        var triggered = seen.Where(cell => !castleArea.Contains(cell) && GameMain.tile[cell.X, cell.Y].HasTile
+            && !(cell.Y == house.Y && Math.Abs(cell.X - house.X) <= 1) && cell != new Point(house.X, house.Y - 1)
+            && (!GameMain.tileSolid[GameMain.tile[cell.X, cell.Y].TileType] || GameMain.tileFrameImportant[GameMain.tile[cell.X, cell.Y].TileType]))
+            .ToList();
+        foreach (Point cell in triggered.Take(10))
+            Console.WriteLine($"Fixture: link wire crosses type {GameMain.tile[cell.X, cell.Y].TileType} at {cell.X},{cell.Y}");
+        Check(triggered.Count == 0 && seen.All(cell => !GameMain.tile[cell.X, cell.Y].HasActuator),
+            "the new link wire only crosses open space and plain blocks, so flipping it triggers nothing else");
+        Console.WriteLine($"Fixture: house teleporter circuit has {seen.Count} wire cells");
+    }
+
     private static void CheckExpandedCourse()
     {
         Check(CourseWidth == 4200 && CourseHeight == 800, "expanded course retains its height and grows to 4200 tiles wide");
@@ -267,7 +301,7 @@ internal static partial class TrainingDimensionRuntimeTests
             var tag = new TagCompound();
             ((ModSystem)Activator.CreateInstance(worldType)).SaveWorldData(tag);
             Check(GameMain.tile[2400, 220].HasTile && GameMain.tile[2400, 220].TileType == TileID.GoldBrick
-                && !GameMain.tile[2500, 230].HasTile && tag.GetInt("courseVersion") == 4
+                && !GameMain.tile[2500, 230].HasTile && tag.GetInt("courseVersion") == 5
                 && tag.GetInt("expandedAreasBuilt") == others,
                 "version-3 upgrade preserves a personal build and saves which expansion regions were available");
             GameMain.tile[2400, 220].ClearTile();

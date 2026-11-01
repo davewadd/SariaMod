@@ -116,6 +116,7 @@ internal static partial class TrainingDimensionRuntimeTests
         Generate();
         CheckTerrain();
         CheckExpandedCourse();
+        CheckHouseTeleporter();
         CheckTrainingLifecycle();
         CheckFollowSessionNavigation();
         CheckSchematicFidelityAndMigration();
