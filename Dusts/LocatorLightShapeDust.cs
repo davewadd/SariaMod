@@ -285,8 +285,8 @@ namespace SariaMod.Dusts
                 if (shape.EmitLight)
                 {
                     float strength = Math.Min(1f, point.Scale * .8f);
-                    Lighting.AddLight((int)(point.Position.X / 16f), (int)(point.Position.Y / 16f),
-                        strength * point.Light.X, strength * point.Light.Y, strength * point.Light.Z);
+                    // Merged per tile, same result (Items/Strange/LocatorPelletLights.cs).
+                    global::SariaMod.Items.Strange.LocatorPelletLights.Add(point.Position, point.Light * strength);
                 }
                 if (point.FadeIn > 0f && point.FadeIn < 100f)
                 {

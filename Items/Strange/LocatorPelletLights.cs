@@ -32,6 +32,11 @@ namespace SariaMod.Items.Strange
             if (!Main.dedServ) Main.OnPostDraw += Flush;
         }
 
+        // Lights added during the update (pellet shape points, LocatorLightShapeDust)
+        // are handed over right after it, so they reach the same frame's lighting
+        // pass as when they were added directly.
+        public override void PostUpdateEverything() => Flush(null);
+
         public override void Unload()
         {
             Main.OnPostDraw -= Flush;
