@@ -1,6 +1,7 @@
 using System;
 using SariaMod.Performance;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
@@ -22,6 +23,10 @@ namespace SariaMod.TileGlow
         }
         private static readonly List<PreparedMoltenCell> preparedMoltenCells = new(4096);
         private static bool moltenDrawPrepared;
+        // Prepared cell bounds, and whether the foundation pass has filled the
+        // vertex grid for these prepared cells.
+        private static int preparedMoltenLeft, preparedMoltenTop, preparedMoltenRight, preparedMoltenBottom;
+        private static bool moltenGridFilled;
         internal readonly struct MoltenDrawScope : IDisposable
         {
             private readonly bool owns;
@@ -29,14 +34,15 @@ namespace SariaMod.TileGlow
             public void Dispose()
             {
                 if (!owns) return;
-                preparedMoltenCells.Clear(); moltenDrawPrepared = false;
+                preparedMoltenCells.Clear(); moltenDrawPrepared = false; moltenGridFilled = false;
             }
         }
 
         internal static MoltenDrawScope PrepareMoltenDraw()
         {
             if (moltenDrawPrepared) return new MoltenDrawScope(false);
-            preparedMoltenCells.Clear();
+            preparedMoltenCells.Clear(); moltenGridFilled = false;
+            int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
             try
             {
                 float blend = HeatVisualBlend;
@@ -54,7 +60,10 @@ namespace SariaMod.TileGlow
                     preparedMoltenCells.Add(new PreparedMoltenCell { X = cell.X, Y = cell.Y,
                         Shape = tile.IsHalfBlock ? 5 : (int)tile.Slope, PsychicOpacity = psychic,
                         Grid = grid, Texture = texture, Frame = frame });
+                    left = Math.Min(left, cell.X); right = Math.Max(right, cell.X);
+                    top = Math.Min(top, cell.Y); bottom = Math.Max(bottom, cell.Y);
                 }
+                preparedMoltenLeft = left; preparedMoltenTop = top; preparedMoltenRight = right; preparedMoltenBottom = bottom;
                 moltenDrawPrepared = true;
                 return new MoltenDrawScope(true);
             }
@@ -102,6 +111,26 @@ namespace SariaMod.TileGlow
 
         internal static ReadOnlySpan<Rectangle> MoltenTerrainRuns(int shape) =>
             (uint)shape < moltenTerrainRuns.Length ? moltenTerrainRuns[shape] : ReadOnlySpan<Rectangle>.Empty;
+
+        // Full and half tiles have runs whose corners all sit on the nine color
+        // anchors, so sampling them is four array reads. The run color cache
+        // would only add a hash and a copy for the same colors.
+        private static readonly bool[] moltenTerrainRunsAnchored = BuildMoltenTerrainRunsAnchored();
+
+        private static bool[] BuildMoltenTerrainRunsAnchored()
+        {
+            var anchored = new bool[moltenTerrainRuns.Length];
+            for (int shape = 0; shape < anchored.Length; shape++)
+            {
+                anchored[shape] = true;
+                foreach (Rectangle run in moltenTerrainRuns[shape])
+                    anchored[shape] &= ((run.Left | run.Top | run.Right | run.Bottom) & 7) == 0;
+            }
+            return anchored;
+        }
+
+        private static bool MoltenTerrainRunsAnchored(int shape) =>
+            (uint)shape < moltenTerrainRunsAnchored.Length && moltenTerrainRunsAnchored[shape];
 
         private static float MoltenTerrainCoverage(float coverage) =>
             float.IsFinite(coverage) ? MathHelper.Clamp(coverage, 0f, 1f) : 0f;
@@ -156,12 +185,17 @@ namespace SariaMod.TileGlow
         }
 
         internal static Color MoltenTerrainPigment(float coverage, float worldX, float worldY, int tick)
+            => MoltenTerrainPigmentWithRowWave(coverage, worldX, worldY, tick, float.NaN);
+
+        // rowWave is the emission term that depends only on worldY and tick;
+        // NaN means it has not been evaluated by the caller.
+        private static Color MoltenTerrainPigmentWithRowWave(float coverage, float worldX, float worldY, int tick, float rowWave)
         {
             coverage = MoltenTerrainCoverage(coverage);
             if (coverage == 0f) return Color.Transparent;
             ref MoltenPaletteEntry entry = ref GetMoltenPalette(coverage);
             Color foundation = entry.Foundation;
-            Color emission = MoltenPaletteEmission(in entry, worldX, worldY, tick);
+            Color emission = MoltenPaletteEmission(in entry, worldX, worldY, tick, rowWave);
             // Combine the modest fill/highlight with the foundation submission,
             // rather than stacking another full-area pass or a hard outer contour.
             return TileMaterialColorMath.Pack((byte)Math.Min(255, foundation.R + emission.R), (byte)Math.Min(255, foundation.G + emission.G),
@@ -218,10 +252,17 @@ namespace SariaMod.TileGlow
             using var prepared = PrepareMoltenDraw();
             Span<Color> vertexColors = stackalloc Color[9];
             int tick = (int)Main.GameUpdateCount;
-            uint colorEpoch = BeginMoltenVertexColors();
+            // Each cell spans vertices X*2..X*2+2 in 8-pixel units. The relief
+            // pass reads back what the foundation pass stored for these cells.
+            bool vertexGrid = nativeRelief ? moltenGridFilled : preparedMoltenCells.Count != 0
+                && BeginMoltenVertexGrid(preparedMoltenLeft * 2, preparedMoltenTop * 2,
+                    preparedMoltenRight * 2 + 2, preparedMoltenBottom * 2 + 2, tick);
+            if (!nativeRelief) moltenGridFilled = false;
+            uint colorEpoch = nativeRelief || vertexGrid ? 0 : BeginMoltenVertexColors();
             // The cache union is capped at8192 cells. Each ordinary cell has
             // four quads per layer, and each slope at most twelve. No world scan.
-            foreach (PreparedMoltenCell cell in preparedMoltenCells)
+            Texture2D pixel = nativeRelief ? null : TextureAssets.MagicPixel.Value;
+            foreach (ref readonly PreparedMoltenCell cell in CollectionsMarshal.AsSpan(preparedMoltenCells))
             {
                 if (nativeRelief && cell.Texture == null) continue;
                 IceFrostMaterial.Grid grid = cell.Grid;
@@ -229,7 +270,9 @@ namespace SariaMod.TileGlow
                 for (int x = 0; x < 3; x++)
                 {
                     float coverage = grid.At(x, y) * cell.PsychicOpacity;
-                    vertexColors[y * 3 + x] = nativeRelief ? MoltenTerrainRelief(coverage)
+                    vertexColors[y * 3 + x] = nativeRelief
+                        ? vertexGrid ? MoltenTerrainGridRelief(coverage, cell.X * 2 + x, cell.Y * 2 + y) : MoltenTerrainRelief(coverage)
+                        : vertexGrid ? MoltenTerrainGridVertex(coverage, cell.X * 2 + x, cell.Y * 2 + y, tick)
                         : MoltenTerrainVertex(coverage, cell.X * 16 + x * 8, cell.Y * 16 + y * 8, tick, colorEpoch);
                 }
                 int shape = cell.Shape;
@@ -240,11 +283,12 @@ namespace SariaMod.TileGlow
                 {
                     texture = cell.Texture; frame = cell.Frame;
                 }
-                else { texture = TextureAssets.MagicPixel.Value; frame = new Rectangle(0, 0, 1, 1); }
+                else { texture = pixel; frame = new Rectangle(0, 0, 1, 1); }
                 Vector2 position = new Vector2(cell.X * 16, cell.Y * 16) - Main.screenPosition;
                 if (TileMaterialDraw.TryDrawUniform(batch, texture, position, frame, shape, nativeRelief, vertexColors, out int merged))
                 { submitted += merged; continue; }
-                ReadOnlySpan<VertexColors> cached = TileMaterialColors.ForRuns(shape, vertexColors);
+                ReadOnlySpan<VertexColors> cached = MoltenTerrainRunsAnchored(shape)
+                    ? ReadOnlySpan<VertexColors>.Empty : TileMaterialColors.ForRuns(shape, vertexColors);
                 for (int runIndex = 0; runIndex < runs.Length; runIndex++)
                 {
                     Rectangle run = runs[runIndex];
@@ -258,6 +302,7 @@ namespace SariaMod.TileGlow
                     submitted++;
                 }
             }
+            if (!nativeRelief) moltenGridFilled = vertexGrid;
             if (PerformanceProfiler.Enabled)
                 PerformanceProfiler.IncrementCounter(PerformanceCounter.HeatTerrainDraws, submitted);
         }

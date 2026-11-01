@@ -59,14 +59,82 @@ namespace SariaMod.TileGlow
             return ref entry;
         }
 
-        private static Color MoltenPaletteEmission(in MoltenPaletteEntry entry, float worldX, float worldY, int tick)
+        // Dense per-frame vertex grid over the prepared cells, in 8-pixel vertex
+        // units. Neighboring cells read neighboring slots instead of random
+        // hash slots, and the row-only wave term is evaluated once per row.
+        // The foundation pass also stores each vertex's relief color, because
+        // a frame has far more distinct coverages than the palette has slots.
+        // Pure memoization of MoltenTerrainPigment and MoltenTerrainRelief.
+        private struct MoltenGridVertex
+        {
+            internal uint Epoch;
+            internal int Coverage;
+            internal Color Color, Relief;
+        }
+        private const int MaximumMoltenGridVertices = 1 << 18;
+        private static MoltenGridVertex[] moltenGridVertices = Array.Empty<MoltenGridVertex>();
+        private static float[] moltenGridRowWaves = Array.Empty<float>();
+        private static uint moltenGridEpoch;
+        private static int moltenGridLeft, moltenGridTop, moltenGridWidth;
+
+        internal static bool BeginMoltenVertexGrid(int left, int top, int right, int bottom, int tick)
+        {
+            long width = (long)right - left + 1, height = (long)bottom - top + 1;
+            if (width <= 0 || height <= 0 || width * height > MaximumMoltenGridVertices) return false;
+            int count = (int)(width * height);
+            if (moltenGridVertices.Length < count)
+            {
+                moltenGridVertices = new MoltenGridVertex[Math.Min(MaximumMoltenGridVertices, Math.Max(count, moltenGridVertices.Length * 2))];
+                moltenGridEpoch = 0;
+            }
+            if (moltenGridRowWaves.Length < height) moltenGridRowWaves = new float[Math.Max((int)height, moltenGridRowWaves.Length * 2)];
+            if (++moltenGridEpoch == 0)
+            { Array.Clear(moltenGridVertices, 0, moltenGridVertices.Length); moltenGridEpoch = 1; }
+            moltenGridLeft = left; moltenGridTop = top; moltenGridWidth = (int)width;
+            for (int row = 0; row < height; row++)
+            {
+                float worldY = (top + row) * 8;
+                moltenGridRowWaves[row] = MoltenEmissionRowWave(worldY, tick);
+            }
+            return true;
+        }
+
+        internal static Color MoltenTerrainGridVertex(float coverage, int vertexX, int vertexY, int tick)
+        {
+            int key = BitConverter.SingleToInt32Bits(coverage), row = vertexY - moltenGridTop;
+            ref MoltenGridVertex entry = ref moltenGridVertices[row * moltenGridWidth + vertexX - moltenGridLeft];
+            if (entry.Epoch == moltenGridEpoch && entry.Coverage == key) return entry.Color;
+            Color color = MoltenTerrainPigmentWithRowWave(coverage, vertexX * 8, vertexY * 8, tick, moltenGridRowWaves[row]);
+            entry = new MoltenGridVertex { Epoch = moltenGridEpoch, Coverage = key, Color = color, Relief = MoltenTerrainRelief(coverage) };
+            return color;
+        }
+
+        // Only valid after MoltenTerrainGridVertex filled the grid for the same
+        // prepared cells. A coverage that was not stored falls back to the palette.
+        internal static Color MoltenTerrainGridRelief(float coverage, int vertexX, int vertexY)
+        {
+            int key = BitConverter.SingleToInt32Bits(coverage);
+            ref MoltenGridVertex entry = ref moltenGridVertices[(vertexY - moltenGridTop) * moltenGridWidth + vertexX - moltenGridLeft];
+            return entry.Epoch == moltenGridEpoch && entry.Coverage == key ? entry.Relief : MoltenTerrainRelief(coverage);
+        }
+
+        private static float MoltenEmissionRowWave(float worldY, int tick) => MathF.Sin(worldY * .043f + tick * .018f);
+
+        private static Color MoltenPaletteEmission(in MoltenPaletteEntry entry, float worldX, float worldY, int tick, float rowWave)
         {
             if (entry.Coverage <= 0f || !float.IsFinite(worldX) || !float.IsFinite(worldY)) return Color.Transparent;
             float pulse = .94f + MathF.Sin(tick * .035f + worldX * .009f + worldY * .007f) * .06f;
-            float flow = MathF.Sin(worldX * .055f + MathF.Sin(worldY * .043f + tick * .018f) * 1.7f + tick * .022f);
-            float crest = MathHelper.Clamp((flow - .70f) / .30f, 0f, 1f);
             Color fill = TileMaterialColorMath.Scale(entry.Emission, (.08f + entry.Hot * .22f) * entry.Coverage * pulse);
-            Color highlight = TileMaterialColorMath.Scale(MoltenHighlightRed, .075f * entry.Melt * crest * crest * entry.Coverage);
+            // Zero melt scales the highlight to zero whatever the crest, so the
+            // flow wave is only evaluated where it can contribute.
+            Color highlight = default;
+            if (entry.Melt > 0f)
+            {
+                if (float.IsNaN(rowWave)) rowWave = MoltenEmissionRowWave(worldY, tick);
+                float flow = MathF.Sin(worldX * .055f + rowWave * 1.7f + tick * .022f);
+                float crest = MathHelper.Clamp((flow - .70f) / .30f, 0f, 1f);
+                highlight = TileMaterialColorMath.Scale(MoltenHighlightRed, .075f * entry.Melt * crest * crest * entry.Coverage);
+            }
             return TileMaterialColorMath.Pack((byte)Math.Min(255, fill.R + highlight.R), (byte)Math.Min(255, fill.G + highlight.G),
                 (byte)Math.Min(255, fill.B + highlight.B), 0);
         }
@@ -75,6 +143,7 @@ namespace SariaMod.TileGlow
         {
             Array.Clear(moltenPalette, 0, moltenPalette.Length);
             Array.Clear(moltenVertexColors, 0, moltenVertexColors.Length); moltenVertexEpoch = 0;
+            moltenGridVertices = Array.Empty<MoltenGridVertex>(); moltenGridRowWaves = Array.Empty<float>(); moltenGridEpoch = 0;
         }
     }
 }
