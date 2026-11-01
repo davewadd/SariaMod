@@ -85,6 +85,32 @@ namespace SariaMod.Items.Strange
             Projectile.netImportant = true;
         }
 
+        // At most StartLimit Psychics may start within StartWindow ticks, world-wide
+        // (the user, 2026-10-31). 100 cast at once inside Testing Staff barriers
+        // froze the game: every burst hit every enemy, each hit issued barrier
+        // pellets and each burst made an attack pellet group (one burst alone cost
+        // 178 ms in PsychicBodyUpdate). A refused Psychic does nothing at all: no
+        // sound, target, visuals or damage; its owner removes it.
+        private const int StartLimit = 2, StartWindow = 10;
+        private static readonly uint[] recentStarts = new uint[StartLimit];
+        private static int recentStartCount;
+        private bool refused;
+
+        private static bool TryStart()
+        {
+            uint now = Main.GameUpdateCount;
+            int oldest = 0, inWindow = 0;
+            for (int i = 0; i < recentStartCount; i++)
+            {
+                if (unchecked(now - recentStarts[i]) < StartWindow) inWindow++;
+                if (recentStarts[i] < recentStarts[oldest]) oldest = i;
+            }
+            if (inWindow >= StartLimit) return false;
+            if (recentStartCount < StartLimit) recentStarts[recentStartCount++] = now;
+            else recentStarts[oldest] = now;
+            return true;
+        }
+
         public override bool ShouldUpdatePosition() => false;
         public override void OnSpawn(IEntitySource source) => InitializeSourceDamage(Projectile.damage);
 
@@ -94,7 +120,7 @@ namespace SariaMod.Items.Strange
             Projectile.originalDamage = sourceDamage;
         }
         public override bool? CanCutTiles() => false;
-        public override bool? CanDamage() => !emptyCast && age == BurstTick && !burstResolved;
+        public override bool? CanDamage() => !refused && !emptyCast && age == BurstTick && !burstResolved;
         public override bool? CanHitNPC(NPC target)
             => !emptyCast && age == BurstTick && !burstResolved && target.CanBeChasedBy(Projectile)
                 && !hitEnemies[target.whoAmI];
@@ -102,6 +128,13 @@ namespace SariaMod.Items.Strange
         public override void AI()
         {
             using var timing = PsychicAttackDiagnostics.MeasureBody();
+            if (age == 0 && !refused && !TryStart()) refused = true;
+            if (refused)
+            {
+                Projectile.friendly = false;
+                if (Main.myPlayer == Projectile.owner) Projectile.Kill();
+                return;
+            }
             if (sourceDamage < 0)
                 InitializeSourceDamage(Projectile.originalDamage > 0 ? Projectile.originalDamage : Projectile.damage);
             Projectile.damage = Math.Max(1, sourceDamage * 4 / 6);
@@ -373,7 +406,7 @@ namespace SariaMod.Items.Strange
             targetLost = reader.ReadBoolean();
             if (sourceDamage >= 0) Projectile.originalDamage = sourceDamage;
         }
-        public override bool PreDraw(ref Color lightColor) { visuals.Draw(Projectile, age, targetSize); return false; }
+        public override bool PreDraw(ref Color lightColor) { if (!refused) visuals.Draw(Projectile, age, targetSize); return false; }
         public override void Kill(int timeLeft)
         {
             visuals.Clear();
