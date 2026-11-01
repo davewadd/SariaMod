@@ -139,7 +139,7 @@ namespace SariaMod.Items.Strange
             }
             scales[slot] *= 1f - extraRecallFade[slot] / 12f;
             alphas[slot] = extraRecallFade[slot] * 255 / 12;
-            visuals[slot].UpdateSwarm(slot, positions[slot], velocities[slot], scales[slot], !nearEmission);
+            visuals[slot].UpdateSwarm(slot, Handle(slot), positions[slot], velocities[slot], scales[slot], !nearEmission);
             return true;
         }
 
@@ -147,7 +147,7 @@ namespace SariaMod.Items.Strange
         private static void UpdateOrdinary(int slot, int handle, int numUpdates, bool nearEmission,
             ref bool separated, ref Vector2 separation)
         {
-            visuals[slot].UpdateSwarm(slot, positions[slot], velocities[slot], scales[slot], !nearEmission);
+            visuals[slot].UpdateSwarm(slot, handle, positions[slot], velocities[slot], scales[slot], !nearEmission);
             scales[slot] = .5f;
             Vector2 velocity = velocities[slot];
             Vector2 center = positions[slot] + HalfSize;

@@ -479,3 +479,9 @@ Barrier fight recording (11-01): DrawParticles 3.4 ms, LocatorShapeDraw 1.71 ms,
 | 11-01 | Refused swarm shapes are not created at all (they were spawned, searching the dust pool for a slot, then retired, only to keep Main.rand in step). The projectile path keeps that, its test checks it. | Built, swarm only. |
 | 11-01 | Shape point lights merged per tile inside the shape before LocatorPelletLights (same maximum, fewer table lookups). | Built, all shapes; same light result. |
 | 11-01 | Swarm shapes drawn in one batch before Terraria's dust pass and hidden from that pass (no per-shape tile light lookup, invisible sprite or timer). Same sprites; they now sit under other dust instead of in index order. | Built, swarm only. Waiting for a recording. |
+Barrier fight recording 20261101-091759 (6 barriers, 1000 pellets vs none): pellets add draw 4.5 ms and update 3.4 ms per frame (pellet update 2.4, particles 1.9, projectile draw 1.8, shapes 1.2). About 2600 live dust with pellets against 300 without: about 500 shapes and about 2000 loose shimmer sparkles.
+
+| Date | Idea | Status |
+|---|---|---|
+| 11-01 | Swarm shimmer sparkles share the same limiter as the shapes (LocatorPelletVisualBudget.AdmitSwarmShimmer, its own credit). Each pellet made one every 4 to 6 ticks, living about 72 ticks, with no limit. Unchanged up to 100 pellets. | Built, swarm only. Waiting for a recording. |
+| 11-01 | Swarm sparkle lights go through LocatorPelletLights (merged per tile, none inside solid tiles), like the pellets. Other shimmer users keep Lighting.AddLight. | Built, swarm only. |

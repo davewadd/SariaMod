@@ -101,7 +101,10 @@ namespace SariaMod.Items.Strange
         // an ordinary pellet (no original effects, no rings): age once per tick,
         // and every 4 to 6 ticks one loose shimmer beside the tail. The history
         // is the record's, read like oldPos (PsychicPelletSwarm.OldPosition).
-        internal void UpdateSwarm(int slot, Vector2 position, Vector2 velocity, float scale, bool culled)
+        // Above LocatorPelletVisualBudget.FullEmissionPellets the pellets share
+        // the sparkles of that many (AdmitSwarmShimmer), and the sparkle lights
+        // merge per tile like the other pellet lights.
+        internal void UpdateSwarm(int slot, int handle, Vector2 position, Vector2 velocity, float scale, bool culled)
         {
             if (Main.dedServ || Main.netMode == NetmodeID.Server || Main.gameMenu) return;
             using var measurement = LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorVisualUpdate);
@@ -114,6 +117,7 @@ namespace SariaMod.Items.Strange
             using var emission = LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorShimmerEmission);
             nextParticleTick = Main.GameUpdateCount + (ulong)Main.rand.Next(4, 7);
             if (velocity.LengthSquared() < 0.01f) return;
+            if (!LocatorPelletVisualBudget.AdmitSwarmShimmer(slot, handle)) return;
 
             int trailCount = 0;
             int limit = Math.Min(PsychicPelletSwarm.HistoryLength, 55);
@@ -133,7 +137,7 @@ namespace SariaMod.Items.Strange
             center += normal * (onTrail ? Main.rand.NextFloat(0f, 3f) : Main.rand.NextFloat(9f, 22f)) * scale;
             Vector2 shimmerVelocity = normal * Main.rand.NextFloat(0.35f, 0.85f)
                 + direction * Main.rand.NextFloat(0.15f, 0.55f);
-            LocatorVisualDiagnostics.RecordShimmer(PsychicShimmerDust.TrySpawnLoose(center, shimmerVelocity,
+            LocatorVisualDiagnostics.RecordShimmer(PsychicShimmerDust.TrySpawnSwarmLoose(center, shimmerVelocity,
                 Main.rand.NextFloat(0.45f, 0.7f) * scale, Main.rand.NextFloat(0.75f, 1f)));
         }
 

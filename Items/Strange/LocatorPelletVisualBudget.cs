@@ -22,7 +22,7 @@ namespace SariaMod.Items.Strange
         private struct SwarmEmitter
         {
             internal int Handle;
-            internal float Lightning, Triangle;
+            internal float Lightning, Triangle, Shimmer;
         }
         private static readonly SwarmEmitter[] swarmEmitters = new SwarmEmitter[PsychicPelletSwarm.Capacity];
         private static ulong countTick = ulong.MaxValue;
@@ -67,6 +67,21 @@ namespace SariaMod.Items.Strange
         // around a screen full of barriers. Up to FullEmissionPellets nothing
         // changes.
         internal static bool AdmitSwarm(int swarmSlot, int swarmHandle, Vector2 pelletPosition, bool lightning)
+            => AdmitSwarmEffect(swarmSlot, swarmHandle, lightning ? SwarmEffect.Lightning : SwarmEffect.Triangle);
+
+        // The loose shimmer sparkles beside a swarm pellet's tail
+        // (LocatorShimmerVisuals.UpdateSwarm) share the same limiter. Each
+        // pellet made one every 4 to 6 ticks with no limit, about 2000 live
+        // sparkles with 1000 pellets around barriers (recording
+        // 20261101-091759), each updated, drawn and lit every tick until the
+        // dust pool's half capacity refused more. Up to FullEmissionPellets
+        // nothing changes.
+        internal static bool AdmitSwarmShimmer(int swarmSlot, int swarmHandle)
+            => AdmitSwarmEffect(swarmSlot, swarmHandle, SwarmEffect.Shimmer);
+
+        private enum SwarmEffect { Lightning, Triangle, Shimmer }
+
+        private static bool AdmitSwarmEffect(int swarmSlot, int swarmHandle, SwarmEffect effect)
         {
             Refresh();
             if (emittingPellets <= FullEmissionPellets) return true;
@@ -75,9 +90,11 @@ namespace SariaMod.Items.Strange
             if (emitter.Handle != swarmHandle)
             {
                 uint seed = unchecked((uint)swarmHandle * 747796405u + (uint)swarmSlot * 277803737u);
-                emitter = new SwarmEmitter { Handle = swarmHandle, Lightning = Phase(seed), Triangle = Phase(seed ^ 0x9e3779b9u) };
+                emitter = new SwarmEmitter { Handle = swarmHandle, Lightning = Phase(seed),
+                    Triangle = Phase(seed ^ 0x9e3779b9u), Shimmer = Phase(seed ^ 0x85ebca6bu) };
             }
-            ref float credit = ref (lightning ? ref emitter.Lightning : ref emitter.Triangle);
+            ref float credit = ref (effect == SwarmEffect.Lightning ? ref emitter.Lightning
+                : ref (effect == SwarmEffect.Triangle ? ref emitter.Triangle : ref emitter.Shimmer));
             credit += FullEmissionPellets / (float)emittingPellets;
             if (credit < 1f) return false;
             credit -= 1f;

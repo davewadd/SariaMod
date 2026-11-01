@@ -44,6 +44,7 @@ namespace SariaMod.Dusts
             internal int FollowType;
             internal Vector2 FollowOffset;
             internal Color Tint = Color.White;
+            internal bool PelletLight;
         }
 
         internal sealed class PatternHandle
@@ -341,10 +342,20 @@ namespace SariaMod.Dusts
         }
 
         internal static bool TrySpawnLoose(Vector2 center, Vector2 velocity, float scale, float brightness)
+            => SpawnLoose(center, velocity, scale, brightness, false);
+
+        // A swarm pellet's sparkle (LocatorShimmerVisuals.UpdateSwarm): the same
+        // sparkle, lit through the per-tile pellet light table
+        // (Items/Strange/LocatorPelletLights.cs) like the pellet itself.
+        internal static bool TrySpawnSwarmLoose(Vector2 center, Vector2 velocity, float scale, float brightness)
+            => SpawnLoose(center, velocity, scale, brightness, true);
+
+        private static bool SpawnLoose(Vector2 center, Vector2 velocity, float scale, float brightness, bool pelletLight)
         {
             if (Main.dedServ || Main.netMode == NetmodeID.Server || Main.gameMenu) return false;
             Dust dust = SpawnBound(center, scale, brightness, false);
             if (dust?.customData is not Shimmer shimmer) return false;
+            shimmer.PelletLight = pelletLight;
             shimmer.Loose = true;
             shimmer.LooseVelocity = velocity;
             shimmer.SpinSpeed = Main.rand.NextFloat(0.055f, 0.11f) * (Main.rand.NextBool() ? 1f : -1f);
@@ -922,7 +933,9 @@ namespace SariaMod.Dusts
             if (!Main.dedServ)
             {
                 float light = 0.08f * ParticleOpacity(shimmer);
-                Lighting.AddLight(shimmer.Center, light, light * 0.25f, light * 0.8f);
+                if (shimmer.PelletLight)
+                    global::SariaMod.Items.Strange.LocatorPelletLights.Add(shimmer.Center, new Vector3(light, light * 0.25f, light * 0.8f));
+                else Lighting.AddLight(shimmer.Center, light, light * 0.25f, light * 0.8f);
             }
             return false;
         }
