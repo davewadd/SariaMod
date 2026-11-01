@@ -267,22 +267,13 @@ namespace SariaMod.Items.Ruby
         {
             if (Main.netMode == NetmodeID.SinglePlayer)
             {
-                SoundStyle style = FireSoundSyncMessage.GetSoundStyle(soundId);
-
-                if (style != default)
-                    SoundEngine.PlaySound(style, Projectile.Center);
-
+                FireSoundSyncMessage.PlayLocal(soundId, Projectile.Center);
                 return;
             }
 
             // In multiplayer, always let the local client hear the sound if this is their projectile.
             if (Main.myPlayer == Projectile.owner)
-            {
-                SoundStyle localStyle = FireSoundSyncMessage.GetSoundStyle(soundId);
-
-                if (localStyle != default)
-                    SoundEngine.PlaySound(localStyle, Projectile.Center);
-            }
+                FireSoundSyncMessage.PlayLocal(soundId, Projectile.Center);
 
             // Clients (including host-and-play) send to the server; the server then broadcasts.
             if (Main.netMode == NetmodeID.MultiplayerClient)

@@ -73,9 +73,6 @@ namespace SariaMod.Items.Ruby
                 EruptionClusterEmber.MaximumExplosionPitchOffset)
             : 0f;
 
-        private SoundStyle WithMeteorPitch(SoundStyle style)
-            => SoundPitchOffset == 0f ? style : style with { Pitch = style.Pitch + SoundPitchOffset };
-
         public override bool? CanCutTiles()
         {
             return false;
@@ -301,21 +298,12 @@ namespace SariaMod.Items.Ruby
             if (Main.netMode == NetmodeID.Server) return;
             if (Main.netMode == NetmodeID.SinglePlayer)
             {
-                SoundStyle style = FireSoundSyncMessage.GetSoundStyle(soundId);
-
-                if (style != default)
-                    SoundEngine.PlaySound(WithMeteorPitch(style), Projectile.Center);
-
+                FireSoundSyncMessage.PlayLocal(soundId, Projectile.Center, SoundPitchOffset);
                 return;
             }
 
             if (Main.myPlayer == Projectile.owner)
-            {
-                SoundStyle localStyle = FireSoundSyncMessage.GetSoundStyle(soundId);
-
-                if (localStyle != default)
-                    SoundEngine.PlaySound(WithMeteorPitch(localStyle), Projectile.Center);
-            }
+                FireSoundSyncMessage.PlayLocal(soundId, Projectile.Center, SoundPitchOffset);
 
             if (Main.netMode == NetmodeID.MultiplayerClient)
             {

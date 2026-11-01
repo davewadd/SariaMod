@@ -27,17 +27,17 @@ namespace SariaMod.Netcode.FireSoundSync
 
     public static class FireSoundSyncMessage
     {
+        // No engine instance cap: FireExplosionSoundLimiter decides by time and
+        // distance instead, so far explosions cannot silence near ones.
         private static readonly SoundStyle ExplosionBombSound = new("SariaMod/Sounds/Bomb")
         {
             Identifier = "SariaMod:FireExplosionBomb",
-            MaxInstances = 4,
-            SoundLimitBehavior = SoundLimitBehavior.IgnoreNew
+            MaxInstances = 0
         };
         private static readonly SoundStyle ExplosionImpactSound = SoundID.Item116 with
         {
             Identifier = "SariaMod:FireExplosionImpact",
-            MaxInstances = 4,
-            SoundLimitBehavior = SoundLimitBehavior.IgnoreNew
+            MaxInstances = 0
         };
 
         internal static SoundStyle GetSoundStyle(FireSoundId soundId) => soundId switch
@@ -96,11 +96,19 @@ namespace SariaMod.Netcode.FireSoundSync
             if (proj == null)
                 return;
 
-            SoundStyle style = GetSoundStyle(soundId);
             float pitchOffset = proj.ModProjectile is Explosion3 explosion ? explosion.SoundPitchOffset : 0f;
+            PlayLocal(soundId, proj.Center, pitchOffset);
+        }
 
-            if (style != default)
-                SoundEngine.PlaySound(pitchOffset == 0f ? style : style with { Pitch = style.Pitch + pitchOffset }, proj.Center);
+        /// <summary>
+        /// Plays a fire sound on this machine, through the explosion sound limiter.
+        /// </summary>
+        internal static void PlayLocal(FireSoundId soundId, Vector2 position, float pitchOffset = 0f)
+        {
+            SoundStyle style = GetSoundStyle(soundId);
+
+            if (style != default && FireExplosionSoundLimiter.Admit(soundId, position))
+                SoundEngine.PlaySound(pitchOffset == 0f ? style : style with { Pitch = style.Pitch + pitchOffset }, position);
         }
     }
 }

@@ -26,3 +26,19 @@ staged package. Prior package preserved in BeforeInstalled.tmod.
 
 Build and backup: Performance/Temporary/Builds/ExplosionSoundLimit/
 Verification logs: Performance/Temporary/Reports/ExplosionSoundLimit/
+
+October 31, 2026: replaced the fire limit with a nearby-sound limit.
+
+Problem: the engine cap counts every copy on the map, so a busy eruption far
+away silenced a new explosion right next to the player.
+
+Now the fire explosion styles have MaxInstances = 0 (no engine cap) and
+Sounds/FireExplosionSoundLimiter.cs decides instead: at most 2 sounds within
+20 ticks inside a 480 px radius. Bomb and impact layers are counted separately
+(an explosion keeps both or neither); normal, eruption and meteor blasts share
+each layer. Other fire sounds (IceBurst, Dragon) are not limited. All local
+plays go through FireSoundSyncMessage.PlayLocal, including relayed multiplayer
+packets. The Psychic1 four-instance limit is unchanged.
+
+Validation: mod build passed; EruptionClusterRuntimeHarness passed 271 checks,
+including the new limiter checks. Not yet heard in game.

@@ -186,6 +186,37 @@ internal static partial class EruptionClusterRuntimeTests
         World();
     }
 
+    private static void CheckFireExplosionSoundLimiter()
+    {
+        Type limiter = typeof(FireSoundSyncMessage).Assembly.GetType("SariaMod.FireExplosionSoundLimiter", true);
+        var admitMethod = limiter.GetMethod("Admit", All, null, new[] { typeof(FireSoundId), typeof(Vector2), typeof(uint) }, null);
+        var resetMethod = limiter.GetMethod("Reset", All);
+        bool Admit(FireSoundId id, Vector2 position, uint tick) => (bool)admitMethod.Invoke(null, new object[] { id, position, tick });
+        void Reset() => resetMethod.Invoke(null, null);
+        float radius = (float)limiter.GetField("Radius", All).GetRawConstantValue();
+        Check((int)limiter.GetField("MaximumSounds", All).GetRawConstantValue() == 2
+            && (int)limiter.GetField("WindowTicks", All).GetRawConstantValue() == 20,
+            "explosion sounds allow two within 20 ticks per area");
+        var near = new Vector2(1000, 1000);
+        var far = near + new Vector2(radius + 1f, 0f);
+        Reset();
+        Check(Admit(FireSoundId.MeteorBomb, near, 100)
+            && Admit(FireSoundId.EruptionBomb, near + new Vector2(50, 0), 105)
+            && !Admit(FireSoundId.Bomb, near, 110),
+            "a third nearby explosion sound within 20 ticks is skipped, across normal, eruption and meteor blasts");
+        Check(Admit(FireSoundId.MeteorImpact, near, 110),
+            "the impact layer is counted separately from the bomb layer");
+        Check(Admit(FireSoundId.Bomb, far, 110),
+            "busy explosions outside the radius never silence a new one elsewhere");
+        Check(Admit(FireSoundId.Bomb, near, 120),
+            "once 20 ticks pass the area can play again");
+        Reset();
+        for (int i = 0; i < 40; i++) Admit(FireSoundId.IceBurst1, near, 100);
+        Check(Admit(FireSoundId.Bomb, near, 100),
+            "other fire sounds are not limited and do not use up explosion slots");
+        Reset();
+    }
+
     private static void CheckIndependentMeteorSound()
     {
         var resolver = typeof(FireSoundSyncMessage).GetMethod("GetSoundStyle", All);
@@ -193,14 +224,15 @@ internal static partial class EruptionClusterRuntimeTests
         foreach (var pair in new[] { (FireSoundId.Bomb, FireSoundId.MeteorBomb), (FireSoundId.Item116, FireSoundId.MeteorImpact) })
         {
             SoundStyle normal = Style(pair.Item1), meteor = Style(pair.Item2);
-            Check(meteor.MaxInstances == 4 && meteor.SoundLimitBehavior == SoundLimitBehavior.IgnoreNew
+            Check(meteor.MaxInstances == 0
                 && meteor.Identifier == normal.Identifier && meteor.SoundPath == normal.SoundPath && meteor.Pitch == normal.Pitch
                 && meteor.PitchVariance == normal.PitchVariance && meteor.Volume == normal.Volume,
-                "meteor sound shares a four-instance non-interrupting limit with unchanged clip, pitch and volume: " + pair.Item2);
+                "meteor sound has no engine instance cap and keeps its clip, pitch and volume: " + pair.Item2);
         }
         foreach (var id in new[] { FireSoundId.Bomb, FireSoundId.Item116, FireSoundId.EruptionBomb, FireSoundId.EruptionImpact })
-            Check(Style(id).MaxInstances == 4 && Style(id).SoundLimitBehavior == SoundLimitBehavior.IgnoreNew,
-                "fire blasts skip new sounds at four active instances without cutting off existing sounds: " + id);
+            Check(Style(id).MaxInstances == 0,
+                "fire blasts rely on the nearby-sound limiter instead of a map-wide engine cap: " + id);
+        CheckFireExplosionSoundLimiter();
         Check(Style(FireSoundId.EruptionBomb).Identifier == Style(FireSoundId.Bomb).Identifier
             && Style(FireSoundId.EruptionImpact).Identifier == Style(FireSoundId.Item116).Identifier,
             "deeper eruption variants share their corresponding explosion sound limits");
