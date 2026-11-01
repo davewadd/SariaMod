@@ -341,7 +341,7 @@ namespace SariaMod.Items.Strange
             using var timing = LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorHeadDraw);
             LocatorVisualDiagnostics.Count(PerformanceCounter.LocatorHeadDraws);
             // Aggressive mode: the same head from pre-drawn pieces (LocatorPelletHeadAtlas).
-            if (PsychicPelletFastMode.Enabled && DrawAtlasHead()) return;
+            if (DrawAtlasHead()) return;
             Texture2D trailTexture = TextureAssets.MagicPixel.Value;
             float t = Main.GlobalTimeWrappedHourly;
 

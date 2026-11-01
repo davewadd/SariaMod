@@ -101,10 +101,10 @@ namespace SariaMod.TileGlow
                 orig(self, normalTilePosition, tileX, tileY, drawData);
                 return;
             }
-            // Aggressive mode (DEBUG left-click): a tile that was too dark for
-            // even 4 pieces without the tint is drawn as 1 tinted piece.
+            // Aggressive mode (permanent since 2026-10-31): a tile that was too
+            // dark for even 4 pieces without the tint is drawn as 1 tinted piece.
             Color medium = default;
-            bool single = PsychicPelletFastMode.Enabled && getMediumQuality != null;
+            bool single = getMediumQuality != null;
             if (single)
             {
                 medium = getMediumQuality(self);

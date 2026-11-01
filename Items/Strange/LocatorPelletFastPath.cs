@@ -8,9 +8,8 @@ using Terraria.ModLoader;
 namespace SariaMod.Items.Strange
 {
     // Shared, per-tick helpers that let close to the full projectile pool of
-    // pellets run at once. The first passes are permanent. Sections marked
-    // "Aggressive mode" only apply while PsychicPelletFastMode.Enabled is on
-    // (DEBUG left-click, Performance/Calls/PsychicPelletFastMode.cs).
+    // pellets run at once. All passes are permanent; the ones marked
+    // "Aggressive mode" were behind the DEBUG switch until 2026-10-31.
     public sealed class LocatorPelletFastPath : ModSystem
     {
         // ---- View culling -------------------------------------------------
@@ -131,7 +130,7 @@ namespace SariaMod.Items.Strange
             // neighbors. Stacks larger than that (a barrier hit volley, the
             // staff spawn point) push a little less instead of costing every
             // pellet a walk over the whole stack.
-            int remaining = PsychicPelletFastMode.Enabled ? SeparationNeighborLimit : int.MaxValue;
+            int remaining = SeparationNeighborLimit;
             for (int x = cellX - 1; x <= cellX + 1 && remaining > 0; x++)
             for (int y = cellY - 1; y <= cellY + 1 && remaining > 0; y++)
             {
@@ -545,7 +544,7 @@ namespace SariaMod.Items.Strange
 
         internal static int TailSampleBudget(Projectile projectile)
         {
-            if (!PsychicPelletFastMode.Enabled || projectile.ModProjectile is not LocatorPellet) return 0;
+            if (projectile.ModProjectile is not LocatorPellet) return 0;
             int visible = LocatorPelletVisualBudget.VisiblePellets;
             return visible <= 150 ? 0 : Math.Max(10, TailSampleShare / visible);
         }

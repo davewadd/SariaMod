@@ -49,9 +49,10 @@ namespace SariaMod.Items.Strange
             if (psychicPhase == 0 && !Projectile.friendly) return false;
             if ((uint)Projectile.owner < Main.maxPlayers && Main.player[Projectile.owner].hostile) return result;
             if (!LocatorPelletFastPath.MayReachNpc(Projectile)) return false;
-            // Aggressive mode (DEBUG): only a pellet whose hitbox, grown by a
-            // safety margin, overlaps an NPC hitbox runs the native checks.
-            if (PsychicPelletFastMode.Enabled && !LocatorPelletFastPath.TouchesNpc(Projectile)) return false;
+            // Aggressive mode (permanent since 2026-10-31; it was already the
+            // default): only a pellet whose hitbox, grown by a safety margin,
+            // overlaps an NPC hitbox runs the native checks.
+            if (!LocatorPelletFastPath.TouchesNpc(Projectile)) return false;
             return result;
         }
 

@@ -381,7 +381,7 @@ namespace SariaMod.Items.Strange
             Vector2 push = Vector2.Zero;
             Vector2 position = positions[slot];
             int owner = accounts[slot].Owner;
-            int remaining = PsychicPelletFastMode.Enabled ? LocatorPelletFastPath.SeparationNeighborLimit : int.MaxValue;
+            int remaining = LocatorPelletFastPath.SeparationNeighborLimit;
             int cellX = SeparationCellOf(position.X), cellY = SeparationCellOf(position.Y);
             for (int x = cellX - 1; x <= cellX + 1 && remaining > 0; x++)
             for (int y = cellY - 1; y <= cellY + 1 && remaining > 0; y++)

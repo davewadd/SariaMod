@@ -14,13 +14,11 @@ namespace SariaMod.Diagnostics
     // stacked barriers drawn as their first 2, the low-resolution glow layer
     // and the ring/disc shape meshes (Learning/Performance/
     // PsychicBarrierGpuOptimization20261031.txt).
-    // Swarm, 2026-10-31: in single player, governed pellets (Testing Staff,
-    // barrier and psychic bonus pellets) spawned while this is on live in
-    // Items/Strange/PsychicPelletSwarm.cs instead of the projectile pool, and
-    // stay there until they end even if the switch is turned off. Saria's
-    // attack pellets and multiplayer always use projectiles.
-    // On (default): the aggressive paths. Off: the previous (permanent) paths.
-    // Gameplay code reads this, so it lives in Performance/Calls.
+    // Made permanent 2026-10-31 evening (the user: "make it normal, no DEBUG"):
+    // the pellet swarm (single player), GPU tails, pre-drawn heads, tail sample
+    // budget, separation neighbor cap, exact NPC contact gate and the single
+    // tinted dark tile. Nothing reads this switch any more; it stays as a free
+    // A/B switch for the next experiment (and the recording's DEBUG marker).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

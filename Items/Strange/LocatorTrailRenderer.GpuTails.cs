@@ -95,7 +95,7 @@ namespace SariaMod.Items.Strange
         // Returns false (nothing written) when the CPU tail must be used instead.
         private static bool TryWriteGpuTail(Projectile projectile, int count)
         {
-            if (!PsychicPelletFastMode.Enabled || TailEffect == null) return false;
+            if (TailEffect == null) return false;
             TrailProfile profile = GetProfile(count);
             if (NeedsHookedAlpha(projectile, profile)) return false;
 

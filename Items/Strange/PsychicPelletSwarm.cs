@@ -80,8 +80,9 @@ namespace SariaMod.Items.Strange
 
         internal static int Count => count;
 
-        // New governed pellets join the swarm only in single player with DEBUG on.
-        internal static bool UsesSwarm => Main.netMode == NetmodeID.SinglePlayer && PsychicPelletFastMode.Enabled;
+        // New governed pellets join the swarm in single player (permanent since
+        // 2026-10-31; multiplayer keeps projectiles until Piece B).
+        internal static bool UsesSwarm => Main.netMode == NetmodeID.SinglePlayer;
 
         internal static int SlotOf(int handle) => handle & SlotMask;
         private static int Handle(int slot) => (generations[slot] << SlotBits) | slot;
