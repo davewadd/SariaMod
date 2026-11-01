@@ -106,11 +106,14 @@ namespace SariaMod.Performance
                                 {
                                     if (writer == null) throw new IOException("No section recording has started.");
                                     await writer.FlushAsync();
-                                    using var savedStream = CreateRecording(entry.SaveDirectory, "flag");
-                                    savedPath = savedStream.Name;
-                                    using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536, true);
-                                    await source.CopyToAsync(savedStream);
-                                    await savedStream.FlushAsync();
+                                    // The flag file must be closed before the caller is told its path.
+                                    using (var savedStream = CreateRecording(entry.SaveDirectory, "flag"))
+                                    {
+                                        savedPath = savedStream.Name;
+                                        using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536, true);
+                                        await source.CopyToAsync(savedStream);
+                                        await savedStream.FlushAsync();
+                                    }
                                     entry.Completion.TrySetResult(savedPath);
                                 }
                                 catch (Exception error)
