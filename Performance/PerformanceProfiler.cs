@@ -250,6 +250,12 @@ namespace SariaMod.Performance
             "Psychic lifting enemies",
             "Psychic burst damage pass",
             "Psychic attack pellet batch",
+            "Saria biome effects and face bubbles",
+            "Saria Z-targets",
+            "Saria enemy targeting",
+            "Saria combat (SariaAI extension)",
+            "Saria nearby threat scan",
+            "Saria psychic body visuals",
         };
 
         private static readonly string[] CounterNames =
@@ -1669,6 +1675,12 @@ namespace SariaMod.Performance
                 PerformanceCategory.PsychicLift,
                 PerformanceCategory.PsychicBurstDamage,
                 PerformanceCategory.PsychicPelletBatch,
+                PerformanceCategory.SariaBiomeEffects,
+                PerformanceCategory.SariaZtargets,
+                PerformanceCategory.SariaTargeting,
+                PerformanceCategory.SariaCombat,
+                PerformanceCategory.SariaThreatScan,
+                PerformanceCategory.SariaPsychicBodyVisuals,
                 PerformanceCategory.PsychicReserveUpdate,
                 PerformanceCategory.PsychicTileUpdate,
                 PerformanceCategory.PsychicFieldEnemyMarks,

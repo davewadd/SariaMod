@@ -168,7 +168,8 @@ namespace SariaMod.Items.Strange
                     // synchronized value, not keep the native zero/stale result.
                     Projectile.damage = Math.Max(1, CurrentDamageScaleValue / 2);
                 }
-                Projectile.SariaBiomeEffectivness((int)BiomeTime, (int)Transform);
+                using (PerformanceProfiler.Measure(PerformanceCategory.SariaBiomeEffects))
+                    Projectile.SariaBiomeEffectivness((int)BiomeTime, (int)Transform);
                 UpdateForm2PassiveHealingGlow();
 
                 // Extinguished visuals/audio — runs on all clients since Extinguished buff is synced.
@@ -182,7 +183,8 @@ namespace SariaMod.Items.Strange
                         SoundTimer2 += 200;
                     }
                 }
-                Projectile.SariaBubbleFaceSpawner((bool)Sleep, (int)CanMove, (bool)Cursed, (int)Mood);
+                using (PerformanceProfiler.Measure(PerformanceCategory.SariaBiomeEffects))
+                    Projectile.SariaBubbleFaceSpawner((bool)Sleep, (int)CanMove, (bool)Cursed, (int)Mood);
                 Projectile.knockBack = 10;
                 ///Channeling
                 if (isOwnerAuthority && modPlayer.HealBallMouseInputBlocked)
@@ -559,7 +561,8 @@ namespace SariaMod.Items.Strange
                 {
                     if (Main.myPlayer == Projectile.owner) Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.position.X + 0, Projectile.position.Y + -24, 0, 0, ModContent.ProjectileType<HealCursor>(), (int)(Projectile.damage), 0f, Projectile.owner, player.whoAmI, Projectile.whoAmI);
                 }
-                Projectile.Ztargets((int)ChannelState, (int)Transform);
+                using (PerformanceProfiler.Measure(PerformanceCategory.SariaZtargets))
+                    Projectile.Ztargets((int)ChannelState, (int)Transform);
                 ///
                 if (player.dead && modPlayer.HasLocalSariaProgressionAuthority)
                 {
@@ -656,6 +659,7 @@ namespace SariaMod.Items.Strange
                     }
                 }
 
+                var targetingTiming = PerformanceProfiler.Measure(PerformanceCategory.SariaTargeting);
                 if (!foundTarget && Main.myPlayer == Projectile.owner)
                 {
                     if (Transform == 1)
@@ -709,9 +713,11 @@ namespace SariaMod.Items.Strange
                     foreach (NPC npc in Main.npc)
                         if (npc.active && npc.CanBeChasedBy() && npc.Hitbox.Contains(targetCenter.ToPoint()))
                         { HasEnemyAttackTarget = true; break; }
+                targetingTiming.Dispose();
                 // Sentry-mode test Sarias start attacks as if the owner held HealBall.
                 bool attackHeldBall = TestSariaAttacksFreely ? !modPlayer.LinkCable : HoldingHealBall;
-                Projectile.SariaAI((int)Transform, (int)ChannelTime, (bool)NotActive, (bool)foundTarget, (bool)Sleep, attackHeldBall, (int)CantAttackTimer, (int)ChannelState, (int)Eating, (bool)CanSee, hasZtargetReal);
+                using (PerformanceProfiler.Measure(PerformanceCategory.SariaCombat))
+                    Projectile.SariaAI((int)Transform, (int)ChannelTime, (bool)NotActive, (bool)foundTarget, (bool)Sleep, attackHeldBall, (int)CantAttackTimer, (int)ChannelState, (int)Eating, (bool)CanSee, hasZtargetReal);
 
                 if (isOwnerAuthority)
                 {
@@ -733,6 +739,7 @@ namespace SariaMod.Items.Strange
                 bool playerIsStationary = followPlayer.velocity.Length() < 1f;
                 NPC closestThreatNpc = null;
                 float closestThreatNpcDistance = float.MaxValue;
+                var threatTiming = PerformanceProfiler.Measure(PerformanceCategory.SariaThreatScan);
                 for (int i = 0; i < Main.maxProjectiles; i++)
                 {
                     Projectile nearbyProjectile = Main.projectile[i];
@@ -771,6 +778,7 @@ namespace SariaMod.Items.Strange
                         }
                     }
                 }
+                threatTiming.Dispose();
 
                 //Flashupdate stuff
                 UpdateInitialFlashBarrier(player, modPlayer, isOwnerAuthority);
@@ -1953,13 +1961,16 @@ namespace SariaMod.Items.Strange
 
             }
             UpdateLinkCableDestinationMarker();
-            UpdateChargingArmVisual();
-            UpdatePsychicMovementWaves();
-            UpdatePsychicHandVisual();
-            UpdatePsychicArmVisual();
-            UpdatePsychicLegVisual();
-            UpdatePsychicPelletOrbitVisuals();
-            UpdatePsychicHeadVisual();
+            using (PerformanceProfiler.Measure(PerformanceCategory.SariaPsychicBodyVisuals))
+            {
+                UpdateChargingArmVisual();
+                UpdatePsychicMovementWaves();
+                UpdatePsychicHandVisual();
+                UpdatePsychicArmVisual();
+                UpdatePsychicLegVisual();
+                UpdatePsychicPelletOrbitVisuals();
+                UpdatePsychicHeadVisual();
+            }
             // Tick teleport phase every AI tick so it advances even when Saria is off-screen.
             if (Main.netMode != NetmodeID.Server)
                 TickTeleportPhase();

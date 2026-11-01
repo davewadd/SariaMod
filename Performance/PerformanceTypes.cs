@@ -193,6 +193,12 @@ namespace SariaMod.Performance
         PsychicLift,
         PsychicBurstDamage,
         PsychicPelletBatch,
+        SariaBiomeEffects,
+        SariaZtargets,
+        SariaTargeting,
+        SariaCombat,
+        SariaThreatScan,
+        SariaPsychicBodyVisuals,
         Count
     }
 
