@@ -47,10 +47,10 @@ namespace SariaMod.Items.Strange
             if (HasPendingPsychic() || group?.HasIncoming == true) return false;
             if (group?.Firing == true) return false;
             if (!HasPsychicTargetInView()) return false;
-            if (group == null || group.WaitingCount == 0 || group.WaitingForBatch) return true;
+            if (group == null || group.WaitingCount == 0 || group.WaitingForBatch || group.PrefersPsychic) return true;
             if (group.ReadyToRelease && !group.Firing) return true;
             return PsychicPelletGroup.IsManual(Main.player[Projectile.owner])
-                && group.WaitingCount < PsychicPelletGroup.MaximumPellets;
+                && group.NormalCount < PsychicPelletGroup.MaximumPellets;
         }
 
         internal void BeginPsychicAttack()
@@ -61,12 +61,15 @@ namespace SariaMod.Items.Strange
             if (group?.Firing == true) return;
             if (!HasPsychicTargetInView()) return;
             bool manual = PsychicPelletGroup.IsManual(Main.player[Projectile.owner]);
-            bool release = group?.ReadyToRelease == true && !group.Firing;
+            // After a volley the next attack is a Psychic, which adds to what
+            // gathered meanwhile; the attack after it releases them all.
+            bool psychicFirst = group?.PrefersPsychic == true;
+            bool release = !psychicFirst && group?.ReadyToRelease == true && !group.Firing;
             if (release) group.BeginVolley();
             if ((!manual && release) || HasPendingPsychic() || group?.HasIncoming == true) return;
-            if (!manual && group?.WaitingCount > 0 && !group.WaitingForBatch) return;
+            if (!manual && !psychicFirst && group?.WaitingCount > 0 && !group.WaitingForBatch) return;
             if (group != null && !release && !group.WaitingForBatch
-                && group.WaitingCount >= PsychicPelletGroup.MaximumPellets) return;
+                && group.NormalCount >= PsychicPelletGroup.MaximumPellets) return;
 
             SariaCursorNetworking.PublishLocalCursor(Projectile);
             int target = manual ? -1 : Psychic.FindCastTarget(Main.player[Projectile.owner], Projectile.Center);
@@ -84,8 +87,24 @@ namespace SariaMod.Items.Strange
             int index = Projectile.NewProjectile(Projectile.GetSource_FromThis(), castPosition,
                 Vector2.Zero, ModContent.ProjectileType<Psychic>(), damage, 0f,
                 Projectile.owner, target + 1, Projectile.identity + 1);
-            if (manual && Main.projectile.IndexInRange(index) && Main.projectile[index].ModProjectile is Psychic psychic)
-                psychic.SetManualCast();
+            if (Main.projectile.IndexInRange(index) && Main.projectile[index].ModProjectile is Psychic psychic)
+            {
+                if (manual) psychic.SetManualCast();
+                group?.ClearPsychicNext();
+            }
+        }
+
+        // The owner's Saria in her Psychic form, if any (test Sarias excluded).
+        // Barrier pellets for this owner join her attack group instead of flying
+        // free (PsychicPelletAuthority.SpawnLocally).
+        internal static Saria FindPsychicFormSaria(int owner)
+        {
+            if ((uint)owner >= Main.maxPlayers) return null;
+            foreach (Projectile candidate in Main.projectile)
+                if (candidate.active && candidate.owner == owner && candidate.ModProjectile is Saria saria
+                    && saria.Transform == 0 && !saria.IsTransforming && !saria.IsTestSaria)
+                    return saria;
+            return null;
         }
 
         internal void SelectPsychicBaseTarget(bool hasManualTarget, ref bool foundTarget, ref Vector2 targetCenter, ref bool canSee)

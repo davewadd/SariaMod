@@ -38,8 +38,11 @@ namespace SariaMod.Items.Strange
             { Projectile.Kill(); return true; }
             if (Main.netMode == NetmodeID.MultiplayerClient && !PelletAcknowledged
                 && ++extraUnacknowledgedTicks >= 600) { Projectile.Kill(); return true; }
-            Projectile.damage = Projectile.originalDamage = pelletAccount.Damage;
-            Projectile.Fairy().TestingStaffDamageOverride = pelletAccount.Damage;
+            // A barrier pellet in Saria's Psychic attack group keeps the attack
+            // pellets' damage (PsychicPelletAuthority.TrySpawnInAttackGroup).
+            int damage = IsPsychicPellet ? PsychicBaselineDamage : pelletAccount.Damage;
+            Projectile.damage = Projectile.originalDamage = damage;
+            Projectile.Fairy().TestingStaffDamageOverride = damage;
             if (!ExtraRecalling) return false;
             Projectile.timeLeft = PelletLifetime;
             Projectile.friendly = false; Projectile.velocity = Vector2.Zero; Projectile.scale = 0.5f;

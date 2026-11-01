@@ -24,7 +24,18 @@ namespace SariaMod.Items.Strange
             => (uint)index < (uint)Count ? contributions[index] : default;
 
         internal int Power(int team)
-            => (uint)team < teamCounts.Length ? Math.Min(PsychicFieldRules.BaseExtraCapacity, teamCounts[team]) : 0;
+            => (uint)team < teamCounts.Length ? Math.Min(PsychicFieldRules.MaximumHitPower, teamCounts[team]) : 0;
+
+        // Barriers marking this enemy that a player of playerTeam may use, up to
+        // MaximumHitPower. A Psychic on such an enemy counts each as one more
+        // enemy hit (Psychic.GetPelletCount).
+        internal int UsableCount(int playerTeam)
+        {
+            int total = 0;
+            for (int team = 0; team < teamCounts.Length; team++)
+                if (teamCounts[team] != 0 && PsychicFieldRules.CanUseTeam(playerTeam, team)) total += teamCounts[team];
+            return Math.Min(PsychicFieldRules.MaximumHitPower, total);
+        }
 
         internal bool HasUsableMark(int playerTeam)
         {

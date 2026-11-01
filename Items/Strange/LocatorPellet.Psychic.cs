@@ -267,7 +267,7 @@ namespace SariaMod.Items.Strange
             psychicDamage = reader.ReadInt32();
             flightDistance = reader.ReadSingle(); flightDistanceLimit = reader.ReadSingle();
             volleySerial = Math.Max(0, reader.ReadInt32());
-            orbitAssigned = reader.ReadBoolean(); orbitPlane = Math.Clamp(reader.ReadInt32(), 0, 2); orbitOffset = reader.ReadSingle();
+            orbitAssigned = reader.ReadBoolean(); orbitPlane = Math.Clamp(reader.ReadInt32(), 0, MaximumOrbitPlane); orbitOffset = reader.ReadSingle();
             hasRecallDestination = false;
             if (psychicPhase != 0)
             {

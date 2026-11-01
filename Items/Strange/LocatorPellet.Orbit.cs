@@ -41,24 +41,57 @@ namespace SariaMod.Items.Strange
             * (1f - PsychicVisuals.Smooth(recallFade / 10f));
         internal float TailFlightGrowth => psychicPhase == 2 ? PsychicVisuals.Smooth(flightAge / 30f) : 0f;
 
+        // The atom grows with the group (the user, 2026-11-01: up to 10 attack
+        // pellets plus 16 barrier pellets). Up to 9 keep the original 3 rings
+        // (planes 0-2); 10-16 use 4 rings (planes 3-6) and 17-26 use 6 rings
+        // (planes 7-12), slightly wider, tilts spread evenly over half a turn.
+        internal const int MaximumOrbitPlane = 12;
+        internal static int OrbitRingCount(int total) => total <= 9 ? 3 : total <= 16 ? 4 : 6;
+        private static int FirstPlane(int rings) => rings == 3 ? 0 : rings == 4 ? 3 : 7;
+
         internal static Vector3 OrbitPosition(Vector2 center, int plane, float phase)
         {
-            float radius = plane == 0 ? 58f : plane == 1 ? 61f : 56f;
-            float tilt = plane == 0 ? 0f : plane == 1 ? -MathHelper.Pi / 3f : MathHelper.Pi / 3f;
+            float radius, tilt;
+            if (plane <= 2)
+            {
+                radius = plane == 0 ? 58f : plane == 1 ? 61f : 56f;
+                tilt = plane == 0 ? 0f : plane == 1 ? -MathHelper.Pi / 3f : MathHelper.Pi / 3f;
+            }
+            else
+            {
+                int rings = plane <= 6 ? 4 : 6, ring = plane - FirstPlane(rings);
+                radius = (rings == 4 ? 62f : 68f) + (ring % 2) * 3f;
+                tilt = ring * MathHelper.Pi / rings;
+            }
             Vector2 offset = new Vector2(MathF.Cos(phase) * radius, MathF.Sin(phase) * 18f).RotatedBy(tilt);
             return new Vector3(center + offset, MathF.Sin(phase));
         }
 
+        private int orbitAssignedTotal;
+
+        private void AssignOrbit(int slot, int total)
+        {
+            int rings = OrbitRingCount(total), ring = slot % rings;
+            orbitPlane = FirstPlane(rings) + ring;
+            int countInPlane = Math.Max(1, (total + rings - 1 - ring) / rings);
+            float ringOffset = rings == 3 ? (ring == 0 ? 0f : ring == 1 ? .8f : 1.7f) : ring * .85f;
+            orbitOffset = ringOffset + (slot / rings) * MathHelper.TwoPi / countInPlane;
+            orbitAssignedTotal = total;
+            orbitAssigned = true;
+            if (Main.myPlayer == Projectile.owner) Projectile.netUpdate = true;
+        }
+
         internal void SetWaitingOrbit(Saria saria, Vector2 center, int slot, int total, float phase)
         {
-            if (!orbitAssigned)
+            if (!orbitAssigned) AssignOrbit(slot, total);
+            // Past 9 pellets the layout is redone as the group grows or changes
+            // ring count, so the rings stay evenly filled; a waiting pellet
+            // glides to its new place over the usual 12-tick entrance.
+            else if (OrbitRingCount(total) != OrbitRingCount(orbitAssignedTotal)
+                || total > orbitAssignedTotal && OrbitRingCount(total) > 3)
             {
-                orbitPlane = slot % 3;
-                int countInPlane = Math.Max(1, (total + 2 - orbitPlane) / 3);
-                orbitOffset = (orbitPlane == 0 ? 0f : orbitPlane == 1 ? .8f : 1.7f)
-                    + (slot / 3) * MathHelper.TwoPi / countInPlane;
-                orbitAssigned = true;
-                if (Main.myPlayer == Projectile.owner) Projectile.netUpdate = true;
+                AssignOrbit(slot, total);
+                if (orbitWaiting) { orbitStartOffset = Projectile.Center - center; orbitEntrance = 0; }
             }
             if (!orbitWaiting)
             {

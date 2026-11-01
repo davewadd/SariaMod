@@ -55,7 +55,7 @@ namespace SariaMod.Items.Strange
         private readonly PsychicVisuals visuals = new();
         private readonly bool[] hitEnemies = new bool[Main.maxNPCs];
         private bool[] visualizedHeads;
-        private int age, targetType = -1, hitCount;
+        private int age, targetType = -1, hitCount, targetBarriers;
         private bool primaryHit, burstResolved;
         private bool emptyCast;
         private bool targetLost;
@@ -228,6 +228,11 @@ namespace SariaMod.Items.Strange
                 if (age < BurstTick)
                     using (LocatorVisualDiagnostics.Measure(PerformanceCategory.PsychicLift))
                         LiftAffectedEnemies(target);
+                // Barriers around the target add to the batch (the user,
+                // 2026-11-01). Kept from the lift, so a target that dies first
+                // still counts them. Marks are synced, so this works for every owner.
+                if (Main.myPlayer == Projectile.owner && target.GetGlobalNPC<global::SariaMod.NPCs.PsychicFieldGlobalNPC>().Marks is PsychicFieldMarks marks)
+                    targetBarriers = Math.Max(targetBarriers, marks.UsableCount(Main.player[Projectile.owner].team));
             }
             UpdateCastSound();
             if (age >= BurstTick && !burstResolved)
@@ -253,11 +258,14 @@ namespace SariaMod.Items.Strange
                         return;
                     }
                     using var batchTiming = LocatorVisualDiagnostics.Measure(PerformanceCategory.PsychicPelletBatch);
-                    if (primaryHit)
+                    // A target that died before the burst still gives the batch
+                    // (the user, 2026-11-01); it used to give none.
+                    if (primaryHit || targetLost)
                     {
                         Saria saria = FindSaria(Projectile.owner, SariaIdentity);
                         PsychicPelletGroup group = saria?.GetOrCreatePsychicGroup(Projectile.Center);
-                        int count = GetPelletCount(Main.player[Projectile.owner].Fairy().SariaUpgrade5, hitCount);
+                        int count = GetPelletCount(Main.player[Projectile.owner].Fairy().SariaUpgrade5,
+                            Math.Max(1, hitCount) + targetBarriers);
                         group?.AddBatch(Projectile, count, targetSize);
                         pelletsResolved = true;
                     }

@@ -20,6 +20,10 @@ namespace SariaMod.Items.Strange
         {
             PelletWorld = world; PelletSession = account.OwnerSession; PelletTicket = account.Ticket;
             pelletAccount = account;
+            // A barrier pellet in Saria's Psychic attack group (the account is
+            // installed again when the authority acknowledges it, and on every
+            // client that receives it) keeps its attack pellet state and damage.
+            if (psychicPhase != 0 && groupIdentity >= 0) return;
             psychicPhase = 0;
             Projectile.damage = Projectile.originalDamage = account.Damage;
             Projectile.penetrate = 1; Projectile.localNPCHitCooldown = 7;

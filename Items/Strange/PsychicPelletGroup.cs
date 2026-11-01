@@ -12,19 +12,30 @@ namespace SariaMod.Items.Strange
 {
     public sealed class PsychicPelletGroup : ModProjectile
     {
+        // Attack pellets from Psychic and stored power (3, 5 upgraded, up to 10).
         internal const int MaximumPellets = 10;
+        // With Saria in her Psychic form, barrier pellets join her group as
+        // attack pellets instead of flying free (the user, 2026-11-01): up to
+        // the player's barrier allowance on top of the 10.
+        internal const int GroupCapacity = MaximumPellets + PsychicFieldRules.HardExtraCapacity;
         internal const int MaximumStoredPellets = SariaProgressionProtocol.MaximumStoredPower;
         internal const int ShotIntervalTicks = 7;
         internal const int NoTargetLingerTicks = 180;
         internal const float IdleRadius = 52f;
         internal const string ReleaseSoundPath = "SariaMod/Sounds/Psychic";
         private static readonly SoundStyle ReleaseSound = new(ReleaseSoundPath) { MaxInstances = 0, PitchVariance = 0f };
-        private readonly int[] identities = new int[MaximumPellets];
-        private readonly int[] slots = new int[MaximumPellets];
-        private int count, cooldown, incomingAge, noTargetTicks;
-        private int volleySerial, volleyRemaining, volleyInterval = ShotIntervalTicks;
+        private readonly int[] identities = new int[GroupCapacity];
+        private readonly int[] slots = new int[GroupCapacity];
+        // Made by a barrier: counts toward the player's barrier allowance, not
+        // the 10, and cannot make more pellets (it has a pellet account).
+        private readonly bool[] barrierMade = new bool[GroupCapacity];
+        private int count, incomingAge, noTargetTicks;
+        private int volleySerial, volleyRemaining, volleyTotal, volleyAge, volleyShots;
         private int playedVolleySerial;
         private bool manual, initialized, firing, waitingForBatch, hasIncoming;
+        // A volley just ended: Saria's next attack is a Psychic, then the one
+        // after releases everything gathered (the user, 2026-11-01).
+        private bool psychicNext;
         private Vector2 incomingCenter;
         private Vector2 previousDestination;
         private bool hasDestination, previousCenterOnSaria;
@@ -35,8 +46,32 @@ namespace SariaMod.Items.Strange
         internal bool WaitingForBatch => waitingForBatch;
         internal bool Firing => firing;
         internal bool HoldsRecovery(int serial) => serial > 0 && serial == volleySerial && firing && volleyRemaining > 0;
+        internal int NormalCount
+        {
+            get { int normal = 0; for (int i = 0; i < count; i++) if (!barrierMade[i]) normal++; return normal; }
+        }
+        internal bool HasBarrierRoom => count < GroupCapacity;
+        // Saria casts a Psychic before releasing again, unless her normal
+        // attack pellets are already full and a Psychic could add none.
+        internal bool PrefersPsychic => psychicNext && NormalCount < MaximumPellets;
+        internal void ClearPsychicNext()
+        {
+            if (!psychicNext) return;
+            psychicNext = false;
+            Projectile.netUpdate = true;
+        }
         internal static int GetShotInterval(int pellets)
             => Math.Clamp((int)MathF.Ceiling(ShotIntervalTicks * 3f / Math.Max(1, pellets)), 2, ShotIntervalTicks);
+        // Up to 10 pellets keep today's spacing. More than 10 fire faster, so
+        // any volley lasts at most as long as 10 do today (9 gaps of 3 ticks,
+        // 27 ticks); flight speed is unchanged (the user, 2026-11-01).
+        internal static int FullVolleyTicks => (MaximumPellets - 1) * GetShotInterval(MaximumPellets);
+        internal static int ShotsDue(int total, int age)
+        {
+            if (total <= 0) return 0;
+            if (total <= MaximumPellets) return Math.Min(total, age / GetShotInterval(total) + 1);
+            return Math.Min(total, (int)((long)age * (total - 1) / FullVolleyTicks) + 1);
+        }
         internal Vector2 RecallDestination => Destination;
         internal bool ReadyToRelease => count > 0 && !hasIncoming && !waitingForBatch
             && Vector2.DistanceSquared(Projectile.Center, Destination) < 24f * 24f;
@@ -99,7 +134,6 @@ namespace SariaMod.Items.Strange
             {
                 firing = false;
                 volleyRemaining = 0;
-                cooldown = 0;
                 waitingForBatch = true;
                 PsychicAttackDiagnostics.RecordRegroup(count);
             }
@@ -117,10 +151,10 @@ namespace SariaMod.Items.Strange
             if (owner.Fairy().LinkCable && !owner.Fairy().LinkCableControlActive) FillAutomaticReserve();
             if (count == 0) return;
             firing = true;
+            psychicNext = false;
             volleySerial = volleySerial == int.MaxValue ? 1 : volleySerial + 1;
-            volleyRemaining = count;
-            volleyInterval = GetShotInterval(count);
-            cooldown = 0;
+            volleyRemaining = volleyTotal = count;
+            volleyAge = volleyShots = 0;
             Projectile.netUpdate = true;
         }
 
@@ -129,10 +163,11 @@ namespace SariaMod.Items.Strange
             Saria saria = Saria;
             if (saria == null || saria.PsychicStoredPellets <= 0) return;
             for (int i = count - 1; i >= 0; i--) if (GetMember(i) == null) RemoveAt(i);
-            if (count == 0 || count >= MaximumPellets) return;
+            int normal = NormalCount;
+            if (count == 0 || normal >= MaximumPellets) return;
             LocatorPellet parent = GetMember(0);
             if (parent == null) return;
-            int take = Math.Min(MaximumPellets - count, saria.PsychicStoredPellets), added = 0;
+            int take = Math.Min(Math.Min(MaximumPellets - normal, GroupCapacity - count), saria.PsychicStoredPellets), added = 0;
             for (int i = 0; i < take; i++)
             {
                 // No pellets while all 1000 projectile slots are used (the user, 2026-10-31).
@@ -144,6 +179,7 @@ namespace SariaMod.Items.Strange
                     || Main.projectile[index].ModProjectile is not LocatorPellet pellet) break;
                 pellet.InitializePsychic(SariaIdentity, Projectile.identity);
                 pellet.Incoming = false;
+                barrierMade[count] = false;
                 identities[count] = pellet.Projectile.identity;
                 slots[count++] = index;
                 saria.PsychicStoredPellets--;
@@ -169,7 +205,7 @@ namespace SariaMod.Items.Strange
             int storedBefore = Math.Max(0, saria.PsychicStoredPellets);
             int ownedFields = PsychicFieldSystem.CountOwnedFields(Projectile.owner);
             long available = (long)Math.Max(0, produced) + Math.Max(0, saria.PsychicStoredPellets);
-            int take = (int)Math.Min(MaximumPellets - count, available);
+            int take = (int)Math.Min(Math.Min(MaximumPellets - NormalCount, GroupCapacity - count), available);
             saria.PsychicStoredPellets = PsychicFieldRules.StoredPowerAfterBatch(storedBefore, produced, take, ownedFields);
             if (count == 0) Projectile.Center = source.Center;
             incomingCenter = source.Center;
@@ -197,15 +233,32 @@ namespace SariaMod.Items.Strange
                     break;
                 }
                 pellet.InitializePsychic(SariaIdentity, Projectile.identity);
+                barrierMade[count] = false;
                 identities[count] = pellet.Projectile.identity;
                 slots[count++] = index;
                 added++;
             }
-            hasIncoming = added > 0;
+            hasIncoming |= added > 0;
             // A full existing group still received the new batch as reserve.
             if (!hasIncoming) waitingForBatch = false;
             Projectile.netUpdate = true;
             PsychicAttackDiagnostics.RecordBatch(added, saria.PsychicStoredPellets);
+        }
+
+        // A barrier pellet made while Saria is in her Psychic form joins as an
+        // attack pellet with the attack's damage. It flies from the enemy to its
+        // waiting place and waits there, also during a volley that already began.
+        internal bool AddBarrierMember(LocatorPellet pellet)
+        {
+            if (!Authority || pellet == null || count >= GroupCapacity) return false;
+            pellet.InitializePsychic(SariaIdentity, Projectile.identity);
+            pellet.Incoming = false;
+            barrierMade[count] = true;
+            identities[count] = pellet.Projectile.identity;
+            slots[count++] = pellet.Projectile.whoAmI;
+            noTargetTicks = 0;
+            Projectile.netUpdate = true;
+            return true;
         }
 
         private LocatorPellet GetMember(int index)
@@ -224,7 +277,7 @@ namespace SariaMod.Items.Strange
         {
             if (index < volleyRemaining) volleyRemaining--;
             for (int i = index; i < count - 1; i++)
-            { identities[i] = identities[i + 1]; slots[i] = slots[i + 1]; }
+            { identities[i] = identities[i + 1]; slots[i] = slots[i + 1]; barrierMade[i] = barrierMade[i + 1]; }
             count--;
         }
 
@@ -232,9 +285,9 @@ namespace SariaMod.Items.Strange
         {
             for (int i = 0; i < count; i++) GetMember(i)?.BeginRecall();
             count = 0;
-            firing = hasIncoming = waitingForBatch = false;
+            firing = hasIncoming = waitingForBatch = psychicNext = false;
             volleyRemaining = 0;
-            cooldown = noTargetTicks = 0;
+            noTargetTicks = 0;
             Projectile.netUpdate = true;
         }
 
@@ -314,7 +367,7 @@ namespace SariaMod.Items.Strange
                 pellet.Projectile.velocity = Vector2.Zero;
             }
             if (!Authority) return;
-            if (volleyRemaining == 0) firing = false;
+            if (volleyRemaining == 0 && firing) EndVolley();
             if (count == 0) { firing = false; hasIncoming = false; noTargetTicks = 0; return; }
             Player owner = Main.player[Projectile.owner];
             bool idleLinkCable = owner.Fairy().LinkCable && (!firing || waitingForBatch);
@@ -329,20 +382,37 @@ namespace SariaMod.Items.Strange
             }
             if (noTargetTicks > 0) { noTargetTicks = 0; Projectile.netUpdate = true; }
             if (!firing || waitingForBatch) return;
-            if (cooldown > 0 && --cooldown > 0) return;
-            for (int i = 0; i < volleyRemaining; i++)
+            // Shots fall due on a fixed schedule from the volley start (ShotsDue),
+            // so more than 10 can leave in one tick; members that joined after the
+            // volley began sit past volleyRemaining and wait for the next one.
+            int due = ShotsDue(volleyTotal, volleyAge++);
+            bool aimCursor = UsesCursorAim(Main.player[Projectile.owner]);
+            while (volleyShots < due && volleyRemaining > 0)
             {
-                LocatorPellet pellet = GetMember(i);
-                if (pellet == null || pellet.Incoming && hasIncoming) continue;
-                pellet.AssignPsychicVolley(volleySerial);
-                pellet.LaunchPsychic(UsesCursorAim(Main.player[Projectile.owner]));
-                RemoveAt(i);
-                cooldown = volleyInterval;
-                firing = volleyRemaining > 0;
-                Projectile.netUpdate = true;
-                PsychicAttackDiagnostics.RecordShot(count);
-                break;
+                bool shot = false;
+                for (int i = 0; i < volleyRemaining; i++)
+                {
+                    LocatorPellet pellet = GetMember(i);
+                    if (pellet == null || pellet.Incoming && hasIncoming) continue;
+                    pellet.AssignPsychicVolley(volleySerial);
+                    pellet.LaunchPsychic(aimCursor);
+                    RemoveAt(i);
+                    volleyShots++;
+                    shot = true;
+                    Projectile.netUpdate = true;
+                    PsychicAttackDiagnostics.RecordShot(count);
+                    break;
+                }
+                if (!shot) break;
             }
+            if (volleyRemaining == 0) EndVolley();
+        }
+
+        private void EndVolley()
+        {
+            firing = false;
+            psychicNext = true;
+            Projectile.netUpdate = true;
         }
 
         private void PlayVolleySound(Saria saria)
@@ -367,29 +437,32 @@ namespace SariaMod.Items.Strange
         }
         public override void SendExtraAI(BinaryWriter writer)
         {
-            writer.Write(count); writer.Write(cooldown); writer.Write(incomingAge);
+            writer.Write(count); writer.Write(incomingAge);
             writer.Write(manual); writer.Write(initialized); writer.Write(firing);
-            writer.Write(waitingForBatch); writer.Write(hasIncoming);
+            writer.Write(waitingForBatch); writer.Write(hasIncoming); writer.Write(psychicNext);
             writer.Write(incomingCenter.X); writer.Write(incomingCenter.Y);
             writer.Write(incomingRadius); writer.Write(rotation);
-            for (int i = 0; i < count; i++) writer.Write(identities[i]);
+            for (int i = 0; i < count; i++) { writer.Write(identities[i]); writer.Write(barrierMade[i]); }
             writer.Write(noTargetTicks);
-            writer.Write(volleySerial); writer.Write(volleyRemaining); writer.Write(volleyInterval);
+            writer.Write(volleySerial); writer.Write(volleyRemaining);
+            writer.Write(volleyTotal); writer.Write(volleyAge); writer.Write(volleyShots);
             writer.Write(orbitRotation);
         }
         public override void ReceiveExtraAI(BinaryReader reader)
         {
-            count = Math.Clamp(reader.ReadInt32(), 0, MaximumPellets);
-            cooldown = reader.ReadInt32(); incomingAge = reader.ReadInt32();
+            count = Math.Clamp(reader.ReadInt32(), 0, GroupCapacity);
+            incomingAge = reader.ReadInt32();
             manual = reader.ReadBoolean(); initialized = reader.ReadBoolean(); firing = reader.ReadBoolean();
-            waitingForBatch = reader.ReadBoolean(); hasIncoming = reader.ReadBoolean();
+            waitingForBatch = reader.ReadBoolean(); hasIncoming = reader.ReadBoolean(); psychicNext = reader.ReadBoolean();
             incomingCenter = new Vector2(reader.ReadSingle(), reader.ReadSingle());
             incomingRadius = reader.ReadSingle(); rotation = reader.ReadSingle();
-            for (int i = 0; i < count; i++) { identities[i] = reader.ReadInt32(); slots[i] = -1; }
+            for (int i = 0; i < count; i++) { identities[i] = reader.ReadInt32(); barrierMade[i] = reader.ReadBoolean(); slots[i] = -1; }
             noTargetTicks = Math.Clamp(reader.ReadInt32(), 0, NoTargetLingerTicks);
             volleySerial = Math.Max(0, reader.ReadInt32());
             volleyRemaining = Math.Clamp(reader.ReadInt32(), 0, count);
-            volleyInterval = Math.Clamp(reader.ReadInt32(), 2, ShotIntervalTicks);
+            volleyTotal = Math.Clamp(reader.ReadInt32(), 0, GroupCapacity);
+            volleyAge = Math.Max(0, reader.ReadInt32());
+            volleyShots = Math.Clamp(reader.ReadInt32(), 0, GroupCapacity);
             orbitRotation = reader.ReadSingle();
             hasDestination = false;
         }

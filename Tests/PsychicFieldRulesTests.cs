@@ -124,7 +124,8 @@ internal static class PsychicFieldRulesTests
         {
             var accounts = new PsychicPelletAccounts(255);
             accounts.Reset(1);
-            int cap = 6 + owned;
+            int cap = 10 + 2 * owned;
+            Check(PsychicFieldRules.ExtraCapacity(owned) == cap, "personal cap is 10 plus 2 per owned barrier");
             for (int n = 0; n < cap; n++) Reserve(accounts, 0, PsychicPelletKind.FieldExtra, (ulong)n + 1, owned);
             Check(!accounts.TryReserve(0, 1, PsychicPelletKind.PsychicBonus, 0, 100, true, owned, 100, out _), "shared personal cap");
             Check(accounts.ExtraCount(0) == cap, "expected cap");
@@ -134,25 +135,35 @@ internal static class PsychicFieldRulesTests
         }
         var world = new PsychicPelletAccounts(255);
         world.Reset(1);
-        for (int i = 0; i < 105; i++) Reserve(world, i % 3, PsychicPelletKind.Ordinary);
-        Check(world.Count == 105 && !world.TryReserve(0, 1, PsychicPelletKind.PsychicBonus,
+        int worldCap = PsychicFieldRules.WorldPelletCapacity;
+        Check(worldCap == 700, "world limit is 700");
+        // Natural pellets fill the world: 16 barrier pellets per player.
+        for (int i = 0; i < worldCap; i++)
+            Reserve(world, i / PsychicFieldRules.HardExtraCapacity, PsychicPelletKind.FieldExtra,
+                (ulong)(i % PsychicFieldRules.HardExtraCapacity) + 1);
+        Check(world.NaturalCount == worldCap && !world.TryReserve(200, 1, PsychicPelletKind.PsychicBonus,
             0, 100, true, 3, 100, out _), "world cap includes governed pellets and pending grants");
         world.RemoveOwner(0);
-        Check(world.Count == 70, "owner cleanup frees world room");
+        Check(world.NaturalCount == worldCap - PsychicFieldRules.HardExtraCapacity, "owner cleanup frees world room");
         var examples = new PsychicPelletAccounts(255);
         examples.Reset(1);
         for (ulong i = 1; i <= 3; i++) Reserve(examples, 0, PsychicPelletKind.FieldExtra, i, 1);
         Reserve(examples, 0, PsychicPelletKind.PsychicBonus, owned: 1);
         Check(examples.ExtraCount(0) == 4, "own1 cluster3 yields4");
-        for (ulong i = 4; i <= 6; i++) Reserve(examples, 0, PsychicPelletKind.FieldExtra, i, 1);
-        Check(!examples.TryReserve(0, 1, PsychicPelletKind.FieldExtra, 7, 100, false, 1, 100, out _)
-            && examples.ExtraCount(0) == 7, "new cluster only fills three remaining slots");
+        for (ulong i = 4; i <= 11; i++) Reserve(examples, 0, PsychicPelletKind.FieldExtra, i, 1);
+        Check(!examples.TryReserve(0, 1, PsychicPelletKind.FieldExtra, 12, 100, false, 1, 100, out _)
+            && examples.ExtraCount(0) == 12, "one owned barrier stops at twelve");
         examples.RemoveOwner(0);
         for (ulong i = 1; i <= 5; i++) Reserve(examples, 0, PsychicPelletKind.FieldExtra, i, 2);
         for (int i = 0; i < 2; i++) Reserve(examples, 0, PsychicPelletKind.PsychicBonus, owned: 2);
-        Reserve(examples, 0, PsychicPelletKind.FieldExtra, 8, 2);
-        Check(!examples.TryReserve(0, 1, PsychicPelletKind.FieldExtra, 9, 100, false, 2, 100, out _)
-            && examples.ExtraCount(0) == 8, "own2, existing7, new cluster permits only1");
+        for (ulong i = 8; i <= 14; i++) Reserve(examples, 0, PsychicPelletKind.FieldExtra, i, 2);
+        Check(!examples.TryReserve(0, 1, PsychicPelletKind.FieldExtra, 15, 100, false, 2, 100, out _)
+            && examples.ExtraCount(0) == 14, "two owned barriers stop at fourteen");
+        examples.RemoveOwner(0);
+        for (ulong i = 1; i <= 16; i++) Reserve(examples, 0, PsychicPelletKind.FieldExtra, i, 3);
+        Check(!examples.TryReserve(0, 1, PsychicPelletKind.PsychicBonus, 0, 100, true, 3, 100, out _)
+            && examples.ExtraCount(0) == PsychicFieldRules.HardExtraCapacity && PsychicFieldRules.HardExtraCapacity == 16,
+            "three owned barriers reach the hard cap of sixteen");
     }
 
     private static void Storage()

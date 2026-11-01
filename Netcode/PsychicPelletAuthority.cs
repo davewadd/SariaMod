@@ -91,14 +91,17 @@ namespace SariaMod.Netcode
             var state = target.GetGlobalNPC<PsychicFieldGlobalNPC>();
             state.EnsureLifetime(target);
             PsychicFieldMarks marks = state.Marks;
-            if (marks == null) return;
-            marks.Prune(Tick, liveField);
+            marks?.Prune(Tick, liveField);
             int team = Main.player[owner].team;
-            if (!marks.HasUsableMark(team)) return;
+            bool marked = marks != null && marks.HasUsableMark(team);
             int ownedFields = PsychicFieldSystem.CountOwnedFields(owner);
+            // Psychic keeps its bonus pellet per owned barrier on any enemy it
+            // hits, inside a barrier or not (the user, 2026-11-01).
+            bool psychicBonus = source.Psychic && ownedFields > 0;
+            if (!marked && !psychicBonus) return;
             natural &= Accounts.ExtraCount(owner) < PsychicFieldRules.ExtraCapacity(ownedFields)
                 && Accounts.NaturalCount < PsychicFieldRules.WorldPelletCapacity;
-            bool staffFields = staffRoom && HasUsableTestMark(marks, team);
+            bool staffFields = marked && staffRoom && HasUsableTestMark(marks, team);
             // Checked before AcceptHit, as before, so a hit that cannot give a
             // pellet does not use up the source's hit on this NPC.
             if (!natural && !staffFields) return;
@@ -106,12 +109,13 @@ namespace SariaMod.Netcode
             using var timing = global::SariaMod.Diagnostics.LocatorPelletCombatDiagnostics.MeasureFieldSpawn();
             Span<int> occupied = stackalloc int[PsychicFieldRules.TeamCount];
             Span<int> staffIssued = stackalloc int[PsychicFieldRules.TeamCount];
-            for (int i = 0; i < marks.Count; i++)
+            int markCount = marked ? marks.Count : 0;
+            for (int i = 0; i < markCount; i++)
             {
                 PsychicFieldContribution field = marks[i];
                 if (Accounts.HasFieldExtra(owner, session, field.FieldId)) occupied[field.Team]++;
             }
-            for (int i = 0; i < marks.Count; i++)
+            for (int i = 0; i < markCount; i++)
             {
                 PsychicFieldContribution field = marks[i];
                 if (!PsychicFieldRules.CanUseTeam(team, field.Team)) continue;
@@ -201,6 +205,7 @@ namespace SariaMod.Netcode
         internal static bool SpawnLocally(PsychicPelletGrant grant)
         {
             if (Main.netMode == NetmodeID.Server || grant.Account.Owner != Main.myPlayer) return false;
+            if (grant.Account.IsExtra && TrySpawnInAttackGroup(grant, out bool joined)) return joined;
             // Single player with DEBUG on: the pellet becomes a swarm record
             // instead of a projectile. Multiplayer and DEBUG off continue below.
             if (PsychicPelletSwarm.UsesSwarm) return SpawnInSwarm(grant);
@@ -219,6 +224,43 @@ namespace SariaMod.Netcode
                 global::SariaMod.Diagnostics.LocatorPelletCombatDiagnostics.RecordSpawn(index);
                 return index >= 0 && index < Main.maxProjectiles && Main.projectile[index].active
                     && Main.projectile[index].ModProjectile is LocatorPellet pellet && pellet.PelletTicket == grant.Account.Ticket;
+            }
+            finally { spawning = previous; }
+        }
+
+        // With the owner's Saria in her Psychic form, a barrier or bonus pellet
+        // becomes one of her attack pellets (the user, 2026-11-01): same damage
+        // as the attack's own (Saria's damage / 3) and same behavior. It keeps
+        // its pellet account, so it still counts toward the player's barrier
+        // allowance, and an accounted pellet never makes more pellets
+        // (PsychicPelletSources.Eligible). Returns false to use the normal path.
+        private static bool TrySpawnInAttackGroup(PsychicPelletGrant grant, out bool spawned)
+        {
+            spawned = false;
+            int owner = grant.Account.Owner;
+            Saria saria = Saria.FindPsychicFormSaria(owner);
+            PsychicPelletGroup group = saria?.GetOrCreatePsychicGroup(grant.Position);
+            if (group == null || !group.HasBarrierRoom) return false;
+            if (!LocatorPelletFastPath.HasFreeProjectileSlot())
+            {
+                global::SariaMod.Diagnostics.LocatorPelletCombatDiagnostics.RecordSpawn(Main.maxProjectiles);
+                return true;
+            }
+            int damage = Math.Max(1, SariaCombatExtensions.GetSariaDamage(Main.player[owner]) / 3);
+            PsychicPelletGrant previous = spawning; spawning = grant;
+            try
+            {
+                int index = Projectile.NewProjectile(new EntitySource_Misc("PsychicPellet"), grant.Position, grant.Velocity,
+                    ModContent.ProjectileType<LocatorPellet>(), damage, grant.Knockback, owner);
+                global::SariaMod.Diagnostics.LocatorPelletCombatDiagnostics.RecordSpawn(index);
+                if (index < 0 || index >= Main.maxProjectiles || !Main.projectile[index].active
+                    || Main.projectile[index].ModProjectile is not LocatorPellet pellet
+                    || pellet.PelletTicket != grant.Account.Ticket) return true;
+                // Installing the account set the barrier damage; the attack pellet uses its own.
+                pellet.Projectile.damage = pellet.Projectile.originalDamage = damage;
+                spawned = group.AddBarrierMember(pellet);
+                if (!spawned) pellet.Projectile.Kill();
+                return true;
             }
             finally { spawning = previous; }
         }

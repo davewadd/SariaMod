@@ -82,7 +82,9 @@ namespace SariaMod.Items.Strange
 
         // New governed pellets join the swarm in single player (permanent since
         // 2026-10-31; multiplayer keeps projectiles until Piece B).
-        internal static bool UsesSwarm => Main.netMode == NetmodeID.SinglePlayer;
+        // Tests set this to run the projectile pellet path that multiplayer uses.
+        internal static bool ForceProjectilePellets;
+        internal static bool UsesSwarm => Main.netMode == NetmodeID.SinglePlayer && !ForceProjectilePellets;
 
         internal static int SlotOf(int handle) => handle & SlotMask;
         private static int Handle(int slot) => (generations[slot] << SlotBits) | slot;

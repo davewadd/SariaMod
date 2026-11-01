@@ -42,6 +42,8 @@ internal static partial class PsychicFieldRuntimeTests
     private static void PelletReset()
     {
         Reset(); request = 0; failSpawn = false;
+        // Pellet rules run on the projectile path multiplayer uses (single player uses the swarm).
+        typeof(PsychicPelletSwarm).GetField("ForceProjectilePellets", All).SetValue(null, true);
         for (int i = 0; i < 3; i++)
         {
             var player = new FairyPlayer();
@@ -105,10 +107,49 @@ internal static partial class PsychicFieldRuntimeTests
         HookEndpointManager.Add(native, spawn);
         try
         {
-            PelletContributionRules(); PelletSourceRules(); PelletCapacityAndRecovery(); PelletStorageCapacity(); PelletNetworkRules();
+            PelletAttackGroupRules(); PelletContributionRules(); PelletSourceRules(); PelletCapacityAndRecovery(); PelletStorageCapacity(); PelletNetworkRules();
             PelletProvenanceAndCleanup(); PelletBatching();
         }
         finally { HookEndpointManager.Remove(native, spawn); }
+    }
+
+    // Psychic form attack group rules (the user, 2026-11-01).
+    private static void PelletAttackGroupRules()
+    {
+        int Due(int total, int age) => (int)Call(typeof(PsychicPelletGroup), null, "ShotsDue", total, age);
+        int Interval(int total) => (int)Call(typeof(PsychicPelletGroup), null, "GetShotInterval", total);
+        int fullVolley = (int)typeof(PsychicPelletGroup).GetProperty("FullVolleyTicks", All).GetValue(null);
+        Check(fullVolley == 27, "ten pellets take 27 ticks today (9 gaps of 3)");
+        for (int total = 1; total <= 10; total++)
+            for (int age = 0; age < 80; age++)
+                Check(Due(total, age) == Math.Min(total, age / Interval(total) + 1), $"up to ten pellets keep today's spacing ({total} at {age})");
+        for (int total = 11; total <= 26; total++)
+        {
+            Check(Due(total, fullVolley) == total, $"{total} pellets all leave within the time ten take today");
+            for (int age = 0; age <= fullVolley; age++)
+            {
+                Check(Due(total, age) >= Math.Min(total, age / Interval(10) + 1), $"{total} pellets never fire slower than today's rate");
+                Check(age == 0 || Due(total, age) >= Due(total, age - 1), "the schedule never goes backwards");
+            }
+        }
+        int Rings(int total) => (int)Call(typeof(LocatorPellet), null, "OrbitRingCount", total);
+        Check(Rings(9) == 3 && Rings(10) == 4 && Rings(16) == 4 && Rings(17) == 6 && Rings(26) == 6, "the atom adds rings at 10 and 17 pellets");
+        for (int plane = 0; plane <= 2; plane++)
+        {
+            float radius = plane == 0 ? 58f : plane == 1 ? 61f : 56f;
+            float tilt = plane == 0 ? 0f : plane == 1 ? -MathHelper.Pi / 3f : MathHelper.Pi / 3f;
+            Vector2 expected = new Vector2(MathF.Cos(1.3f) * radius, MathF.Sin(1.3f) * 18f).RotatedBy(tilt);
+            var pose = (Vector3)Call(typeof(LocatorPellet), null, "OrbitPosition", Vector2.Zero, plane, 1.3f);
+            Check(Vector2.Distance(new Vector2(pose.X, pose.Y), expected) < 0.001f, "the original three rings are unchanged");
+        }
+        int Count(bool upgraded, int hits) => (int)Call(typeof(Psychic), null, "GetPelletCount", upgraded, hits);
+        Check(Count(false, 1) == 3 && Count(true, 1) == 5 && Count(false, 1 + 2) == 5 && Count(true, 20) == 10,
+            "two barriers around the target count as two more enemies hit, up to ten");
+        Type marksType = typeof(PsychicPelletGroup).Assembly.GetType("SariaMod.Items.Strange.PsychicFieldMarks", true);
+        object marks = Activator.CreateInstance(marksType, true);
+        foreach (var (field, team) in new[] { (1UL, 2), (2UL, 2), (3UL, 4) }) Call(marksType, marks, "Touch", field, team, 100u);
+        int Usable(int team) => (int)Call(marksType, marks, "UsableCount", team);
+        Check(Usable(2) == 2 && Usable(0) == 3 && Usable(4) == 1, "a Psychic counts only the barriers its team may use");
     }
 
     private static void PelletContributionRules()
@@ -137,11 +178,11 @@ internal static partial class PsychicFieldRuntimeTests
         Check(Grants.Values.Cast<object>().All(g => Get<int>(Get<object>(g, "Account"), "Damage") == 100), "direct Psychic uses normal pellet baseline source damage divided by three");
         for (int i = 0; i < 3; i++) NewField(2, new Vector2(22000 + i * 30, 22000));
         slime = NewNpc(1, new Vector2(22000, 22000), 111); Step(); source = NewSource(psychic: true); source.Center = slime.Center;
-        Hit(source, slime); Check(ExtraCount() == 8, "seven existing extras plus new cluster stops at global personal capacity eight");
+        Hit(source, slime); Check(ExtraCount() == 12, "seven existing extras plus the new cluster's three and two bonus fit under fourteen");
         foreach (object field in Fields.Values.Cast<object>().Where(f => Get<int>(f, "Owner") == 0).ToArray())
             Get<Projectile>(field, "Field").active = false;
         Step(); source = NewSource(psychic: true); Hit(source, zombie);
-        Check(ExtraCount() == 8, "field loss keeps existing overflow without admitting another extra");
+        Check(ExtraCount() == 12, "field loss keeps existing overflow without admitting another extra");
     }
 
     private static void PelletSourceRules()
@@ -153,8 +194,14 @@ internal static partial class PsychicFieldRuntimeTests
             && !Get<bool>(original.ModProjectile, "IsPsychicPellet"), "original provenance exists before InitializePsychic and first native packet");
         Hit(original, npc); Check(ExtraCount() == 3, "original attack pellet triggers two normal extras plus owned-field bonus");
         Check(Grants.Values.Cast<object>().All(g => Get<int>(Get<object>(g, "Account"), "Damage") == 177), "original pellet baseline is not divided again");
-        object extra = Grants.Values.Cast<object>().First(); Projectile extraP = Get<Projectile>(extra, "Projectile");
-        Check(!(bool)Call(Sources, null, "Eligible", extraP), "generated extra cannot recursively produce extras");
+        // In single player barrier pellets are swarm records, never projectiles, so they
+        // cannot be a hit source at all; a projectile extra must still be refused.
+        static Projectile GrantProjectile(object g) => g.GetType().GetField("Projectile", All)?.GetValue(g) as Projectile;
+        object extra = Grants.Values.Cast<object>().FirstOrDefault(g => GrantProjectile(g) != null);
+        if (extra != null)
+            Check(!(bool)Call(Sources, null, "Eligible", GrantProjectile(extra)), "generated extra cannot recursively produce extras");
+        else
+            Check(Grants.Values.Cast<object>().All(g => Get<int>(g, "SwarmHandle") != 0), "generated extras are swarm records, which never produce extras");
         Hit(original, npc); Check(ExtraCount() == 3, "a new request sequence cannot replay original projectile hit on same NPC lifetime");
 
         Projectile retired = NewSource(psychic: true); retired.GetGlobalProjectile<PsychicPelletSourceGlobal>().Kill(retired, 10); retired.active = false;
@@ -184,12 +231,14 @@ internal static partial class PsychicFieldRuntimeTests
     private static void PelletCapacityAndRecovery()
     {
         PelletReset(); GameMain.player[0].HeldItem.type = 990;
-        PelletCall("HandleStaff", World, Session(0), 0, ++request, new Vector2(3000, 3000), Vector2.UnitX, 100, 0f, 999);
-        Check(GovernedCount == 105 && ExtraCount() == 0, "Testing Staff uses world105 without consuming personal extra allowances");
+        PelletCall("HandleStaff", World, Session(0), 0, ++request, new Vector2(3000, 3000), Vector2.UnitX, 100, 0f, 800);
+        // Projectile pellets also stop when the native pool is full.
+        int staffPellets = GovernedCount;
+        Check(staffPellets == 800 && ExtraCount() == 0, $"Testing Staff goes past the natural limit without consuming personal extra allowances (governed {staffPellets})");
         Projectile original = NewSource(original: true);
-        Check(original.active && GovernedCount == 105, "original base creation stays independent when governed world is full");
+        Check(original.active && GovernedCount == staffPellets, "original base creation stays independent of governed staff pellets");
         PelletCall("HandleStaff", World, Session(0), 0, ++request, new Vector2(3000, 3000), Vector2.UnitX, 100, 0f, 999);
-        Check(GovernedCount == 105, "another staff batch cannot overshoot world cap");
+        Check(GovernedCount > staffPellets && GovernedCount <= 1000, "another staff batch fills the pool but cannot overshoot the staff allowance of 1000");
 
         PelletReset(); NewField(0, new Vector2(3000, 3000)); NPC npc = NewNpc(0, new Vector2(3000, 3000), 140); Step();
         failSpawn = true; Hit(NewSource(psychic: true), npc);
