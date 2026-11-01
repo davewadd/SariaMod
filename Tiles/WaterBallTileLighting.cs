@@ -1,10 +1,10 @@
 using System;
+using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour.HookGen;
 using SariaMod.Items.Sapphire;
 using Terraria;
 using Terraria.DataStructures;
@@ -13,43 +13,56 @@ using Terraria.Graphics.Light;
 using Terraria.ID;
 using Terraria.ModLoader;
 using Terraria.ObjectData;
-using Terraria.Utilities;
 
 namespace SariaMod.Tiles
 {
     public sealed class WaterBallTileLighting : ModSystem
     {
-        private delegate void DrawEffectsOriginal(int x, int y, int type, SpriteBatch batch, ref TileDrawInfo data);
-        private delegate void DrawEffectsHook(DrawEffectsOriginal original, int x, int y, int type, SpriteBatch batch, ref TileDrawInfo data);
+        // Each of these runs for every tile Terraria draws or lights. Instead of
+        // detouring them, their single native call sites are wrapped so ordinary
+        // tiles pay one inexpensive check and the native call itself is unchanged.
+        private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        private static readonly MethodInfo applyTileLight = typeof(TileLightScanner).GetMethod("ApplyTileLight", Hidden);
+        private static readonly MethodInfo flames = typeof(TileDrawing).GetMethod("DrawSingleTile_Flames", Hidden);
+        private static readonly MethodInfo particles = typeof(TileDrawing).GetMethod("DrawTiles_EmitParticles", Hidden);
         private static readonly MethodInfo drawEffects = typeof(TileLoader).GetMethod(nameof(TileLoader.DrawEffects));
         private static readonly MethodInfo postDraw = typeof(TileLoader).GetMethod(nameof(TileLoader.PostDraw));
-        private static readonly DrawEffectsHook effectsHook = DrawEffects;
-        private static readonly Action<Action<int, int, int, SpriteBatch>, int, int, int, SpriteBatch> postHook = PostDraw;
+        private static readonly MethodInfo skipsTile = typeof(WaterBallTileLighting).GetMethod(nameof(SkipsTile));
 
         public override void Load()
         {
             if (Main.dedServ) return;
-            On.Terraria.Graphics.Light.TileLightScanner.ApplyTileLight += TileLight;
+            IL.Terraria.Graphics.Light.TileLightScanner.GetTileLight += TileLight;
             IL.Terraria.GameContent.Drawing.TileDrawing.DrawSingleTile += DrawFrame;
-            On.Terraria.GameContent.Drawing.TileDrawing.DrawSingleTile_Flames += Flames;
-            On.Terraria.GameContent.Drawing.TileDrawing.DrawTiles_EmitParticles += Particles;
-            HookEndpointManager.Add(drawEffects, effectsHook);
-            HookEndpointManager.Add(postDraw, postHook);
+            IL.Terraria.GameContent.Drawing.TileDrawing.Draw += PostDraw;
+            IL.Terraria.GameContent.Drawing.TileDrawing.DrawBasicTile += Flames;
+            IL.Terraria.GameContent.Drawing.TileDrawing.DrawGrass += Particles;
+            IL.Terraria.GameContent.Drawing.TileDrawing.DrawMultiTileGrassInWind += Particles;
+            IL.Terraria.GameContent.Drawing.TileDrawing.DrawMultiTileVinesInWind += Particles;
         }
 
         public override void Unload()
         {
             if (Main.dedServ) return;
-            On.Terraria.Graphics.Light.TileLightScanner.ApplyTileLight -= TileLight;
+            IL.Terraria.Graphics.Light.TileLightScanner.GetTileLight -= TileLight;
             IL.Terraria.GameContent.Drawing.TileDrawing.DrawSingleTile -= DrawFrame;
-            On.Terraria.GameContent.Drawing.TileDrawing.DrawSingleTile_Flames -= Flames;
-            On.Terraria.GameContent.Drawing.TileDrawing.DrawTiles_EmitParticles -= Particles;
-            HookEndpointManager.Remove(drawEffects, effectsHook);
-            HookEndpointManager.Remove(postDraw, postHook);
+            IL.Terraria.GameContent.Drawing.TileDrawing.Draw -= PostDraw;
+            IL.Terraria.GameContent.Drawing.TileDrawing.DrawBasicTile -= Flames;
+            IL.Terraria.GameContent.Drawing.TileDrawing.DrawGrass -= Particles;
+            IL.Terraria.GameContent.Drawing.TileDrawing.DrawMultiTileGrassInWind -= Particles;
+            IL.Terraria.GameContent.Drawing.TileDrawing.DrawMultiTileVinesInWind -= Particles;
         }
+
+        // The check the patched native methods call; public so they can. Kept
+        // small so the common cases, no Water Ball or an unlit tile type, can
+        // inline. IsExtinguished repeats both tests, so the result is the same.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool SkipsTile(int x, int y) => WaterBallLiquidSystem.MayHaveWaterBodies
+            && Main.tileLighted[Main.tile[x, y].TileType] && IsExtinguished(x, y);
 
         internal static bool IsExtinguished(int x, int y)
         {
+            if (!WaterBallLiquidSystem.MayHaveWaterBodies) return false;
             Tile tile = Main.tile[x, y];
             if (!tile.HasTile || !Main.tileLighted[tile.TileType] || !TileObjectData.CheckWaterDeath(tile)) return false;
             TileObjectData data = TileObjectData.GetTileData(tile);
@@ -66,13 +79,9 @@ namespace SariaMod.Tiles
             return WaterBallLiquidSystem.Intersects(new Vector2(left * 16, top * 16), width * 16, height * 16);
         }
 
-        private static void TileLight(On.Terraria.Graphics.Light.TileLightScanner.orig_ApplyTileLight original,
-            TileLightScanner self, Tile tile, int x, int y, ref FastRandom random, ref Vector3 color)
-        {
-            // This skips only this tile's emitted light, retaining sunlight,
-            // wall light and all other contributions already in the accumulator.
-            if (!IsExtinguished(x, y)) original(self, tile, x, y, ref random, ref color);
-        }
+        // Skips only this tile's emitted light, retaining sunlight, wall
+        // light and all other contributions already in the accumulator.
+        private static void TileLight(ILContext context) => SkipWhenExtinguished(context, applyTileLight, 1, 2);
 
         private static void DrawFrame(ILContext context)
         {
@@ -83,6 +92,8 @@ namespace SariaMod.Tiles
             cursor.Emit(OpCodes.Ldarg, 6);
             cursor.Emit(OpCodes.Ldarg, 7);
             cursor.EmitDelegate<Action<TileDrawInfo, int, int>>(ExtinguishDrawFrame);
+            SkipWhenExtinguished(context, drawEffects, 0, 1);
+            SkipWhenExtinguished(context, particles, 1, 0);
         }
 
         internal static void ExtinguishDrawFrame(TileDrawInfo data, int x, int y)
@@ -105,26 +116,36 @@ namespace SariaMod.Tiles
             global::SariaMod.Diagnostics.WaterBallLiquidDiagnostics.ObserveLight(x, y, type);
         }
 
-        private static void Flames(On.Terraria.GameContent.Drawing.TileDrawing.orig_DrawSingleTile_Flames original,
-            TileDrawing self, Vector2 screen, Vector2 offset, int x, int y, TileDrawInfo data)
-        {
-            if (!IsExtinguished(x, y)) original(self, screen, offset, x, y, data);
-        }
+        private static void PostDraw(ILContext context) => SkipWhenExtinguished(context, postDraw, 0, 1);
+        private static void Flames(ILContext context) => SkipWhenExtinguished(context, flames, 2, 3);
+        // Terraria passes the row before the column here.
+        private static void Particles(ILContext context) => SkipWhenExtinguished(context, particles, 1, 0);
 
-        private static void Particles(On.Terraria.GameContent.Drawing.TileDrawing.orig_DrawTiles_EmitParticles original,
-            TileDrawing self, int y, int x, Tile tile, ushort type, short frameX, short frameY, Color color)
+        // Wraps the method's one call to target in "if (!SkipsTile(x, y))",
+        // where x and y are the call's own arguments at those parameter indices.
+        // The arguments pass through locals so the check can read them.
+        private static void SkipWhenExtinguished(ILContext context, MethodInfo target, int xParameter, int yParameter)
         {
-            if (!IsExtinguished(x, y)) original(self, y, x, tile, type, frameX, frameY, color);
-        }
-
-        private static void DrawEffects(DrawEffectsOriginal original, int x, int y, int type, SpriteBatch batch, ref TileDrawInfo data)
-        {
-            if (!IsExtinguished(x, y)) original(x, y, type, batch, ref data);
-        }
-
-        private static void PostDraw(Action<int, int, int, SpriteBatch> original, int x, int y, int type, SpriteBatch batch)
-        {
-            if (!IsExtinguished(x, y)) original(x, y, type, batch);
+            var cursor = new ILCursor(context);
+            if (!cursor.TryGotoNext(MoveType.AfterLabel, instruction => instruction.MatchCallOrCallvirt(target)))
+                throw new InvalidOperationException($"The native call to {target.Name} in {context.Method.Name} was not found.");
+            Type[] types = target.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
+            if (!target.IsStatic) types = types.Prepend(target.DeclaringType).ToArray();
+            int first = target.IsStatic ? 0 : 1;
+            var arguments = new VariableDefinition[types.Length];
+            for (int i = 0; i < types.Length; i++)
+                context.Body.Variables.Add(arguments[i] = new VariableDefinition(context.Import(types[i])));
+            for (int i = arguments.Length - 1; i >= 0; i--) cursor.Emit(OpCodes.Stloc, arguments[i]);
+            ILLabel skip = cursor.DefineLabel();
+            cursor.Emit(OpCodes.Ldloc, arguments[first + xParameter]);
+            cursor.Emit(OpCodes.Ldloc, arguments[first + yParameter]);
+            cursor.Emit(OpCodes.Call, skipsTile);
+            cursor.Emit(OpCodes.Brtrue, skip);
+            foreach (VariableDefinition argument in arguments) cursor.Emit(OpCodes.Ldloc, argument);
+            cursor.Index++;
+            cursor.MarkLabel(skip);
+            if (cursor.TryGotoNext(instruction => instruction.MatchCallOrCallvirt(target)))
+                throw new InvalidOperationException($"{context.Method.Name} has more than one native call to {target.Name}.");
         }
     }
 }

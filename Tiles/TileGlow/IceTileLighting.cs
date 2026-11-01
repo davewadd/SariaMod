@@ -1,6 +1,10 @@
 using System;
 using System.Linq.Expressions;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.Xna.Framework;
+using Mono.Cecil.Cil;
+using MonoMod.Cil;
 using SariaMod.Diagnostics;
 using SariaMod.Performance;
 using Microsoft.Xna.Framework.Graphics;
@@ -26,6 +30,10 @@ namespace SariaMod.TileGlow
         private static Action<TileDrawing, Color> setMediumQuality;
         private static int tintedX = -1, tintedY = -1;
         private static Color untintedLight;
+        private delegate void SlicedBlockCall(TileDrawing self, Vector2 normalTilePosition, int tileX, int tileY, TileDrawInfo drawData);
+        private static readonly MethodInfo slicedBlock = typeof(TileDrawing).GetMethod("DrawSingleTile_SlicedBlock",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        private static SlicedBlockCall nativeSlicedBlock;
 
         public override void Load()
         {
@@ -51,17 +59,50 @@ namespace SariaMod.TileGlow
                 getHighQuality = null; setHighQuality = null;
                 return;
             }
-            On.Terraria.GameContent.Drawing.TileDrawing.DrawSingleTile_SlicedBlock += SlicedBlock;
+            nativeSlicedBlock = slicedBlock.CreateDelegate<SlicedBlockCall>();
+            IL.Terraria.GameContent.Drawing.TileDrawing.DrawBasicTile += RouteSlicedBlock;
         }
 
         public override void Unload()
         {
             if (!Main.dedServ && setHighQuality != null)
-                On.Terraria.GameContent.Drawing.TileDrawing.DrawSingleTile_SlicedBlock -= SlicedBlock;
+                IL.Terraria.GameContent.Drawing.TileDrawing.DrawBasicTile -= RouteSlicedBlock;
             getHighQuality = null; setHighQuality = null;
             getMediumQuality = null; setMediumQuality = null;
+            nativeSlicedBlock = null;
             tintedX = tintedY = -1;
         }
+
+        // A sliced block is drawn for most solid tiles on screen. Rather than
+        // detouring every one, the native call site sends only the tile the
+        // psychic tint just brightened to SlicedBlock; the rest stay native.
+        private static void RouteSlicedBlock(ILContext context)
+        {
+            var cursor = new ILCursor(context);
+            if (!cursor.TryGotoNext(MoveType.AfterLabel, instruction => instruction.MatchCall(slicedBlock)))
+                throw new InvalidOperationException("The native sliced block draw was not found.");
+            Type[] types = { typeof(TileDrawing), typeof(Vector2), typeof(int), typeof(int), typeof(TileDrawInfo) };
+            var arguments = new VariableDefinition[types.Length];
+            for (int i = 0; i < types.Length; i++)
+                context.Body.Variables.Add(arguments[i] = new VariableDefinition(context.Import(types[i])));
+            for (int i = arguments.Length - 1; i >= 0; i--) cursor.Emit(OpCodes.Stloc, arguments[i]);
+            ILLabel native = cursor.DefineLabel(), done = cursor.DefineLabel();
+            cursor.Emit(OpCodes.Ldloc, arguments[2]);
+            cursor.Emit(OpCodes.Ldloc, arguments[3]);
+            cursor.Emit(OpCodes.Call, typeof(IceTileLighting).GetMethod(nameof(IsTinted)));
+            cursor.Emit(OpCodes.Brfalse, native);
+            foreach (VariableDefinition argument in arguments) cursor.Emit(OpCodes.Ldloc, argument);
+            cursor.Emit(OpCodes.Call, typeof(IceTileLighting).GetMethod(nameof(SlicedBlock)));
+            cursor.Emit(OpCodes.Br, done);
+            cursor.MarkLabel(native);
+            foreach (VariableDefinition argument in arguments) cursor.Emit(OpCodes.Ldloc, argument);
+            cursor.Index++;
+            cursor.MarkLabel(done);
+        }
+
+        // Public because the patched native method calls it directly.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool IsTinted(int tileX, int tileY) => tileX == tintedX && tileY == tintedY;
 
         public override void DrawEffects(int i, int j, int type, SpriteBatch spriteBatch, ref TileDrawInfo drawData)
         {
@@ -85,10 +126,10 @@ namespace SariaMod.TileGlow
             }
         }
 
-        private static void SlicedBlock(On.Terraria.GameContent.Drawing.TileDrawing.orig_DrawSingleTile_SlicedBlock orig,
-            TileDrawing self, Vector2 normalTilePosition, int tileX, int tileY, TileDrawInfo drawData)
+        public static void SlicedBlock(TileDrawing self, Vector2 normalTilePosition, int tileX, int tileY, TileDrawInfo drawData)
         {
-            if (tileX != tintedX || tileY != tintedY)
+            SlicedBlockCall orig = nativeSlicedBlock;
+            if (!IsTinted(tileX, tileY))
             {
                 orig(self, normalTilePosition, tileX, tileY, drawData);
                 return;

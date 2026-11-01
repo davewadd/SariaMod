@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Microsoft.Xna.Framework;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
@@ -69,9 +70,16 @@ namespace SariaMod.Items.Sapphire
             }
         }
 
+        // Per-tile callers reach this thousands of times a frame; only the
+        // first call each tick takes the rebuild path.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Refresh()
         {
-            if (cachedTick == Main.GameUpdateCount && ReferenceEquals(cachedProjectiles, Main.projectile)) return;
+            if (cachedTick != Main.GameUpdateCount || !ReferenceEquals(cachedProjectiles, Main.projectile)) RebuildCandidates();
+        }
+
+        private static void RebuildCandidates()
+        {
             lock (candidateLock)
             {
                 if (cachedTick == Main.GameUpdateCount && ReferenceEquals(cachedProjectiles, Main.projectile)) return;
@@ -90,6 +98,13 @@ namespace SariaMod.Items.Sapphire
             Projectile projectile = ball.Projectile;
             return projectile.active && ReferenceEquals(projectile.ModProjectile, ball)
                 && ReferenceEquals(Main.projectile[projectile.whoAmI], projectile) && ball.IsWaterActive;
+        }
+
+        // False only when no Water Ball projectile exists at all, letting
+        // per-tile callers skip their checks. Intersects decides the rest.
+        internal static bool MayHaveWaterBodies
+        {
+            get { Refresh(); return candidates.Length != 0; }
         }
 
         internal static bool Intersects(Vector2 position, float width, float height)

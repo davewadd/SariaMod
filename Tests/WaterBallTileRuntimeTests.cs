@@ -55,10 +55,15 @@ internal static partial class WaterSummonRuntimeTests
         var lights = new WaterBallTileLighting();
         MethodInfo disabled = typeof(WaterBallTileLighting).GetMethod("IsExtinguished", All);
         MethodInfo drawFrame = typeof(WaterBallTileLighting).GetMethod("ExtinguishDrawFrame", All);
-        MethodInfo applyLight = typeof(TileLightScanner).GetMethod("ApplyTileLight", All);
+        // The water check wraps the scan's call to ApplyTileLight, so light is
+        // read through the real per-tile scan.
+        MethodInfo tileLight = typeof(TileLightScanner).GetMethod("GetTileLight", All);
         FieldInfo lightHooks = typeof(TileLoader).GetField("HookModifyLight", All);
         object oldHooks = lightHooks.GetValue(null);
         lightHooks.SetValue(null, Array.CreateInstance(lightHooks.FieldType.GetElementType(), 0));
+        FieldInfo wallLightHooks = typeof(WallLoader).GetField("HookModifyLight", All);
+        object oldWallHooks = wallLightHooks.GetValue(null);
+        wallLightHooks.SetValue(null, Array.CreateInstance(wallLightHooks.FieldType.GetElementType(), 0));
         bool oldServer = GameMain.dedServ;
         uint oldTick = GameMain.GameUpdateCount;
         GameMain.dedServ = false;
@@ -69,11 +74,18 @@ internal static partial class WaterSummonRuntimeTests
         TileDrawInfo DrawData(Tile tile) => new TileDrawInfo { tileCache = tile, typeCache = tile.TileType,
             tileFrameX = tile.TileFrameX, tileFrameY = tile.TileFrameY };
         bool Off(int tx, int ty) => (bool)disabled.Invoke(null, new object[] { tx, ty });
-        Vector3 Light(Vector3 ambient)
+        Vector3 Light()
         {
-            object[] args = { torch, x, y, new FastRandom(123), ambient };
-            applyLight.Invoke(new TileLightScanner(), args);
-            return (Vector3)args[4];
+            object[] args = { x, y, Vector3.Zero };
+            tileLight.Invoke(new TileLightScanner(), args);
+            return (Vector3)args[2];
+        }
+        // The same tile and scan without any torch emission.
+        Vector3 Unlit()
+        {
+            GameMain.tileLighted[TileID.Torches] = false;
+            try { return Light(); }
+            finally { GameMain.tileLighted[TileID.Torches] = true; }
         }
         try
         {
@@ -83,8 +95,7 @@ internal static partial class WaterSummonRuntimeTests
             GameMain.tileLighted[TileID.Candelabras] = true;
             torch.HasTile = true; torch.TileType = TileID.Torches; torch.TileFrameX = torch.TileFrameY = 0;
             Check(TileObjectData.CheckWaterDeath(torch) && Off(x, y), "native ordinary torch water-sensitivity switches off inside field");
-            Vector3 ambient = new Vector3(.12f, .17f, .21f);
-            Check(Light(ambient) == ambient, "actual native tile scanner removes torch emission but preserves ambient and wall light");
+            Check(Light() == Unlit(), "actual native tile scanner removes torch emission but preserves ambient and wall light");
             TileDrawInfo data = DrawData(torch); drawFrame.Invoke(null, new object[] { data, x, y });
             Check(data.tileFrameX == 66 && torch.TileFrameX == 0 && torch.HasTile && torch.LiquidAmount == 0,
                 "torch uses native unlit sprite while saved tile, switch state and liquid amount remain unchanged");
@@ -98,8 +109,8 @@ internal static partial class WaterSummonRuntimeTests
             }
             torch.TileFrameY = 0;
             field.Projectile.active = false;
-            Console.WriteLine($"Light release fixture: tile={x},{y}, coreCenter={GameMain.projectile[7].Center}, extinguished={Off(x, y)}, nativeLight={Light(Vector3.Zero)}.");
-            Check(!Off(x, y) && Light(Vector3.Zero).LengthSquared() > .1f, "torch resumes native lighting immediately after field removal");
+            Console.WriteLine($"Light release fixture: tile={x},{y}, coreCenter={GameMain.projectile[7].Center}, extinguished={Off(x, y)}, nativeLight={Light()}.");
+            Check(!Off(x, y) && (Light() - Unlit()).LengthSquared() > .1f, "torch resumes native lighting immediately after field removal");
             field.Projectile.active = true;
             torch.TileType = TileID.Campfire;
             data = DrawData(torch); drawFrame.Invoke(null, new object[] { data, x, y });
@@ -161,6 +172,7 @@ internal static partial class WaterSummonRuntimeTests
             torch.ClearEverything();
             typeof(GameMain).GetField("_gameUpdateCount", All).SetValue(null, oldTick);
             lightHooks.SetValue(null, oldHooks);
+            wallLightHooks.SetValue(null, oldWallHooks);
             liquids.Unload();
         }
     }
