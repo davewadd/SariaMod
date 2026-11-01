@@ -96,6 +96,32 @@ namespace SariaMod
             return true;
         }
 
+        // Cues the player reads, such as the Psychic charge stages (Ztarget2),
+        // must not vanish because decorative effects filled the shared half of
+        // the pool (the user, 2026-11-01: a charge showed no dust at all in big
+        // fights with 2600 to 3800 live dust). They take a small per-tick budget
+        // of their own instead; Terraria's own pool still bounds them. The
+        // charge's busiest tick needs 54.
+        private const int CueDustBudgetPerFrame = 64;
+        private static ulong lastCueDustBudgetTick = ulong.MaxValue;
+        private static int cueDustReservations;
+
+        internal static bool TryReserveCueDustSlot()
+        {
+            if (Main.dedServ) return false;
+            ulong currentTick = Main.GameUpdateCount;
+            if (lastCueDustBudgetTick != currentTick)
+            {
+                lastCueDustBudgetTick = currentTick;
+                cueDustReservations = 0;
+            }
+            if (cueDustReservations >= CueDustBudgetPerFrame) return false;
+            cueDustReservations++;
+            // Decorative effects later this tick see the slot as taken.
+            if (lastCapacityCheckTick == currentTick) activeDustCountWithReservations++;
+            return true;
+        }
+
         internal static bool TryReserveColdDustSlot()
         {
             return TryReserveColdDustSlots(1);
