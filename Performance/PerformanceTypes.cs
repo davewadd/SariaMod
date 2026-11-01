@@ -184,6 +184,15 @@ namespace SariaMod.Performance
         PsychicTileFlush,
         // Native damage pass of the Hookshot/Longshot dash hitbox (Calls/HookshotDashDiagnostics.cs).
         HookshotDashDamage,
+        // Inside the pellet swarm update and a Psychic's update (2026-10-31): about
+        // 16 ms of a 23 ms swarm tick and 3.3 s Psychic bursts had no named timing.
+        SwarmMoveHit,
+        SwarmHistory,
+        SwarmKeepOnScreen,
+        SwarmShapes,
+        PsychicLift,
+        PsychicBurstDamage,
+        PsychicPelletBatch,
         Count
     }
 

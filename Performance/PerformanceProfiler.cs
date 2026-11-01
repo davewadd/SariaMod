@@ -236,6 +236,13 @@ namespace SariaMod.Performance
             "Psychic tile relief submission",
             "Psychic tile batch flush",
             "Hookshot dash hitbox damage (native)",
+            "Swarm pellet move and hit test",
+            "Swarm pellet history and lifetime",
+            "Swarm pellet keep on screen",
+            "Swarm pellet triangles and lightning",
+            "Psychic lifting enemies",
+            "Psychic burst damage pass",
+            "Psychic attack pellet batch",
         };
 
         private static readonly string[] CounterNames =
@@ -1617,6 +1624,13 @@ namespace SariaMod.Performance
                 PerformanceCategory.LocatorPelletDamage,
                 PerformanceCategory.FieldPelletSpawn,
                 PerformanceCategory.HookshotDashDamage,
+                PerformanceCategory.SwarmMoveHit,
+                PerformanceCategory.SwarmHistory,
+                PerformanceCategory.SwarmKeepOnScreen,
+                PerformanceCategory.SwarmShapes,
+                PerformanceCategory.PsychicLift,
+                PerformanceCategory.PsychicBurstDamage,
+                PerformanceCategory.PsychicPelletBatch,
                 PerformanceCategory.PsychicReserveUpdate,
                 PerformanceCategory.PsychicTileUpdate,
                 PerformanceCategory.PsychicFieldEnemyMarks,

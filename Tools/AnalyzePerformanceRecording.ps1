@@ -62,7 +62,10 @@ $entry = [regex]'"category":"(?<cat>[^"]+)","name":"[^"]*","milliseconds":(?<ms>
 $frameUtc = [regex]'"frameUtc":"(?<utc>[^"]+)"'
 $seen = @{} # a spike can be written again in a later record; keep each frame once
 $spikes = foreach ($file in Get-ChildItem $logs -Filter "performance-spikes-$id*.jsonl") {
-    foreach ($line in [IO.File]::ReadLines($file.FullName)) {
+    # Shared read: the game may still be writing the newest part.
+    $reader = New-Object IO.StreamReader([IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite'))
+    try { $lines = while (($text = $reader.ReadLine()) -ne $null) { $text } } finally { $reader.Close() }
+    foreach ($line in $lines) {
         $m = $frame.Match($line); if (-not $m.Success) { continue }
         $key = $frameUtc.Match($line).Groups['utc'].Value
         if ($key) { if ($seen.ContainsKey($key)) { continue }; $seen[$key] = $true }

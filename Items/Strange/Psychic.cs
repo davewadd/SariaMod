@@ -207,7 +207,8 @@ namespace SariaMod.Items.Strange
                 Projectile.height = target.height + 12;
                 Projectile.Center = center;
                 if (age < BurstTick)
-                    LiftAffectedEnemies(target);
+                    using (LocatorVisualDiagnostics.Measure(PerformanceCategory.PsychicLift))
+                        LiftAffectedEnemies(target);
             }
             UpdateCastSound();
             if (age >= BurstTick && !burstResolved)
@@ -220,6 +221,7 @@ namespace SariaMod.Items.Strange
                     burstIncomplete = burstHitTick == Main.GameUpdateCount && burstHits >= BurstHitBudget;
                     if (!burstIncomplete)
                     {
+                        using var damageTiming = LocatorVisualDiagnostics.Measure(PerformanceCategory.PsychicBurstDamage);
                         Projectile.friendly = true;
                         Projectile.Damage();
                         Projectile.friendly = false;
@@ -231,6 +233,7 @@ namespace SariaMod.Items.Strange
                         visuals.Update(Projectile, age, targetSize);
                         return;
                     }
+                    using var batchTiming = LocatorVisualDiagnostics.Measure(PerformanceCategory.PsychicPelletBatch);
                     if (primaryHit)
                     {
                         Saria saria = FindSaria(Projectile.owner, SariaIdentity);

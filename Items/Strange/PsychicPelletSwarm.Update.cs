@@ -86,16 +86,24 @@ namespace SariaMod.Items.Strange
             else
             {
                 UpdateOrdinary(slot, handle, numUpdates, nearEmission, ref separated, ref separation);
-                if (TestingStaffPelletOptions.KeepOnScreen) KeepStaffPelletOnScreen(slot);
+                if (TestingStaffPelletOptions.KeepOnScreen)
+                    using (LocatorVisualDiagnostics.Measure(PerformanceCategory.SwarmKeepOnScreen))
+                        KeepStaffPelletOnScreen(slot);
             }
 
             // ---- Vanilla: move, hit, history, lifetime ----
             // The hit test sweeps this update's move only.
-            Vector2 moveStart = positions[slot];
-            if (!extraRecalling[slot]) positions[slot] += velocities[slot];
-            if (friendly[slot] && TryHit(slot, numUpdates, moveStart, positions[slot])) return false;
-            PushHistory(slot, positions[slot]);
-            if (--timeLeft[slot] <= 0) { Kill(slot); return false; }
+            using (LocatorVisualDiagnostics.Measure(PerformanceCategory.SwarmMoveHit))
+            {
+                Vector2 moveStart = positions[slot];
+                if (!extraRecalling[slot]) positions[slot] += velocities[slot];
+                if (friendly[slot] && TryHit(slot, numUpdates, moveStart, positions[slot])) return false;
+            }
+            using (LocatorVisualDiagnostics.Measure(PerformanceCategory.SwarmHistory))
+            {
+                PushHistory(slot, positions[slot]);
+                if (--timeLeft[slot] <= 0) { Kill(slot); return false; }
+            }
             return true;
         }
 
@@ -147,6 +155,8 @@ namespace SariaMod.Items.Strange
 
             triangleTimers[slot]++;
             int spawnThreshold = speed < 20f ? 8 : 5;
+            using (LocatorVisualDiagnostics.Measure(PerformanceCategory.SwarmShapes))
+            {
             if (nearEmission && triangleTimers[slot] >= spawnThreshold)
             {
                 triangleTimers[slot] = 0;
@@ -172,6 +182,7 @@ namespace SariaMod.Items.Strange
                 int segments = Main.rand.Next(4, 8);
                 LocatorLightShapeVisuals.SpawnSwarmPelletLightning(slot, handle, positions[slot], startPos, velocity * .25f,
                     velocity.ToRotation(), lightningSize, segments, true);
+            }
             }
 
             bool startupComplete = timeLeft[slot] <= StartupEndTimeLeft;
