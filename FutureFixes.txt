@@ -277,3 +277,25 @@ Change how the Z-targets animate and how they look.
 The note requests a visual and animation update. It does not yet specify the
 new appearance, timing, motion, or differences between target variants.
 
+19. Custom death messages for Saria
+
+Death messages must be customized for Saria.
+
+The note does not yet specify which deaths are covered or the wording of the
+messages. Those details should come from the user rather than being invented.
+
+20. Background garbage causing game-wide pauses
+
+Recording 20261101-073619 (Nov 1, 2026) showed the main thread allocating about
+18 MB of memory per second with no pellets out (13.6 MB/s with 600+ pellets), so
+pellets are not the cause. Most of it comes from interface drawing (about
+8.7 MB/s) and tile drawing (about 5.7 MB/s). Each garbage collection pauses the
+game and lands inside whatever timing is open, so it shows up as random
+10-20 ms dips in pellets, barriers and Psychic alike.
+
+The source is not established. It may be Terraria or tModLoader itself, another
+loaded mod (AlchemistNPC Lite was loaded), or SariaMod's own interface layers.
+The next step is finer allocation timings around SariaMod's interface layers and
+tile hooks (performance-allocations-*.csv records the top categories each second)
+to tell SariaMod's share apart from the rest before changing anything.
+
