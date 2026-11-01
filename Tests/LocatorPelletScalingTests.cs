@@ -720,9 +720,14 @@ internal static partial class LocatorPelletScalingTests
             }
             writer.Write(GameMain.rand.Next()); writer.Flush();
             string hash = Convert.ToHexString(SHA256.HashData(bytes.ToArray()));
-            Check(hash == "17DF81E0BF063FBBF6FD80465F20BC405B2E72F4F94A5076A1A022CB4CDE1652",
-                "ordinary movement, sound, networking and random sequence match the original reference trace");
             Console.WriteLine("Ordinary pellet movement/sound/network/random SHA256: " + hash);
+            // Re-pinned 2026-11-01. The original trace (17DF81E0...1652) held until the
+            // 10-29 relaxation in Learning/Performance/PsychicPelletSwarmPieceA/OmegaShenronLedger.md
+            // (I12): the per-tick sound budget (4 launch sounds, the trace launches 6 pellets in
+            // one tick) and the lighter tail effects both change the sound and random streams.
+            // Every commit in git history gives this same trace, so it is the current baseline.
+            Check(hash == "B0EBA8177877521940317EE9FE731558B96C050B949155B869A904B85B0DBB13",
+                "ordinary movement, sound, networking and random sequence match the current reference trace");
         }
         finally { HookEndpointManager.Remove(play, record); }
     }

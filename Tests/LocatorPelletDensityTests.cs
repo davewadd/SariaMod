@@ -150,6 +150,9 @@ internal static partial class LocatorPelletScalingTests
         }
     }
 
+    private delegate NPC ChaseTargetFn(Projectile projectile, ref int cachedNpc, float maxDistanceToCheck);
+    private delegate NPC ChaseTargetHook(ChaseTargetFn orig, Projectile projectile, ref int cachedNpc, float maxDistanceToCheck);
+
     private static void CheckPelletFieldHookOrdering()
     {
         Reset(); GameMain.screenPosition = Vector2.Zero;
@@ -164,24 +167,29 @@ internal static partial class LocatorPelletScalingTests
             Center = lateField.Center };
         GameMain.projectile[998] = lateField; GameMain.projectile[997] = tieField;
         bool change = true;
-        Func<Vector2, float, bool, bool, NPC> predicate = (_, _, _, _) =>
+        // Pellets pick targets through LocatorPelletFastPath.ChaseTarget (the per-tick chaseable list),
+        // not SariaCombatExtensions.ClosestNPCAt, so a targeting side effect is injected there. The
+        // barrier list is also built once per tick, so every AI call below runs on a fresh tick.
+        ChaseTargetHook predicate = (ChaseTargetFn orig, Projectile projectile, ref int cached, float maxDistance) =>
         {
             if (change) { change = false; lateField.active = true; }
-            return null;
+            return orig(projectile, ref cached, maxDistance);
         };
-        var method = typeof(SariaMod.SariaCombatExtensions).GetMethod("ClosestNPCAt", All, null,
-            new[] { typeof(Vector2), typeof(float), typeof(bool), typeof(bool) }, null);
+        var method = typeof(LocatorPelletFastPath).GetMethod("ChaseTarget", All);
         HookEndpointManager.Add(method, predicate);
         try
         {
+            tickField.SetValue(null, ++tick);
             pellet.AI();
             Check(!change && pellet.Projectile.ai[1] == 999,
                 $"field activated during targeting is visible to the following field search (hookRan={!change}, active={lateField.active}, marker={pellet.Projectile.ai[1]})");
             tieField.active = true; pellet.Projectile.ai[0] = pellet.Projectile.ai[1] = 0;
+            tickField.SetValue(null, ++tick);
             pellet.AI();
             Check(pellet.Projectile.ai[1] == 998, "equal-distance fields keep native slot ordering, including invalid/inactive owners");
             tieField.active = false; lateField.type = 1;
             Vector2 previousVelocity = pellet.Projectile.velocity;
+            tickField.SetValue(null, ++tick);
             pellet.AI();
             Check(pellet.Projectile.velocity == previousVelocity * .985f,
                 "same-update field death and slot type reuse do not leave a stale field result");
