@@ -47,8 +47,42 @@ namespace SariaMod.Items.Ruby
             public int Age;
             public int LastBurstShotSequence = -1;
             public int BeamFadeStartAge = -1;
+            // Extra outer-ring ticks earned while the beam fires or cools.
+            public float RingBoost;
+            public float Activity;
             public readonly RovaCoreRibbonMotion Ribbons = new RovaCoreRibbonMotion();
             public readonly RovaCoreHeatVisual Heat = new RovaCoreHeatVisual();
+            // Its own small budget, so core smoke never evicts explosion smoke.
+            public readonly EruptionSmokeVisuals Smoke = new EruptionSmokeVisuals(MaximumCoreSmokePuffs)
+            {
+                Independent = true,
+                FadeStep = 3
+            };
+        }
+
+        internal const int MaximumCoreSmokePuffs = 30;
+        internal const int CoreSmokeIntervalTicks = 4;
+        // The cooling smoke thins to this share of the firing smoke.
+        private const float CoolingSmokeFloor = 0.4f;
+        private const int CoolingSmokeFadeTicks = 360;
+
+        // 1 while firing, easing toward the floor through the cooldown, 0 while charging.
+        private static float GetTargetActivity(RovaCenter rova)
+        {
+            if (rova == null || rova.CoreVisualCharging) return 0f;
+            if (!rova.CoreVisualResting) return 1f;
+            return MathHelper.Lerp(1f, CoolingSmokeFloor,
+                MathHelper.Clamp(rova.CoreVisualCooldownTicks / (float)CoolingSmokeFadeTicks, 0f, 1f));
+        }
+
+        private static void UpdateCoreSmoke(LavaCoreState state, Vector2 center)
+        {
+            state.Smoke.Update();
+            if (state.Activity <= 0.01f || state.Age % CoreSmokeIntervalTicks != 0
+                || Main.rand.NextFloat() > state.Activity) return;
+            Vector2 position = center + new Vector2(Main.rand.NextFloat(-16f, 16f), Main.rand.NextFloat(-10f, 6f));
+            Vector2 velocity = new Vector2(Main.rand.NextFloat(-0.35f, 0.35f), -Main.rand.NextFloat(1.4f, 2.4f));
+            state.Smoke.Spawn(position, velocity, Main.rand.NextBool(4) ? EruptionSmokeKind.Red : EruptionSmokeKind.Smoke);
         }
 
         public static void Update(Projectile projectile)
@@ -67,6 +101,10 @@ namespace SariaMod.Items.Ruby
                 rova?.CoreVisualChargeTimer ?? state.Age, rova?.CoreVisualCharging ?? true,
                 rova?.CoreVisualForming ?? true);
             state.Heat.Update(projectile.Center, heatPose.Scale, heatPose.Opacity);
+            float targetActivity = GetTargetActivity(rova);
+            state.Activity += MathHelper.Clamp(targetActivity - state.Activity, -1f / 30f, 1f / 30f);
+            state.RingBoost += (RovaCoreLayerAnimation.ActiveOuterRingClockRate - 1f) * state.Activity;
+            UpdateCoreSmoke(state, projectile.Center);
 
             if (projectile.ModProjectile is RovaCenter center
                 && center.CoreVisualCharging
@@ -124,6 +162,9 @@ namespace SariaMod.Items.Ruby
                 {
                     var heatPose = RovaCoreLayerAnimation.GetPose(1, state.Age, chargeTimer, charging, initialFormation);
                     state.Heat.Draw(projectile.Center, center, heatPose.Scale, heatPose.Opacity, state.Age);
+                    // Smoke lives in world space; the sentry preview draws the core elsewhere.
+                    if (Vector2.DistanceSquared(center, projectile.Center - Main.screenPosition) < 1f)
+                        state.Smoke.Draw();
                 }
                 // The wide beam and traveling impacts stay behind layer 4, including during its fade.
                 if (layer == 3)
@@ -152,7 +193,9 @@ namespace SariaMod.Items.Ruby
                         SoftenedLayers[layer] = RovaCoreLayerEdges.CreateTexture(texture);
                     texture = SoftenedLayers[layer];
                     if (layer == 0)
-                        RovaCoreLayerWarp.DrawOuterRing(Main.spriteBatch, texture, center, pose, state.Age);
+                        RovaCoreLayerWarp.DrawActiveOuterRing(Main.spriteBatch, texture, center, pose, state.Age,
+                            state.Age + (int)state.RingBoost, MathHelper.Lerp(RovaCoreLayerAnimation.OuterRingExitGrowth,
+                                RovaCoreLayerAnimation.ActiveOuterRingExitGrowth, state.Activity));
                     else
                         RovaCoreLayerWarp.Draw(Main.spriteBatch, texture, center, pose, state.Age, layer);
                     continue;

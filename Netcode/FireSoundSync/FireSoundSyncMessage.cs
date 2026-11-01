@@ -97,9 +97,10 @@ namespace SariaMod.Netcode.FireSoundSync
                 return;
 
             SoundStyle style = GetSoundStyle(soundId);
+            float pitchOffset = proj.ModProjectile is Explosion3 explosion ? explosion.SoundPitchOffset : 0f;
 
             if (style != default)
-                SoundEngine.PlaySound(style, proj.Center);
+                SoundEngine.PlaySound(pitchOffset == 0f ? style : style with { Pitch = style.Pitch + pitchOffset }, proj.Center);
         }
     }
 }

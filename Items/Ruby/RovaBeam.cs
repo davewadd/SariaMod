@@ -48,6 +48,8 @@ namespace SariaMod.Items.Ruby
         private const int ImpactGlobCount = 5;
         private const int MaxCoreSplashGlobs = 96;
         internal static readonly Color CoreSplashInnerColor = new Color(255, 255, 220);
+        // Additive orange glow around each launched glob.
+        private static readonly Color CoreSplashHaloColor = new Color(255, 96, 18, 0);
 
         private readonly int[] PlayerHitCooldowns = new int[256];
         private readonly int[] FriendlyNPCHitCooldowns = new int[200];
@@ -1681,7 +1683,7 @@ namespace SariaMod.Items.Ruby
                 SpawnCoreSplashGlobs(beamDirection, 11);
             }
 
-            if (allowSpawn && CoreSplashGlobs.Count < 24 && Main.rand.NextBool(4))
+            if (allowSpawn && CoreSplashGlobs.Count < 40 && Main.rand.NextBool(3))
                 SpawnCoreSplashGlobs(beamDirection, 1);
 
             for (int i = CoreSplashGlobs.Count - 1; i >= 0; i--)
@@ -1689,8 +1691,10 @@ namespace SariaMod.Items.Ruby
                 RovaCoreSplashGlob glob = CoreSplashGlobs[i];
                 glob.Age++;
                 glob.Position += glob.Velocity;
-                glob.Velocity *= 0.955f;
-                glob.Velocity.Y += 0.015f;
+                // Light drag and real gravity let the globs arc out and fall
+                // instead of stopping right at the core.
+                glob.Velocity *= 0.975f;
+                glob.Velocity.Y += 0.07f;
 
                 if (glob.Age >= glob.Life)
                     CoreSplashGlobs.RemoveAt(i);
@@ -1741,7 +1745,7 @@ namespace SariaMod.Items.Ruby
             for (int i = 0; i < count; i++)
             {
                 float spread = Main.rand.NextFloat(-0.58f, 0.58f);
-                Vector2 velocity = direction.RotatedBy(spread) * Main.rand.NextFloat(2.1f, 6.2f);
+                Vector2 velocity = direction.RotatedBy(spread) * Main.rand.NextFloat(3.6f, 8.4f);
                 CoreSplashGlobs.Add(new RovaCoreSplashGlob
                 {
                     Position = exitPoint
@@ -1749,8 +1753,8 @@ namespace SariaMod.Items.Ruby
                         + sideways * Main.rand.NextFloat(-2.5f, 2.5f),
                     Velocity = velocity,
                     Age = 0f,
-                    Life = Main.rand.NextFloat(20f, 42f),
-                    Size = Main.rand.NextFloat(1.8f, 5.2f),
+                    Life = Main.rand.NextFloat(38f, 70f),
+                    Size = Main.rand.NextFloat(3.4f, 7.6f),
                     Color = GetCoreSplashColor()
                 });
             }
@@ -1786,6 +1790,8 @@ namespace SariaMod.Items.Ruby
                 if (Items.Sapphire.WaterBallLiquidSystem.IntersectsExtinguishingLiquid(
                     glob.Position - new Vector2(size), glob.Position + new Vector2(size))) continue;
 
+                RovaLavaGlobVisual.DrawSoftGlob(pixel, position, size * 1.9f,
+                    CoreSplashHaloColor * (envelope * 0.35f * visualAlpha));
                 RovaLavaGlobVisual.DrawSoftGlob(pixel, position, size, glob.Color * (envelope * visualAlpha));
                 RovaLavaGlobVisual.DrawSoftGlob(
                     pixel,

@@ -197,24 +197,9 @@ internal static partial class RovaCoreVisualTests
             pulse = Pulse(beam);
             for (int tick = 0; tick < 12 && pulse.Projectile.active; tick++) pulse.AI();
             var freeEndSpawns = spawned.Skip(beforeFreeEnd).ToArray();
-            var embers = freeEndSpawns.Where(p => p.type == 805).ToArray();
-            Check(freeEndSpawns.Count(p => p.type == 804) == 1 && embers.Length >= 2 && embers.Length <= 3
-                && freeEndSpawns.All(p => p.position == new Vector2(920, 800)),
-                "an unobstructed impact erupts once at the beam tip and releases two or three embers at that same point");
-            var ember = new RovaEmber();
-            var emberProjectile = new Projectile { owner = 0, active = true, type = 805 };
-            typeof(ModProjectile).GetProperty("Entity", All).SetValue(ember, emberProjectile);
-            ember.SetDefaults();
-            ember.OnSpawn(new EntitySource_Parent(pulse.Projectile));
-            Check(emberProjectile.timeLeft == 480 * (emberProjectile.extraUpdates + 1),
-                "impact embers receive eight seconds of lifetime with extra-update compensation");
-            using var emberStream = new MemoryStream();
-            using (var writer = new BinaryWriter(emberStream, System.Text.Encoding.UTF8, true)) ember.SendExtraAI(writer);
-            emberStream.Position = 0;
-            using (var reader = new BinaryReader(emberStream)) ember.ReceiveExtraAI(reader);
-            Check(embers.All(p => p.marker == 0f && p.kind == 0f)
-                && Convert.ToInt32(typeof(RovaEmber).GetProperty("SourceKind", All).GetValue(ember)) == 0,
-                "free-end embers keep Endpoint metadata through synchronization, outside FallingTile and CenterOverheat counts");
+            Check(freeEndSpawns.Length == 1 && freeEndSpawns[0].type == 804
+                && freeEndSpawns[0].position == new Vector2(920, 800),
+                "an unobstructed impact erupts once at the beam tip without releasing embers");
             pulse.Projectile.active = false;
 
             MethodInfo budget = typeof(EruptionProjectileLimitGlobal).GetMethod("CanSpawn", All);
@@ -228,7 +213,6 @@ internal static partial class RovaCoreVisualTests
                 "ten Explosion3 projectiles reach the per-player limit without blocking another player");
             for (int i = 10; i <= 19; i++) GameMain.projectile[i].active = false;
             CheckImpactDeathPaths(beam, spawned);
-            CheckImpactEmberLifetime(beam);
             CheckBeamEmbers(beam, fairy, spawned);
             CheckMeteorShower(beam, fairy, spawned, spawnVelocities);
             CheckCoreFirePulse(beam, ribbonFlames);

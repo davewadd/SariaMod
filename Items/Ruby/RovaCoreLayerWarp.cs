@@ -23,8 +23,13 @@ namespace SariaMod.Items.Ruby
 
         internal static void DrawOuterRing(SpriteBatch batch, Texture2D texture, Vector2 center,
             RovaCoreLayerAnimation.LayerPose pose, int age)
+            => DrawActiveOuterRing(batch, texture, center, pose, age, age, RovaCoreLayerAnimation.OuterRingExitGrowth);
+
+        // ringAge drives the ring copies, which may run faster than the warp flow.
+        internal static void DrawActiveOuterRing(SpriteBatch batch, Texture2D texture, Vector2 center,
+            RovaCoreLayerAnimation.LayerPose pose, int age, int ringAge, float exitGrowth)
         {
-            var transition = RovaCoreLayerAnimation.GetOuterRingTransition(age, pose);
+            var transition = RovaCoreLayerAnimation.GetGrowingOuterRingTransition(ringAge, pose, exitGrowth);
             DrawLayers(batch, texture, center, stackalloc[]
             {
                 RovaCoreLayerAnimation.GetOuterRingBackdrop(pose), transition.Outgoing, transition.Incoming

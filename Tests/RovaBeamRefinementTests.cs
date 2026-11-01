@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using SariaMod.Dusts;
 using SariaMod.Items.Ruby;
@@ -16,17 +17,24 @@ internal static partial class RovaCoreVisualTests
         var emit = typeof(RovaBeam).GetMethod("EmitCoreFirePulse", All);
         int before = flames.Count;
         Set(beam, "BeamEnding", false); Set(beam, "lastCoreFirePulse", 0);
-        for (int age = 1; age <= 72; age++)
+        for (int age = 1; age <= 143; age++)
         {
             Set(beam, "BeamActiveTimer", age); emit.Invoke(beam, null); emit.Invoke(beam, null);
         }
-        Check(flames.Count == before + 16, "the firing center emits two modest eight-flame pulses over seventy-two ticks without duplicates");
-        for (int i = before; i < flames.Count; i++)
-            Check(Math.Abs(Vector2.Distance(flames[i].position, beam.Projectile.Center) - 42f) < 0.01f
-                && Vector2.Dot(flames[i].velocity, flames[i].position - beam.Projectile.Center) > 0,
-                "center pulse flames travel outward from the core ring");
-        Set(beam, "BeamEnding", true); Set(beam, "BeamActiveTimer", 108); emit.Invoke(beam, null);
-        Check(flames.Count == before + 16, "the core stops pulsing once the beam begins fading");
+        Check(flames.Count == before + 24, "the firing center shoots one full ring of twenty-four flames every 1.2 seconds without duplicates");
+        var ring = flames.Skip(before).ToArray();
+        for (int i = 0; i < ring.Length; i++)
+            Check(Math.Abs(Vector2.Distance(ring[i].position, beam.Projectile.Center) - 42f) < 0.01f
+                && Vector2.Dot(ring[i].velocity, ring[i].position - beam.Projectile.Center) > 0
+                && ring[i].velocity.Length() >= 3.8f,
+                "center ring flames shoot outward from the core edge");
+        var angles = ring.Select(d => (d.position - beam.Projectile.Center).ToRotation()).OrderBy(a => a).ToArray();
+        Check(angles.Zip(angles.Skip(1), (a, b) => b - a).All(gap => Math.Abs(gap - MathHelper.TwoPi / 24f) < 0.01f),
+            "the ring is evenly spaced all the way around the core");
+        Set(beam, "BeamActiveTimer", 144); emit.Invoke(beam, null);
+        Check(flames.Count == before + 48, "the next ring follows 1.2 seconds later");
+        Set(beam, "BeamEnding", true); Set(beam, "BeamActiveTimer", 216); emit.Invoke(beam, null);
+        Check(flames.Count == before + 48, "the core stops its fire rings once the beam begins fading");
         Set(beam, "BeamEnding", false);
     }
 

@@ -332,22 +332,21 @@ internal static partial class EruptionClusterRuntimeTests
     }
     private static void CheckMeteorContacts()
     {
+        // The Rova beam shower uses this same meteor in its sky-fall mode.
         ModProjectile Meteor(bool rova)
         {
-            if (!rova) return Ember();
-            var result = Attach<RovaEmber>(35,0);
-            Set(result,"isBeamEmber",true); Set(result,"isMeteorShowerEmber",true);
-            result.Projectile.damage = 200;
+            var result = Ember();
+            if (rova) Set(result,"skyFall",true);
             return result;
         }
         void Previous(ModProjectile meteor, Vector2 position)
         {
-            Set(meteor,meteor is RovaEmber ? "hasPreviousMeteorCenter" : "hasPreviousCenter",true);
-            Set(meteor,meteor is RovaEmber ? "previousMeteorCenter" : "previousCenter",position);
+            Set(meteor,"hasPreviousCenter",true);
+            Set(meteor,"previousCenter",position);
         }
         foreach (bool rova in new[] { false,true })
         {
-            string name = rova ? "Rova" : "eruption";
+            string name = rova ? "Rova shower" : "eruption";
             World();
             var meteor = Meteor(rova); meteor.Projectile.Center = new Vector2(1600,1650);
             meteor.Projectile.velocity = new Vector2(0,60); Previous(meteor,new Vector2(1600,1500));

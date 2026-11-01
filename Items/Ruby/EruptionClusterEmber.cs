@@ -11,11 +11,13 @@ using Terraria.ModLoader;
 
 namespace SariaMod.Items.Ruby
 {
-    public sealed class EruptionClusterEmber : ModProjectile
+    public sealed partial class EruptionClusterEmber : ModProjectile
     {
         internal const int EmberCount = 5;
         internal const int MaximumFlightTicks = 420;
         private const float LaneSpacing = 180f;
+        private readonly Vector2[] tailHistory = new Vector2[RovaMeteorTail.HistoryLength];
+        private int tailCount;
         private int age;
         private int returnTicks;
         private float gravity;
@@ -45,6 +47,8 @@ namespace SariaMod.Items.Ruby
             flightConfigured = false;
             descentRetimed = false;
             hasPreviousCenter = false;
+            skyFall = false;
+            tailCount = 0;
             Projectile.width = Projectile.height = 14;
             Projectile.friendly = true;
             Projectile.tileCollide = false;
@@ -84,6 +88,7 @@ namespace SariaMod.Items.Ruby
         private void UpdateFlight()
         {
             age++;
+            if (skyFall && !Main.dedServ) RovaMeteorTail.Record(tailHistory, ref tailCount, Projectile.Center);
             if (!descentRetimed)
                 descentRetimed = FlameMeteorMotion.TryRetimeDescent(Projectile,
                     ref rightwardAcceleration, ref gravity, 1.08f);
@@ -137,7 +142,7 @@ namespace SariaMod.Items.Ruby
                 else return;
             }
             UpdateFlight();
-            if (Main.myPlayer == Projectile.owner && (TouchesEnemy() || age >= MaximumFlightTicks
+            if (Main.myPlayer == Projectile.owner && (TouchesEnemy() || age >= MaximumFlightTicks || SkyFallOverdue
                 || Projectile.Center.Y + Projectile.velocity.Y >= Main.maxTilesY * 16f - 32f))
             {
                 Erupt();
@@ -188,7 +193,7 @@ namespace SariaMod.Items.Ruby
             Flame.LeaveMeteorRemnant(Projectile);
             Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center, Vector2.Zero,
                 ModContent.ProjectileType<Explosion3>(), Projectile.damage, Projectile.knockBack,
-                Projectile.owner, Explosion3.EmberEruptionMarker);
+                Projectile.owner, Explosion3.EmberEruptionMarker, CreateExplosionPitchOffset());
         }
 
         public override void SendExtraAI(BinaryWriter writer)
@@ -200,6 +205,7 @@ namespace SariaMod.Items.Ruby
             writer.Write(gravity);
             writer.Write(rightwardAcceleration);
             writer.Write(descentRetimed);
+            writer.Write(skyFall);
         }
 
         public override void ReceiveExtraAI(BinaryReader reader)
@@ -207,15 +213,20 @@ namespace SariaMod.Items.Ruby
             age = Math.Clamp(reader.ReadInt32(), 0, MaximumFlightTicks);
             Projectile.tileCollide = reader.ReadBoolean();
             flightConfigured = reader.ReadBoolean();
-            returnTicks = Math.Clamp(reader.ReadInt32(), 135, 237);
+            int receivedReturnTicks = reader.ReadInt32();
             gravity = MathHelper.Clamp(reader.ReadSingle(), 0f, 1f);
             rightwardAcceleration = MathHelper.Clamp(reader.ReadSingle(), -1f, 1f);
             descentRetimed = reader.ReadBoolean();
+            skyFall = reader.ReadBoolean();
+            returnTicks = skyFall
+                ? Math.Clamp(receivedReturnTicks, SkyFallMinimumTicks, SkyFallMaximumTicks)
+                : Math.Clamp(receivedReturnTicks, 135, 237);
             hasPreviousCenter = false;
         }
 
         public override bool PreDraw(ref Color lightColor)
         {
+            if (skyFall) RovaMeteorTail.Draw(Projectile, tailHistory, tailCount);
             bool drawLayers = EruptionVisualBudget.TryReserveFlameTextureDraws(Flame.MovingFlameTextureDraws);
             Texture2D texture = TextureAssets.Projectile[Type].Value;
             Rectangle frame = texture.Frame(verticalFrames: 6, frameY: Projectile.frame);

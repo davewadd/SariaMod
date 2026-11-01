@@ -22,9 +22,6 @@ namespace SariaMod.Items.Ruby
         private const float GlobSizeScale = 1.02f;
         private const int MinimumCeilingEmberDelay = 14;
         private const int MaximumCeilingEmberDelay = 24;
-        // Upgraded ceiling embers erupt on contact, so they need about three
-        // tiles of open fall below them before they may spawn.
-        private const int CeilingEmberFallRoom = 48;
         private const int ParentResolveGraceTicks = 15;
         private readonly List<EndpointCapGlob> CapGlobs = new List<EndpointCapGlob>();
         private readonly List<EndpointFlyingGlob> FlyingGlobs = new List<EndpointFlyingGlob>();
@@ -163,13 +160,8 @@ namespace SariaMod.Items.Ruby
             Vector2 spawnPosition = Projectile.Center
                 + surfaceNormal * 4f
                 + surfaceTangent * Main.rand.NextFloat(-11f, 11f);
-            bool eruptingEmber = RovaEmber.HasBeamEmberUpgrade(ParentOwner);
-            if (eruptingEmber && !HasCeilingEmberFallRoom(spawnPosition))
-                return;
-
-            float spread = eruptingEmber ? 0.35f : 0.75f;
             Vector2 velocity = surfaceNormal * Main.rand.NextFloat(1.5f, 2.8f)
-                + surfaceTangent * Main.rand.NextFloat(-spread, spread);
+                + surfaceTangent * Main.rand.NextFloat(-0.75f, 0.75f);
             int damage = Math.Max(1, beam.Projectile.damage / 4);
 
             int emberIndex = Projectile.NewProjectile(
@@ -187,12 +179,6 @@ namespace SariaMod.Items.Ruby
                 Main.projectile[emberIndex].netUpdate = true;
             }
         }
-
-        // Covers the ember's width from its center down through the fall room,
-        // so a center buried in tiles never produces an eruption.
-        private static bool HasCeilingEmberFallRoom(Vector2 spawnPosition)
-            => !Collision.SolidCollision(new Vector2(spawnPosition.X - 7f, spawnPosition.Y),
-                14, 7 + CeilingEmberFallRoom);
 
         public override bool PreDraw(ref Color lightColor)
             => false;

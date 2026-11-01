@@ -19,7 +19,6 @@ namespace SariaMod.Items.Ruby
         private int age;
         private int missingParentTicks;
         private bool deathEffectsPlayed;
-        private bool releaseEmbersOnDeath;
         private bool launchSplashPlayed;
         private Vector2 previousPosition;
         private bool hasPreviousPosition;
@@ -155,7 +154,7 @@ namespace SariaMod.Items.Ruby
             if (distance >= beam.VisibleTravelLength)
             {
                 if (HasImpactAuthority && beam.HasSurfaceContact()) Detonate(beam.GetSurfaceContactPosition());
-                else if (HasImpactAuthority) Detonate(Projectile.Center, releaseEmbers: true);
+                else if (HasImpactAuthority) Detonate(Projectile.Center);
             }
             else
                 SpawnRibbonFlames(beam.GetBeamDirection(), distance);
@@ -214,11 +213,10 @@ namespace SariaMod.Items.Ruby
                 MathHelper.Clamp(Projectile.Center.Y, target.Hitbox.Top, target.Hitbox.Bottom)));
         }
 
-        private void Detonate(Vector2 contact, bool releaseEmbers = false)
+        private void Detonate(Vector2 contact)
         {
             if (!HasImpactAuthority || deathEffectsPlayed) return;
             Projectile.Center = contact;
-            releaseEmbersOnDeath = releaseEmbers;
             EndImpact();
         }
 
@@ -243,19 +241,6 @@ namespace SariaMod.Items.Ruby
             Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center, Vector2.Zero,
                 type, Math.Max(1, Projectile.damage / 5), 2f, Projectile.owner,
                 Explosion3.BeamImpactEruptionMarker, Projectile.rotation);
-            if (releaseEmbersOnDeath)
-            {
-                int count = Main.rand.Next(2, 4);
-                Vector2 direction = Projectile.rotation.ToRotationVector2();
-                for (int i = 0; i < count; i++)
-                {
-                    float angle = MathHelper.Lerp(-0.12f, 0.12f, i / (float)(count - 1));
-                    Vector2 velocity = direction.RotatedBy(angle) * Main.rand.NextFloat(3.2f, 5.2f) - Vector2.UnitY * 2f;
-                    // The default Endpoint source is separate from FallingTile and CenterOverheat budgets.
-                    Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center, velocity,
-                        ModContent.ProjectileType<RovaEmber>(), Math.Max(1, Projectile.damage / 4), 0f, Projectile.owner);
-                }
-            }
         }
 
         internal void DrawAlongBeam(RovaBeam beam)

@@ -8,6 +8,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Content;
 using SariaMod.Items.Ruby;
+using GameMain = Terraria.Main;
 
 internal static partial class RovaCoreVisualTests
 {
@@ -61,6 +62,49 @@ internal static partial class RovaCoreVisualTests
             && Field<float>(after, "Scale") == Value(0, 300, "Scale", false)
             && Field<float>(after, "Opacity") == 1f,
             "the replacement becomes the next current ring without a rotation, size or opacity reset");
+        CheckActiveCoreVisuals();
+    }
+
+    private static void CheckActiveCoreVisuals()
+    {
+        var growing = Animation.GetMethod("GetGrowingOuterRingTransition", All);
+        float activeGrowth = (float)Animation.GetField("ActiveOuterRingExitGrowth", All).GetRawConstantValue();
+        object pose = Pose(0, 400, false, 299);
+        float baseScale = Field<float>(pose, "Scale");
+        float Exit(float growth) => Field<float>(Field<object>(growing.Invoke(null, new object[] { 298, pose, growth }), "Outgoing"), "Scale");
+        Check(Exit(0.12f) == Field<float>(Field<object>(OuterTransition(298, pose), "Outgoing"), "Scale")
+            && Exit(activeGrowth) > baseScale * 1.3f && Exit(activeGrowth) <= baseScale * (1f + activeGrowth) + 0.0001f,
+            "while active, each outgoing back-ring copy spreads farther than the resting twelve percent");
+
+        var center = Center(7); center.Projectile.whoAmI = 5; GameMain.projectile[5] = center.Projectile;
+        center.Projectile.Center = new Vector2(900);
+        var states = (IDictionary)Visual.GetField("States", All).GetValue(null);
+        IList Puffs() => (IList)Field<object>(Field<object>(states[5], "Smoke"), "smokePuffs");
+        try
+        {
+            for (int i = 0; i < 90; i++) Update(center.Projectile);
+            Check(Field<float>(states[5], "Activity") == 0f && Field<float>(states[5], "RingBoost") == 0f && Puffs().Count == 0,
+                "a charging core keeps its resting ring timing and puts out no smoke");
+            Set(center, "BeamFired", true); Set(center, "BeamCooldownTimer", 0);
+            for (int i = 0; i < 90; i++) Update(center.Projectile);
+            float boost = Field<float>(states[5], "RingBoost");
+            Check(Math.Abs(Field<float>(states[5], "Activity") - 1f) < 0.0001f && boost > 70f && boost < 90f,
+                "a firing core eases in, then runs its back ring at twice the resting rate");
+            int puffs = Puffs().Count;
+            var rising = Puffs().Cast<object>().Select(p => Field<Vector2>(p, "Velocity")).ToArray();
+            Check(puffs > 8 && puffs <= 30 && rising.All(v => v.Y < 0f && Math.Abs(v.X) <= 0.35f && Math.Abs(v.X) < -v.Y),
+                "smoke rises out of the firing core within its own small budget");
+            Set(center, "BeamCooldownTimer", 400);
+            for (int i = 0; i < 60; i++) Update(center.Projectile);
+            float cooling = Field<float>(states[5], "Activity");
+            Check(Math.Abs(cooling - 0.4f) < 0.0001f && Puffs().Count > 0,
+                "the cooling core keeps putting out a thinner stream of smoke and ring copies");
+            Set(center, "BeamFired", false);
+            for (int i = 0; i < 200; i++) Update(center.Projectile);
+            Check(Field<float>(states[5], "Activity") == 0f && Puffs().Count == 0,
+                "the next charge settles back to the resting core and its smoke fades away");
+        }
+        finally { Visual.GetMethod("Remove", All).Invoke(null, new object[] { 5 }); center.Projectile.active = false; }
     }
 
     private static void CheckOuterRingRendering(GraphicsDevice device, SpriteBatch batch, RovaCenter center,
@@ -76,6 +120,8 @@ internal static partial class RovaCoreVisualTests
         ResetFlames();
         Set(center, "BeamFired", true); Set(center, "BeamCooldownTimer", 0); Set(center, "StateTimer", 400);
         Set(states[0], "BeamFadeStartAge", -1);
+        // These frames check the resting ring timeline, without the firing boost.
+        Set(states[0], "RingBoost", 0f); Set(states[0], "Activity", 0f);
         Type warp = typeof(RovaCenter).Assembly.GetType("SariaMod.Items.Ruby.RovaCoreLayerWarp", true);
         using var target = new RenderTarget2D(device, 240, 240, false, SurfaceFormat.Color, DepthFormat.None);
         Color[] Frame(int age, object singlePose = null)

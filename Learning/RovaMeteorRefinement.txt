@@ -114,3 +114,45 @@ Full-reach shower gate and ceiling ember fall room, 2026-10-30
   keeps its 900 pixel tip for flight checks. RovaBeamEmberTests checks the
   fall room against the existing stone tile fixture. Not yet built or run;
   tModLoader was open at the time.
+
+Tile-hit meteor shower rework, 2026-11-01
+
+- User request: the eruption upgrade adds only the impact pulse and a meteor
+  shower that rains near the tiles the beam hits, using the base eruption
+  meteors. Erupting embers removed. Smoke and more back-ring output at the
+  core while firing and cooling, a fire ring every 1.2 seconds, bigger lava
+  globs from the center. User choices: each meteor explosion does one fourth
+  of the beam damage, about three meteors a second with a cap of ten, eruption
+  meteor tile collision, cheap pellet-style tails, slight pitch variation per
+  explosion, ceiling drips stay normal but have a small Flame chance on landing.
+- Replaced the upward beam-riding shower (RovaEmber.Meteor.cs removed). The
+  beam keeps eight recent solid-tile hit points (sampled every six ticks,
+  live for 90 ticks) on every client for the warning; only the owner spawns.
+  After 30 ticks of contact, one EruptionClusterEmber every 16 to 24 ticks
+  falls from 760 to 1100 pixels above a recent point, landing 24 to 220
+  pixels to either side (biased close) on the first floor found from eight
+  tiles above to sixteen below the hit, else at the hit height.
+- EruptionClusterEmber gained a synced sky-fall mode: exact landing time of
+  60 to 90 ticks, no descent retiming, same tile arming at ai[0] minus 56,
+  erupts if 90 ticks overdue, draws RovaMeteorTail (10-sample, 5-band vertex
+  mesh like the pellet tails), and passes a pitch offset of up to 0.15 to
+  Explosion3 ai[1]. Explosion3.SoundPitchOffset reads it only for the meteor
+  marker, so beam impact rotation in ai[1] is unaffected, and remote clients
+  read it from the synced projectile when the sound packet arrives.
+- Impact pulses no longer release tip embers. Ceiling drips no longer erupt;
+  with the upgrade, a drip whose first floor landing comes before any enemy
+  hit has a one in ten chance to leave the 4 second meteor Flame (owner only,
+  subject to the existing flame cap).
+- Core: outer ring copies run at twice the rate and grow 34 percent instead of
+  12 while active (easing over 30 ticks, cooling settles at 40 percent);
+  rising smoke uses its own 30-puff EruptionSmokeVisuals budget; the old
+  eight-flame pulse every 36 ticks is now a 24-flame ring every 72 ticks.
+  Core splash globs are larger, faster, longer lived, fall with gravity and
+  have an additive halo.
+- Lesson: the Rova test harness cannot see internal members (no
+  InternalsVisibleTo), so tests reach constants and internal methods through
+  reflection. BinaryReader disposal closes its MemoryStream; read Position
+  before leaving the using block.
+- Verification: build passed (0 errors, 116 warnings). RovaCoreVisualHarness
+  passed 396 checks, EruptionClusterRuntimeHarness passed 272. No live
+  gameplay session was performed.

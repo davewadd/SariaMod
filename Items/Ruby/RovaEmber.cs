@@ -27,18 +27,18 @@ namespace SariaMod.Items.Ruby
     /// upside-down Rova beam impacts.
     /// Applies Burning2 on contact.
     /// </summary>
-    public partial class RovaEmber : ModProjectile
+    public class RovaEmber : ModProjectile
     {
-        internal const int ImpactLifetimeTicks = 8 * 60;
-        internal const float MeteorShowerMarker = -3f;
-        private static readonly SoundStyle BeamEmberDeathSound = SoundID.Item10 with { MaxInstances = 0 };
+        // With the eruption upgrade, one in this many ceiling drips that land
+        // without having hit an enemy leaves a short Flame behind.
+        internal const int CeilingDripFlameChance = 10;
         private int Timedown;
         private int sourceOwner = -1;
         private RovaEmberSourceKind sourceKind;
-        private bool isBeamEmber;
-        private bool isMeteorShowerEmber;
+        private bool upgradedCeilingDrip;
+        private bool struckEnemy;
+        private bool landed;
         private bool deathHandled;
-        private bool extinguished;
 
         public override string Texture => "SariaMod/Items/Ruby/Flame";
 
@@ -54,10 +54,9 @@ namespace SariaMod.Items.Ruby
         }
 
         internal RovaEmberSourceKind SourceKind => sourceKind;
-        internal bool IsBeamEmber => isBeamEmber;
-        internal bool IsMeteorShowerEmber => isMeteorShowerEmber;
+        internal bool IsUpgradedCeilingDrip => upgradedCeilingDrip;
 
-        internal static bool HasBeamEmberUpgrade(int owner)
+        internal static bool HasCeilingDripUpgrade(int owner)
             => owner >= 0 && owner < Main.maxPlayers && Main.player[owner].active
                 && Main.player[owner].Fairy().HasEruptionClusterUpgrade;
 
@@ -98,22 +97,11 @@ namespace SariaMod.Items.Ruby
 
         public override void OnSpawn(IEntitySource source)
         {
-            if (source is EntitySource_Parent showerSource && showerSource.Entity is Projectile showerBeam
-                && showerBeam.ModProjectile is RovaBeam && showerBeam.owner == Projectile.owner
-                && Projectile.ai[1] == MeteorShowerMarker && HasBeamEmberUpgrade(Projectile.owner))
-            {
-                isMeteorShowerEmber = true;
-                Projectile.ai[1] = 0f;
-                BeginBeamRide(showerBeam);
-            }
+            // Only the owner spawns ceiling drips and rolls their Flame, so the
+            // flag does not need to reach other clients.
             if (source is EntitySource_Parent parent && parent.Entity is Projectile projectile
-                && (isMeteorShowerEmber || projectile.ModProjectile is RovaBeamImpactPulse
-                    || (projectile.ModProjectile is RovaBeamEndpoint && HasBeamEmberUpgrade(Projectile.owner))))
-            {
-                isBeamEmber = true;
-                Projectile.timeLeft = ImpactLifetimeTicks * (Projectile.extraUpdates + 1);
-                sourceOwner = Projectile.owner;
-            }
+                && projectile.ModProjectile is RovaBeamEndpoint && HasCeilingDripUpgrade(Projectile.owner))
+                upgradedCeilingDrip = true;
             int markerOwner = (int)Projectile.ai[0];
             RovaEmberSourceKind markerKind = (RovaEmberSourceKind)(int)Projectile.ai[1];
             bool validMarker = Projectile.ai[0] == markerOwner
@@ -145,10 +133,6 @@ namespace SariaMod.Items.Ruby
             writer.Write(Projectile.timeLeft);
             writer.Write(sourceOwner);
             writer.Write((byte)sourceKind);
-            writer.Write(isBeamEmber);
-            writer.Write(isMeteorShowerEmber);
-            if (isBeamEmber) writer.Write(beamVisualGrowth);
-            if (isMeteorShowerEmber) WriteMeteorFlight(writer);
         }
 
         public override void ReceiveExtraAI(BinaryReader reader)
@@ -167,23 +151,14 @@ namespace SariaMod.Items.Ruby
                 && IsRequestedSourceKind(receivedSourceKind)
                     ? receivedSourceKind
                     : RovaEmberSourceKind.Endpoint;
-            bool beamPayload = reader.ReadBoolean();
-            bool meteorPayload = reader.ReadBoolean();
-            isBeamEmber = beamPayload && validReceivedOwner && sourceKind == RovaEmberSourceKind.Endpoint;
-            isMeteorShowerEmber = meteorPayload && isBeamEmber;
-            if (beamPayload) beamVisualGrowth = MathHelper.Clamp(reader.ReadSingle(), 0f, 1f);
-            if (meteorPayload) ReadMeteorFlight(reader);
-            Projectile.aiStyle = isMeteorShowerEmber ? -1 : 1;
-            if (isMeteorShowerEmber) Projectile.tileCollide = true;
         }
 
         public override void SetDefaults()
         {
-            isBeamEmber = false;
-            isMeteorShowerEmber = false;
+            upgradedCeilingDrip = false;
+            struckEnemy = false;
+            landed = false;
             deathHandled = false;
-            extinguished = false;
-            ResetMeteorFlight();
             Projectile.width = 14;
             Projectile.height = 14;
             Projectile.netImportant = true;
@@ -201,31 +176,26 @@ namespace SariaMod.Items.Ruby
 
         public override bool OnTileCollide(Vector2 oldVelocity)
         {
-            if (isBeamEmber)
-            {
-                EruptOnContact();
-                return false;
-            }
+            if (oldVelocity.Y > 0f && Projectile.velocity.Y != oldVelocity.Y)
+                TryLeaveCeilingDripFlame();
 
             // Stop horizontal movement on tile collision
             Projectile.velocity.X = 0;
             return false;
         }
 
-        public override void OnHitNPC(NPC target, int damage, float knockback, bool crit)
+        private void TryLeaveCeilingDripFlame()
         {
-            if (isBeamEmber)
-                EruptOnContact();
+            if (landed) return;
+            landed = true;
+            if (!upgradedCeilingDrip || struckEnemy || Main.myPlayer != Projectile.owner || TouchesWater()
+                || !Main.rand.NextBool(CeilingDripFlameChance)) return;
+            Flame.LeaveMeteorRemnant(Projectile);
         }
 
-        private void EruptOnContact()
+        public override void OnHitNPC(NPC target, int damage, float knockback, bool crit)
         {
-            if (deathHandled) return;
-            Projectile.friendly = false;
-            if (Main.netMode == NetmodeID.MultiplayerClient && Projectile.owner != Main.myPlayer)
-                ProjectileOwnershipSafetySystem.KillWithoutVanillaPacket(Projectile);
-            else
-                Projectile.Kill();
+            struckEnemy = true;
         }
 
         public override bool? CanCutTiles()
@@ -241,17 +211,11 @@ namespace SariaMod.Items.Ruby
 
         public override bool? CanDamage()
         {
-            return TouchesWater() || isBeamEmber && FlameMeteorMotion.TryWaterContact(Projectile,
-                hasPreviousMeteorCenter ? previousMeteorCenter : Projectile.Center, out _) ? false : null;
+            return TouchesWater() ? false : null;
         }
 
         public override bool PreDraw(ref Color lightColor)
         {
-            if (isBeamEmber)
-            {
-                DrawBeamFireball(lightColor);
-                return false;
-            }
             Texture2D flameTexture = TextureAssets.Projectile[Projectile.type].Value;
             int frameIndex = (int)Main.GameUpdateCount / 6 % Main.projFrames[Projectile.type];
             Rectangle sourceRectangle = flameTexture.Frame(
@@ -299,38 +263,6 @@ namespace SariaMod.Items.Ruby
 
         public override void AI()
         {
-            if (isBeamEmber)
-            {
-                if (FlameMeteorMotion.TryWaterContact(Projectile,
-                    hasPreviousMeteorCenter ? previousMeteorCenter : Projectile.Center, out Vector2 waterContact))
-                {
-                    extinguished = true;
-                    Projectile.Center = waterContact;
-                    EruptOnContact();
-                    return;
-                }
-                // Physical contact must erupt even while an NPC's immunity would
-                // prevent the usual OnHitNPC callback from running.
-                if (Main.myPlayer == Projectile.owner && FlameMeteorMotion.TryEnemyContact(Projectile,
-                    hasPreviousMeteorCenter ? previousMeteorCenter : Projectile.Center, out Vector2 enemyContact))
-                {
-                    Projectile.Center = enemyContact;
-                    EruptOnContact();
-                    return;
-                }
-                if (!isMeteorShowerEmber)
-                {
-                    previousMeteorCenter = Projectile.Center;
-                    hasPreviousMeteorCenter = true;
-                }
-            }
-            if (isMeteorShowerEmber) UpdateMeteorFlight();
-            else ApplyBeamEmberDrift();
-            if (isBeamEmber)
-            {
-                UpdateBeamFireball();
-                if (!Projectile.active) return;
-            }
             if (TouchesWater())
             {
                 if (Main.netMode == NetmodeID.MultiplayerClient && Projectile.owner != Main.myPlayer)
@@ -367,21 +299,10 @@ namespace SariaMod.Items.Ruby
         {
             if (deathHandled) return;
             deathHandled = true;
-            bool touchesWater = extinguished || TouchesWater()
-                || isBeamEmber && FlameMeteorMotion.TryWaterContact(Projectile,
-                    hasPreviousMeteorCenter ? previousMeteorCenter : Projectile.Center, out _);
-            if (touchesWater)
+            if (TouchesWater())
             {
                 Flame.PlayExtinguishEffects(Projectile.Center);
                 return;
-            }
-            if (isBeamEmber && (Main.netMode == NetmodeID.SinglePlayer
-                || (Main.netMode == NetmodeID.MultiplayerClient && Main.myPlayer == Projectile.owner)))
-            {
-                Flame.LeaveMeteorRemnant(Projectile);
-                Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center, Vector2.Zero,
-                    ModContent.ProjectileType<Explosion3>(), Projectile.damage, Projectile.knockBack,
-                    Projectile.owner, Explosion3.BeamEmberEruptionMarker);
             }
 
             // Small fire burst on death
@@ -391,16 +312,7 @@ namespace SariaMod.Items.Ruby
                 Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<FlameDust2>(), speed * 3, Scale: 1.25f);
             }
 
-            SoundEngine.PlaySound(isBeamEmber ? BeamEmberDeathSound : SoundID.Item10, Projectile.Center);
+            SoundEngine.PlaySound(SoundID.Item10, Projectile.Center);
         }
-
-        private void ApplyBeamEmberDrift()
-        {
-            // Keep beam meteors near their launch column without changing vanilla gravity.
-            if (isBeamEmber && !isMeteorShowerEmber) Projectile.velocity.X *= 0.985f;
-        }
-
-        public override Color? GetAlpha(Color lightColor)
-            => isBeamEmber ? new Color(255, 255, 255, 100) : null;
     }
 }

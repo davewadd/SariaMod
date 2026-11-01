@@ -7,327 +7,354 @@ using Microsoft.Xna.Framework.Graphics;
 using SariaMod;
 using SariaMod.Items.Ruby;
 using Terraria;
-using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
 using GameMain = Terraria.Main;
 
 internal static partial class RovaCoreVisualTests
 {
+    private const int ShowerMeteorType = 806;
+    private const float MeteorEruptionMarker = -2f;
+    private const float BeamImpactMarker = -3f;
+    private static readonly Type MeteorTail = typeof(RovaBeam).Assembly.GetType("SariaMod.Items.Ruby.RovaMeteorTail", true);
+
+    private static EruptionClusterEmber SkyMeteor(int slot = -1)
+    {
+        var value = new EruptionClusterEmber();
+        var projectile = new Projectile { owner = 0, active = true, type = 0, identity = 400 + Math.Max(0, slot) };
+        typeof(ModProjectile).GetProperty("Entity", All).SetValue(value, projectile);
+        typeof(Projectile).GetProperty("ModProjectile", All).SetValue(projectile, value);
+        value.SetDefaults();
+        if (slot >= 0) { projectile.whoAmI = slot; GameMain.projectile[slot] = projectile; }
+        return value;
+    }
+
+    private static void ConfigureSkyFall(EruptionClusterEmber meteor, Vector2 landing)
+        => typeof(EruptionClusterEmber).GetMethod("ConfigureSkyFall", All).Invoke(meteor, new object[] { landing });
+
+    private static T Constant<T>(Type type, string name) => (T)type.GetField(name, All).GetRawConstantValue();
+
     private static void CheckMeteorShower(RovaBeam beam, FairyPlayer fairy,
         List<(int type, int damage, float marker, Vector2 position, float kind)> spawned,
         List<Vector2> velocities)
     {
+        RegisterProjectile<EruptionClusterEmber>(ShowerMeteorType);
         var update = typeof(RovaBeam).GetMethod("UpdateMeteorShower", All);
         var reset = typeof(RovaBeam).GetMethod("ResetMeteorShower", All);
+        var warning = typeof(RovaBeam).GetMethod("MeteorWarningIntensity", All);
+        int cap = Constant<int>(typeof(RovaBeam), "MaximumShowerMeteorsPerOwner");
         var owner = GameMain.player[0];
+        Vector2 impact = new Vector2(1200, 2400);
         int age = 1000;
+        // The spawn hook returns slot 999. A real meteor there receives each
+        // ConfigureSkyFall call; with its start at zero, its horizontal travel
+        // is the landing X chosen by the beam.
+        Projectile previousProbe = GameMain.projectile[999];
+        EruptionClusterEmber probe = null;
+        var landingX = new List<float>();
+        void NewProbe() { probe = SkyMeteor(999); probe.Projectile.Center = Vector2.Zero; }
         void Tick(int count = 1)
         {
             for (int i = 0; i < count; i++)
             {
                 Set(beam, "BeamActiveTimer", ++age);
                 update.Invoke(beam, new object[] { owner });
+                if (Field<bool>(probe, "flightConfigured"))
+                {
+                    landingX.Add(probe.Projectile.velocity.X * Field<int>(probe, "returnTicks"));
+                    probe.Projectile.active = false; NewProbe();
+                }
             }
         }
-        void Reset(bool surface = false)
+        void Contact(Vector2 point, bool touching = true, bool liquid = false)
+        {
+            Set(beam, "SurfaceContactReached", touching);
+            Set(beam, "SurfaceContactIsLiquid", liquid);
+            Set(beam, "SurfaceContactPosition", point);
+        }
+        void Reset()
         {
             reset.Invoke(beam, null);
             Set(beam, "BeamEnding", false);
-            Set(beam, "BeamTravelLength", 2000f);
-            beam.Projectile.Center = new Vector2(1800, 3000);
-            Set(beam, "SurfaceContactReached", surface);
-            Set(beam, "SurfaceContactIsLiquid", false);
-            Set(beam, "SurfaceNormal", Vector2.UnitY);
-            beam.Projectile.rotation = -MathHelper.PiOver2;
+            Set(beam, "BeamTravelLength", 400f);
+            beam.Projectile.Center = new Vector2(800, 2400);
+            beam.Projectile.rotation = 0f;
+            Contact(impact);
             fairy.SariaUpgrade10 = true;
             GameMain.netMode = NetmodeID.SinglePlayer; GameMain.myPlayer = 0;
+            landingX.Clear();
+            if (probe != null) probe.Projectile.active = false;
+            NewProbe();
         }
-        RovaEmber Ember(Vector2? launch = null)
-        {
-            var value = new RovaEmber();
-            var projectile = new Projectile { owner = 0, active = true, type = 0 };
-            typeof(ModProjectile).GetProperty("Entity", All).SetValue(value, projectile);
-            typeof(Projectile).GetProperty("ModProjectile", All).SetValue(projectile, value);
-            value.SetDefaults(); projectile.ai[1] = -3f;
-            projectile.Center = beam.Projectile.Center; projectile.velocity = launch ?? new Vector2(-3.2f,-2f);
-            value.OnSpawn(new EntitySource_Parent(beam.Projectile));
-            return value;
-        }
-        bool Meteor(RovaEmber ember) => (bool)typeof(RovaEmber).GetProperty("IsMeteorShowerEmber", All).GetValue(ember);
-        var warning = typeof(RovaBeam).GetMethod("MeteorWarningIntensity", All);
         float Heat(Vector2 observer) => (float)warning.Invoke(beam, new object[] { observer });
-        foreach (int mode in new[] { NetmodeID.SinglePlayer, NetmodeID.MultiplayerClient })
-        {
-            Reset(); GameMain.netMode = mode; GameMain.myPlayer = mode == NetmodeID.SinglePlayer ? 0 : 1;
-            Vector2 left = beam.Projectile.Center + new Vector2(-600, 200);
-            Vector2 right = beam.Projectile.Center + new Vector2(600, 200);
-            Tick(59);
-            Check(Heat(left) == 0 && Heat(right) == 0, "meteor warning stays off during the first fifty-nine ticks, including remote clients");
-            Tick();
-            Check(Heat(left) > 0 && Heat(left) == Heat(right), "the full-second warning covers both sides for every observing player");
-            Check(Heat(beam.Projectile.Center + new Vector2(950,0)) == 0
-                && Heat(beam.Projectile.Center + new Vector2(0,1100)) == 0, "warning is limited to the local meteor area");
-            beam.Projectile.rotation += MathHelper.ToRadians(11f); Tick();
-            Check(Heat(left) == 0, "leaving the upward cone immediately stops adding warning heat");
-            beam.Projectile.rotation = -MathHelper.PiOver2; Tick(59);
-            Check(Heat(left) == 0, "a new upward pass must earn its own continuous second");
-            Tick(); Set(beam, "BeamEnding", true);
-            Check(Heat(left) == 0, "ending the beam stops the warning contribution");
-        }
-        Reset(); int start = spawned.Count;
-        Tick(29);
-        Check(spawned.Count == start, "upward aim must settle for half a second before the meteor shower begins");
-        Tick();
-        Check(spawned.Count == start + 2 && velocities[start].X < -3 && velocities[start + 1].X > 3
-            && spawned.Skip(start).All(p => p.type == 805 && p.damage == beam.Projectile.damage / 4
-                && p.marker == 0 && p.kind == -3 && Vector2.Distance(p.position, beam.Projectile.Center) < 0.01f),
-            "open-air shower launches enhanced meteors from the core with their own damage");
-        update.Invoke(beam, new object[] { owner });
-        Check(spawned.Count == start + 2, "a repeated beam timer sample cannot duplicate a meteor pair");
-        Tick(29); Check(spawned.Count == start + 2, "open-air shower waits thirty ticks between pairs");
-        Tick(); Check(spawned.Count == start + 4, "open-air shower emits the next pair without a surface or an impact pulse");
-        Tick(180);
-        var launchSamples = velocities.Skip(start).Take(14).ToArray();
-        Check(launchSamples.Length == 14 && launchSamples.Where((v, i) => i % 2 == 0).All(v => v.X < 0)
-            && launchSamples.Where((v, i) => i % 2 == 1).All(v => v.X > 0)
-            && launchSamples.Max(v => Math.Abs(v.X)) > 9,
-            "successive pairs cover several distances on both sides instead of one narrow rain column");
-        Reset(true); start = spawned.Count; Tick(90);
-        Check(spawned.Count == start && Heat(beam.Projectile.Center + new Vector2(-600, 200)) == 0,
-            "a beam stopped by a ceiling or liquid cannot start a meteor shower or its warning");
-        Reset(); start = spawned.Count; beam.Projectile.rotation = 0; Tick(90);
-        Check(spawned.Count == start, "sideways aim does not start an area meteor shower");
-        foreach (float degrees in new[] { -10.1f, 10.1f, -9.9f, 9.9f })
-        {
-            Reset(); int before = spawned.Count;
-            beam.Projectile.rotation += MathHelper.ToRadians(degrees); Tick(30);
-            Check(spawned.Count == before + (Math.Abs(degrees) < 10f ? 2 : 0),
-                "meteor activation respects the ten-degree limit at " + degrees + " degrees");
-        }
-        start = spawned.Count;
-        Reset(); fairy.SariaUpgrade10 = false; Tick(90);
-        Check(spawned.Count == start, "meteor shower uses the existing first eruption upgrade gate");
-        Reset(); Set(beam, "BeamTravelLength", 100f); Tick(90);
-        Check(spawned.Count == start, "a beam too short to clear its center cannot emit a shower");
-        Reset(); Set(beam, "BeamTravelLength", 1999f); Tick(90);
-        Check(spawned.Count == start && Heat(beam.Projectile.Center + new Vector2(-600, 200)) == 0,
-            "a beam still extending toward its full reach cannot emit a shower or its warning");
-        foreach (int mode in new[] { NetmodeID.Server, NetmodeID.MultiplayerClient })
-        {
-            Reset(); GameMain.netMode = mode; GameMain.myPlayer = 1; Tick(90);
-        }
-        Check(spawned.Count == start, "servers and remote observers never duplicate the owner's meteor spawns");
-        Reset(); Set(beam, "BeamEnding", true); Tick(90);
-        Check(spawned.Count == start, "the shower stops when the beam fades out");
-        Reset();
-        var capped = new List<Projectile>();
-        for (int i = 100; i < 116; i++)
-        {
-            var ember = Ember(); GameMain.projectile[i] = ember.Projectile; capped.Add(ember.Projectile);
-        }
-        Tick(90);
-        Check(spawned.Count == start, "sixteen active shower embers cap further paired emissions");
-        capped[0].active = capped[1].active = false; Tick(30);
-        Check(spawned.Count == start + 2, "two available slots admit a complete left-right pair");
-        foreach (var p in capped) p.active = false;
-        // Flight checks below use their established 900 pixel tip.
-        Set(beam, "BeamTravelLength", 900f);
-        var original = Ember();
-        Console.WriteLine($"Meteor setup: meteor={Meteor(original)}, marker={original.Projectile.ai[1]}, life={original.Projectile.timeLeft}, aiStyle={original.Projectile.aiStyle}, tiles={original.Projectile.tileCollide}");
-        Check(Meteor(original) && original.Projectile.ai[1] == 0 && original.Projectile.timeLeft == 960
-            && original.Projectile.aiStyle == -1 && original.Projectile.tileCollide,
-            "meteor metadata selects guided flight with eight seconds of life and continuous tile collision");
-        using var stream = new MemoryStream();
-        using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true)) original.SendExtraAI(writer);
-        stream.Position = 0; var replica = Ember();
-        using (var reader = new BinaryReader(stream)) replica.ReceiveExtraAI(reader);
-        Check(Meteor(replica) && Convert.ToInt32(typeof(RovaEmber).GetProperty("SourceKind", All).GetValue(replica)) == 0,
-            "meteor status survives network sync without entering heated-tile ember counts");
+        int Meteors(int start) => spawned.Skip(start).Count(p => p.type == ShowerMeteorType);
 
-        var flight = typeof(RovaEmber).GetMethod("UpdateMeteorFlight", All);
-        var appearance = typeof(RovaEmber).GetMethod("UpdateBeamFireball", All);
-        void Step(RovaEmber ember)
+        try
         {
-            flight.Invoke(ember,null); appearance.Invoke(ember,null);
-            ember.Projectile.position += ember.Projectile.velocity;
-        }
-        bool Riding(RovaEmber ember) => Field<bool>(ember,"ridingBeam");
-        var guided = Ember(); Vector2 launchCenter = guided.Projectile.Center;
-        Step(guided);
-        Check(Riding(guided) && guided.Projectile.Center.Y < launchCenter.Y && Math.Abs(guided.Projectile.Center.X-launchCenter.X) < 0.01f,
-            "each individual meteor visibly travels upward from the core along the beam");
-        beam.Projectile.rotation += MathHelper.ToRadians(8f); Step(guided);
-        Vector2 expected = beam.Projectile.Center + beam.Projectile.rotation.ToRotationVector2() * Field<float>(guided,"rideDistance");
-        Check(Riding(guided) && Vector2.Distance(guided.Projectile.Center,expected) < 0.01f,
-            "a meteor follows the beam while its rotation remains inside the ten-degree window");
-        beam.Projectile.rotation = -MathHelper.PiOver2 + MathHelper.ToRadians(10.1f);
-        Vector2 beforeRelease = guided.Projectile.Center; Step(guided);
-        Check(!Riding(guided) && guided.Projectile.velocity.Y >= 0 && Vector2.Distance(beforeRelease,guided.Projectile.Center) < 30f,
-            "moving outside ten degrees releases a traveling meteor into a fall without teleporting it to the tip");
-        beam.Projectile.rotation = -MathHelper.PiOver2; Step(guided);
-        Check(!Riding(guided), "a released meteor does not reconnect when the beam points upward again");
-        var stale = Ember(); Step(stale); beam.Projectile.identity++; Step(stale); beam.Projectile.identity--;
-        Check(!Riding(stale) && stale.Projectile.velocity.Y >= 0, "reusing the parent beam slot cannot capture an old meteor");
-        var ending = Ember(); Step(ending); Set(beam,"BeamEnding",true); Step(ending); Set(beam,"BeamEnding",false);
-        Check(!Riding(ending) && ending.Projectile.velocity.Y >= 0, "a fading beam releases its remaining riders safely");
-        var syncOriginal = Ember(); for (int i = 0; i < 8; i++) Step(syncOriginal);
-        using (var flightStream = new MemoryStream())
-        {
-            using (var writer = new BinaryWriter(flightStream,System.Text.Encoding.UTF8,true)) syncOriginal.SendExtraAI(writer);
-            flightStream.Position = 0; var syncReplica = Ember();
-            using (var reader = new BinaryReader(flightStream)) syncReplica.ReceiveExtraAI(reader);
-            syncReplica.Projectile.position = syncOriginal.Projectile.position;
-            syncReplica.Projectile.velocity = syncOriginal.Projectile.velocity;
-            Step(syncReplica); Step(syncOriginal);
-            Check(syncReplica.Projectile.Center == syncOriginal.Projectile.Center && syncReplica.Projectile.aiStyle == -1,
-                "riding beam identity, progress and speed synchronize for remote clients");
-            int originalSlot = beam.Projectile.whoAmI;
-            const int remoteSlot = 117;
-            Projectile previousRemote = GameMain.projectile[remoteSlot];
-            GameMain.projectile[originalSlot] = new Projectile();
-            GameMain.projectile[remoteSlot] = beam.Projectile;
-            GameMain.myPlayer = 1; GameMain.netMode = NetmodeID.MultiplayerClient;
-            Step(syncReplica);
-            Check(Riding(syncReplica) && Field<int>(syncReplica,"guidingBeamIndex") == remoteSlot,
-                "remote clients locate the correct beam by owner and identity when local projectile slots differ");
-            GameMain.projectile[originalSlot] = beam.Projectile;
-            GameMain.projectile[remoteSlot] = previousRemote;
-            GameMain.myPlayer = 0; GameMain.netMode = NetmodeID.SinglePlayer;
-        }
-        var arcOriginal = Ember();
-        for (int i = 0; i < 600 && !Field<bool>(arcOriginal,"meteorDescentRetimed"); i++) Step(arcOriginal);
-        Check(Field<bool>(arcOriginal,"meteorDescentRetimed"), "the network fixture reaches the slower descending phase");
-        using (var arcStream = new MemoryStream())
-        {
-            using (var writer = new BinaryWriter(arcStream,System.Text.Encoding.UTF8,true)) arcOriginal.SendExtraAI(writer);
-            arcStream.Position = 0; var arcReplica = Ember();
-            using (var reader = new BinaryReader(arcStream)) arcReplica.ReceiveExtraAI(reader);
-            arcReplica.Projectile.position = arcOriginal.Projectile.position;
-            arcReplica.Projectile.velocity = arcOriginal.Projectile.velocity;
-            GameMain.myPlayer = 1; GameMain.netMode = NetmodeID.MultiplayerClient;
-            for (int i = 0; i < 30; i++) { Step(arcReplica); Step(arcOriginal); }
-            Check(!Riding(arcReplica) && arcReplica.Projectile.Center == arcOriginal.Projectile.Center
-                && arcReplica.Projectile.scale == arcOriginal.Projectile.scale,
-                "released flight acceleration and visual growth synchronize without rerolling an arc on observers");
-            GameMain.myPlayer = 0; GameMain.netMode = NetmodeID.SinglePlayer;
-        }
-        var distances = new List<float>();
-        var returnTimes = new List<int>();
-        foreach (Vector2 launch in launchSamples)
-        {
-            var ember = Ember(launch); var projectile = ember.Projectile;
-            int elapsed = 0;
-            bool rodeToTip = false; bool stayedInWorld = true;
-            bool referenceStarted = false, unchangedAscent = true;
-            Projectile reference = null;
-            Vector2 referenceAcceleration = Vector2.Zero;
-            int oldArrival = -1;
-            float maxAscentDifference = 0f;
-            for (; elapsed < 960; elapsed++)
+            Reset(); fairy.SariaUpgrade10 = false; int start = spawned.Count; Tick(120);
+            Check(Meteors(start) == 0 && Heat(impact) == 0f, "the tile shower and its warning need the first eruption upgrade");
+
+            Reset(); start = spawned.Count; Tick();
+            float firstHeat = Heat(impact);
+            Check(firstHeat > 0f && firstHeat < 0.1f, "the meteor warning starts as soon as the beam touches tiles and ramps up");
+            Tick(28);
+            Check(Meteors(start) == 0, "the beam must rest on tiles for half a second before the first meteor");
+            Tick();
+            var first = spawned.Skip(start).Where(p => p.type == ShowerMeteorType).ToArray();
+            Check(first.Length == 1 && first[0].damage == Math.Max(1, beam.Projectile.damage / 4)
+                && first[0].marker == impact.Y && first[0].kind >= 0 && first[0].kind < 5 && first[0].kind == (int)first[0].kind,
+                "the first shower meteor uses one fourth of the beam damage, aims at the hit height and keeps a normal flame lane");
+            Check(first[0].position.Y <= impact.Y - 760f && first[0].position.Y >= impact.Y - 1100f
+                && Math.Abs(first[0].position.X - impact.X) <= 540f,
+                "the meteor starts far above the screen and to one side of the hit");
+            Check(Math.Abs(Heat(impact) - 1f) < 0.001f && Heat(impact + new Vector2(1000, 0)) == 0f
+                && Heat(impact + new Vector2(0, -1100)) == 0f,
+                "the warning covers the landing area only, at full strength once the shower starts");
+            update.Invoke(beam, new object[] { owner });
+            Check(Meteors(start) == 1, "a repeated beam timer sample cannot add another meteor");
+
+            var spawnTicks = new List<int>(); int seen = Meteors(start);
+            for (int i = 0; i < 300; i++)
             {
-                bool wasRiding = Riding(ember); Step(ember);
-                if (referenceStarted)
-                {
-                    reference.velocity += referenceAcceleration;
-                    Vector2 next = reference.Center + reference.velocity;
-                    next.X = MathHelper.Clamp(next.X, 32f, GameMain.maxTilesX * 16f - 32f);
-                    next.Y = Math.Max(32f, next.Y);
-                    reference.velocity = next - reference.Center;
-                    reference.position += reference.velocity;
-                    if (!Field<bool>(ember,"meteorDescentRetimed"))
-                    {
-                        maxAscentDifference = Math.Max(maxAscentDifference, Vector2.Distance(reference.Center, projectile.Center));
-                        unchangedAscent &= reference.Center == projectile.Center;
-                    }
-                    if (oldArrival < 0 && reference.velocity.Y > 0 && reference.Center.Y >= beam.Projectile.Center.Y)
-                        oldArrival = elapsed;
-                }
-                else if (Field<bool>(ember,"meteorFlightConfigured"))
-                {
-                    referenceStarted = true;
-                    reference = new Projectile { position = projectile.position, velocity = projectile.velocity,
-                        width = projectile.width, height = projectile.height };
-                    referenceAcceleration = new Vector2(Field<float>(ember,"meteorAccelerationX"), Field<float>(ember,"meteorGravity"));
-                }
-                if (wasRiding && !Riding(ember)) rodeToTip = Vector2.Distance(projectile.Center,
-                    beam.Projectile.Center + beam.Projectile.rotation.ToRotationVector2() * 900f) < 0.01f;
-                stayedInWorld &= projectile.position.Y > 0 && projectile.position.X > 0;
-                if (!Riding(ember) && projectile.velocity.Y > 0 && projectile.Center.Y >= beam.Projectile.Center.Y) break;
+                Tick();
+                if (Meteors(start) > seen) { spawnTicks.Add(age); seen = Meteors(start); }
             }
-            float distance = projectile.Center.X - beam.Projectile.Center.X; distances.Add(distance); returnTimes.Add(elapsed);
-            Console.WriteLine($"Guided meteor: fan={launch}, landingOffset={distance:F1}, seconds={elapsed / 120f:F2}, tipReached={rodeToTip}");
-            Check(elapsed < 480 && rodeToTip && stayedInWorld && projectile.scale >= 1.64f
-                && Math.Sign(distance) == Math.Sign(launch.X) && Math.Abs(distance-launch.X/0.015f) < 40f,
-                "each meteor travels to the tip, enlarges, and returns on its assigned side within four seconds");
-            Console.WriteLine($"Rova descent diagnostic: oldArrival={oldArrival}, newArrival={elapsed}, ascentError={maxAscentDifference}, gravity={referenceAcceleration.Y}->{Field<float>(ember,"meteorGravity")}");
-            Check(unchangedAscent && oldArrival > 0 && elapsed > oldArrival && elapsed - oldArrival < oldArrival * 0.09f + 2f,
-                "Rova retains its exact upward arc and takes only slightly longer on the descending part");
+            var gaps = spawnTicks.Zip(spawnTicks.Skip(1), (a, b) => b - a).ToArray();
+            Console.WriteLine($"Shower cadence: meteors={spawnTicks.Count}, gaps={string.Join(",", gaps)}");
+            Check(gaps.Length > 10 && gaps.All(gap => gap >= 16 && gap <= 24) && gaps.Distinct().Count() > 2,
+                "meteors fall about three times a second with slightly varied spacing");
+            Check(landingX.Count == spawnTicks.Count + 1, "every spawned meteor is configured toward its landing");
+
+            Reset(); start = spawned.Count; Tick(2400);
+            var distances = landingX.Select(x => x - impact.X).ToArray();
+            Console.WriteLine($"Shower landing offsets: count={distances.Length}, near={distances.Count(d => Math.Abs(d) < 90f)}, far={distances.Count(d => Math.Abs(d) > 150f)}, max={distances.Max(d => Math.Abs(d)):F1}");
+            Check(distances.Length > 90 && distances.All(d => Math.Abs(d) >= 23.9f && Math.Abs(d) <= 220.1f)
+                && distances.Any(d => d < 0) && distances.Any(d => d > 0)
+                && distances.Count(d => Math.Abs(d) < 90f) > distances.Count(d => Math.Abs(d) > 150f)
+                && distances.Any(d => Math.Abs(d) > 170f),
+                "landings spread to both sides of the hit, mostly close with some farther out");
+
+            Reset();
+            for (int i = 0; i < 54; i++) { Contact(impact + new Vector2(i / 6 * 120f, 0)); Tick(); }
+            Check(Field<int>(beam, "meteorImpactCount") == 8, "a sweeping beam keeps a short trail of eight recent hit points");
+            Check(Heat(impact + new Vector2(360, 0)) > 0.99f && Heat(impact + new Vector2(960, 0)) > 0.99f,
+                "the warning covers the whole recent sweep");
+
+            Reset(); start = spawned.Count; Tick(40);
+            int beforeLoss = Meteors(start);
+            Contact(impact, touching: false); Tick(80);
+            Check(Meteors(start) > beforeLoss, "meteors keep falling briefly on recent hits after the beam leaves the tiles");
+            Tick(20); int afterLoss = Meteors(start); Tick(120);
+            Check(Meteors(start) == afterLoss && Heat(impact) == 0f,
+                "a second and a half after the last hit, the shower and warning stop");
+
+            Reset(); start = spawned.Count; Contact(impact, liquid: true); Tick(120);
+            Check(Meteors(start) == 0 && Heat(impact) == 0f, "liquid contact cannot start a meteor shower or its warning");
+            Reset(); start = spawned.Count; Contact(impact, touching: false); Tick(120);
+            Check(Meteors(start) == 0, "a beam in open air without a tile hit cannot start a meteor shower");
+
+            foreach (int mode in new[] { NetmodeID.Server, NetmodeID.MultiplayerClient })
+            {
+                Reset(); GameMain.netMode = mode; GameMain.myPlayer = 1; start = spawned.Count; Tick(120);
+                Check(Meteors(start) == 0 && (mode == NetmodeID.Server || Heat(impact) > 0.99f),
+                    "observers see the warning but never duplicate the owner's meteors, mode " + mode);
+            }
+
+            Reset(); start = spawned.Count; Tick(30); Set(beam, "BeamEnding", true); int ended = Meteors(start); Tick(120);
+            Check(ended == 1 && Meteors(start) == ended && Heat(impact) == 0f, "the shower and warning stop when the beam fades out");
+
+            Reset(); start = spawned.Count;
+            var capped = new List<EruptionClusterEmber>();
+            for (int slot = 100; slot < 100 + cap; slot++)
+            {
+                var meteor = SkyMeteor(slot); Set(meteor, "skyFall", true); capped.Add(meteor);
+            }
+            var eruption = SkyMeteor(120);
+            Tick(120);
+            Check(cap == 10 && Meteors(start) == 0,
+                "ten falling shower meteors cap further meteors, while ordinary eruption meteors do not count");
+            capped[0].Projectile.active = false;
+            for (int i = 0; i < 30 && Meteors(start) == 0; i++) Tick();
+            Check(Meteors(start) == 1, "a free slot admits the next meteor within one spawn interval");
+            foreach (var meteor in capped) meteor.Projectile.active = false;
+            eruption.Projectile.active = false;
         }
-        Check(distances.Min() < -500 && distances.Max() > 500
-            && distances.Any(d => d < -150 && d > -270) && distances.Any(d => d > 150 && d < 270),
-            "varied meteor arcs cover nearby and distant ground on both sides of the core");
-        Check(returnTimes.Max()-returnTimes.Min() > 50, "individual meteor arcs have noticeably different arrival times");
-        var swept = Ember(); Step(swept);
-        Set(swept,"previousMeteorCenter",new Vector2(1800,1800));
-        swept.Projectile.Center = new Vector2(1800,1860);
-        Check(swept.Colliding(swept.Projectile.Hitbox,new Rectangle(1795,1825,10,10)) == true
-            && swept.Colliding(swept.Projectile.Hitbox,new Rectangle(1795,1910,10,10)) == false,
-            "fast meteors hit enemies crossed in their last movement without hitting enemies ahead of them");
-        beam.Projectile.Center = new Vector2(1800,200); Set(beam,"BeamTravelLength",900f);
-        var space = Ember(); bool insideWorld = true;
-        for (int i = 0; i < 160; i++) { Step(space); insideWorld &= space.Projectile.position.Y >= 0; }
-        Check(insideWorld && !Riding(space) && space.Projectile.velocity.Y > 0,
-            "near-space beam riders release at the world ceiling and return without leaving the world");
-        Reset(); Set(beam, "BeamTravelLength", 900f);
-        beam.Projectile.Center = new Vector2(800);
+        finally
+        {
+            if (probe != null) probe.Projectile.active = false;
+            GameMain.projectile[999] = previousProbe;
+            reset.Invoke(beam, null);
+            Set(beam, "SurfaceContactReached", false);
+            Set(beam, "BeamEnding", false);
+            beam.Projectile.Center = new Vector2(800);
+            GameMain.netMode = NetmodeID.SinglePlayer; GameMain.myPlayer = 0;
+        }
+        CheckMeteorLandingSurface();
+        CheckSkyFallFlight(spawned);
     }
 
-    private static void CaptureMeteorFireballs(GraphicsDevice device, SpriteBatch batch)
+    private static void CheckMeteorLandingSurface()
     {
-        using var file = File.OpenRead("Items/Ruby/Flame.png");
-        using var texture = Texture2D.FromStream(device,file);
-        Terraria.GameContent.TextureAssets.Projectile[803] = Terraria.GameContent.TextureAssets.Projectile[805] = Asset(texture);
-        GameMain.projFrames[805] = GameMain.projFrames[803] = 6;
-        using var target = new RenderTarget2D(device,1200,320,false,SurfaceFormat.Color,DepthFormat.None);
-        device.SetRenderTarget(target); device.Clear(new Color(24,28,35));
+        var find = typeof(RovaBeam).GetMethod("FindMeteorLanding", All);
+        Vector2 Landing(float x, Vector2 impact) => (Vector2)find.Invoke(null, new object[] { x, impact });
+        bool wasStoneSolid = GameMain.tileSolid[TileID.Stone];
+        GameMain.tileSolid[TileID.Stone] = true;
+        var placed = new List<Point>();
+        void Stone(int x, int y) { Tile tile = GameMain.tile[x, y]; tile.HasTile = true; tile.TileType = TileID.Stone; placed.Add(new Point(x, y)); }
+        try
+        {
+            Vector2 impact = new Vector2(1200, 2400);
+            Check(Landing(1288, impact) == new Vector2(1288, impact.Y), "without a floor nearby the meteor aims at the hit height");
+            for (int y = 156; y < 162; y++) Stone(80, y);
+            Check(Landing(1288, impact) == new Vector2(1288, 156 * 16f), "a meteor lands on top of the first floor below the hit");
+            for (int y = 143; y < 147; y++) Stone(81, y);
+            Check(Landing(1300, impact) == new Vector2(1300, 143 * 16f),
+                "a ledge up to eight tiles above the hit is a landing surface");
+            for (int y = 130; y < 142; y++) Stone(82, y);
+            Check(Landing(1312, impact) == new Vector2(1312, impact.Y),
+                "rock that starts above the search, like a ceiling, is not a floor");
+        }
+        finally
+        {
+            foreach (Point point in placed) { Tile tile = GameMain.tile[point.X, point.Y]; tile.HasTile = false; }
+            GameMain.tileSolid[TileID.Stone] = wasStoneSolid;
+        }
+    }
+
+    private static void CheckSkyFallFlight(List<(int type, int damage, float marker, Vector2 position, float kind)> spawned)
+    {
+        var flight = typeof(EruptionClusterEmber).GetMethod("UpdateFlight", All);
+        bool IsSky(EruptionClusterEmber meteor) => Field<bool>(meteor, "skyFall");
+        void Step(EruptionClusterEmber meteor)
+        {
+            flight.Invoke(meteor, null);
+            meteor.Projectile.position += meteor.Projectile.velocity;
+        }
+        int tailLength = Constant<int>(MeteorTail, "HistoryLength");
+        float maximumPitch = Constant<float>(typeof(EruptionClusterEmber), "MaximumExplosionPitchOffset");
+        Vector2 landing = new Vector2(1500, 2400);
+        foreach (float side in new[] { -260f, 0f, 240f })
+        {
+            var meteor = SkyMeteor(); meteor.Projectile.Center = landing + new Vector2(side, -950f);
+            meteor.Projectile.ai[0] = landing.Y; meteor.Projectile.ai[1] = 2;
+            ConfigureSkyFall(meteor, landing);
+            int ticks = Field<int>(meteor, "returnTicks");
+            bool armed = false, falling = true; int armedAt = -1;
+            for (int i = 0; i < ticks; i++)
+            {
+                Step(meteor);
+                falling &= meteor.Projectile.velocity.Y > 0f;
+                if (!armed && meteor.Projectile.tileCollide) { armed = true; armedAt = i; }
+            }
+            Console.WriteLine($"Sky fall: side={side}, ticks={ticks}, end={meteor.Projectile.Center}, armedAt={armedAt}, scale={meteor.Projectile.scale}");
+            Check(IsSky(meteor) && ticks >= 60 && ticks <= 90 && Vector2.Distance(meteor.Projectile.Center, landing) < 1f && falling,
+                "a sky-fall meteor only falls and reaches its landing at its own planned time, side " + side);
+            Check(armed && armedAt > ticks / 2 && meteor.Projectile.scale > 1.8f,
+                "it uses the eruption meteor tile collision, armed only near the landing height, and grows on the way down");
+            Check(Field<int>(meteor, "tailCount") == tailLength, "the fire tail keeps a short fixed history");
+        }
+
+        var original = SkyMeteor(); original.Projectile.Center = landing + new Vector2(-200, -900);
+        original.Projectile.ai[0] = landing.Y; ConfigureSkyFall(original, landing);
+        for (int i = 0; i < 12; i++) Step(original);
+        using (var stream = new MemoryStream())
+        {
+            using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true)) original.SendExtraAI(writer);
+            stream.Position = 0; var replica = SkyMeteor();
+            using (var reader = new BinaryReader(stream)) replica.ReceiveExtraAI(reader);
+            replica.Projectile.ai[0] = landing.Y;
+            replica.Projectile.position = original.Projectile.position; replica.Projectile.velocity = original.Projectile.velocity;
+            Check(IsSky(replica) && Field<int>(replica, "returnTicks") == Field<int>(original, "returnTicks")
+                && Field<bool>(replica, "descentRetimed"), "sky-fall flight survives network sync without the eruption retiming");
+            for (int i = 0; i < 20; i++) { Step(original); Step(replica); }
+            Check(replica.Projectile.Center == original.Projectile.Center && replica.Projectile.scale == original.Projectile.scale,
+                "observers follow the same fall without rerolling it");
+        }
+
+        var configureFlight = typeof(EruptionClusterEmber).GetMethod("ConfigureFlight", All);
+        var lane = SkyMeteor(); lane.Projectile.Center = new Vector2(1600, 2400); lane.Projectile.ai[0] = 2400; lane.Projectile.ai[1] = 3;
+        configureFlight.Invoke(lane, new object[] { 3 });
+        using (var stream = new MemoryStream())
+        {
+            using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true)) lane.SendExtraAI(writer);
+            stream.Position = 0; var replica = SkyMeteor();
+            using (var reader = new BinaryReader(stream)) replica.ReceiveExtraAI(reader);
+            Check(!IsSky(lane) && !IsSky(replica) && Field<int>(replica, "returnTicks") == Field<int>(lane, "returnTicks")
+                && Field<int>(lane, "returnTicks") >= 135, "base eruption meteors keep their own flight and sync");
+        }
+
+        var overdue = typeof(EruptionClusterEmber).GetProperty("SkyFallOverdue", All);
+        var late = SkyMeteor(); late.Projectile.Center = landing - new Vector2(0, 900); ConfigureSkyFall(late, landing);
+        Set(late, "age", Field<int>(late, "returnTicks") + 89);
+        bool early = (bool)overdue.GetValue(late);
+        Set(late, "age", Field<int>(late, "returnTicks") + 90);
+        Check(!early && (bool)overdue.GetValue(late) && !(bool)overdue.GetValue(lane),
+            "a sky-fall meteor that misses every surface erupts a second and a half after its landing time");
+
+        var pitches = new List<float>();
+        for (int i = 0; i < 24; i++)
+        {
+            var meteor = SkyMeteor(); meteor.Projectile.Center = landing - new Vector2(0, 40); meteor.Projectile.damage = 30;
+            ConfigureSkyFall(meteor, landing);
+            int before = spawned.Count; meteor.Kill(0);
+            var blast = spawned.Skip(before).Single(p => p.type == 804);
+            Check(blast.marker == MeteorEruptionMarker && blast.damage == 30,
+                "a shower meteor erupts like an eruption meteor with its own damage");
+            pitches.Add(blast.kind);
+        }
+        Check(pitches.All(p => Math.Abs(p) <= maximumPitch) && pitches.Distinct().Count() > 12,
+            "each shower meteor explosion carries its own small pitch change");
+        var plain = SkyMeteor(); plain.Projectile.Center = new Vector2(1600, 2360);
+        configureFlight.Invoke(plain, new object[] { 1 });
+        int plainBefore = spawned.Count; plain.Kill(0);
+        Check(spawned.Skip(plainBefore).Single(p => p.type == 804).kind == 0f,
+            "base eruption meteor explosions keep their normal pitch");
+
+        var pitchProperty = typeof(Explosion3).GetProperty("SoundPitchOffset", All);
+        float Pitch(float marker, float second)
+        {
+            var value = new Explosion3();
+            var projectile = new Projectile { owner = 0, active = true, type = 804 };
+            typeof(ModProjectile).GetProperty("Entity", All).SetValue(value, projectile);
+            typeof(Projectile).GetProperty("ModProjectile", All).SetValue(projectile, value);
+            projectile.ai[0] = marker; projectile.ai[1] = second;
+            return (float)pitchProperty.GetValue(value);
+        }
+        Check(Pitch(MeteorEruptionMarker, 0.4f) == maximumPitch && Pitch(MeteorEruptionMarker, -0.07f) == -0.07f
+            && Pitch(BeamImpactMarker, 1.2f) == 0f,
+            "only meteor eruptions read a pitch change, clamped to a slight shift");
+    }
+
+    private static void CaptureMeteorTail(GraphicsDevice device, SpriteBatch batch)
+    {
+        GameMain.GameViewMatrix ??= new Terraria.Graphics.SpriteViewMatrix(device);
         GameMain.screenPosition = Vector2.Zero;
-        var population = new List<RovaEmber>();
-        for (int i = 0; i < 5; i++)
-        {
-            var ember = new RovaEmber(); var projectile = new Projectile { owner = 0, active = true, type = 805, identity = i+20 };
-            typeof(ModProjectile).GetProperty("Entity",All).SetValue(ember,projectile);
-            typeof(Projectile).GetProperty("ModProjectile",All).SetValue(projectile,ember);
-            ember.SetDefaults(); projectile.Center = new Vector2(110+i*200,175);
-            projectile.velocity = new Vector2(0,i%2 == 0 ? 8 : -8);
-            Set(ember,"isBeamEmber",i > 0); Set(ember,"isMeteorShowerEmber",i >= 3);
-            Set(ember,"beamVisualGrowth",i > 0 && i%2 == 0 ? 1f : 0f);
-            if (i > 0) typeof(RovaEmber).GetMethod("UpdateBeamFireball",All).Invoke(ember,null);
-            population.Add(ember);
-        }
-        typeof(RovaEmber).Assembly.GetType("SariaMod.Items.Ruby.EruptionVisualBudget").GetMethod("ResetFrame",All).Invoke(null,null);
-        batch.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.PointClamp,DepthStencilState.None,RasterizerState.CullNone);
-        foreach (var ember in population) { Color light = Color.White; ember.PreDraw(ref light); }
-        typeof(RovaEmber).Assembly.GetType("SariaMod.Items.Ruby.RovaBeamSpriteVisual").GetMethod("DrawImpact",All)
-            .Invoke(null,new object[] { new Vector2(1110,175), MathHelper.PiOver2, 0.65f, 1f, 30, 1000f, 123 });
+        using var target = new RenderTarget2D(device, 400, 400, false, SurfaceFormat.Color, DepthFormat.None);
+        var meteor = SkyMeteor(); meteor.Projectile.Center = new Vector2(260, 60);
+        ConfigureSkyFall(meteor, new Vector2(200, 360));
+        var flight = typeof(EruptionClusterEmber).GetMethod("UpdateFlight", All);
+        for (int i = 0; i < 30; i++) { flight.Invoke(meteor, null); meteor.Projectile.position += meteor.Projectile.velocity; }
+        var history = Field<Vector2[]>(meteor, "tailHistory");
+        int count = Field<int>(meteor, "tailCount");
+        device.SetRenderTarget(target); device.Clear(Color.Black);
+        batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, DepthStencilState.None, RasterizerState.CullNone);
+        MeteorTail.GetMethod("Draw", All).Invoke(null, new object[] { meteor.Projectile, history, count });
         batch.End(); device.SetRenderTarget(null);
-        string directory = "Performance/Temporary/Reports/RovaMeteorRefinement"; Directory.CreateDirectory(directory);
-        using (var png = File.Create(Path.Combine(directory,"FireballStages.png"))) target.SaveAsPng(png,1200,320);
-        var pixels = new Color[1200*320]; target.GetData(pixels);
-        int[] bright = Enumerable.Range(0,5).Select(panel => pixels.Where((c,i) => i%1200 >= panel*200 && i%1200 < (panel+1)*200 && c.R > 150).Count()).ToArray();
-        Check(bright[0] > 0 && bright.Skip(1).All(count => count > bright[0]*4) && bright[4] > bright[3],
-            "existing Flame artwork renders fuller beam fireballs and larger falling meteors while the ordinary ember remains small");
-        var sizes = new List<Vector2>();
-        foreach (int panel in new[] { 4,5 })
+        string directory = "Performance/Temporary/Reports/RovaMeteorShower"; Directory.CreateDirectory(directory);
+        using (var png = File.Create(Path.Combine(directory, "MeteorTail.png"))) target.SaveAsPng(png, 400, 400);
+        var pixels = new Color[400 * 400]; target.GetData(pixels);
+        int Bright(Vector2 point)
         {
-            int[] indices = Enumerable.Range(0,pixels.Length).Where(i => i%1200 >= panel*200
-                && i%1200 < (panel+1)*200 && pixels[i].R > 150).ToArray();
-            sizes.Add(new Vector2(indices.Max(i => i%1200)-indices.Min(i => i%1200)+1,
-                indices.Max(i => i/1200)-indices.Min(i => i/1200)+1));
+            int total = 0;
+            for (int y = (int)point.Y - 4; y <= point.Y + 4; y++)
+                for (int x = (int)point.X - 4; x <= point.X + 4; x++)
+                    if (x >= 0 && y >= 0 && x < 400 && y < 400) total += pixels[y * 400 + x].R;
+            return total;
         }
-        Console.WriteLine($"Fireball size comparison: falling meteor={sizes[0]}, impact={sizes[1]}");
-        Check(sizes[0].X <= sizes[1].X*1.35f && sizes[0].Y <= sizes[1].Y*1.35f
-            && sizes[0].X >= sizes[1].X*0.75f && sizes[0].Y >= sizes[1].Y*0.75f,
-            "the complete falling meteor flame cluster is approximately the impact sprite's size");
+        Vector2 head = meteor.Projectile.Center, end = history[count - 1];
+        Vector2 near = Vector2.Lerp(head, end, 0.15f), far = Vector2.Lerp(head, end, 0.85f), ahead = head - (end - head) * 0.5f;
+        Console.WriteLine($"Meteor tail capture: head={head}, end={end}, near={Bright(near)}, far={Bright(far)}, ahead={Bright(ahead)}");
+        Check(Bright(near) > Bright(far) && Bright(far) > 0 && Bright(ahead) == 0,
+            "the meteor tail trails behind the head and fades toward its end");
     }
 }

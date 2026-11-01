@@ -37,11 +37,17 @@ internal static partial class EruptionClusterRuntimeTests
             ModProjectile meteor;
             if (rova)
             {
-                var ember = Attach<RovaEmber>(35, 0);
-                Set(ember, "isBeamEmber", true); Set(ember, "isMeteorShowerEmber", true);
-                Set(ember, "meteorFlightConfigured", true); Set(ember, "meteorGravity", 0.2f);
-                ember.Projectile.Center = new Vector2(1600, 700);
-                ember.Projectile.velocity = new Vector2(0, 50);
+                // A Rova shower meteor is the eruption meteor falling from the sky.
+                var ember = Ember();
+                ember.Projectile.Center = new Vector2(1600, 300);
+                Set(ember, "flightConfigured", false);
+                Call(ember, "ConfigureSkyFall", new Vector2(1600, 1600));
+                for (int i = 0; i < 20; i++)
+                {
+                    Call(ember, "UpdateFlight"); ember.Projectile.position += ember.Projectile.velocity;
+                }
+                Check(ember.Projectile.Center.Y < 1000 && !ember.Projectile.tileCollide,
+                    "Rova shower meteor is still airborne before tile collision is armed");
                 meteor = ember;
             }
             else
@@ -200,9 +206,6 @@ internal static partial class EruptionClusterRuntimeTests
             "deeper eruption variants share their corresponding explosion sound limits");
         Check(Style(FireSoundId.Bomb).Identifier != Style(FireSoundId.Item116).Identifier,
             "the explosion's two existing sound layers retain separate slots so neither steals the other's playback");
-        var pop = (SoundStyle)typeof(RovaEmber).GetField("BeamEmberDeathSound", All).GetValue(null);
-        Check(pop.MaxInstances == 0 && pop.SoundPath == SoundID.Item10.SoundPath,
-            "enhanced ember death pops also overlap without changing their clip");
         var explosion = Attach<Explosion3>(44, 804);
         GameMain.netMode = NetmodeID.Server;
         // No Mod instance or packet fixture exists here: this must return before

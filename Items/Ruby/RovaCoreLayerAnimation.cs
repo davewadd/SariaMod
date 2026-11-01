@@ -12,6 +12,10 @@ namespace SariaMod.Items.Ruby
         internal const int OuterRingFadeInTicks = 75;
         internal const int OuterRingFadeOutTicks = 75;
         internal const float OuterRingExitGrowth = 0.12f;
+        // While the beam fires or cools, the back ring sends its copies out
+        // twice as often and they spread farther before fading.
+        internal const float ActiveOuterRingExitGrowth = 0.34f;
+        internal const float ActiveOuterRingClockRate = 2f;
         internal const int StarBurstStartTicks = RovaCenter.ChargeFire2StartTicks;
         internal const int StarSettleTicks = RovaCenter.ChargeStartupTicks - 12;
 
@@ -45,6 +49,9 @@ namespace SariaMod.Items.Ruby
             => new LayerPose(pose.Rotation - MathHelper.PiOver4, pose.Scale * 1.3f, pose.Opacity * 0.14f);
 
         internal static OuterRingTransition GetOuterRingTransition(int age, LayerPose pose)
+            => GetGrowingOuterRingTransition(age, pose, OuterRingExitGrowth);
+
+        internal static OuterRingTransition GetGrowingOuterRingTransition(int age, LayerPose pose, float exitGrowth)
         {
             // Keep the first large inward formation intact, then repeat independently of beam charges.
             if (age < RingSettleTicks)
@@ -60,7 +67,7 @@ namespace SariaMod.Items.Ruby
 
             // The replacement is fully present before the old ring begins its small outward exit.
             return new OuterRingTransition(
-                new LayerPose(rotation, pose.Scale * (1f + OuterRingExitGrowth * fadeOut), pose.Opacity * (1f - fadeOut)),
+                new LayerPose(rotation, pose.Scale * (1f + exitGrowth * fadeOut), pose.Opacity * (1f - fadeOut)),
                 new LayerPose(rotation + MathHelper.PiOver4, pose.Scale, pose.Opacity * fadeIn));
         }
 

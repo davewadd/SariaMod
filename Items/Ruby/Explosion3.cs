@@ -66,6 +66,16 @@ namespace SariaMod.Items.Ruby
 
         private bool IsRovaCenterEruption => Projectile.ai[0] < -0.5f;
 
+        // Rova shower meteors carry a small pitch shift in the second AI slot,
+        // which the spawn packet already sends to every client.
+        internal float SoundPitchOffset => Projectile.ai[0] == EmberEruptionMarker
+            ? MathHelper.Clamp(Projectile.ai[1], -EruptionClusterEmber.MaximumExplosionPitchOffset,
+                EruptionClusterEmber.MaximumExplosionPitchOffset)
+            : 0f;
+
+        private SoundStyle WithMeteorPitch(SoundStyle style)
+            => SoundPitchOffset == 0f ? style : style with { Pitch = style.Pitch + SoundPitchOffset };
+
         public override bool? CanCutTiles()
         {
             return false;
@@ -294,7 +304,7 @@ namespace SariaMod.Items.Ruby
                 SoundStyle style = FireSoundSyncMessage.GetSoundStyle(soundId);
 
                 if (style != default)
-                    SoundEngine.PlaySound(style, Projectile.Center);
+                    SoundEngine.PlaySound(WithMeteorPitch(style), Projectile.Center);
 
                 return;
             }
@@ -304,7 +314,7 @@ namespace SariaMod.Items.Ruby
                 SoundStyle localStyle = FireSoundSyncMessage.GetSoundStyle(soundId);
 
                 if (localStyle != default)
-                    SoundEngine.PlaySound(localStyle, Projectile.Center);
+                    SoundEngine.PlaySound(WithMeteorPitch(localStyle), Projectile.Center);
             }
 
             if (Main.netMode == NetmodeID.MultiplayerClient)

@@ -92,42 +92,4 @@ internal static partial class RovaCoreVisualTests
             for (int i = 10; i <= 20; i++) GameMain.projectile[i].active = false;
         }
     }
-
-    private static void CheckImpactEmberLifetime(RovaBeam beam)
-    {
-        var pulse = Pulse(beam);
-        var ember = new RovaEmber();
-        var projectile = new Projectile { owner = 0, active = true, whoAmI = 3, type = 0 };
-        typeof(ModProjectile).GetProperty("Entity", All).SetValue(ember, projectile);
-        typeof(Projectile).GetProperty("ModProjectile", All).SetValue(projectile, ember);
-        ember.SetDefaults(); ember.OnSpawn(new EntitySource_Parent(pulse.Projectile));
-        projectile.Center = new Vector2(800); projectile.tileCollide = false;
-        projectile.friendly = false; projectile.damage = 0;
-        GameMain.projectile[3] = projectile;
-        var ai = typeof(Projectile).GetMethod("AI", All);
-        var kill = typeof(Projectile).GetMethod("Kill", All);
-        int aiEntries = 0, deaths = 0;
-        Action<Projectile> skipMovement = p => aiEntries++;
-        Action<Action<Projectile>, Projectile> stopAtDeath = (original, p) =>
-        {
-            if (ReferenceEquals(p, projectile)) { deaths++; p.active = false; }
-            else original(p);
-        };
-        HookEndpointManager.Add(ai, skipMovement); HookEndpointManager.Add(kill, stopAtDeath);
-        try
-        {
-            for (int tick = 0; tick < 479; tick++) projectile.Update(3);
-            Console.WriteLine($"Impact ember lifetime diagnostic: ticks=479, AI entries={aiEntries}, remaining={projectile.timeLeft}, active={projectile.active}");
-            Check(projectile.active && projectile.timeLeft == 2 && deaths == 0,
-                "the installed projectile engine keeps impact embers alive for nearly eight seconds with extra updates");
-            projectile.Update(3);
-            Check(!projectile.active && deaths == 1,
-                "impact ember lifetime expires once at the eight-second boundary in the installed engine");
-        }
-        finally { HookEndpointManager.Remove(ai, skipMovement); HookEndpointManager.Remove(kill, stopAtDeath); pulse.Projectile.active = false; }
-
-        ember.SetDefaults(); ember.OnSpawn(new EntitySource_Parent(beam.Projectile));
-        Check(projectile.timeLeft == 90,
-            "ordinary endpoint and heated-tile embers retain their existing lifetime");
-    }
 }

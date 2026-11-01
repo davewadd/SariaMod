@@ -359,7 +359,7 @@ internal static partial class RovaCoreVisualTests
         LoadBeamSprites(device, textures);
         CheckRovaAssetPreparation(device, manager);
         CheckRovaRenderPerformance(device, batch, assets[0].Value);
-        CaptureMeteorFireballs(device, batch);
+        CaptureMeteorTail(device, batch);
         using var target = new RenderTarget2D(device, 1800, 1200, false, SurfaceFormat.Color, DepthFormat.None);
         var center = Center();
         var draw = Visual.GetMethod("Draw", All, null, new[] { typeof(Projectile), typeof(Vector2) }, null);
