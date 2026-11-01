@@ -222,8 +222,24 @@ internal static class ThermalEnvironmentProfilerRuntimeTests
         var timingNames = uiTimings.Select(x => (string)x.GetType().GetProperty("Name").GetValue(x)).ToHashSet();
         for (int i = (int)PerformanceCategory.HeatVisualCache; i < (int)PerformanceCategory.Count; i++)
             Check(timingNames.Contains(snapshot.Categories[i].DisplayName), "timing reaches PERF adapter: " + (PerformanceCategory)i);
+        // Counters that are recorded and exported to CSV (checked above) but have no row in the standard
+        // dashboard list: camera replay data and entity tick for recordings, the Psychic tile counters
+        // (shown only in the Psychic view), and later additions that were only wired to the recording.
+        // Any other counter must be on the dashboard, so a new counter is not silently left off it.
+        var exportOnly = new[]
+        {
+            PerformanceCounter.PsychicFieldZoomPermille, PerformanceCounter.PsychicFieldClockMilliseconds,
+            PerformanceCounter.PsychicFieldCameraX, PerformanceCounter.PsychicFieldCameraY,
+            PerformanceCounter.EntitySampleTick,
+            PerformanceCounter.PsychicTileCandidates, PerformanceCounter.PsychicTileSamples, PerformanceCounter.PsychicTileQuads,
+            PerformanceCounter.WaterSummonCores, PerformanceCounter.WaterSummonFields, PerformanceCounter.RovaCenters,
+            PerformanceCounter.HookshotDashHits, PerformanceCounter.HookshotDashKills,
+            PerformanceCounter.GpuGameUsage, PerformanceCounter.GpuTotalUsage, PerformanceCounter.GpuGameMemoryMegabytes,
+            PerformanceCounter.SwarmPellets, PerformanceCounter.SwarmStrikes, PerformanceCounter.SwarmStrikesHeld,
+        };
         for (int i = (int)PerformanceCounter.HeatVisualCells; i < (int)PerformanceCounter.Count; i++)
         {
+            if (exportOnly.Contains((PerformanceCounter)i)) continue;
             string name = (string)adapter.GetMethod("GetCounterName", All).Invoke(null, new object[] { (PerformanceCounter)i });
             bool rate = snapshot.Counters[i].IsRate;
             Check(order.Contains((PerformanceCounter)i) && uiCounters.Any(x =>
