@@ -80,6 +80,25 @@ $spikes = foreach ($file in Get-ChildItem $logs -Filter "performance-spikes-$id*
             debug = if ($sample) { $sample.counter_PsychicDebugMode } else { '?' }; top3 = $top }
     }
 }
+$allocationFile = Join-Path $logs "performance-allocations-$id.csv"
+if (Test-Path $allocationFile) {
+    # Each line: utc, bytes the main thread allocated that second, top categories as Name:bytes.
+    $totals = @{}; $seconds = 0; $allBytes = 0L
+    foreach ($line in (Get-Content $allocationFile | Select-Object -Skip 2)) {
+        $parts = $line.Split(',', 3); if ($parts.Count -lt 3) { continue }
+        $seconds++; $allBytes += [long]$parts[1]
+        foreach ($entry in $parts[2].Split(';')) {
+            $pair = $entry.Split(':'); if ($pair.Count -ne 2) { continue }
+            if (-not $totals.ContainsKey($pair[0])) { $totals[$pair[0]] = 0L }
+            $totals[$pair[0]] += [long]$pair[1]
+        }
+    }
+    "=== Allocations: $([math]::Round($allBytes / [math]::Max(1, $seconds) / 1KB)) KB per second on the main thread over $seconds s (nested categories overlap) ==="
+    $totals.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 20 |
+        ForEach-Object { [pscustomobject]@{ category = $_.Key; kbPerSecond = [math]::Round($_.Value / [math]::Max(1, $seconds) / 1KB, 1) } } |
+        Format-Table -AutoSize | Out-String -Width 300
+}
+
 "=== Long-frame spikes: $(@($spikes).Count) total, $(@($spikes | Where-Object { $_.swarm -gt 0 }).Count) with swarm pellets ==="
 "Worst 15 with swarm pellets:"
 $spikes | Where-Object { $_.swarm -gt 0 } | Sort-Object ms -Descending | Select-Object -First 15 | Format-Table -AutoSize | Out-String -Width 300

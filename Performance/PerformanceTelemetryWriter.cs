@@ -25,7 +25,8 @@ namespace SariaMod.Performance
             Sample,
             Spike,
             Hookshot,
-            Entity
+            Entity,
+            Allocation
         }
 
         private readonly struct PendingRecord
@@ -78,6 +79,7 @@ namespace SariaMod.Performance
         private const long MaximumSpikeFileBytes = 16L * 1024L * 1024L;
         private const long MaximumHookshotFileBytes = 8L * 1024L * 1024L;
         private const long MaximumEntityFileBytes = 8L * 1024L * 1024L;
+        private const long MaximumAllocationFileBytes = 8L * 1024L * 1024L;
         private const int MaximumDiagnosticRecordBytes = 256 * 1024;
         private const int MaximumRetainedDiagnosticFiles = 27;
         private const long MaximumKnownDiagnosticBytes = 128L * 1024L * 1024L;
@@ -90,6 +92,7 @@ namespace SariaMod.Performance
             "performance-spikes-*.jsonl",
             "performance-entities-*.jsonl",
             "hookshot-right-click-*.csv",
+            "performance-allocations-*.csv",
             "saria-follow-trace-*.tsv"
         };
         private static readonly ConcurrentQueue<PendingRecord> PendingRecords = new ConcurrentQueue<PendingRecord>();
@@ -108,6 +111,7 @@ namespace SariaMod.Performance
         public static string SpikeLogPath { get; private set; } = string.Empty;
         public static string HookshotLogPath { get; private set; } = string.Empty;
         public static string EntityLogPath { get; private set; } = string.Empty;
+        public static string AllocationLogPath { get; private set; } = string.Empty;
         public static string LastError { get; private set; } = string.Empty;
         public static bool IsRecording => _recording;
 
@@ -137,6 +141,7 @@ namespace SariaMod.Performance
                     SpikeLogPath = Path.Combine(directory, "performance-spikes-" + stem + ".jsonl");
                     HookshotLogPath = Path.Combine(directory, "hookshot-right-click-" + stem + ".csv");
                     EntityLogPath = Path.Combine(directory, "performance-entities-" + stem + ".jsonl");
+                    AllocationLogPath = Path.Combine(directory, "performance-allocations-" + stem + ".csv");
 
                     _header = BuildHeader();
                     _sessionMetadata = "# SariaMod performance telemetry, started "
@@ -227,6 +232,15 @@ namespace SariaMod.Performance
             return true;
         }
 
+        // One line per telemetry second, built by PerformanceProfiler.BuildAllocationLine.
+        public static void EnqueueAllocations(string line)
+        {
+            if (!_recording || string.IsNullOrEmpty(line))
+                return;
+            if (TryEnqueue(new PendingRecord(RecordKind.Allocation, line)))
+                WorkAvailable.Set();
+        }
+
         internal static bool EnqueueEntity(SlowEntityRecord record)
         {
             if (!_recording || !TryEnqueue(new PendingRecord(record)))
@@ -267,6 +281,8 @@ namespace SariaMod.Performance
             StreamWriter spikeWriter = null;
             StreamWriter hookshotWriter = null;
             StreamWriter entityWriter = null;
+            StreamWriter allocationWriter = null;
+            long allocationBytesWritten = 0L;
             long sessionBytesWritten = 0L;
             long spikeBytesWritten = 0L;
             long hookshotBytesWritten = 0L;
@@ -325,6 +341,22 @@ namespace SariaMod.Performance
                                 ref spikeBytesWritten,
                                 MaximumSpikeFileBytes);
                         }
+                        else if (record.Kind == RecordKind.Allocation)
+                        {
+                            if (allocationWriter == null)
+                            {
+                                allocationWriter = OpenWriter(AllocationLogPath, false);
+                                allocationWriter.Write(_sessionMetadata);
+                                allocationWriter.WriteLine("utc,thread_allocated_bytes,top_categories (Name:bytes, nested categories overlap)");
+                                allocationWriter.Flush();
+                                allocationBytesWritten = allocationWriter.BaseStream.Position;
+                            }
+                            wroteAnything |= TryWriteLine(
+                                allocationWriter,
+                                record.Text,
+                                ref allocationBytesWritten,
+                                MaximumAllocationFileBytes);
+                        }
                         else if (record.Kind == RecordKind.Entity)
                         {
                             if (entityWriter == null)
@@ -363,6 +395,7 @@ namespace SariaMod.Performance
                         spikeWriter?.Flush();
                         hookshotWriter?.Flush();
                         entityWriter?.Flush();
+                        allocationWriter?.Flush();
                     }
 
                     if (!_stopping)
@@ -380,6 +413,7 @@ namespace SariaMod.Performance
                 spikeWriter?.Dispose();
                 hookshotWriter?.Dispose();
                 entityWriter?.Dispose();
+                allocationWriter?.Dispose();
             }
         }
 

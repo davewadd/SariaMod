@@ -39,6 +39,13 @@ namespace SariaMod.Performance
         private static readonly long[] CurrentRenderCategoryTicks = new long[CategoryCount];
         private static readonly int[] CurrentRenderCategoryCalls = new int[CategoryCount];
         private static readonly int[] CurrentCategoryDepth = new int[CategoryCount];
+        // Bytes the timing thread allocated inside each category's outermost scope
+        // since the last telemetry line (performance-allocations-*.csv). Added
+        // 2026-10-31: 140-520 KB per frame caused garbage-collection pauses that
+        // landed in whatever timing was open (tail building showed 15 ms of them).
+        private static readonly long[] CategoryAllocatedBytes = new long[CategoryCount];
+        private static readonly long[] CategoryAllocationStart = new long[CategoryCount];
+        private static long _allocationIntervalStart;
         private static readonly long[][] UpdateCategoryTickHistory = CreateLongHistory(CategoryCount);
         private static readonly int[][] UpdateCategoryCallHistory = CreateIntHistory(CategoryCount);
         private static readonly long[][] RenderCategoryTickHistory = CreateLongHistory(CategoryCount);
@@ -546,6 +553,7 @@ namespace SariaMod.Performance
             int index = (int)category;
             if (CurrentCategoryDepth[index]++ > 0)
                 return -1L;
+            CategoryAllocationStart[index] = GC.GetAllocatedBytesForCurrentThread();
             return Stopwatch.GetTimestamp();
         }
 
@@ -557,6 +565,8 @@ namespace SariaMod.Performance
             int index = (int)category;
             if (CurrentCategoryDepth[index] > 0)
                 CurrentCategoryDepth[index]--;
+            if (startTimestamp > 0L)
+                CategoryAllocatedBytes[index] += GC.GetAllocatedBytesForCurrentThread() - CategoryAllocationStart[index];
             if (startTimestamp < 0L
                 || startTimestamp < _measurementEpochStartTimestamp
                 || !_enabled)
@@ -1161,7 +1171,35 @@ namespace SariaMod.Performance
             {
                 _lastTelemetryTimestamp = now;
                 PerformanceTelemetryWriter.EnqueueSample(snapshot);
+                PerformanceTelemetryWriter.EnqueueAllocations(BuildAllocationLine());
             }
+        }
+
+        // utc, all bytes this thread allocated since the last line, then the 15
+        // categories that allocated most, as Name:bytes. Categories nest (a
+        // phase includes the systems inside it), so the values overlap.
+        private static string BuildAllocationLine()
+        {
+            long total = GC.GetAllocatedBytesForCurrentThread();
+            long interval = _allocationIntervalStart == 0L ? 0L : total - _allocationIntervalStart;
+            _allocationIntervalStart = total;
+            var line = new StringBuilder(512);
+            line.Append(DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)).Append(',')
+                .Append(interval.ToString(CultureInfo.InvariantCulture)).Append(',');
+            for (int rank = 0; rank < 15; rank++)
+            {
+                int best = -1;
+                for (int category = 0; category < CategoryCount; category++)
+                    if (CategoryAllocatedBytes[category] > 0L && (best < 0 || CategoryAllocatedBytes[category] > CategoryAllocatedBytes[best]))
+                        best = category;
+                if (best < 0) break;
+                if (rank > 0) line.Append(';');
+                line.Append(((PerformanceCategory)best).ToString()).Append(':')
+                    .Append(CategoryAllocatedBytes[best].ToString(CultureInfo.InvariantCulture));
+                CategoryAllocatedBytes[best] = -CategoryAllocatedBytes[best];
+            }
+            Array.Clear(CategoryAllocatedBytes, 0, CategoryAllocatedBytes.Length);
+            return line.ToString();
         }
 
         private static PerformanceSnapshot BuildSnapshot(long now)
