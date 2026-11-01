@@ -118,10 +118,38 @@ namespace SariaMod.Items.Strange
             Projectile.originalDamage = sourceDamage;
         }
         public override bool? CanCutTiles() => false;
-        public override bool? CanDamage() => !emptyCast && age == BurstTick && !burstResolved;
+        // Burst hit budget (the user, 2026-10-31): 100 Psychics bursting together
+        // on 200 clustered enemies ran 20,000 enemy hits (each with its hit sound)
+        // in one tick: 3.4 s, and 999 Psychics an 88 s tick. All bursts together
+        // now run at most BurstHitBudget hits per tick; a burst over the budget
+        // keeps hitting its remaining enemies on the next ticks. Each enemy is
+        // still hit once per Psychic, and the pellets follow the last hit. A burst
+        // still unfinished after BurstSpreadLimit ticks ends there.
+        private const int BurstHitBudget = 200, BurstSpreadLimit = 600;
+        private static int burstHits;
+        private static uint burstHitTick = uint.MaxValue;
+        private bool burstIncomplete;
+
+        private static bool TakeBurstHit()
+        {
+            if (burstHitTick != Main.GameUpdateCount) { burstHitTick = Main.GameUpdateCount; burstHits = 0; }
+            if (burstHits >= BurstHitBudget) return false;
+            burstHits++;
+            return true;
+        }
+
+        public override bool? CanDamage() => !emptyCast && age >= BurstTick && !burstResolved;
         public override bool? CanHitNPC(NPC target)
-            => !emptyCast && age == BurstTick && !burstResolved && target.CanBeChasedBy(Projectile)
-                && !hitEnemies[target.whoAmI];
+        {
+            if (emptyCast || age < BurstTick || burstResolved || hitEnemies[target.whoAmI]
+                || !target.CanBeChasedBy(Projectile)) return false;
+            // tModLoader asks before the hitbox test; Psychic uses the default
+            // rectangle test, so only touching enemies take from the budget.
+            if (!Projectile.Hitbox.Intersects(target.Hitbox)) return false;
+            if (TakeBurstHit()) return true;
+            burstIncomplete = true;
+            return false;
+        }
 
         public override void AI()
         {
@@ -182,14 +210,27 @@ namespace SariaMod.Items.Strange
                     LiftAffectedEnemies(target);
             }
             UpdateCastSound();
-            if (age == BurstTick)
+            if (age >= BurstTick && !burstResolved)
             {
                 if (Main.myPlayer == Projectile.owner)
                 {
                     Projectile.damage = Math.Max(1, sourceDamage * 4 / 6);
-                    Projectile.friendly = true;
-                    Projectile.Damage();
-                    Projectile.friendly = false;
+                    // With this tick's budget already used, the damage pass would
+                    // only ask every mod about every NPC to be refused; wait instead.
+                    burstIncomplete = burstHitTick == Main.GameUpdateCount && burstHits >= BurstHitBudget;
+                    if (!burstIncomplete)
+                    {
+                        Projectile.friendly = true;
+                        Projectile.Damage();
+                        Projectile.friendly = false;
+                    }
+                    if (burstIncomplete && age < BurstTick + BurstSpreadLimit)
+                    {
+                        // Over this tick's budget: stay until the burst is finished.
+                        Projectile.timeLeft = Math.Max(Projectile.timeLeft, 2);
+                        visuals.Update(Projectile, age, targetSize);
+                        return;
+                    }
                     if (primaryHit)
                     {
                         Saria saria = FindSaria(Projectile.owner, SariaIdentity);
@@ -252,12 +293,25 @@ namespace SariaMod.Items.Strange
             return nearest;
         }
 
+        private static readonly int[] liftCandidates = new int[Main.maxNPCs];
+
         private void LiftAffectedEnemies(NPC primary)
         {
             // Every machine requests the hold (PsychicEnemyMovement predicts it on
             // clients); only the owner spawns head echoes below.
-            foreach (NPC npc in Main.npc)
+            // Candidates come from the pellets' per-tick NPC grid (a superset of
+            // the hitbox test below), in index order like the full scan; 999
+            // Psychics each scanning all 200 NPCs every tick cost about 28 ms.
+            Rectangle box = Projectile.Hitbox;
+            int found = LocatorPelletFastPath.CollectTouchingNpcs(box.Left, box.Top, box.Right, box.Bottom, liftCandidates);
+            int primaryIndex = primary.whoAmI;
+            bool primaryListed = false;
+            for (int i = 0; i < found; i++) if (liftCandidates[i] == primaryIndex) { primaryListed = true; break; }
+            if (!primaryListed && found < liftCandidates.Length) liftCandidates[found++] = primaryIndex;
+            Array.Sort(liftCandidates, 0, found);
+            for (int c = 0; c < found; c++)
             {
+                NPC npc = Main.npc[liftCandidates[c]];
                 if (!npc.active || !npc.CanBeChasedBy(Projectile)) continue;
                 if (npc != primary && !Projectile.Hitbox.Intersects(npc.Hitbox)) continue;
                 PsychicEnemyMovement.Request(npc, Projectile.damage, Projectile.ArmorPenetration);
