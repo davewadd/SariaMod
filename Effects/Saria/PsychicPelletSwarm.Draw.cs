@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -20,6 +22,29 @@ namespace SariaMod.Items.Strange
     {
         private static LocatorPellet drawPellet;
 
+        // Stacked pellets (the user, 2026-11-01: the hitch at the start of a 999
+        // volley). A volley starts as one clump: 999 tails and heads drawn over
+        // the same pixels made the graphics card stall for 17-22 ms
+        // (LocatorTrailSubmit) on top of building 999 identical tails. Pellets
+        // whose head and tail (6 history steps back) fall in the same 4 px cells
+        // look the same, so only the first StackKeep of such a clump draw; their
+        // tails stand for the rest (LocatorTrailRenderer.TailStackWeight, N layers
+        // of strength s blend to 1 - (1 - s)^N). Their lights land on the same
+        // tiles and merge by maximum, so the lighting does not change either.
+        private const int StackKeep = 4;
+        private const float StackCell = 4f;
+        private static readonly Dictionary<ulong, int> stackTotals = new();
+        private static readonly Dictionary<ulong, int> stackDrawn = new();
+        private static readonly ulong[] stackKeys = new ulong[Capacity];
+
+        private static ulong StackKey(int slot)
+        {
+            Vector2 head = positions[slot], tail = OldPosition(slot, 6);
+            if (tail == Vector2.Zero) tail = head;
+            return ((ulong)(ushort)(int)(head.X / StackCell) << 48) | ((ulong)(ushort)(int)(head.Y / StackCell) << 32)
+                | ((ulong)(ushort)(int)(tail.X / StackCell) << 16) | (ushort)(int)(tail.Y / StackCell);
+        }
+
         internal static void Draw(Projectile drawingCarrier)
         {
             if (count == 0 || Main.dedServ || !ReferenceEquals(drawingCarrier, carrier)) return;
@@ -32,17 +57,28 @@ namespace SariaMod.Items.Strange
             Vector2 cameraPosition = Main.Camera.ScaledPosition, cameraSize = Main.Camera.ScaledSize;
             var camera = new Rectangle((int)cameraPosition.X - fluff, (int)cameraPosition.Y - fluff,
                 (int)cameraSize.X + fluff * 2, (int)cameraSize.Y + fluff * 2);
+            stackTotals.Clear();
+            stackDrawn.Clear();
+            for (int slot = 0; slot < highWater; slot++)
+            {
+                stackKeys[slot] = 0;
+                if (!alive[slot] || !Drawable(slot, camera)) continue;
+                ulong key = StackKey(slot);
+                stackKeys[slot] = key;
+                stackTotals[key] = stackTotals.TryGetValue(key, out int total) ? total + 1 : 1;
+            }
             projectile.active = true;
             try
             {
                 for (int slot = 0; slot < highWater; slot++)
                 {
-                    if (!alive[slot]) continue;
-                    Vector2 position = positions[slot];
-                    if (!camera.Intersects(new Rectangle((int)position.X, (int)position.Y, PelletWidth, PelletHeight)))
-                        continue;
-                    // LocatorPellet.PreDraw: nothing of an off-screen pellet can be seen or lit.
-                    if (!NearView(slot, LocatorPelletFastPath.DrawMargin)) continue;
+                    if (!alive[slot] || !Drawable(slot, camera)) continue;
+                    ulong key = stackKeys[slot];
+                    int total = stackTotals[key];
+                    stackDrawn.TryGetValue(key, out int drawn);
+                    if (drawn >= StackKeep) continue;
+                    stackDrawn[key] = drawn + 1;
+                    LocatorTrailRenderer.TailStackWeight = total / (float)Math.Min(total, StackKeep);
                     LoadDrawStandIn(projectile, slot);
                     LocatorShimmerVisuals tail = visuals[slot];
                     if (LocatorTrailRenderer.TryDrawFlightPellet(pellet, tail)) continue;
@@ -50,7 +86,20 @@ namespace SariaMod.Items.Strange
                     pellet.DrawFlightHead();
                 }
             }
-            finally { projectile.active = false; }
+            finally
+            {
+                projectile.active = false;
+                LocatorTrailRenderer.TailStackWeight = 1f;
+            }
+        }
+
+        private static bool Drawable(int slot, Rectangle camera)
+        {
+            Vector2 position = positions[slot];
+            if (!camera.Intersects(new Rectangle((int)position.X, (int)position.Y, PelletWidth, PelletHeight)))
+                return false;
+            // LocatorPellet.PreDraw: nothing of an off-screen pellet can be seen or lit.
+            return NearView(slot, LocatorPelletFastPath.DrawMargin);
         }
 
         // Every field the renderer reads from a pellet projectile.

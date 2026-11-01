@@ -22,6 +22,9 @@ namespace SariaMod.Items.Strange
         private static EffectParameter tailTransform;
         private static bool tailEffectChecked;
 
+        // How many identical stacked tails this one stands for (PsychicPelletSwarm.Draw).
+        internal static float TailStackWeight = 1f;
+
         private static VertexPositionColorTexture[] gpuVertices = Array.Empty<VertexPositionColorTexture>();
         private static short[] gpuIndices = Array.Empty<short>();
         private static int gpuVertexCount, gpuIndexCount;
@@ -112,13 +115,16 @@ namespace SariaMod.Items.Strange
             float halfWidth = BandOffset(8) * projectile.scale;
             Vector2 shift = new Vector2(-Main.screenPosition.X, projectile.gfxOffY - Main.screenPosition.Y);
             int v = gpuVertexCount;
+            float stackWeight = TailStackWeight;
             for (int i = 0; i < count; i++)
             {
                 Vector2 tangent = (samples[Math.Min(count - 1, i + 1)] - samples[Math.Max(0, i - 1)])
                     .SafeNormalize(Vector2.UnitX);
                 Vector2 edge = new Vector2(-tangent.Y, tangent.X) * (profile.Tapers[i] * halfWidth);
                 Vector2 center = samples[i] + shift;
-                int strength = (int)(profile.Fades[i] * opacity * 255f + .5f);
+                float layer = profile.Fades[i] * opacity;
+                if (stackWeight > 1f) layer = 1f - MathF.Pow(1f - Math.Min(layer, 1f), stackWeight);
+                int strength = (int)(layer * 255f + .5f);
                 var color = new Color(strength, 0, 0, 0);
                 gpuVertices[v++] = new VertexPositionColorTexture(new Vector3(center - edge, 0f), color, new Vector2(-1f, 0f));
                 gpuVertices[v++] = new VertexPositionColorTexture(new Vector3(center + edge, 0f), color, new Vector2(1f, 0f));
