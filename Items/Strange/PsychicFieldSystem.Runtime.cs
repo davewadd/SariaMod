@@ -70,30 +70,29 @@ namespace SariaMod.Items.Strange
         {
             Array.Clear(separationMoves, 0, separationMoves.Length);
             float diameter = FieldRadius * 2f;
-            for (int a = 0; a < activeFieldIndices.Count; a++)
+            // Only pairs that can touch, in the old every-pair order (PsychicFieldSystem.NearPairs.cs).
+            FindNearFieldPairs();
+            for (int pair = 0; pair < nearPairCount; pair++)
             {
-                Projectile first = Main.projectile[activeFieldIndices[a]];
-                for (int b = a + 1; b < activeFieldIndices.Count; b++)
+                Projectile first = Main.projectile[activeFieldIndices[(int)(nearPairs[pair] >> PairIndexBits)]];
+                Projectile second = Main.projectile[activeFieldIndices[(int)(nearPairs[pair] & PairIndexMask)]];
+                if (PsychicFieldRules.CanLinkTeams(cachedTeamByFieldIndex[first.whoAmI], cachedTeamByFieldIndex[second.whoAmI])) continue;
+                Vector2 delta = second.Center - first.Center;
+                float distanceSquared = delta.LengthSquared();
+                if (distanceSquared >= diameter * diameter) continue;
+                float distance = MathF.Sqrt(distanceSquared);
+                Vector2 direction;
+                if (distance > 0.001f) direction = delta / distance;
+                else
                 {
-                    Projectile second = Main.projectile[activeFieldIndices[b]];
-                    if (PsychicFieldRules.CanLinkTeams(cachedTeamByFieldIndex[first.whoAmI], cachedTeamByFieldIndex[second.whoAmI])) continue;
-                    Vector2 delta = second.Center - first.Center;
-                    float distanceSquared = delta.LengthSquared();
-                    if (distanceSquared >= diameter * diameter) continue;
-                    float distance = MathF.Sqrt(distanceSquared);
-                    Vector2 direction;
-                    if (distance > 0.001f) direction = delta / distance;
-                    else
-                    {
-                        ulong firstId = (first.ModProjectile as PsychicFieldProjectile)?.FieldId ?? (ulong)first.whoAmI;
-                        ulong secondId = (second.ModProjectile as PsychicFieldProjectile)?.FieldId ?? (ulong)second.whoAmI;
-                        uint hash = unchecked((uint)(firstId * 2654435761UL ^ secondId * 2246822519UL));
-                        direction = (hash * (MathHelper.TwoPi / uint.MaxValue)).ToRotationVector2();
-                    }
-                    Vector2 move = direction * ((diameter - distance + 0.02f) * 0.5f);
-                    separationMoves[first.whoAmI] -= move;
-                    separationMoves[second.whoAmI] += move;
+                    ulong firstId = (first.ModProjectile as PsychicFieldProjectile)?.FieldId ?? (ulong)first.whoAmI;
+                    ulong secondId = (second.ModProjectile as PsychicFieldProjectile)?.FieldId ?? (ulong)second.whoAmI;
+                    uint hash = unchecked((uint)(firstId * 2654435761UL ^ secondId * 2246822519UL));
+                    direction = (hash * (MathHelper.TwoPi / uint.MaxValue)).ToRotationVector2();
                 }
+                Vector2 move = direction * ((diameter - distance + 0.02f) * 0.5f);
+                separationMoves[first.whoAmI] -= move;
+                separationMoves[second.whoAmI] += move;
             }
             SeparateFullGroups();
             float largest = 0f;

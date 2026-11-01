@@ -277,8 +277,11 @@ namespace SariaMod.Items.Strange
             int bands = LocatorTrailRenderer.BandCount;
             RibbonProfile profile = GetRibbonProfile(points.Length);
             FieldPaletteProfile palette = fieldPalette ? GetFieldPalette(profile, fieldAngle, fieldSweep) : null;
-            Span<PsychicVertex> previous = stackalloc PsychicVertex[bands];
-            Span<PsychicVertex> current = stackalloc PsychicVertex[bands];
+            // Two row buffers that swap roles after each row (2026-11-01), instead of
+            // copying the finished row into the previous one: the same rows, no copy.
+            Span<PsychicVertex> rows = stackalloc PsychicVertex[bands * 2];
+            Span<PsychicVertex> previous = rows.Slice(0, bands);
+            Span<PsychicVertex> current = rows.Slice(bands, bands);
             Span<Color> ribbonColors = stackalloc Color[bands];
             int previousRow = -1;
             for (int band = 0; band < bands; band++)
@@ -331,7 +334,9 @@ namespace SariaMod.Items.Strange
                 if (i > 0 && (exposure.IsEmpty || exposure[point] > 0f || exposure[(point + points.Length - 1) % points.Length] > 0f))
                     AppendStrip(previous, current, ref previousRow);
                 else previousRow = -1;
-                current.CopyTo(previous);
+                Span<PsychicVertex> finished = current;
+                current = previous;
+                previous = finished;
             }
         }
 

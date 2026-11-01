@@ -77,15 +77,15 @@ namespace SariaMod.Items.Strange
             if (!ForegroundLayerAvailable) DrawForegroundWorldLayer(false);
         }
         public override void OnWorldLoad()
-        { fields.Clear(); linkedForDrawing.Clear(); neighborCount = 0; ClearRetirements(); ClearGaps(); lifecycleEnabled = true; }
+        { fields.Clear(); linkedForDrawing.Clear(); neighborCount = 0; ClearRetirements(); ClearGaps(); ClearRimRecords(); lifecycleEnabled = true; }
         public override void OnWorldUnload()
-        { lifecycleEnabled = false; ClearRetirements(); ClearGaps(); fields.Clear(); linkedForDrawing.Clear(); neighborCount = 0; }
+        { lifecycleEnabled = false; ClearRetirements(); ClearGaps(); ClearRimRecords(); fields.Clear(); linkedForDrawing.Clear(); neighborCount = 0; }
         public override void Unload()
         {
             if (subscribed) { IL.Terraria.Main.DoDraw -= InjectRearLayer; UnloadGlowLayer(); }
             subscribed = RearLayerAvailable = ForegroundLayerAvailable = false;
             lifecycleEnabled = false; ClearRetirements();
-            ClearGaps();
+            ClearGaps(); ClearRimRecords();
             fields.Clear(); linkedForDrawing.Clear(); neighborCount = 0;
             if (!Main.dedServ) Main.QueueMainThreadAction(DisposeRenderer);
         }
@@ -98,6 +98,7 @@ namespace SariaMod.Items.Strange
         private static void DrawWorldPass(bool rear, bool batchOpen, bool foreground)
         {
             if (Main.dedServ || Main.gameMenu) return;
+            if (rear && !foreground) unchecked { rimFrame++; }
             PsychicFieldSystem.CopyActiveFields(fields);
             PrepareThinning();
             if (rear && !foreground) PsychicReserveDiagnostics.RecordFieldScene(fields, retirementCount);
@@ -201,6 +202,20 @@ namespace SariaMod.Items.Strange
         private static readonly ulong[] thinIds = new ulong[Main.maxProjectiles];
         private static readonly int[] thinSlots = new int[Main.maxProjectiles];
         private static readonly Vector2[] keptCenters = new Vector2[Main.maxProjectiles];
+        // Kept centers by grid cell (a little over StackDistance wide), so a barrier
+        // only checks kept barriers in its own and the eight neighbouring cells.
+        // Same result as checking every kept barrier: anything closer than
+        // StackDistance is in one of those cells. Before (2026-11-01) every barrier
+        // checked every kept one, four times per frame: about 2 ms of the 2.7 ms
+        // barrier draw with 600 barriers mostly off screen
+        // (performance-samples-20261101-082944-887-SP-60960.csv).
+        private const float StackCell = StackDistance + 16f;
+        private const int StackBuckets = 2048;
+        private static readonly int[] stackBucketHead = new int[StackBuckets];
+        private static readonly long[] stackBucketCell = new long[StackBuckets];
+        private static readonly uint[] stackBucketStamp = new uint[StackBuckets];
+        private static readonly int[] keptNext = new int[Main.maxProjectiles];
+        private static uint stackStamp;
 
         private static void PrepareThinning()
         {
@@ -214,17 +229,50 @@ namespace SariaMod.Items.Strange
             }
             // Ids are unique, so the order is the same every frame and in every pass.
             Array.Sort(thinIds, thinSlots, 0, count);
+            if (++stackStamp == 0) { Array.Clear(stackBucketStamp, 0, StackBuckets); stackStamp = 1; }
             int kept = 0;
             for (int i = 0; i < count; i++)
             {
                 Projectile p = Main.projectile[thinSlots[i]];
                 Vector2 center = ((PsychicFieldProjectile)p.ModProjectile).DrawingCenter + new Vector2(0f, p.gfxOffY);
+                // A center that is not finite is never close to anything (NaN and infinite distances).
+                bool finite = float.IsFinite(center.X) && float.IsFinite(center.Y);
                 int close = 0;
-                for (int k = 0; k < kept && close < StackKeep; k++)
-                    if (Vector2.DistanceSquared(center, keptCenters[k]) < StackDistance * StackDistance) close++;
-                if (close >= StackKeep) bodyThinned[p.whoAmI] = true;
-                else keptCenters[kept++] = center;
+                if (finite)
+                {
+                    int cellX = StackCellOf(center.X), cellY = StackCellOf(center.Y);
+                    for (int x = cellX - 1; x <= cellX + 1 && close < StackKeep; x++)
+                    for (int y = cellY - 1; y <= cellY + 1 && close < StackKeep; y++)
+                        for (int k = stackBucketHead[StackBucket(x, y, false)]; k >= 0 && close < StackKeep; k = keptNext[k])
+                            if (Vector2.DistanceSquared(center, keptCenters[k]) < StackDistance * StackDistance) close++;
+                }
+                if (close >= StackKeep) { bodyThinned[p.whoAmI] = true; continue; }
+                keptCenters[kept] = center;
+                if (finite)
+                {
+                    int bucket = StackBucket(StackCellOf(center.X), StackCellOf(center.Y), true);
+                    keptNext[kept] = stackBucketHead[bucket];
+                    stackBucketHead[bucket] = kept;
+                }
+                kept++;
             }
+        }
+
+        private static int StackCellOf(float value) => (int)Math.Clamp(MathF.Floor(value / StackCell), -1e6f, 1e6f);
+
+        // The bucket of a cell (open addressing); an empty, unclaimed bucket has head -1.
+        private static int StackBucket(int x, int y, bool claim)
+        {
+            long cell = ((long)x << 32) | (uint)y;
+            int bucket = (int)((uint)(x * 73856093 ^ y * 19349663) & (StackBuckets - 1));
+            while (stackBucketStamp[bucket] == stackStamp)
+            {
+                if (stackBucketCell[bucket] == cell) return bucket;
+                bucket = (bucket + 1) & (StackBuckets - 1);
+            }
+            if (claim) { stackBucketStamp[bucket] = stackStamp; stackBucketCell[bucket] = cell; }
+            stackBucketHead[bucket] = -1;
+            return bucket;
         }
 
         private static bool DrawsBody(PsychicFieldProjectile field) => preview || !bodyThinned[field.Projectile.whoAmI];
@@ -312,15 +360,19 @@ namespace SariaMod.Items.Strange
 
         private static void DrawField(PsychicFieldProjectile field, bool rear, bool foreground)
         {
-            PrepareNeighbors(field, rear || foreground);
             Vector2 center = field.DrawingCenter + new Vector2(0f, field.Projectile.gfxOffY);
             float opacity = 1f - field.Projectile.alpha / 255f;
             bool body = DrawsBody(field);
             PsychicFieldLayout layout = PsychicFieldLayout.For(field.VisualLayout);
             byte age = preview ? (byte)72 : field.VisualAge;
+            float scale = OpeningScale(age);
+            // The thin edge reuses this frame's rear rim (PsychicFieldDrawSystem.RimReuse.cs).
+            replayingRim = foreground ? RecordedRim(field, center, scale, RimMargin(edgeWidth * .38f)) : null;
+            recordingRim = rear && !foreground ? StartRimRecord(field, center, scale) : null;
+            if (replayingRim == null) PrepareNeighbors(field, rear || foreground);
             activeGlowCell = body && rear && !foreground ? GlowCellFor(field) : -1;
-            try { DrawFieldPose(center, layout, opacity * OpeningOpacity(age), OpeningScale(age), rear, foreground, body); }
-            finally { activeGlowCell = -1; }
+            try { DrawFieldPose(center, layout, opacity * OpeningOpacity(age), scale, rear, foreground, body); }
+            finally { activeGlowCell = -1; recordingRim = replayingRim = null; }
         }
 
         private static void DrawFieldPose(Vector2 center, PsychicFieldLayout layout, float opacity, float scale, bool rear, bool foreground,
@@ -362,20 +414,32 @@ namespace SariaMod.Items.Strange
         {
             float time = Main.GlobalTimeWrappedHourly;
             PreparePaths(time);
+            float margin = RimMargin(width);
+            // Only the drawn barrier's own rim; closing barriers drawn after it never record or replay.
+            RimRecord record = recordingRim, replay = replayingRim;
+            recordingRim = replayingRim = null;
             for (int strand = 0; strand < 2; strand++)
             {
                 float lead = time * .14f + strand * MathHelper.Pi;
                 for (int i = 0; i < edgePoints.Length; i++)
                 {
-                    Vector2 radial = rimNormals[strand, i];
-                    Vector2 resting = center + rimOffsets[strand, i];
-                    float ripple = preview ? 0f : PsychicFieldCrossingVisuals.Displacement(resting);
-                    Vector2 point = resting + radial * ripple;
+                    int slot = strand * edgePoints.Length + i;
+                    Vector2 point;
+                    if (replay != null) point = replay.Points[slot];
+                    else
+                    {
+                        Vector2 radial = rimNormals[strand, i];
+                        Vector2 resting = center + rimOffsets[strand, i];
+                        float ripple = preview ? 0f : PsychicFieldCrossingVisuals.Displacement(resting);
+                        point = resting + radial * ripple;
+                    }
                     edgePoints[i] = point - Main.screenPosition;
-                    edgeExposure[i] = Visible(point, Math.Max(24f, width * 24f * 1.7f + 2f)) ? Coverage(point, true) : 0f;
+                    edgeExposure[i] = !Visible(point, margin) ? 0f : replay != null ? replay.Exposure[slot] : Coverage(point, true);
+                    if (record != null) { record.Points[slot] = point; record.Exposure[slot] = edgeExposure[i]; }
                 }
                 PsychicSpriteBatch.FieldEdge(edgePoints, edgeExposure, width, opacity * (rear ? 1.4f : 1.05f), lead);
             }
+            if (record != null) { record.Margin = margin; record.Frame = rimFrame; }
             if (rear) DrawEdgeRibbons(center, time, opacity);
         }
         private static void DrawInterior(Vector2 center, bool rear, float opacity, PsychicFieldLayout layout)
@@ -426,7 +490,7 @@ namespace SariaMod.Items.Strange
                 PsychicVisuals.RingPose(ring, phase, out Vector2 local, out float radius,
                     out float alpha, out Color color, out float release, out float depth);
                 if (alpha < .001f) continue;
-                PsychicVisuals.RingPose(ring, 3.8f, out Vector2 anchor, out _, out _, out _, out _, out _);
+                Vector2 anchor = ringAnchors[ring];
                 local = anchor * 6f + new Vector2(MathF.Sin(time * .075f + ring) * 8f, MathF.Cos(time * .06f + ring) * 6f);
                 Vector2 position = center + layout.Transform(local) - Main.screenPosition;
                 float front = PsychicVisuals.Smooth((depth + .23f) / .46f);
@@ -458,6 +522,19 @@ namespace SariaMod.Items.Strange
                         sprite.Weight * (1f - sprite.Full) * .7f, angle, light: .8f);
                 }
             }
+        }
+
+        // Each ring's resting place, RingPose at the fixed time 3.8. It never
+        // changes, so it is worked out once instead of for every ring of every
+        // barrier in every pass.
+        private static readonly Vector2[] ringAnchors = CreateRingAnchors();
+
+        private static Vector2[] CreateRingAnchors()
+        {
+            var anchors = new Vector2[9];
+            for (int ring = 0; ring < anchors.Length; ring++)
+                PsychicVisuals.RingPose(ring, 3.8f, out anchors[ring], out _, out _, out _, out _, out _);
+            return anchors;
         }
 
         private struct RingSprite

@@ -93,24 +93,23 @@ namespace SariaMod.Items.Strange
         private static void BuildAcceptedLinks()
         {
             float diameterSquared = FieldRadius * FieldRadius * 4f;
+            // Only pairs that can touch, in the old every-pair order (PsychicFieldSystem.NearPairs.cs).
+            FindNearFieldPairs();
             // Retain connected members before admitting any new field or merging groups.
             for (int pass = 0; pass < 2; pass++)
-            for (int a = 0; a < activeFieldIndices.Count; a++)
+            for (int pair = 0; pair < nearPairCount; pair++)
             {
-                int firstIndex = activeFieldIndices[a];
+                int firstIndex = activeFieldIndices[(int)(nearPairs[pair] >> PairIndexBits)];
+                int secondIndex = activeFieldIndices[(int)(nearPairs[pair] & PairIndexMask)];
                 Projectile first = Main.projectile[firstIndex];
+                Projectile second = Main.projectile[secondIndex];
                 var firstField = (PsychicFieldProjectile)first.ModProjectile;
-                for (int b = a + 1; b < activeFieldIndices.Count; b++)
-                {
-                    int secondIndex = activeFieldIndices[b];
-                    Projectile second = Main.projectile[secondIndex];
-                    var secondField = (PsychicFieldProjectile)second.ModProjectile;
-                    if (pass == 0 && (firstField.LinkGroupId == 0 || firstField.LinkGroupId != secondField.LinkGroupId)) continue;
-                    if (!PsychicFieldRules.CanLinkTeams(cachedTeamByFieldIndex[firstIndex], cachedTeamByFieldIndex[secondIndex])
-                        || Vector2.DistanceSquared(first.Center, second.Center) > diameterSquared
-                        || LinkRoot(firstIndex) == LinkRoot(secondIndex)) continue;
-                    MergeLinks(firstIndex, secondIndex);
-                }
+                var secondField = (PsychicFieldProjectile)second.ModProjectile;
+                if (pass == 0 && (firstField.LinkGroupId == 0 || firstField.LinkGroupId != secondField.LinkGroupId)) continue;
+                if (!PsychicFieldRules.CanLinkTeams(cachedTeamByFieldIndex[firstIndex], cachedTeamByFieldIndex[secondIndex])
+                    || Vector2.DistanceSquared(first.Center, second.Center) > diameterSquared
+                    || LinkRoot(firstIndex) == LinkRoot(secondIndex)) continue;
+                MergeLinks(firstIndex, secondIndex);
             }
         }
 
@@ -190,9 +189,11 @@ namespace SariaMod.Items.Strange
         private static void SeparateFullGroups()
         {
             float diameter = FieldRadius * 2f;
-            for (int a = 1; a <= clusterCount; a++)
-            for (int b = a + 1; b <= clusterCount; b++)
+            // Only groups with a touching pair, in the old every-pair order.
+            FindNearGroupPairs();
+            for (int pair = 0; pair < nearGroupPairCount; pair++)
             {
+                int a = (int)(nearGroupPairs[pair] >> PairIndexBits), b = (int)(nearGroupPairs[pair] & PairIndexMask);
                 if (clusterMinimum[a].X - clusterMaximum[b].X >= diameter || clusterMinimum[b].X - clusterMaximum[a].X >= diameter
                     || clusterMinimum[a].Y - clusterMaximum[b].Y >= diameter || clusterMinimum[b].Y - clusterMaximum[a].Y >= diameter) continue;
                 Projectile first = Main.projectile[clusterMembers[a, 0]];
