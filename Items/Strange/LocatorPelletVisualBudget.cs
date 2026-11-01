@@ -27,6 +27,9 @@ namespace SariaMod.Items.Strange
         private static readonly SwarmEmitter[] swarmEmitters = new SwarmEmitter[PsychicPelletSwarm.Capacity];
         private static ulong countTick = ulong.MaxValue;
         private static int visiblePellets;
+        // Visible pellets plus swarm pellets in the band out to EmissionMargin,
+        // where pellets still make shapes (AdmitSwarm).
+        private static int emittingPellets;
         private static Vector2 viewMinimum, viewMaximum;
 
         internal static int VisiblePellets
@@ -57,11 +60,16 @@ namespace SariaMod.Items.Strange
 
         // Same credit as Admit(Projectile) for a swarm pellet. A new handle in a
         // slot (a new pellet) gets fresh hashed phases, as a new projectile does.
+        // Limiter per number of active pellets (the user, 2026-11-01, barrier
+        // fights): every swarm pellet that makes shapes shares the shapes of
+        // FullEmissionPellets, including those just outside the view. Those
+        // used to skip the budget, which let hundreds of extra shapes live
+        // around a screen full of barriers. Up to FullEmissionPellets nothing
+        // changes.
         internal static bool AdmitSwarm(int swarmSlot, int swarmHandle, Vector2 pelletPosition, bool lightning)
         {
             Refresh();
-            if (visiblePellets <= FullEmissionPellets
-                || !IsVisible(pelletPosition, PsychicPelletSwarm.PelletWidth, PsychicPelletSwarm.PelletHeight)) return true;
+            if (emittingPellets <= FullEmissionPellets) return true;
             if ((uint)swarmSlot >= swarmEmitters.Length) return true;
             ref SwarmEmitter emitter = ref swarmEmitters[swarmSlot];
             if (emitter.Handle != swarmHandle)
@@ -70,7 +78,7 @@ namespace SariaMod.Items.Strange
                 emitter = new SwarmEmitter { Handle = swarmHandle, Lightning = Phase(seed), Triangle = Phase(seed ^ 0x9e3779b9u) };
             }
             ref float credit = ref (lightning ? ref emitter.Lightning : ref emitter.Triangle);
-            credit += FullEmissionPellets / (float)visiblePellets;
+            credit += FullEmissionPellets / (float)emittingPellets;
             if (credit < 1f) return false;
             credit -= 1f;
             return true;
@@ -90,15 +98,12 @@ namespace SariaMod.Items.Strange
             && projectile.position.Y <= viewMaximum.Y && projectile.position.X + projectile.width >= viewMinimum.X
             && projectile.position.Y + projectile.height >= viewMinimum.Y;
 
-        private static bool IsVisible(Vector2 position, int width, int height) => position.X <= viewMaximum.X
-            && position.Y <= viewMaximum.Y && position.X + width >= viewMinimum.X
-            && position.Y + height >= viewMinimum.Y;
-
         private static void Refresh()
         {
             if (countTick == Main.GameUpdateCount) return;
             countTick = Main.GameUpdateCount;
             visiblePellets = 0;
+            emittingPellets = 0;
             if (Main.dedServ) return;
             Vector2 screen = new Vector2(Main.screenWidth, Main.screenHeight);
             Vector2 zoom = Main.GameViewMatrix?.Zoom ?? Vector2.One;
@@ -113,13 +118,17 @@ namespace SariaMod.Items.Strange
                     visiblePellets++;
             }
             // Swarm pellets count too, so emission and tail detail scale the same.
-            visiblePellets += PsychicPelletSwarm.CountVisible(viewMinimum, viewMaximum);
+            Vector2 band = new Vector2(LocatorPelletFastPath.EmissionMargin - ViewMargin);
+            visiblePellets += PsychicPelletSwarm.CountVisible(viewMinimum, viewMaximum,
+                viewMinimum - band, viewMaximum + band, out int swarmBand);
+            emittingPellets = visiblePellets + swarmBand;
         }
 
         private static void Clear()
         {
             countTick = ulong.MaxValue;
             visiblePellets = 0;
+            emittingPellets = 0;
             Array.Clear(emitters, 0, emitters.Length);
             Array.Clear(swarmEmitters, 0, swarmEmitters.Length);
         }

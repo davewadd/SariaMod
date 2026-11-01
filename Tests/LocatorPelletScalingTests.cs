@@ -328,8 +328,22 @@ internal static partial class LocatorPelletScalingTests
 
     private static T Field<T>(object value, string name) => (T)value.GetType().GetField(name, All).GetValue(value);
 
+    private static Dictionary<(int X, int Y), Vector3> MergedLights()
+    {
+        var merged = new Dictionary<(int X, int Y), Vector3>();
+        foreach (var light in lights)
+        {
+            var color = new Vector3(light.R, light.G, light.B);
+            merged[(light.X, light.Y)] = merged.TryGetValue((light.X, light.Y), out Vector3 old) ? Vector3.Max(old, color) : color;
+        }
+        return merged;
+    }
+
     private static void CheckShapes(GraphicsDevice device, SpriteBatch batch, RenderTarget2D target)
     {
+        var flush = typeof(LocatorPellet).Assembly.GetType("SariaMod.Items.Strange.LocatorPelletLights", true)
+            .GetMethod("Flush", All);
+        Action flushPelletLights = () => flush.Invoke(null, new object[] { null });
         foreach (bool precise in new[] { false, true })
         foreach (int segments in Enumerable.Range(1, 7))
         foreach (int seed in new[] { 17, 517, 7919 })
@@ -379,9 +393,15 @@ internal static partial class LocatorPelletScalingTests
                 }
                 if (!owner.active) { Check(reference.All(d => !d.active), "owner lives until its final point expires"); break; }
                 GameMain.dust = referencePool; Dust.dCount = 0; lights.Clear(); Dust.UpdateDust();
-                var expectedLights = lights.ToArray();
-                GameMain.dust = compositePool; Dust.dCount = 0; lights.Clear(); Dust.UpdateDust();
-                Check(expectedLights.SequenceEqual(lights), $"all native point light contributions match at age {age}");
+                var expectedLights = MergedLights();
+                GameMain.dust = compositePool; Dust.dCount = 0; lights.Clear(); Dust.UpdateDust(); flushPelletLights();
+                var actualLights = MergedLights();
+                // Shape lights are merged per tile by maximum before reaching the
+                // lighting engine (Items/Strange/LocatorPelletLights.cs), which
+                // merges per tile by maximum itself, so the per-tile result must match.
+                Check(expectedLights.Count == actualLights.Count && expectedLights.All(pair =>
+                    actualLights.TryGetValue(pair.Key, out Vector3 value) && value == pair.Value),
+                    $"all native point light contributions match per tile at age {age}");
             }
         }
 

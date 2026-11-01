@@ -470,3 +470,12 @@ Recording 20261031-170349 (second test, after the strike budget):
 | 10-31 | Idle pellets keep their barrier while it exists and they are within 1.5 field radii (LocatorPelletFastPath.KeepOrFindField), both paths. | Built; user chose this ("stick to its barrier"). |
 | 10-31 | Psychic stacks: same kind, spot (16 px), animation time, size and fade draw only 3, each standing for its share (PsychicSpriteBatch.StackWeight, alpha 1-(1-a)^w). | Built. Harness: 100 stacked 265-350 ms -> 3 weighted 8-10 ms. Not identical (100 real copies saturate more: shader strength and screen-blended lights compound); user accepted the look. An exact composite (render once to black and white targets, compose per channel) is possible if ever needed. |
 | 10-31 | Reserve pellets draw through the free pellet renderer via a draw-only LocatorPellet stand-in (LocatorPellet.Reserve.cs); their lights stay in UpdateLighting, so the stand-in skips draw-time lights. Head-cover hiding dropped (free pellets have none). | Built; user chose "match free pellets fully". Falls back to the reserve renderer when the stand-in cannot be made. Not yet seen in game. |
+
+Barrier fight recording (11-01): DrawParticles 3.4 ms, LocatorShapeDraw 1.71 ms, about 580 live shapes from pellets circling barriers.
+
+| Date | Idea | Status |
+|---|---|---|
+| 11-01 | Shape limiter per number of active pellets: swarm pellets 96-192 px outside the view made shapes without taking the budget. All swarm pellets that make shapes now share the shapes of 100 pellets (credit 100 / emitting pellets). Unchanged up to 100. | Built, swarm only. |
+| 11-01 | Refused swarm shapes are not created at all (they were spawned, searching the dust pool for a slot, then retired, only to keep Main.rand in step). The projectile path keeps that, its test checks it. | Built, swarm only. |
+| 11-01 | Shape point lights merged per tile inside the shape before LocatorPelletLights (same maximum, fewer table lookups). | Built, all shapes; same light result. |
+| 11-01 | Swarm shapes drawn in one batch before Terraria's dust pass and hidden from that pass (no per-shape tile light lookup, invisible sprite or timer). Same sprites; they now sit under other dust instead of in index order. | Built, swarm only. Waiting for a recording. |

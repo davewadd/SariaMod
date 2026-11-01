@@ -55,6 +55,7 @@ namespace SariaMod.Dusts
             internal bool EmitLight;
             internal bool ImpactBounds;
             internal float ContourWidth;
+            internal bool Batched;
         }
 
         internal readonly struct Handle
@@ -190,6 +191,7 @@ namespace SariaMod.Dusts
                 shape.EmitLight = true;
                 shape.ImpactBounds = impactBounds;
                 shape.ContourWidth = 0f;
+                shape.Batched = false;
                 shape.Count = 0;
                 shape.Guide = null;
                 shape.Velocity = velocity;
@@ -274,6 +276,14 @@ namespace SariaMod.Dusts
             shape.Velocity *= .92f;
             bool any = false;
             int updated = 0;
+            // A shape's points sit a few pixels apart, so most fall on one tile.
+            // Lights are merged per tile by maximum anyway (Items/Strange/
+            // LocatorPelletLights.cs), so neighbouring points on the same tile are
+            // merged here first and handed over once: the same light, fewer lookups.
+            bool lightRun = false;
+            int lightX = 0, lightY = 0;
+            Vector2 lightPosition = default;
+            Vector3 lightColor = default;
             for (int i = 0; i < shape.Count; i++)
             {
                 ref Point point = ref shape.Points[i];
@@ -285,8 +295,17 @@ namespace SariaMod.Dusts
                 if (shape.EmitLight)
                 {
                     float strength = Math.Min(1f, point.Scale * .8f);
-                    // Merged per tile, same result (Items/Strange/LocatorPelletLights.cs).
-                    global::SariaMod.Items.Strange.LocatorPelletLights.Add(point.Position, point.Light * strength);
+                    Vector3 light = point.Light * strength;
+                    int x = (int)(point.Position.X / 16f), y = (int)(point.Position.Y / 16f);
+                    if (lightRun && x == lightX && y == lightY) lightColor = Vector3.Max(lightColor, light);
+                    else
+                    {
+                        if (lightRun) global::SariaMod.Items.Strange.LocatorPelletLights.Add(lightPosition, lightColor);
+                        lightRun = true;
+                        lightX = x; lightY = y;
+                        lightPosition = point.Position;
+                        lightColor = light;
+                    }
                 }
                 if (point.FadeIn > 0f && point.FadeIn < 100f)
                 {
@@ -299,6 +318,7 @@ namespace SariaMod.Dusts
                     point.Active = false;
                 any |= point.Active;
             }
+            if (lightRun) global::SariaMod.Items.Strange.LocatorPelletLights.Add(lightPosition, lightColor);
             dust.active = any;
             LocatorVisualDiagnostics.RecordShapeUpdate(updated, shape.EmitLight ? updated : 0);
             if (any) PositionOwner(shape, DrawBounds());
@@ -334,12 +354,31 @@ namespace SariaMod.Dusts
                 }
         }
 
+        // Swarm pellet shapes (LocatorLightShapeVisuals.SpawnSwarmPellet*) draw
+        // together in one batch before Terraria's own dust pass, instead of one
+        // at a time from GetAlpha. Terraria's pass also looks up the tile light
+        // for each shape and draws an invisible sprite for it; neither is needed,
+        // so these shapes are hidden from that pass (marked inactive while it
+        // runs, then restored). Same sprites, frames, colours, scale, rotation
+        // and blending as GetAlpha draws; the only difference is that they now
+        // sit under the other dust instead of mixed into its order.
+        internal static void DrawInBatch(Dust dust)
+        {
+            if (dust?.customData is Shape shape && ReferenceEquals(shape.Owner, dust)
+                && shape.ContourWidth <= 0f && !shape.ImpactBounds)
+                shape.Batched = true;
+        }
+
+        private static readonly int[] hiddenDust = new int[Main.maxDust];
+
         private static void DrawDust(On.Terraria.Main.orig_DrawDust orig, Main self)
         {
             bool previous = drawingDust;
             drawingDust = true;
+            int hidden = 0;
             try
             {
+                int batched = 0;
                 using (LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorShapeVisibility))
                 {
                     Rectangle bounds = DrawBounds();
@@ -347,11 +386,43 @@ namespace SariaMod.Dusts
                     for (int i = 0; i < Math.Min(Main.maxDust, Main.dust.Length); i++)
                         if (Main.dust[i] is { active: true } dust && dust.type == type
                             && dust.customData is Shape shape && ReferenceEquals(shape.Owner, dust))
+                        {
                             PositionOwner(shape, bounds);
+                            if (shape.Batched && hidden < hiddenDust.Length) hiddenDust[hidden++] = i;
+                        }
                 }
+                if (hidden > 0)
+                {
+                    using var timing = LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorShapeDraw);
+                    Rectangle bounds = DrawBounds();
+                    Texture2D texture = TextureAssets.Dust.Value;
+                    // Terraria's own dust pass settings (Main.DrawDust).
+                    Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp,
+                        DepthStencilState.None, RasterizerState.CullNone, null, Main.GameViewMatrix.TransformationMatrix);
+                    try
+                    {
+                        for (int n = 0; n < hidden; n++)
+                        {
+                            Dust dust = Main.dust[hiddenDust[n]];
+                            DrawPoints(dust, (Shape)dust.customData, texture, bounds);
+                            if (dust.active) { dust.active = false; hiddenDust[batched++] = hiddenDust[n]; }
+                        }
+                    }
+                    finally { Main.spriteBatch.End(); }
+                }
+                hidden = batched;
                 orig(self);
             }
-            finally { drawingDust = previous; }
+            finally
+            {
+                // Restore only carriers nothing replaced while they were hidden.
+                int type = ModContent.DustType<LocatorLightShapeDust>();
+                for (int n = 0; n < hidden; n++)
+                    if (Main.dust[hiddenDust[n]] is { active: false } dust && dust.type == type
+                        && dust.customData is Shape shape && ReferenceEquals(shape.Owner, dust))
+                        dust.active = true;
+                drawingDust = previous;
+            }
         }
 
         public override Color? GetAlpha(Dust dust, Color lightColor)
@@ -366,6 +437,12 @@ namespace SariaMod.Dusts
                 DrawContour(shape, texture, bounds);
                 return Color.Transparent;
             }
+            DrawPoints(dust, shape, texture, bounds);
+            return Color.Transparent;
+        }
+
+        private static void DrawPoints(Dust dust, Shape shape, Texture2D texture, Rectangle bounds)
+        {
             float sourceWidth = 8f / texture.Width, sourceHeight = 8f / texture.Height;
             float originX = 4f / sourceWidth / texture.Width, originY = 4f / sourceHeight / texture.Height;
             float sourceX = 670f / texture.Width;
@@ -403,7 +480,6 @@ namespace SariaMod.Dusts
             }
             dust.active = any;
             LocatorVisualDiagnostics.Count(PerformanceCounter.LocatorShapeSpritesSubmitted, sprites);
-            return Color.Transparent;
         }
 
         private static void DrawContour(Shape shape, Texture2D texture, Rectangle bounds)

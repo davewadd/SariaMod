@@ -32,20 +32,36 @@ namespace SariaMod.Items.Strange
         // Swarm pellets (PsychicPelletSwarm.cs): the same shapes and budget,
         // keyed by the swarm slot and handle instead of a projectile. Separate
         // names, so lookups of the projectile versions by name stay unambiguous.
+        // A refused swarm shape is not made at all. The projectile versions
+        // create it and retire it at once so Main.rand stays in step with the
+        // original pellets (Tests/LocatorPelletDensityTests.cs); nothing reads
+        // that order for swarm pellets, and with 999 pellets nine of ten shapes
+        // are refused, each a search of the dust pool for a free slot.
+        // Admitted swarm shapes draw in one batch (LocatorLightShapeDust.DrawInBatch).
         internal static void SpawnSwarmPelletTriangle(int swarmSlot, int swarmHandle, Vector2 pelletPosition,
             Vector2 position, Vector2 velocity, float rotation, float size, Color color)
         {
-            bool admitted = LocatorPelletVisualBudget.AdmitSwarm(swarmSlot, swarmHandle, pelletPosition, false);
+            if (!LocatorPelletVisualBudget.AdmitSwarm(swarmSlot, swarmHandle, pelletPosition, false))
+            {
+                LocatorVisualDiagnostics.RecordPelletShapeSuppressed(false);
+                return;
+            }
             Dust dust = LocatorLightShapeDust.SpawnTriangle(position, velocity, rotation, size, color);
-            FinishPelletShape(dust, admitted, false);
+            LocatorLightShapeDust.DrawInBatch(dust);
+            LocatorVisualDiagnostics.RecordShapeDust(dust, false);
         }
 
         internal static void SpawnSwarmPelletLightning(int swarmSlot, int swarmHandle, Vector2 pelletPosition,
             Vector2 start, Vector2 velocity, float direction, float size, int segments, bool doublePrecisionAngles = false)
         {
-            bool admitted = LocatorPelletVisualBudget.AdmitSwarm(swarmSlot, swarmHandle, pelletPosition, true);
+            if (!LocatorPelletVisualBudget.AdmitSwarm(swarmSlot, swarmHandle, pelletPosition, true))
+            {
+                LocatorVisualDiagnostics.RecordPelletShapeSuppressed(true);
+                return;
+            }
             Dust dust = LocatorLightShapeDust.SpawnLightning(start, velocity, direction, size, segments, doublePrecisionAngles);
-            FinishPelletShape(dust, admitted, true);
+            LocatorLightShapeDust.DrawInBatch(dust);
+            LocatorVisualDiagnostics.RecordShapeDust(dust, true);
         }
 
         private static void FinishPelletShape(Dust dust, bool admitted, bool lightning)

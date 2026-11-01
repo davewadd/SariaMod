@@ -191,16 +191,22 @@ namespace SariaMod.Items.Strange
             if (historyCounts[slot] < HistoryLength) historyCounts[slot]++;
         }
 
-        // LocatorPelletVisualBudget: swarm pellets inside its view.
-        internal static int CountVisible(Vector2 viewMinimum, Vector2 viewMaximum)
+        // LocatorPelletVisualBudget: swarm pellets inside its view, and (band)
+        // those outside it but inside the wider emission area around it.
+        internal static int CountVisible(Vector2 viewMinimum, Vector2 viewMaximum,
+            Vector2 emissionMinimum, Vector2 emissionMaximum, out int band)
         {
             int visible = 0;
+            band = 0;
             for (int slot = 0; slot < highWater; slot++)
             {
                 if (!alive[slot]) continue;
                 Vector2 position = positions[slot];
+                if (position.X > emissionMaximum.X || position.Y > emissionMaximum.Y
+                    || position.X + PelletWidth < emissionMinimum.X || position.Y + PelletHeight < emissionMinimum.Y) continue;
                 if (position.X <= viewMaximum.X && position.Y <= viewMaximum.Y
                     && position.X + PelletWidth >= viewMinimum.X && position.Y + PelletHeight >= viewMinimum.Y) visible++;
+                else band++;
             }
             return visible;
         }
