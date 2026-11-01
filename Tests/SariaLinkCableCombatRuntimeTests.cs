@@ -22,32 +22,49 @@ internal static partial class SariaLinkCableRuntimeTests
         CheckLinkCableAttackFacing();
         // Keep unused engine NPC slots out of the form-six aura range.
         foreach (NPC npc in GameMain.npc) npc.position = new Vector2(3000f);
-        foreach (bool linked in new[] { false, true })
-        foreach (bool held in new[] { true, false })
-        foreach (int form in new[] { 0, 1, 2, 3, 4, 5, 6 })
-        foreach (int mode in new[] { NetmodeID.SinglePlayer, NetmodeID.MultiplayerClient, NetmodeID.Server })
-        foreach (bool observer in new[] { false, true })
+        // Psychic also needs a live enemy on screen (CanBeginPsychicAttack, checked
+        // in PsychicAttackRuntimeTests) and fire a planned seeker route to one
+        // (PrepareFireSeekerAttack). Stand both in here so forms 0 and 2 test only
+        // the Link Cable and Heal Ball entry rule.
+        MethodInfo psychicGate = typeof(Saria).GetMethod("CanBeginPsychicAttack", All);
+        MethodInfo fireGate = typeof(Saria).GetMethod("PrepareFireSeekerAttack", All);
+        Func<Saria, bool> attackReady = _ => true;
+        HookEndpointManager.Add(psychicGate, attackReady);
+        HookEndpointManager.Add(fireGate, attackReady);
+        try
         {
-            var owner = NewOwner();
-            owner.LinkCable = linked;
-            owner.Player.inventory[0].type = held ? ModContent.ItemType<HealBall>() : ItemID.DirtBlock;
-            owner.Player.statLife = owner.Player.statLifeMax2;
-            var saria = NewSaria();
-            GameMain.netMode = mode;
-            GameMain.myPlayer = observer ? 1 : 0;
-            bool authority = mode == NetmodeID.SinglePlayer || (mode == NetmodeID.MultiplayerClient && !observer);
-            bool allowed = linked ? !held : held;
-            saria.Projectile.SariaAI(form, 0, true, true, false, held, 0, 0, 0, true);
-            Check(saria.Projectile.ai[0] == (authority && allowed ? 1f : 0f),
-                $"automatic start policy: link={linked}, healBall={held}, form={form}, mode={mode}, observer={observer}, state={saria.Projectile.ai[0]}");
-            Check(saria.Projectile.netUpdate == (authority && allowed), "automatic start keeps existing owner synchronization");
-            foreach (int restriction in new[] { 0, 1, 2, 3, 4 })
+            foreach (bool linked in new[] { false, true })
+            foreach (bool held in new[] { true, false })
+            foreach (int form in new[] { 0, 1, 2, 3, 4, 5, 6 })
+            foreach (int mode in new[] { NetmodeID.SinglePlayer, NetmodeID.MultiplayerClient, NetmodeID.Server })
+            foreach (bool observer in new[] { false, true })
             {
-                saria.Projectile.ai[0] = 0f;
-                saria.Projectile.SariaAI(form, 0, true, restriction != 1, restriction == 2,
-                    held, restriction == 0 ? 10 : 0, restriction == 3 ? 1 : 0, restriction == 4 ? 1 : 0, true);
-                Check(saria.Projectile.ai[0] == 0f, "cooldown, target, sleep, charging and eating restrictions still block automatic combat");
+                var owner = NewOwner();
+                owner.LinkCable = linked;
+                owner.Player.inventory[0].type = held ? ModContent.ItemType<HealBall>() : ItemID.DirtBlock;
+                owner.Player.statLife = owner.Player.statLifeMax2;
+                var saria = NewSaria();
+                GameMain.netMode = mode;
+                GameMain.myPlayer = observer ? 1 : 0;
+                bool authority = mode == NetmodeID.SinglePlayer || (mode == NetmodeID.MultiplayerClient && !observer);
+                bool allowed = linked ? !held : held;
+                saria.Projectile.SariaAI(form, 0, true, true, false, held, 0, 0, 0, true);
+                Check(saria.Projectile.ai[0] == (authority && allowed ? 1f : 0f),
+                    $"automatic start policy: link={linked}, healBall={held}, form={form}, mode={mode}, observer={observer}, state={saria.Projectile.ai[0]}");
+                Check(saria.Projectile.netUpdate == (authority && allowed), "automatic start keeps existing owner synchronization");
+                foreach (int restriction in new[] { 0, 1, 2, 3, 4 })
+                {
+                    saria.Projectile.ai[0] = 0f;
+                    saria.Projectile.SariaAI(form, 0, true, restriction != 1, restriction == 2,
+                        held, restriction == 0 ? 10 : 0, restriction == 3 ? 1 : 0, restriction == 4 ? 1 : 0, true);
+                    Check(saria.Projectile.ai[0] == 0f, "cooldown, target, sleep, charging and eating restrictions still block automatic combat");
+                }
             }
+        }
+        finally
+        {
+            HookEndpointManager.Remove(psychicGate, attackReady);
+            HookEndpointManager.Remove(fireGate, attackReady);
         }
         GameMain.netMode = NetmodeID.SinglePlayer;
         GameMain.myPlayer = 0;
@@ -148,13 +165,15 @@ internal static partial class SariaLinkCableRuntimeTests
             var target = new NPC { whoAmI = 0, active = true, life = 100, lifeMax = 100,
                 damage = 10, position = saria.Projectile.Center, width = 16, height = 16 };
             GameMain.npc[0] = target;
+            // Saria's touch rule lives in CanHitNPC (MinionContactDamage is only read
+            // for pets); it caches its enemy search once per tick.
             Check(saria.CanHitNPC(target) == true, "holding the Heal Ball while linked must not block contact with a valid enemy");
-            Check(saria.MinionContactDamage(), "contact damage remains available independently of automatic attack initiation");
             target.friendly = true;
             Check(saria.CanHitNPC(target) == false, "normal friendly NPC contact exclusions remain intact");
             target.friendly = false;
             saria.Sleep = true;
-            Check(!saria.MinionContactDamage(), "sleep still blocks contact damage when automatic combat is allowed");
+            typeof(GameMain).GetField("_gameUpdateCount", All).SetValue(null, (uint)GameMain.GameUpdateCount + 1);
+            Check(saria.CanHitNPC(target) == false, "sleep still blocks contact damage when automatic combat is allowed");
         }
         GameMain.npc[0] = new NPC();
     }
@@ -196,15 +215,23 @@ internal static partial class SariaLinkCableRuntimeTests
         MethodInfo sound = typeof(SoundEngine).GetMethod("PlaySound", All, null,
             new[] { typeof(SoundStyle).MakeByRefType(), typeof(Vector2?) }, null);
         VisualSound silent = (in SoundStyle style, Vector2? position) => default(SlotId);
+        // Psychic casts and fire seekers aim at a real enemy (checked in their own
+        // tests); here they only record that the started attack reached its shot.
+        MethodInfo psychicCast = typeof(Saria).GetMethod("BeginPsychicAttack", All);
+        MethodInfo fireShot = typeof(Saria).GetMethod("TryFireRubySeeker", All);
+        Action<Saria> psychicRecord = _ => emitted.Add(ModContent.ProjectileType<Psychic>());
+        Func<Saria, bool> fireRecord = _ => { emitted.Add(ids["RubyPsychicSeeker"]); return true; };
         HookEndpointManager.Add(vectorSpawn, vectorRecord);
         HookEndpointManager.Add(scalarSpawn, scalarRecord);
         HookEndpointManager.Add(attachmentSpawn, attachmentRecord);
         HookEndpointManager.Add(sound, silent);
+        HookEndpointManager.Add(psychicCast, psychicRecord);
+        HookEndpointManager.Add(fireShot, fireRecord);
         try
         {
             foreach (bool linked in new[] { false, true })
             foreach (bool held in new[] { false, true })
-            foreach (var attack in new (int form, int frame)[] { (0, 46), (0, 48), (0, 51), (1, 44), (2, 47), (3, 48), (4, 43), (6, 49) })
+            foreach (var attack in new (int form, int frame)[] { (0, 47), (1, 44), (2, 47), (3, 48), (4, 43), (6, 49) })
             {
                 var owner = NewOwner();
                 owner.LinkCable = linked;
@@ -250,6 +277,8 @@ internal static partial class SariaLinkCableRuntimeTests
             HookEndpointManager.Remove(scalarSpawn, scalarRecord);
             HookEndpointManager.Remove(attachmentSpawn, attachmentRecord);
             HookEndpointManager.Remove(sound, silent);
+            HookEndpointManager.Remove(psychicCast, psychicRecord);
+            HookEndpointManager.Remove(fireShot, fireRecord);
             GameMain.projectile[0] = new Projectile();
         }
         Console.WriteLine("PASS: per-form started attack emissions, item switches, natural recovery, contact damage and explicit charged attacks.");

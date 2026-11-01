@@ -107,7 +107,7 @@ internal static partial class PsychicFieldRuntimeTests
         HookEndpointManager.Add(native, spawn);
         try
         {
-            PelletAttackGroupRules(); PelletContributionRules(); PelletSourceRules(); PelletCapacityAndRecovery(); PelletStorageCapacity(); PelletNetworkRules();
+            PelletAttackGroupRules(); PelletAttackGroupJoin(); PelletContributionRules(); PelletSourceRules(); PelletCapacityAndRecovery(); PelletStorageCapacity(); PelletNetworkRules();
             PelletProvenanceAndCleanup(); PelletBatching();
         }
         finally { HookEndpointManager.Remove(native, spawn); }
@@ -150,6 +150,69 @@ internal static partial class PsychicFieldRuntimeTests
         foreach (var (field, team) in new[] { (1UL, 2), (2UL, 2), (3UL, 4) }) Call(marksType, marks, "Touch", field, team, 100u);
         int Usable(int team) => (int)Call(marksType, marks, "UsableCount", team);
         Check(Usable(2) == 2 && Usable(0) == 3 && Usable(4) == 1, "a Psychic counts only the barriers its team may use");
+    }
+
+    // Barrier pellets made for a player whose Saria is in her Psychic form join her
+    // attack group (PsychicPelletAuthority.TrySpawnInAttackGroup, commit ad53d31).
+    private static void PelletAttackGroupJoin()
+    {
+        T Spawn<T>(T mod, int type, float ai0 = 0f, bool setDefaults = true) where T : ModProjectile
+        {
+            var p = new Projectile { active = true, owner = 0, identity = nextSlot, whoAmI = nextSlot++, type = type };
+            typeof(ModProjectile).GetProperty("Entity", All).SetValue(mod, p);
+            typeof(Projectile).GetProperty("ModProjectile", All).SetValue(p, mod);
+            if (setDefaults) mod.SetDefaults();
+            p.active = true; p.ai[0] = ai0; p.Center = new Vector2(3000, 3000); GameMain.projectile[p.whoAmI] = p;
+            return mod;
+        }
+        LocatorPellet[] BarrierPellets(int form)
+        {
+            PelletReset(); GameMain.player[0].team = GameMain.player[1].team = 2;
+            for (int i = 0; i < 3; i++) NewField(1, new Vector2(3000 + i * 30, 3000));
+            NPC zombie = NewNpc(0, new Vector2(3000, 3000), 120);
+            var saria = Spawn(new Saria(), 994, setDefaults: false);
+            saria.Transform = form;
+            Spawn(new PsychicPelletGroup(), 995, saria.Projectile.identity + 1);
+            Step(); Hit(NewSource(), zombie);
+            return GameMain.projectile.Where(p => p.active && p.ModProjectile is LocatorPellet)
+                .Select(p => (LocatorPellet)p.ModProjectile).ToArray();
+        }
+        PsychicPelletGroup Group() => GameMain.projectile.Select(p => p.ModProjectile).OfType<PsychicPelletGroup>().Single();
+
+        LocatorPellet[] free = BarrierPellets(form: 2);
+        Check(ExtraCount() == 3 && free.Length == 3 && Get<int>(Group(), "count") == 0
+            && free.All(lp => Get<byte>(lp, "psychicPhase") == 0 && lp.Projectile.damage == 60),
+            "with Saria in another form barrier pellets stay free with their own damage");
+
+        LocatorPellet[] members = BarrierPellets(form: 0);
+        PsychicPelletGroup group = Group();
+        int attackDamage = Math.Max(1, SariaCombatExtensions.GetSariaDamage(GameMain.player[0]) / 3);
+        Check(attackDamage != 60, "fixture: Saria's attack damage differs from the barrier pellet damage");
+        Check(ExtraCount() == 3 && members.Length == 3 && Get<int>(group, "count") == 3
+            && Get<int>(group, "NormalCount") == 0 && Get<bool[]>(group, "barrierMade").Take(3).All(made => made),
+            "barrier pellets join a Psychic-form Saria's group as barrier members and still count toward the allowance");
+        Check(members.All(lp => Get<byte>(lp, "psychicPhase") == 1 && Get<int>(lp, "groupIdentity") == group.Projectile.identity
+                && lp.Projectile.damage == attackDamage && lp.Projectile.originalDamage == attackDamage && lp.Projectile.penetrate == -1),
+            $"barrier members wait with Saria's attack damage, a third of hers ({attackDamage})");
+        Check(members.All(lp => Grants.Values.Cast<object>().Any(g => Get<ulong>(Get<object>(g, "Account"), "Ticket") == Get<ulong>(lp, "PelletTicket")))
+                && members.All(lp => !(bool)Call(Sources, null, "Eligible", lp.Projectile)),
+            "barrier members keep their pellet accounts and never make more pellets");
+
+        // The authority's acknowledgement, and every client receiving the pellet,
+        // installs the account again (LocatorPellet.InstallAccount).
+        foreach (int mode in new[] { NetmodeID.MultiplayerClient, NetmodeID.Server })
+        {
+            GameMain.netMode = mode;
+            foreach (LocatorPellet lp in members)
+                Call(typeof(LocatorPellet), lp, "InstallAccount", Get<ulong>(lp, "PelletWorld"), Get<object>(lp, "pelletAccount"));
+            Check(members.All(lp => Get<byte>(lp, "psychicPhase") == 1 && Get<int>(lp, "groupIdentity") == group.Projectile.identity
+                    && lp.Projectile.damage == attackDamage && lp.Projectile.penetrate == -1),
+                $"barrier attack pellets keep their state when their account is installed again (netMode {mode})");
+        }
+        GameMain.netMode = NetmodeID.SinglePlayer;
+        Call(typeof(LocatorPellet), free[0], "InstallAccount", Get<ulong>(free[0], "PelletWorld"), Get<object>(free[0], "pelletAccount"));
+        Check(Get<byte>(free[0], "psychicPhase") == 0 && free[0].Projectile.damage == 60,
+            "installing the account still resets a free barrier pellet to its account");
     }
 
     private static void PelletContributionRules()

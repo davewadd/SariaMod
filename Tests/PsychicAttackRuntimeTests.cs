@@ -50,8 +50,8 @@ internal static partial class SariaLinkCableRuntimeTests
             Check(saria.MoveTimerValue == sample.Item2, "an enemy attack gives one thousand ticks back without raising a fresh timer");
         }
         Set(saria, "MoveTimer", 0);
-        var enemy = new NPC { active = true, whoAmI = 0, type = 1, width = 40, height = 60,
-            life = 10000, lifeMax = 10000, chaseable = true };
+        var enemy = WithPsychicFieldState(new NPC { active = true, whoAmI = 0, type = 1, width = 40, height = 60,
+            life = 10000, lifeMax = 10000, chaseable = true });
         enemy.Center = new Vector2(650, 500);
         GameMain.npc[0] = enemy;
         Set(saria, "HasEnemyAttackTarget", true);
@@ -206,8 +206,9 @@ internal static partial class SariaLinkCableRuntimeTests
             Vector2 waitingCenter = members[0].Center;
             members[0].Center = enemy.Center; members[0].Damage(); members[0].Center = waitingCenter;
             Check(enemy.life == waitingLife, "waiting pellets cannot hurt an overlapping NPC through the native damage path");
-            Check(members.Select(p => Get<int>(p.ModProjectile, "orbitPlane")).Distinct().Count() == 3,
-                "cursor waiting pellets occupy all three atom planes");
+            // The atom grows with the group: 3 rings up to 9 pellets, 4 up to 16.
+            Check(members.Select(p => Get<int>(p.ModProjectile, "orbitPlane")).OrderBy(x => x).Distinct()
+                .SequenceEqual(new[] { 3, 4, 5, 6 }), "ten cursor waiting pellets occupy the four atom rings");
             foreach (var plane in members.GroupBy(p => Get<int>(p.ModProjectile, "orbitPlane")))
             {
                 float[] phases = plane.Select(p => Get<float>(p.ModProjectile, "orbitOffset")).OrderBy(x => x).ToArray();
@@ -245,10 +246,12 @@ internal static partial class SariaLinkCableRuntimeTests
             Check(Get<int>(group, "count") == 9, "the next attack releases exactly one pellet");
             var flying = GameMain.projectile.First(p => p.active && p.ModProjectile is LocatorPellet lp
                 && Get<byte>(lp, "psychicPhase") == 2);
-            Check(flying.ModProjectile.CanDamage() == true && flying.penetrate == -1, "released pellets pierce and can damage");
+            Check(flying.penetrate == -1, "released pellets pierce");
             var flight = (LocatorPellet)flying.ModProjectile;
             flying.Center = enemy.Center;
             TickPsychicPelletDamage(flying);
+            // Only a pellet touching an NPC runs the native damage checks (aggressive fast path).
+            Check(flying.ModProjectile.CanDamage() == true, "a released pellet touching an enemy can damage");
             int lifeBeforePellet = enemy.life;
             flying.Damage();
             Check(enemy.life < lifeBeforePellet && flying.active && Get<int>(flight, "hitCount") == 1,
@@ -259,6 +262,8 @@ internal static partial class SariaLinkCableRuntimeTests
             var nextVictim = new NPC { whoAmI = 2, type = 1, active = true, life = 1000, lifeMax = 1000,
                 width = 20, height = 20, chaseable = true, buffImmune = new bool[512] };
             nextVictim.Center = enemy.Center + new Vector2(100, 0); GameMain.npc[2] = nextVictim;
+            // The pellet fast path lists NPCs once per tick; a new enemy counts from the next one.
+            Tick(400);
             flying.Center = nextVictim.Center; flying.Damage();
             Check(nextVictim.life < 1000 && flying.active && Get<int>(flight, "hitCount") == 2,
                 "the same released pellet damages another enemy through the native piercing path");
@@ -268,7 +273,8 @@ internal static partial class SariaLinkCableRuntimeTests
             {
                 using (var writer = new BinaryWriter(pelletBytes, System.Text.Encoding.UTF8, true)) flight.SendExtraAI(writer);
                 pelletBytes.Position = 0;
-                var remotePellet = Attach(new LocatorPellet(), next++, 580, flying.Center);
+                // Placed on a live enemy, since only a touching pellet may damage.
+                var remotePellet = Attach(new LocatorPellet(), next++, 580, enemy.Center);
                 using (var reader = new BinaryReader(pelletBytes)) remotePellet.ReceiveExtraAI(reader);
                 GameMain.netMode = NetmodeID.MultiplayerClient; GameMain.myPlayer = 1;
                 remotePellet.Projectile.originalDamage = remotePellet.Projectile.damage = 0;
@@ -311,7 +317,9 @@ internal static partial class SariaLinkCableRuntimeTests
             GameMain.netMode = NetmodeID.MultiplayerClient; GameMain.myPlayer = 1;
             using (var reader = new BinaryReader(bytes, System.Text.Encoding.UTF8, true)) replica.ReceiveExtraAI(reader);
             Check(Get<int>(replica, "count") == Get<int>(group, "count")
-                && Get<int>(replica, "cooldown") == Get<int>(group, "cooldown")
+                && new[] { "volleyRemaining", "volleyTotal", "volleyAge", "volleyShots" }
+                    .All(field => Get<int>(replica, field) == Get<int>(group, field))
+                && Get<bool>(replica, "psychicNext") == Get<bool>(group, "psychicNext")
                 && Get<float>(replica, "orbitRotation") == Get<float>(group, "orbitRotation")
                 && Get<bool>(replica, "manual") == Get<bool>(group, "manual"), "group state round-trips for multiplayer observers");
             fairy.HealBallRightHoldActive = false;
@@ -374,9 +382,12 @@ internal static partial class SariaLinkCableRuntimeTests
             Check(Get<int>(body, "age") == holdEnd && body.CanDamage() == false, "formation and hold remain harmless before the sound-aligned implosion");
             Set(body, "age", burstTick);
             fairy.SariaUpgrade6 = false;
+            // CanHitNPC also needs the hitboxes to touch, so the collateral enemy stands inside the cast.
+            nearerCursor.Center = enemy.Center + new Vector2(10f, 0f);
             Check(body.CanHitNPC(enemy) == true && body.CanHitNPC(nearerCursor) == true, "base Psychic permits collateral through its existing collision checks");
             fairy.SariaUpgrade6 = true;
             Check(body.CanHitNPC(nearerCursor) == true, "the legacy upgrade bit does not change collateral eligibility");
+            nearerCursor.Center = savedOtherCenter;
             enemy.boss = true; enemy.noGravity = true; enemy.velocity = new Vector2(4, 8);
             Tick((uint)GameMain.GameUpdateCount + 1); Set(body, "age", 20); body.AI(); applyPsychicMovement(enemy);
             Check(enemy.velocity.X > 0f && enemy.velocity.X < 4f && enemy.velocity.Y == 8f,
@@ -412,7 +423,9 @@ internal static partial class SariaLinkCableRuntimeTests
                 "right hold starts a new Psychic while releasing even a full ten-pellet group");
             group.AI();
             Call(group, "AddBatch", source, 1, new Vector2(40, 60));
-            Set(group, "cooldown", 0);
+            // Shots fall due on a schedule from the volley start: make the next one due now.
+            Set(group, "volleyAge", (int)typeof(PsychicPelletGroup).GetMethod("GetShotInterval", All).Invoke(null, new object[] { 10 })
+                * Get<int>(group, "volleyShots"));
             fairy.HealBallRightHoldActive = false;
             enemy.active = nearerCursor.active = false;
             group.AI();
@@ -492,6 +505,8 @@ internal static partial class SariaLinkCableRuntimeTests
                     neighbor.Center = enemy.Center + new Vector2(i <= neighbors ? 10f : 300f, 0f);
                     GameMain.npc[i] = neighbor;
                 }
+                // The lift reads the per-tick NPC grid, which lists new neighbors from the next tick.
+                Tick((uint)GameMain.GameUpdateCount + 1);
                 body = Attach(new Psychic(), next++, 582, enemy.Center);
                 body.Projectile.ai[0] = 1; body.Projectile.ai[1] = saria.Projectile.identity + 1;
                 GameMain.npc[1].velocity = new Vector2(3f, 7f);
@@ -664,8 +679,12 @@ internal static partial class SariaLinkCableRuntimeTests
             Check(Get<int>(group, "count") == 2 && waitingToStore.Length == 2 && Get<int>(group, "noTargetTicks") == 1
                 && waitingToStore.All(p => p.ModProjectile.CanDamage() == false),
                 "putting away the Heal Ball pauses firing and keeps harmless pellets in orbit");
+            // Only a pellet touching an NPC may damage (aggressive fast path), so test it on the enemy.
+            Vector2 firedCenter = alreadyFired.Center;
+            alreadyFired.Center = enemy.Center; Tick((uint)GameMain.GameUpdateCount + 1);
             Check(alreadyFired.ModProjectile.CanDamage() == true,
                 "putting away the Heal Ball does not interrupt a shot already in flight");
+            alreadyFired.Center = firedCenter;
             Check((Vector2)typeof(PsychicPelletGroup).GetProperty("RecallDestination", All).GetValue(group) == saria.Projectile.Center,
                 "put-away pellets orbit and eventually return to Saria instead of chasing the cursor");
             float putAwayRotation = Get<float>(group, "rotation");
@@ -674,7 +693,7 @@ internal static partial class SariaLinkCableRuntimeTests
                 "put-away pellets keep rotating with no early storage even while an enemy remains available");
             fairy.Player.inventory[0].type = ModContent.ItemType<HealBall>();
             Call(group, "BeginVolley");
-            Console.WriteLine($"Resuming stored volley: remaining={Get<int>(group, "volleyRemaining")}, cooldown={Get<int>(group, "cooldown")}, serial={Get<int>(group, "volleySerial")}");
+            Console.WriteLine($"Resuming stored volley: remaining={Get<int>(group, "volleyRemaining")}, age={Get<int>(group, "volleyAge")}, serial={Get<int>(group, "volleySerial")}");
             for (int i = 0; i < 7; i++) group.AI();
             Check(Get<int>(group, "count") == 1 && Get<int>(group, "noTargetTicks") == 0,
                 "re-equipping the Heal Ball resumes the remaining volley at its existing cadence");
@@ -895,8 +914,8 @@ internal static partial class SariaLinkCableRuntimeTests
                 Call(retryGroup, "BeginVolley"); retryGroup.AI();
                 Check(Get<int>(retryGroup, "count") == expected - 1
                     && GameMain.projectile.Any(p => p.active && p.ModProjectile is LocatorPellet lp
-                        && Get<byte>(lp, "psychicPhase") == 2 && lp.CanDamage() == true),
-                    "reloaded manual pellets fire at the cursor even with no enemy present");
+                        && Get<byte>(lp, "psychicPhase") == 2 && p.friendly),
+                    "reloaded manual pellets fire armed at the cursor even with no enemy present");
             }
 
             foreach (Projectile p in GameMain.projectile) if (p != saria.Projectile) p.active = false;
@@ -1055,12 +1074,13 @@ internal static partial class SariaLinkCableRuntimeTests
                     var volleyReplica = Attach(new PsychicPelletGroup(), next++, 581, source.Center);
                     using (var reader = new BinaryReader(snapshot)) volleyReplica.ReceiveExtraAI(reader);
                     Check(Get<int>(volleyReplica, "volleySerial") == Get<int>(volley, "volleySerial")
-                        && Get<int>(volleyReplica, "volleyRemaining") == 0 && Get<int>(volleyReplica, "volleyInterval") == 3,
+                        && Get<int>(volleyReplica, "volleyRemaining") == 0 && Get<int>(volleyReplica, "volleyTotal") == 10
+                        && Get<int>(volleyReplica, "volleyShots") == Get<int>(volley, "volleyShots"),
                         "volley identity, membership and fixed cadence synchronize together");
                     volleyReplica.Projectile.active = false;
                     Call(volley, "BeginVolley"); volley.AI();
                     Check(queued.Count(p => Get<byte>(p.ModProjectile, "psychicPhase") == 2) == 1
-                        && Get<int>(volley, "volleyInterval") == 7, "the queued group begins its own three-pellet volley at the next release");
+                        && Get<int>(volley, "volleyTotal") == 3, "the queued group begins its own three-pellet volley at the next release");
                 }
             }
             fairy.HealBallRightHoldActive = false;
@@ -1081,6 +1101,7 @@ internal static partial class SariaLinkCableRuntimeTests
                 Array entries = Array.CreateInstance(entryType, 1);
                 entries.SetValue(Activator.CreateInstance(entryType, All, null, new object[] { (ushort)0, global }, null), 0);
                 globals.SetValue(part, entries);
+                WithPsychicFieldState(part);
                 part.Center = center; GameMain.npc[slot] = part; return part;
             }
             NPC wyvernHead = MakeWormPart(0, NPCID.WyvernHead, new Vector2(1000, 500));
@@ -1143,8 +1164,8 @@ internal static partial class SariaLinkCableRuntimeTests
             // The visual review projectile follows the target without applying any
             // of Psychic's lift, hit, debuff, pellet, XP, or damage behavior.
             foreach (NPC npc in GameMain.npc) npc.active = false;
-            var reviewEnemy = new NPC { active = true, whoAmI = 0, type = 1, width = 40, height = 60,
-                life = 10000, lifeMax = 10000, chaseable = true, velocity = new Vector2(3, 4) };
+            var reviewEnemy = WithPsychicFieldState(new NPC { active = true, whoAmI = 0, type = 1, width = 40, height = 60,
+                life = 10000, lifeMax = 10000, chaseable = true, velocity = new Vector2(3, 4) });
             reviewEnemy.Center = new Vector2(650, 500); GameMain.npc[0] = reviewEnemy;
             var slowed = Attach(new SlowedPsychic(), 890, 594, reviewEnemy.Center);
             int priorReserve = fairy.StoredPower, priorSpawns = next;
@@ -1190,10 +1211,16 @@ internal static partial class SariaLinkCableRuntimeTests
                 var audible = Attach(new Psychic(), next++, 582, reviewEnemy.Center);
                 audible.Projectile.ai[0] = 1; audible.Projectile.ai[1] = saria.Projectile.identity + 1;
                 for (int i = 0; i < burstTick + fadeTicks; i++) audible.AI();
+                // Overlapping casts start up to CastSoundDelayMax ticks late, sped up just
+                // enough that the burst still lands at SoundBurstSeconds (Psychic.ChooseSound).
+                int delayMax = (int)typeof(Psychic).GetField("CastSoundDelayMax", All).GetRawConstantValue();
+                float maxPitch = MathF.Log2(recordedBurst / (recordedBurst - delayMax / 60f));
                 Check(cues.Count == 1 && cues[0].SoundPath == "SariaMod/Sounds/Psychic1"
-                    && cues[0].Pitch == 0f && cues[0].PitchVariance == 0f && cues[0].MaxInstances == 4
+                    && cues[0].Pitch >= 0f && cues[0].Pitch <= maxPitch + .00001f
+                    && cues[0].PitchVariance == 0f && cues[0].MaxInstances == 4
                     && cues[0].SoundLimitBehavior == SoundLimitBehavior.IgnoreNew,
-                    "normal Psychic keeps its unpitched authored cue and caps simultaneous playback at four without replacing current sounds");
+                    "normal Psychic keeps its authored cue, only sped up to keep a staggered start on time, and caps simultaneous playback at four without replacing current sounds: "
+                    + string.Join(",", cues.Select(cue => cue.SoundPath + "@" + cue.Pitch)));
                 Check(audible.Projectile.timeLeft > burstTick + fadeTicks,
                     "projectile lifetime includes the complete extended visual fade");
                 var lateReplica = Attach(new Psychic(), next++, 582, reviewEnemy.Center);
@@ -1214,6 +1241,8 @@ internal static partial class SariaLinkCableRuntimeTests
                     "a genuinely empty cast plays Psychup once and never plays the explosion recording");
                 cues.Clear();
                 reviewEnemy.active = true;
+                // Psychic admits two cast sounds per 10 ticks in an area (Psychic.AdmitSound).
+                Tick((uint)GameMain.GameUpdateCount + 10);
                 var interruptedTarget = Attach(new Psychic(), next++, 582, reviewEnemy.Center);
                 interruptedTarget.Projectile.ai[0] = 1;
                 interruptedTarget.AI();
@@ -1224,7 +1253,10 @@ internal static partial class SariaLinkCableRuntimeTests
                     && Get<bool>(interruptedTarget, "burstResolved") && !Get<bool>(interruptedTarget, "emptyCast")
                     && interruptedTarget.Projectile.Center == anchoredCenter
                     && Get<float>(interruptedTarget, "CastSoundVolume") == 1f,
-                    "enemy death preserves the original cue and complete stationary eruption without Psychup");
+                    "enemy death preserves the original cue and complete stationary eruption without Psychup: "
+                    + $"cues={string.Join(",", cues.Select(cue => cue.SoundPath))}, resolved={Get<bool>(interruptedTarget, "burstResolved")}, "
+                    + $"empty={Get<bool>(interruptedTarget, "emptyCast")}, moved={interruptedTarget.Projectile.Center - anchoredCenter}, "
+                    + $"volume={Get<float>(interruptedTarget, "CastSoundVolume")}");
                 reviewEnemy.life = 10000;
 
                 foreach (Projectile p in GameMain.projectile) if (p != saria.Projectile) p.active = false;
@@ -1254,7 +1286,8 @@ internal static partial class SariaLinkCableRuntimeTests
                     soundingReplica.Projectile.active = false;
                     GameMain.myPlayer = 0; GameMain.netMode = NetmodeID.SinglePlayer;
                 }
-                for (int i = 0; i < 30; i++) soundingVolley.AI();
+                // Launch sounds are budgeted per game tick, so advance it like the game does.
+                for (int i = 0; i < 30; i++) { Tick((uint)GameMain.GameUpdateCount + 1); soundingVolley.AI(); }
                 foreach (Projectile p in GameMain.projectile)
                     if (p.active && p.ModProjectile is LocatorPellet pellet) pellet.AI();
                 Check(cues.Count == 12 && !Get<bool>(soundingVolley, "firing")
@@ -1517,8 +1550,8 @@ internal static partial class SariaLinkCableRuntimeTests
                 enemy.Center = new Vector2(1200, 400);
                 for (int i = 0; i < 20; i++) boundedGroup.AI();
                 Check(Get<int>(boundedGroup, "count") == 2 && Get<byte>(boundedShot, "psychicPhase") == 2
-                    && Get<float>(boundedShot, "flightDistanceLimit") == flightLimit && boundedShot.CanDamage() == true,
-                    "offscreen targeting holds unfired pellets without changing an already-fired pellet");
+                    && Get<float>(boundedShot, "flightDistanceLimit") == flightLimit && boundedShot.Projectile.friendly,
+                    "offscreen targeting holds unfired pellets without disarming or changing an already-fired pellet");
                 enemy.Center = new Vector2(850, 400);
                 for (int i = 0; i < 7; i++) boundedGroup.AI();
                 Check(Get<int>(boundedGroup, "count") == 1, "pellet launching resumes at its existing cadence when a target is eligible again");
@@ -1550,6 +1583,107 @@ internal static partial class SariaLinkCableRuntimeTests
                 GameMain.myPlayer = 0; GameMain.netMode = NetmodeID.SinglePlayer;
                 fairy.HealBallRightHoldActive = false;
                 Console.WriteLine("Psychic screen boundary: zoom, camera, resolution, screen edges, automatic/manual activation, per-shot gating and ongoing projectiles verified.");
+
+                // Psychic form attack group (commit ad53d31): barrier pellets wait beside
+                // attack pellets, which stay capped at 10, in a group of up to 26.
+                foreach (Projectile p in GameMain.projectile) if (p != saria.Projectile) p.active = false;
+                next = 1;
+                enemy.active = true; enemy.Center = new Vector2(850, 400); GameMain.mouseX = 750;
+                fairy.LinkCable = false; fairy.HealBallRightHoldActive = false; fairy.Player.MinionAttackTargetNPC = -1;
+                fairy.Player.selectedItem = 0; fairy.Player.inventory[0].type = ModContent.ItemType<HealBall>();
+                saria.ChannelAttack = saria.CantAttackTimer = 0;
+                Set(saria, "PsychicStoredPellets", 50);
+                source.Center = saria.Projectile.Center;
+                int normalLimit = (int)typeof(PsychicPelletGroup).GetField("MaximumPellets", All).GetRawConstantValue();
+                int capacity = (int)typeof(PsychicPelletGroup).GetField("GroupCapacity", All).GetRawConstantValue();
+                Check(normalLimit == 10 && capacity == 26, "the attack group holds ten attack pellets plus up to sixteen barrier pellets");
+                var attackGroup = (PsychicPelletGroup)Call(saria, "GetOrCreatePsychicGroup", source.Center);
+                LocatorPellet BarrierPellet()
+                {
+                    var pellet = Attach(new LocatorPellet(), next++, 580, enemy.Center);
+                    pellet.Projectile.damage = pellet.Projectile.originalDamage = 20;
+                    return pellet;
+                }
+                bool Join(LocatorPellet pellet) => (bool)Call(attackGroup, "AddBarrierMember", pellet);
+                bool[] BarrierMade(PsychicPelletGroup g) => Get<bool[]>(g, "barrierMade").Take(Get<int>(g, "count")).ToArray();
+                void RoundTrip(string state)
+                {
+                    using var stream = new MemoryStream();
+                    using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true)) attackGroup.SendExtraAI(writer);
+                    stream.Position = 0;
+                    var copy = Attach(new PsychicPelletGroup(), next++, 581, attackGroup.Projectile.Center);
+                    copy.Projectile.ai[0] = attackGroup.Projectile.ai[0];
+                    using (var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, true)) copy.ReceiveExtraAI(reader);
+                    int count = Get<int>(attackGroup, "count");
+                    Check(stream.Position == stream.Length
+                        && new[] { "count", "volleySerial", "volleyRemaining", "volleyTotal", "volleyAge", "volleyShots" }
+                            .All(field => Get<int>(copy, field) == Get<int>(attackGroup, field))
+                        && new[] { "firing", "psychicNext", "waitingForBatch", "hasIncoming" }
+                            .All(field => Get<bool>(copy, field) == Get<bool>(attackGroup, field))
+                        && Get<int[]>(copy, "identities").Take(count).SequenceEqual(Get<int[]>(attackGroup, "identities").Take(count))
+                        && BarrierMade(copy).SequenceEqual(BarrierMade(attackGroup)),
+                        "attack group state round-trips through SendExtraAI and ReceiveExtraAI " + state);
+                    copy.Projectile.active = false;
+                }
+
+                var firstBarrier = BarrierPellet();
+                Check(Join(firstBarrier) && Get<byte>(firstBarrier, "psychicPhase") == 1
+                    && Get<int>(firstBarrier, "groupIdentity") == attackGroup.Projectile.identity
+                    && !Get<bool>(firstBarrier, "incoming") && firstBarrier.Projectile.damage == 20 && !firstBarrier.Projectile.friendly,
+                    "a barrier pellet joins Saria's group as a harmless waiting attack pellet, keeping its damage");
+                for (int i = 1; i < 6; i++) Join(BarrierPellet());
+                Call(attackGroup, "AddBatch", source, 10, new Vector2(40, 60));
+                Check(Get<int>(attackGroup, "count") == 16 && Get<int>(attackGroup, "NormalCount") == normalLimit
+                    && BarrierMade(attackGroup).Count(made => made) == 6,
+                    "barrier pellets take no attack pellet places: ten attack pellets join six barrier pellets");
+                Call(attackGroup, "AddBatch", source, 3, new Vector2(40, 60));
+                Check(Get<int>(attackGroup, "count") == 16 && Get<int>(attackGroup, "NormalCount") == normalLimit,
+                    "attack pellets stay capped at ten beside barrier pellets");
+                int joined = 0;
+                LocatorPellet refused;
+                while (Join(refused = BarrierPellet())) joined++;
+                refused.Projectile.active = false;
+                Check(joined == 10 && Get<int>(attackGroup, "count") == capacity && !Get<bool>(attackGroup, "HasBarrierRoom")
+                    && Get<byte>(refused, "psychicPhase") == 0,
+                    "barrier pellets fill the group up to twenty-six and no further");
+                Set(attackGroup, "psychicNext", true);
+                Check(!Get<bool>(attackGroup, "PrefersPsychic"),
+                    "with ten attack pellets present Saria releases instead of casting a Psychic that could add none");
+                Set(attackGroup, "psychicNext", false);
+                for (int i = 0; i < 60; i++) attackGroup.AI();
+                RoundTrip("while gathered");
+
+                int beforeRelease = next;
+                Check((bool)Call(saria, "CanBeginPsychicAttack"), "a full gathered group lets Saria attack");
+                Call(saria, "BeginPsychicAttack");
+                Check(Get<bool>(attackGroup, "firing") && Get<int>(attackGroup, "volleyTotal") == capacity && next == beforeRelease,
+                    "Saria's attack releases all twenty-six gathered pellets without casting a Psychic");
+                Tick((uint)GameMain.GameUpdateCount + 1); attackGroup.AI();
+                var lateBarrier = BarrierPellet();
+                Check(Join(lateBarrier) && Get<int>(attackGroup, "volleyRemaining") == Get<int>(attackGroup, "count") - 1,
+                    "a barrier pellet joining during a volley is placed outside it");
+                RoundTrip("during a volley");
+                for (int i = 0; i < 40 && Get<bool>(attackGroup, "firing"); i++) { Tick((uint)GameMain.GameUpdateCount + 1); attackGroup.AI(); }
+                Check(!Get<bool>(attackGroup, "firing") && Get<int>(attackGroup, "count") == 1
+                    && Get<byte>(lateBarrier, "psychicPhase") == 1 && BarrierMade(attackGroup).SequenceEqual(new[] { true }),
+                    "a barrier pellet that joined during a volley waits for the next one");
+                Check(Get<bool>(attackGroup, "psychicNext") && Get<bool>(attackGroup, "PrefersPsychic"),
+                    "a finished volley makes Saria's next attack a Psychic");
+                RoundTrip("after a volley");
+
+                int beforeCast = next;
+                Check((bool)Call(saria, "CanBeginPsychicAttack"), "Saria may attack while a pellet waits after a volley");
+                Call(saria, "BeginPsychicAttack");
+                Check(next == beforeCast + 1 && GameMain.projectile[next - 1].ModProjectile is Psychic
+                    && !Get<bool>(attackGroup, "firing") && !Get<bool>(attackGroup, "psychicNext") && Get<int>(attackGroup, "count") == 1,
+                    "the next attack after a volley is a Psychic, and the waiting pellet stays");
+                GameMain.projectile[next - 1].active = false;
+                beforeCast = next;
+                Call(saria, "BeginPsychicAttack");
+                Check(Get<bool>(attackGroup, "firing") && Get<int>(attackGroup, "volleyTotal") == 1 && next == beforeCast,
+                    "the attack after that Psychic releases everything gathered");
+                foreach (Projectile p in GameMain.projectile) if (p != saria.Projectile) p.active = false;
+                Console.WriteLine("Psychic attack group: barrier members, caps of 10 and 26, late joiners, Psychic after a volley and synchronization verified.");
             }
 
             Type storedPowerType = typeof(Saria).Assembly.GetType("SariaMod.StoredPower", true);
@@ -1797,10 +1931,16 @@ internal static partial class SariaLinkCableRuntimeTests
             Tick(tick++); request(normal, 10000, 0); NPC replacement = Make(191); apply(replacement);
             Check(replacement.velocity == new Vector2(80, 6), "another NPC cannot inherit a stale hold from a reused slot");
 
-            system.OnWorldUnload(); Tick(tick++); GameMain.netMode = NetmodeID.MultiplayerClient;
-            request(normal, 10000, 0); apply(normal); restore(normal);
-            Check(normal.velocity == new Vector2(10, 4), "multiplayer observers do not apply or restore movement twice");
-            GameMain.netMode = NetmodeID.Server; request(normal, 10000, 0); apply(normal);
+            // Clients predict the server's hold (jitter fix, Learning/PsychicEnemyMovement.txt);
+            // only the server marks the enemy for its 15-tick sync.
+            system.OnWorldUnload(); tick += 15 - tick % 15; Tick(tick++); GameMain.netMode = NetmodeID.MultiplayerClient;
+            normal.netUpdate = false; request(normal, 10000, 0); apply(normal);
+            Near(normal.velocity.X, 0f, "multiplayer clients predict the server's full control");
+            Check(!normal.netUpdate, "only the server sends the held enemy");
+            Vector2 predicted = normal.velocity; apply(normal); restore(normal);
+            Check(normal.velocity == predicted, "multiplayer clients do not apply or restore movement twice");
+            system.OnWorldUnload(); normal.velocity = new Vector2(10, 4);
+            Tick(tick++); GameMain.netMode = NetmodeID.Server; request(normal, 10000, 0); apply(normal);
             Near(normal.velocity.X, 0f, "the server applies full control authoritatively");
             system.OnWorldUnload(); normal.velocity = new Vector2(3, 5); apply(normal); restore(normal);
             Check(normal.velocity == new Vector2(3, 5), "world unload clears movement and restoration state");
@@ -2010,5 +2150,26 @@ internal static partial class SariaLinkCableRuntimeTests
             HookEndpointManager.Remove(ai, update);
             GameMain.rightWorld = priorRight; GameMain.bottomWorld = priorBottom;
         }
+    }
+
+    // Every NPC carries PsychicFieldGlobalNPC in game, and Psychic reads the
+    // barriers around its target from it; fixture NPCs get one the same way.
+    private static NPC WithPsychicFieldState(NPC npc)
+    {
+        if (ModContent.GetInstance<SariaMod.NPCs.PsychicFieldGlobalNPC>() == null)
+        {
+            var template = new SariaMod.NPCs.PsychicFieldGlobalNPC();
+            Set(template, "Index", (ushort)1); Register(template);
+        }
+        var state = new SariaMod.NPCs.PsychicFieldGlobalNPC();
+        Set(state, "Index", (ushort)1);
+        FieldInfo globals = typeof(NPC).GetField("globalNPCs", All);
+        Array existing = (Array)globals.GetValue(npc) ?? Array.CreateInstance(globals.FieldType.GetElementType(), 0);
+        Array entries = Array.CreateInstance(globals.FieldType.GetElementType(), existing.Length + 1);
+        Array.Copy(existing, entries, existing.Length);
+        entries.SetValue(Activator.CreateInstance(globals.FieldType.GetElementType(), All, null,
+            new object[] { (ushort)1, state }, null), existing.Length);
+        globals.SetValue(npc, entries);
+        return npc;
     }
 }
