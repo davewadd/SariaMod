@@ -135,6 +135,8 @@ namespace SariaMod.Items.Strange
             int take = Math.Min(MaximumPellets - count, saria.PsychicStoredPellets), added = 0;
             for (int i = 0; i < take; i++)
             {
+                // No pellets while all 1000 projectile slots are used (the user, 2026-10-31).
+                if (!LocatorPelletFastPath.HasFreeProjectileSlot()) break;
                 int index = Projectile.NewProjectile(parent.Projectile.GetSource_FromThis(), Projectile.Center,
                     Vector2.Zero, ModContent.ProjectileType<LocatorPellet>(), parent.PsychicBaselineDamage,
                     2.5f, Projectile.owner);
@@ -179,9 +181,15 @@ namespace SariaMod.Items.Strange
             int pelletDamage = Math.Max(1, sourceDamage / 3);
             for (int i = 0; i < take; i++)
             {
-                int index = Projectile.NewProjectile(source.GetSource_FromThis(), source.Center,
-                    Vector2.Zero, ModContent.ProjectileType<LocatorPellet>(),
-                    pelletDamage, 2.5f, Projectile.owner);
+                // No pellets while all 1000 projectile slots are used (the user,
+                // 2026-10-31): a full pool still builds each requested projectile
+                // in the spare slot and throws it away. Stored power is settled
+                // for what was made, as for a failed spawn.
+                int index = LocatorPelletFastPath.HasFreeProjectileSlot()
+                    ? Projectile.NewProjectile(source.GetSource_FromThis(), source.Center,
+                        Vector2.Zero, ModContent.ProjectileType<LocatorPellet>(),
+                        pelletDamage, 2.5f, Projectile.owner)
+                    : Main.maxProjectiles;
                 if (index < 0 || index >= Main.maxProjectiles || !Main.projectile[index].active
                     || Main.projectile[index].ModProjectile is not LocatorPellet pellet)
                 {

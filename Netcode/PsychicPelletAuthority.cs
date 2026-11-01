@@ -76,6 +76,10 @@ namespace SariaMod.Netcode
             if (!AcceptRequest(world, session, owner, sequence) || (uint)npcIndex >= Main.maxNPCs
                 || !PsychicFieldSystem.HasFields
                 || npcLifetime == 0 || !PsychicPelletSources.TryGet(owner, stamp, identity, type, session, out var source)) return;
+            // No pellets while all 1000 projectile slots are used (the user,
+            // 2026-10-31), swarm pellets included. Checked before AcceptHit, so a
+            // hit that gives no pellet does not use up the source's hit.
+            if (!LocatorPelletFastPath.HasFreeProjectileSlot()) return;
             // Natural pellets: the world limit and the player's extra capacity.
             // Testing Staff barriers use the staff allowance instead (below).
             bool natural = Accounts.NaturalCount < PsychicFieldRules.WorldPelletCapacity
@@ -175,6 +179,8 @@ namespace SariaMod.Netcode
                 || position.Y > Main.maxTilesY * 16f + 2048f || damage < 1
                 || damage > SariaCombatExtensions.MaximumNetworkSariaDamageScale / 4
                 || !float.IsFinite(knockback) || knockback < 0f || knockback > 1000f) return;
+            // No pellets while all 1000 projectile slots are used (the user, 2026-10-31).
+            if (!LocatorPelletFastPath.HasFreeProjectileSlot()) return;
             // Staff pellets use their own allowance, beyond the natural limit.
             count = Math.Min(count, PsychicFieldRules.StaffPelletCapacity - Accounts.StaffCount);
             for (int i = 0; i < count; i++)
