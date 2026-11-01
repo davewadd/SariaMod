@@ -30,14 +30,28 @@ namespace SariaMod.Items.Strange
         // The sharp burst in the authored cue begins at 1.578 seconds. Sound
         // starts before age increments, so tick 96 lands at 95 / 60 seconds.
         internal const float SoundBurstSeconds = 1.578f;
+        // Quieter, with a different pitch per cast (the user, 2026-11-01).
+        // FNA plays a raised pitch faster, which would bring the burst early,
+        // so a cast picks a start delay of 0 to CastSoundDelayMax ticks and the
+        // pitch that lands its burst exactly where an undelayed cue's lands.
+        // Only higher pitches for that reason: a lower one would land late. The
+        // miss cue has no burst to meet and goes either way. Both are chosen
+        // from the Psychic's identity, so Main.rand is not drawn.
+        internal const float SoundVolume = 0.6f;
+        internal const int CastSoundDelayMax = 12;
+        internal const float MissPitchRange = 0.15f;
         private static readonly SoundStyle CastSound = new(SoundPath)
         {
+            Volume = SoundVolume,
             MaxInstances = 4,
             SoundLimitBehavior = SoundLimitBehavior.IgnoreNew,
             PitchVariance = 0f
         };
-        private static readonly SoundStyle MissSound = new(MissSoundPath) { MaxInstances = 0, PitchVariance = 0f };
+        private static readonly SoundStyle MissSound = new(MissSoundPath)
+            { Volume = SoundVolume, MaxInstances = 0, PitchVariance = 0f };
         private SlotId soundSlot = SlotId.Invalid;
+        private int soundDelay = -1;
+        private float soundPitch;
         private readonly PsychicVisuals visuals = new();
         private readonly bool[] hitEnemies = new bool[Main.maxNPCs];
         private bool[] visualizedHeads;
@@ -170,8 +184,13 @@ namespace SariaMod.Items.Strange
                 emptyCast = index < 0;
                 targetType = emptyCast ? -1 : Main.npc[index].type;
                 if (Main.myPlayer == Projectile.owner) Projectile.netUpdate = true;
-                if (!Main.dedServ && AdmitSound(Projectile.Center))
-                    soundSlot = SoundEngine.PlaySound(emptyCast ? MissSound : CastSound, Projectile.Center);
+                if (!Main.dedServ && AdmitSound(Projectile.Center)) ChooseSound();
+            }
+            if (soundDelay >= 0 && age >= soundDelay)
+            {
+                soundDelay = -1;
+                soundSlot = SoundEngine.PlaySound((emptyCast ? MissSound : CastSound) with { Pitch = soundPitch },
+                    Projectile.Center);
             }
             age++;
             int targetIndex = (int)Projectile.ai[0] - 1;
@@ -248,6 +267,26 @@ namespace SariaMod.Items.Strange
                 }
             }
             visuals.Update(Projectile, age, targetSize);
+        }
+
+        private void ChooseSound()
+        {
+            uint hash = unchecked((uint)Projectile.identity * 2654435761u ^ (uint)Projectile.owner * 2246822519u);
+            hash ^= hash >> 15;
+            hash = unchecked(hash * 2246822519u);
+            hash ^= hash >> 13;
+            if (emptyCast)
+            {
+                soundDelay = 0;
+                soundPitch = ((hash >> 8) / 16777216f * 2f - 1f) * MissPitchRange;
+                return;
+            }
+            // Pitch is a power of two of the playback rate. Started d ticks
+            // late, the burst still lands at SoundBurstSeconds when the rate is
+            // T / (T - d / 60).
+            soundDelay = (int)(hash % (CastSoundDelayMax + 1));
+            float burst = SoundBurstSeconds;
+            soundPitch = MathF.Log2(burst / (burst - soundDelay / 60f));
         }
 
         internal float CastSoundVolume => emptyCast && fadeStart >= 0
