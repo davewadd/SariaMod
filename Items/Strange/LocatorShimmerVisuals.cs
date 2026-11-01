@@ -107,14 +107,14 @@ namespace SariaMod.Items.Strange
         internal void UpdateSwarm(int slot, int handle, Vector2 position, Vector2 velocity, float scale, bool culled)
         {
             if (Main.dedServ || Main.netMode == NetmodeID.Server || Main.gameMenu) return;
-            using var measurement = LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorVisualUpdate);
+            using var measurement = PsychicPelletSwarmDiagnostics.MeasureDetail(PerformanceCategory.LocatorVisualUpdate);
             effectUpdates++;
             if (lastUpdateTick == Main.GameUpdateCount) return;
             lastUpdateTick = Main.GameUpdateCount;
             age++;
 
             if (culled || Main.GameUpdateCount < nextParticleTick) return;
-            using var emission = LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorShimmerEmission);
+            using var emission = PsychicPelletSwarmDiagnostics.MeasureDetail(PerformanceCategory.LocatorShimmerEmission);
             nextParticleTick = Main.GameUpdateCount + (ulong)Main.rand.Next(4, 7);
             if (velocity.LengthSquared() < 0.01f) return;
             if (!LocatorPelletVisualBudget.AdmitSwarmShimmer(slot, handle)) return;

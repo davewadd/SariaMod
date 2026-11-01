@@ -87,19 +87,19 @@ namespace SariaMod.Items.Strange
             {
                 UpdateOrdinary(slot, handle, numUpdates, nearEmission, ref separated, ref separation);
                 if (TestingStaffPelletOptions.KeepOnScreen)
-                    using (LocatorVisualDiagnostics.Measure(PerformanceCategory.SwarmKeepOnScreen))
+                    using (PsychicPelletSwarmDiagnostics.MeasureDetail(PerformanceCategory.SwarmKeepOnScreen))
                         KeepStaffPelletOnScreen(slot);
             }
 
             // ---- Vanilla: move, hit, history, lifetime ----
             // The hit test sweeps this update's move only.
-            using (LocatorVisualDiagnostics.Measure(PerformanceCategory.SwarmMoveHit))
+            using (PsychicPelletSwarmDiagnostics.MeasureDetail(PerformanceCategory.SwarmMoveHit))
             {
                 Vector2 moveStart = positions[slot];
                 if (!extraRecalling[slot]) positions[slot] += velocities[slot];
                 if (friendly[slot] && TryHit(slot, numUpdates, moveStart, positions[slot])) return false;
             }
-            using (LocatorVisualDiagnostics.Measure(PerformanceCategory.SwarmHistory))
+            using (PsychicPelletSwarmDiagnostics.MeasureDetail(PerformanceCategory.SwarmHistory))
             {
                 PushHistory(slot, positions[slot]);
                 if (--timeLeft[slot] <= 0) { Kill(slot); return false; }
@@ -155,7 +155,7 @@ namespace SariaMod.Items.Strange
 
             triangleTimers[slot]++;
             int spawnThreshold = speed < 20f ? 8 : 5;
-            using (LocatorVisualDiagnostics.Measure(PerformanceCategory.SwarmShapes))
+            using (PsychicPelletSwarmDiagnostics.MeasureDetail(PerformanceCategory.SwarmShapes))
             {
             if (nearEmission && triangleTimers[slot] >= spawnThreshold)
             {
@@ -194,7 +194,7 @@ namespace SariaMod.Items.Strange
             if (!separated)
             {
                 separated = true;
-                using var separationTiming = LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorPelletSeparation);
+                using var separationTiming = PsychicPelletSwarmDiagnostics.MeasureDetail(PerformanceCategory.LocatorPelletSeparation);
                 separation = Separation(slot);
             }
             velocity += separation;
@@ -215,7 +215,7 @@ namespace SariaMod.Items.Strange
 
             NPC target;
             LocatorVisualDiagnostics.Count(PerformanceCounter.LocatorPelletTargetSearches);
-            using (LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorPelletTargeting))
+            using (PsychicPelletSwarmDiagnostics.MeasureDetail(PerformanceCategory.LocatorPelletTargeting))
                 target = LocatorPelletFastPath.ChaseSwarmTarget(center, slot, numUpdates, ref fastTargets[slot], 1000f);
             friendly[slot] = target != null;
             velocities[slot] = velocity;
@@ -225,7 +225,7 @@ namespace SariaMod.Items.Strange
                 // After targeting, as in the projectile (a detoured search may
                 // create or remove fields).
                 Projectile closestField;
-                using (LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorPelletFieldSearch))
+                using (PsychicPelletSwarmDiagnostics.MeasureDetail(PerformanceCategory.LocatorPelletFieldSearch))
                 {
                     closestField = LocatorPelletFastPath.KeepOrFindField(center, orbitFields[slot],
                         ModContent.ProjectileType<PsychicFieldProjectile>(), out bool searched);
