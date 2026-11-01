@@ -127,7 +127,7 @@ namespace SariaMod.Items.Strange
                     if (!pellet.SkipDrawLights)
                     using (LocatorVisualDiagnostics.Measure(PerformanceCategory.LocatorTrailLighting))
                     for (int i = 0; i < count; i += lightStride)
-                        Lighting.AddLight(samples[i], Color.DeepPink.ToVector3() * (.22f * (1f - i / (float)count)));
+                        LocatorPelletLights.Add(samples[i], Color.DeepPink.ToVector3() * (.22f * (1f - i / (float)count)));
                 }
             }
             bool previous = captureFlightHead;

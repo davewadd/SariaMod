@@ -38,7 +38,7 @@ namespace SariaMod.Items.Strange
                 DrawHeadPiece(atlas, LocatorPelletHeadAtlas.Inner, screen,
                     LocatorTrailRenderer.ApplyAlpha(Projectile, innerColor), polyRotation, pieceScale);
             }
-            if (!SkipDrawLights) Lighting.AddLight(hexCenter, hexColor.ToVector3() * 0.65f);
+            if (!SkipDrawLights) LocatorPelletLights.Add(hexCenter, hexColor.ToVector3() * 0.65f);
 
             float animationTime = (PelletLifetime - Projectile.timeLeft) * 0.01f;
             float expandProgress = animationTime % 1.5f;
@@ -65,7 +65,7 @@ namespace SariaMod.Items.Strange
                 DrawHeadPiece(atlas, LocatorPelletHeadAtlas.ExpandingInner(frame), screen,
                     LocatorTrailRenderer.ApplyAlpha(Projectile, innerExpanding), polyRotation, pieceScale);
             }
-            if (!SkipDrawLights) Lighting.AddLight(hexCenter, expandingColor.ToVector3() * expandingAlpha * 0.4f);
+            if (!SkipDrawLights) LocatorPelletLights.Add(hexCenter, expandingColor.ToVector3() * expandingAlpha * 0.4f);
             return true;
         }
 

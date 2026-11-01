@@ -60,7 +60,10 @@ namespace SariaMod.Items.Strange
         private static void AddLight(Vector2 position, Vector3 color)
         {
             // The native lighting engine owns its processing bounds, including offscreen light reach.
-            ulong key = ((ulong)(uint)(int)(position.X / 16f) << 32) | (uint)(int)(position.Y / 16f);
+            int x = (int)(position.X / 16f), y = (int)(position.Y / 16f);
+            // No light from inside a solid tile (the user, 2026-11-01); the pellets still look lit.
+            if (WorldGen.InWorld(x, y) && WorldGen.SolidTile(x, y)) return;
+            ulong key = ((ulong)(uint)x << 32) | (uint)y;
             int slot = (int)(Mix(key) & (LightCapacity - 1));
             while (lightStamps[slot] == lightStamp && lightKeys[slot] != key) slot = (slot + 1) & (LightCapacity - 1);
             if (lightStamps[slot] != lightStamp)

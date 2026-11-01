@@ -370,7 +370,7 @@ namespace SariaMod.Items.Strange
             Color innerColor = Color.Lerp(hexColor, Color.White, 0.5f) * 0.9f;
             DrawOutlinedPolygon(pts, hexColor, innerColor, lineWidth, lineWidth * .45f, trailTexture);
 
-            if (!SkipDrawLights) Lighting.AddLight(hexCenter, hexColor.ToVector3() * 0.65f);
+            if (!SkipDrawLights) LocatorPelletLights.Add(hexCenter, hexColor.ToVector3() * 0.65f);
 
             DrawExpandingHexagon(hexCenter, hexRadius, polyRotation, sides, trailTexture, lineWidth);
         }
@@ -420,7 +420,7 @@ namespace SariaMod.Items.Strange
             DrawOutlinedPolygon(expandPts, expandingColor, innerExpanding,
                 baseLineWidth * .8f, baseLineWidth * .3f, texture);
 
-            if (!SkipDrawLights) Lighting.AddLight(center, expandingColor.ToVector3() * expandingAlpha * 0.4f);
+            if (!SkipDrawLights) LocatorPelletLights.Add(center, expandingColor.ToVector3() * expandingAlpha * 0.4f);
         }
 
         private void DrawOutlinedPolygon(ReadOnlySpan<Vector2> points, Color outer, Color inner,
