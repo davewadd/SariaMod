@@ -32,7 +32,11 @@ namespace SariaMod.Items.Strange
     // later instead of being lost.
     public sealed partial class PsychicPelletSwarm
     {
-        private const int StrikeBudget = 64;
+        // 64 until 2026-10-31 evening: recording 20261031-215516 showed 64
+        // strikes costing 11.5 ms in one tick (about 0.18 ms each, inside the
+        // native hit pass). 32 halves the worst tick; a 999 volley still lands
+        // within about half a second.
+        private const int StrikeBudget = 32;
         private static int strikesThisTick;
         private static LocatorPellet hitPellet;
         private static readonly int[] npcCandidates = new int[Main.maxNPCs];

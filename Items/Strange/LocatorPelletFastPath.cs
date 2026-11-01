@@ -217,27 +217,79 @@ namespace SariaMod.Items.Strange
             return FindClosestField(center, fieldType);
         }
 
-        internal static Projectile FindClosestField(Vector2 center, int fieldType)
+        // With many barriers (recording 20261031-215516: 512 barriers, a fresh
+        // volley spent 6-9 ms here scanning all of them per pellet) the slots
+        // are also put in a grid of FieldCell cells, and the search walks rings
+        // of cells outward from the pellet. It stops once the next ring cannot
+        // hold anything closer, with FieldMoveSlack for barriers that moved
+        // since the grid was built this tick. Ties keep the lowest slot, as the
+        // ascending scan's strict test did, so the result is the same barrier.
+        private const float FieldCell = 1024f, FieldMoveSlack = 64f;
+        private const int FieldGridMinimum = 24;
+        private static readonly Dictionary<long, int> fieldHeads = new();
+        private static readonly int[] fieldNext = new int[Main.maxProjectiles];
+        private static int fieldMinX, fieldMaxX, fieldMinY, fieldMaxY;
+
+        private static void EnsureFieldSlots(int fieldType)
         {
-            if (fieldTick != Main.GameUpdateCount)
-            {
-                fieldTick = Main.GameUpdateCount;
-                fieldSlots.Clear();
-                for (int i = 0; i < Main.maxProjectiles; i++)
-                    if (Main.projectile[i].type == fieldType && Main.projectile[i].active) fieldSlots.Add(i);
-            }
-            Projectile closest = null;
-            float closestDistanceSquared = float.MaxValue;
+            if (fieldTick == Main.GameUpdateCount) return;
+            fieldTick = Main.GameUpdateCount;
+            fieldSlots.Clear();
+            fieldHeads.Clear();
+            for (int i = 0; i < Main.maxProjectiles; i++)
+                if (Main.projectile[i].type == fieldType && Main.projectile[i].active) fieldSlots.Add(i);
+            if (fieldSlots.Count < FieldGridMinimum) return;
+            fieldMinX = fieldMinY = int.MaxValue; fieldMaxX = fieldMaxY = int.MinValue;
             for (int n = 0; n < fieldSlots.Count; n++)
             {
-                Projectile field = Main.projectile[fieldSlots[n]];
-                if (field.type != fieldType || !field.active) continue;
-                float distanceSquared = Vector2.DistanceSquared(center, field.Center);
-                if (distanceSquared < closestDistanceSquared)
+                Vector2 position = Main.projectile[fieldSlots[n]].Center;
+                int x = (int)MathF.Floor(position.X / FieldCell), y = (int)MathF.Floor(position.Y / FieldCell);
+                fieldMinX = Math.Min(fieldMinX, x); fieldMaxX = Math.Max(fieldMaxX, x);
+                fieldMinY = Math.Min(fieldMinY, y); fieldMaxY = Math.Max(fieldMaxY, y);
+                long key = CellKey(x, y);
+                fieldNext[n] = fieldHeads.TryGetValue(key, out int head) ? head : -1;
+                fieldHeads[key] = n;
+            }
+        }
+
+        private static void ConsiderField(Vector2 center, int fieldType, int n, ref Projectile closest, ref float closestDistanceSquared)
+        {
+            Projectile field = Main.projectile[fieldSlots[n]];
+            if (field.type != fieldType || !field.active) return;
+            float distanceSquared = Vector2.DistanceSquared(center, field.Center);
+            if (distanceSquared < closestDistanceSquared
+                || distanceSquared == closestDistanceSquared && closest != null && field.whoAmI < closest.whoAmI)
+            {
+                closestDistanceSquared = distanceSquared;
+                closest = field;
+            }
+        }
+
+        internal static Projectile FindClosestField(Vector2 center, int fieldType)
+        {
+            EnsureFieldSlots(fieldType);
+            Projectile closest = null;
+            float closestDistanceSquared = float.MaxValue;
+            if (fieldSlots.Count < FieldGridMinimum)
+            {
+                for (int n = 0; n < fieldSlots.Count; n++) ConsiderField(center, fieldType, n, ref closest, ref closestDistanceSquared);
+                return closest;
+            }
+            int cx = (int)MathF.Floor(center.X / FieldCell), cy = (int)MathF.Floor(center.Y / FieldCell);
+            int maxRing = Math.Max(Math.Max(Math.Abs(cx - fieldMinX), Math.Abs(cx - fieldMaxX)),
+                Math.Max(Math.Abs(cy - fieldMinY), Math.Abs(cy - fieldMaxY)));
+            for (int ring = 0; ring <= maxRing; ring++)
+            {
+                for (int x = cx - ring; x <= cx + ring; x++)
+                for (int y = cy - ring; y <= cy + ring; y++)
                 {
-                    closestDistanceSquared = distanceSquared;
-                    closest = field;
+                    if (Math.Max(Math.Abs(x - cx), Math.Abs(y - cy)) != ring) continue;
+                    if (!fieldHeads.TryGetValue(CellKey(x, y), out int n)) continue;
+                    for (; n >= 0; n = fieldNext[n]) ConsiderField(center, fieldType, n, ref closest, ref closestDistanceSquared);
                 }
+                // Cells of later rings are at least ring * FieldCell away.
+                float reach = ring * FieldCell - FieldMoveSlack;
+                if (closest != null && reach > 0f && closestDistanceSquared < reach * reach) break;
             }
             return closest;
         }
@@ -588,6 +640,7 @@ namespace SariaMod.Items.Strange
             cellHeads.Clear();
             Array.Clear(inGrid, 0, inGrid.Length);
             fieldSlots.Clear();
+            fieldHeads.Clear();
             npcCells.Clear();
             Array.Clear(chaseable, 0, chaseable.Length);
             chaseCount = activePellets = 0;
