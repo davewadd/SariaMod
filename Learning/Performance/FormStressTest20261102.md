@@ -1,0 +1,93 @@
+# Form stress test, 2026-11-02
+
+David's stress test from 12:56 to 13:04, single player at 1712x900, using only the first three forms
+with a mix of their attacks. Recording `20261102-125622-283-SP-72752` in `Performance/Temporary/Logs/`
+(samples, spikes, entities, allocations). Saria was in Fire form from 12:57:26 to 12:58:53, Psychic
+from 12:58:54 to 13:00:10, and Water from 13:00:11 to the end.
+
+Analysis scripts: `Performance/Temporary/Reports/StressTestTimeline.ps1` (per form summary and the
+largest timings in each slow second). Nested timings overlap, so they are compared, never added.
+
+## Per form
+
+| Form | Seconds | Avg fps | Min fps | Seconds under 55 fps | Update ms | Draw ms | SariaTargeting ms | Tile rebuild ms | NPCs | Projectiles | Dust avg | Dust max |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Fire | 86 | 59.8 | 56.0 | 0 | 5.8 | 7.9 | 0.03 | 0.89 | 143 | 28 | 1985 | 4544 |
+| Psychic | 76 | 59.6 | 52.9 | 3 | 5.4 | 8.7 | 0.31 | 0.88 | 103 | 41 | 1602 | 3843 |
+| Water | 217 | 46.1 | 33.8 | 198 | 9.7 | 14.3 | 2.69 | 2.91 | 151 | 58 | 3811 | 5868 |
+
+Fire and Psychic held about 60 fps. Water form is where the test dipped: 198 of its 217 seconds were
+under 55 fps. GPU use stayed at 14 to 25 percent, so the dips are CPU work, not the graphics card.
+
+## What caused the dips
+
+1. **Water form shot planner (largest single cost).** `Saria.TrySelectWaterShot` runs
+   `SariaWaterShotPlanner.TryPlan`, timed as SariaTargeting: 2.69 ms per update on average in Water
+   against 0.16 ms in the other forms. The entity log has 677 Saria updates of 4 ms or more in Water,
+   averaging 21.5 ms and up to 50.5 ms (13:02:40), with 95 percent of that time in SariaTargeting. One
+   plan at 13:03:29 took 35 ms by itself. Why it is expensive:
+   - it plans again every 18 ticks, and also whenever Saria's hand moves 48 px, which is nearly every
+     tick while she follows the player;
+   - it forecasts every chaseable NPC in the world with tile collision for the whole flight horizon,
+     not only the NPCs within the 800 px it can shoot at;
+   - it allocates a position array and an object per NPC, plus lists and a hit array per candidate;
+   - it tests about 65 candidate shots against every forecast NPC on every flight tick.
+   With 150 to 200 NPCs that is tens of milliseconds per plan.
+2. **Tile target rebuilds cost three times as much in Water.** TerrainTileRebuild (vanilla
+   `Main.RenderTiles`) averaged 2.91 ms against 0.89 ms, with single frames of 9.5 to 12.2 ms
+   (13:01:19, 13:01:34, 13:03:08). The same seconds show TileHeatUpdate up to 5.4 ms,
+   FrostVisualCache 3.8 ms and HeatArtworkPersistence 2.9 ms. Frost counters are only nonzero in Water
+   (554 frost tiles, about 54,000 frost material draws and 4,100 native tints per second). The likely
+   cause is the frost and heat tile tinting that runs inside each rebuild. Not proven: the camera
+   position also differed, so the next recording should count rebuilds and time the tint hooks.
+3. **Many medium draw costs at once.** Several 34 to 37 fps seconds have no single large timing:
+   HeatTerrainDraw 2.2 to 3.4 ms, interface 1.4 to 2.0 ms, DrawParticles 1.4 to 2.5 ms, about 200 NPCs,
+   and more barrier visuals than in the other forms (PsychicTileDraw, PsychicFieldDraw and
+   PsychicReserveDraw together about 1.3 ms more; 80 reserve pellets against 33).
+4. **Dust volume.** Water averaged 3,811 active dust (peak 5,868) against about 1,800 in the other
+   forms. DustPhase plus DrawParticles cost about 0.7 ms more. The emitters are not identified yet.
+5. **Garbage every second, in every form.** 15.8 to 18.5 MB allocated per second, about two gen 0
+   collections per second. Interface drawing alone allocated 4.6 MB/s in Water. Same issue as
+   FutureFixes item 20.
+6. **One-off spikes** from the entity log: IceBurst updates up to 12.6 ms (7 times), a Psychic volley
+   hit at 12:59:00 to 12:59:05 (LocatorPellet 13.9 ms, LocatorHitVisual 12.7 ms), WaterBarrier 8.6 ms and
+   HealBarrier 9.2 ms once each, RovaBeam up to 7.1 ms. A DrawProjectiles second of 7.8 ms at 13:00:23
+   could not be traced to a projectile.
+7. **Profiler snapshot.** Building the profiler snapshot takes about 2.2 ms once per second
+   (`profiler_overhead_ms`). Small, but it is a periodic bump of its own.
+
+## Problems in the recording itself (fixed in 5fc9110)
+
+- Spike records over 256 KiB were dropped without notice. Records were 256 to 262 KiB by 12:58:53,
+  so every spike after that, including all of the Psychic and Water dips, is missing. The limit is
+  now 1 MiB.
+- Nothing named the projectile type behind a spike unless one projectile alone took 4 ms. The new
+  per type projectile costs (`performance-projectiles-*.csv`, and `frameContext.projectiles` in each
+  spike frame, with Saria's form) cover that. `Performance/ProjectileCostReport.ps1` summarizes them
+  per form.
+
+## Performance overhaul list (most important first)
+
+1. Water shot planner: forecast only NPCs that can matter, reuse buffers, plan on a steady cadence
+   instead of on hand movement, and stop testing candidates against far NPCs. Keep the chosen shots
+   the same (compare against the current planner in a harness first).
+2. Frost and heat work inside tile target rebuilds: measure first (rebuild count, tint hook time),
+   then cache or move per tile tint work out of the rebuild.
+3. Dust in Water form: find the emitters (a dust by type counter, like the projectile one) and cap
+   the largest.
+4. Barrier drawing with many barriers in view (tiles, fields, reserve pellets). Already an open area.
+5. Allocation per second (FutureFixes item 20), starting with interface drawing.
+6. One-off spikes: IceBurst update, the Psychic volley hit burst, barrier spawn.
+7. Profiler snapshot build once per second.
+
+## Test harness debts found while working
+
+- `PerformanceProfilerRuntimeHarness` stops at "PsychicTileUpdate records in its simulation/drawing
+  domain with recording off", with or without today's changes.
+- `SariaLinkCableRuntimeHarness` with `SARIA_TEST_FILTER=locator` now gets past the shimmer checks
+  (1247042) and stops at `CheckTestingStaffCount`, which belongs to the unfinished Testing Staff work.
+
+## Next recording
+
+Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and
+check that the spike log covers the whole session.
