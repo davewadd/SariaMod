@@ -42,6 +42,15 @@ internal static partial class SariaLinkCableRuntimeTests
 
     private static void CheckNewTargetAndVisualRules()
     {
+        // These pin the original planner; the DEBUG planner has its own checks
+        // (SariaWaterFastPlannerRuntimeTests.cs).
+        bool savedDebug = SetWaterDebug(false);
+        try { CheckNewTargetAndVisualRulesOriginal(); }
+        finally { SetWaterDebug(savedDebug); }
+    }
+
+    private static void CheckNewTargetAndVisualRulesOriginal()
+    {
         var frozen = new EnemyFrozen();
         typeof(ModBuff).GetProperty("Type", All).SetValue(frozen, 320);
         Register(frozen);

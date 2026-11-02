@@ -87,6 +87,20 @@ under 55 fps. GPU use stayed at 14 to 25 percent, so the dips are CPU work, not 
 - `SariaLinkCableRuntimeHarness` with `SARIA_TEST_FILTER=locator` now gets past the shimmer checks
   (1247042) and stops at `CheckTestingStaffCount`, which belongs to the unfinished Testing Staff work.
 
+## Follow-up: Water shot planner behind DEBUG (same day)
+
+With DEBUG on (`Performance/Calls/PsychicPelletFastMode.cs`, on by default):
+- `SariaWaterShotPlanner.Fast.cs` makes the same choices as the original planner (300 random
+  scenes, 0 differences with the two changes below turned off) but skips NPCs that can never
+  reach the ball, forecasts the rest only as far as needed, checks only NPCs near each candidate
+  path and allocates nothing per plan. In a 200 enemy test crowd: 6.4 ms down to 1.5 ms per plan.
+- Moving 48 px replans at most every 8 ticks instead of every tick (`Saria.WaterAim.cs`).
+- Planned balls ease into their stop point over the last 36 px; the planner flies the same motion.
+- A ball that would park just in front of a tile flies into it when it hits at least as many
+  enemies, so it bursts right away (one test case: tick 73 instead of 133).
+Checked with `SariaLinkCableRuntimeHarness`, `SARIA_TEST_FILTER=water`. Needs a recording with DEBUG
+on and off in Water form to compare SariaTargeting and fps.
+
 ## Next recording
 
 Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and

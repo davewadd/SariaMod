@@ -224,6 +224,14 @@ internal static partial class SariaLinkCableRuntimeTests
             Console.WriteLine($"PASS: {checks} Link Cable facing, control, camera and synchronization runtime assertions.");
             return;
         }
+        if (Environment.GetEnvironmentVariable("SARIA_TEST_FILTER") == "water")
+        {
+            CheckNewTargetAndVisualRules();
+            CheckWaterShotTileEdges();
+            CheckWaterFastPlanner();
+            Console.WriteLine($"PASS: {checks} water shot planner, ball arrival and tile edge assertions.");
+            return;
+        }
         if (Environment.GetEnvironmentVariable("SARIA_TEST_FILTER") == "psychic-movement")
         {
             CheckPsychicMovementWaves();
@@ -290,6 +298,7 @@ internal static partial class SariaLinkCableRuntimeTests
         CheckManualShoreGeometry();
         CheckNewTargetAndVisualRules();
         CheckWaterShotTileEdges();
+        CheckWaterFastPlanner();
         Console.WriteLine($"Fixture ready: healType={ModContent.ItemType<HealBall>()}, sariaType={ModContent.ProjectileType<Saria>()}");
         CompareNativeRunning();
         CheckVerticalMotion();

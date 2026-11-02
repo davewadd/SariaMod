@@ -8,7 +8,8 @@ namespace SariaMod.Items.Sapphire
 {
     // A bounded forecast, evaluated at attack selection and again at release.
     // It predicts the existing ball physics; it never controls the burst clock.
-    internal static class SariaWaterShotPlanner
+    // With DEBUG on, TryPlan uses the cheaper planner (SariaWaterShotPlanner.Fast.cs).
+    internal static partial class SariaWaterShotPlanner
     {
         internal readonly struct Shot
         {
@@ -38,6 +39,8 @@ namespace SariaMod.Items.Sapphire
 
         internal static bool TryPlan(Vector2 origin, Vector2 rangeOrigin, int lifetime, float scale, out Shot shot)
         {
+            if (global::SariaMod.Diagnostics.PsychicPelletFastMode.Enabled)
+                return TryPlanFast(origin, rangeOrigin, lifetime, scale, true, true, out shot);
             int flightTicks = Math.Clamp(lifetime - 2, 0, IceImbuedWaterBall.ChilledLifetimeTicks - 2);
             int burstDelay = WaterBallExpirationVisual.BurstStartTick - 1;
             int horizon = flightTicks + burstDelay;

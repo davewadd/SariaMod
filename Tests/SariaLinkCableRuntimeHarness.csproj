@@ -36,6 +36,7 @@
     <Compile Include="TestingStaffCountRuntimeTests.cs" />
     <Compile Include="SariaTargetVisualRuntimeTests.cs" />
     <Compile Include="SariaWaterTileEdgeRuntimeTests.cs" />
+    <Compile Include="SariaWaterFastPlannerRuntimeTests.cs" />
     <Compile Include="SariaLinkCablePassageRuntimeTests.cs" />
     <Compile Include="SariaFlashBarrierRuntimeTests.cs" />
     <Compile Include="SariaLinkCableEnvironmentRuntimeTests.cs" />

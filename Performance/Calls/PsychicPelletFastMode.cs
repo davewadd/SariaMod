@@ -17,8 +17,14 @@ namespace SariaMod.Diagnostics
     // Made permanent 2026-10-31 evening (the user: "make it normal, no DEBUG"):
     // the pellet swarm (single player), GPU tails, pre-drawn heads, tail sample
     // budget, separation neighbor cap, exact NPC contact gate and the single
-    // tinted dark tile. Nothing reads this switch any more; it stays as a free
-    // A/B switch for the next experiment (and the recording's DEBUG marker).
+    // tinted dark tile.
+    // Water form A/B, 2026-11-02 (Learning/Performance/FormStressTest20261102.md):
+    //  - the cheaper water shot planner (Items/Sapphire/SariaWaterShotPlanner.Fast.cs),
+    //    replanning at most every 8 ticks while Saria moves (Saria.WaterAim.cs);
+    //  - planned water balls ease into their stop point
+    //    (IceImbuedWaterBall.GetPlannedVelocity, chosen at release and synced);
+    //  - a shot that would park just in front of a tile flies into it instead
+    //    when it hits at least as many enemies.
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;
