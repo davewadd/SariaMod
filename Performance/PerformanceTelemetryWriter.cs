@@ -26,7 +26,8 @@ namespace SariaMod.Performance
             Spike,
             Hookshot,
             Entity,
-            Allocation
+            Allocation,
+            Projectiles
         }
 
         private readonly struct PendingRecord
@@ -80,7 +81,11 @@ namespace SariaMod.Performance
         private const long MaximumHookshotFileBytes = 8L * 1024L * 1024L;
         private const long MaximumEntityFileBytes = 8L * 1024L * 1024L;
         private const long MaximumAllocationFileBytes = 8L * 1024L * 1024L;
-        private const int MaximumDiagnosticRecordBytes = 256 * 1024;
+        private const long MaximumProjectileFileBytes = 8L * 1024L * 1024L;
+        // A spike record holds about 180 frames and is near 260 KB in a busy
+        // fight; a 256 KB limit dropped every spike after the first few minutes
+        // of the 2026-11-02 stress test.
+        private const int MaximumDiagnosticRecordBytes = 1024 * 1024;
         private const int MaximumRetainedDiagnosticFiles = 27;
         private const long MaximumKnownDiagnosticBytes = 128L * 1024L * 1024L;
         private static readonly TimeSpan MaximumDiagnosticAge = TimeSpan.FromDays(7);
@@ -93,6 +98,7 @@ namespace SariaMod.Performance
             "performance-entities-*.jsonl",
             "hookshot-right-click-*.csv",
             "performance-allocations-*.csv",
+            "performance-projectiles-*.csv",
             "saria-follow-trace-*.tsv"
         };
         private static readonly ConcurrentQueue<PendingRecord> PendingRecords = new ConcurrentQueue<PendingRecord>();
@@ -112,6 +118,7 @@ namespace SariaMod.Performance
         public static string HookshotLogPath { get; private set; } = string.Empty;
         public static string EntityLogPath { get; private set; } = string.Empty;
         public static string AllocationLogPath { get; private set; } = string.Empty;
+        public static string ProjectileLogPath { get; private set; } = string.Empty;
         public static string LastError { get; private set; } = string.Empty;
         public static bool IsRecording => _recording;
 
@@ -142,6 +149,7 @@ namespace SariaMod.Performance
                     HookshotLogPath = Path.Combine(directory, "hookshot-right-click-" + stem + ".csv");
                     EntityLogPath = Path.Combine(directory, "performance-entities-" + stem + ".jsonl");
                     AllocationLogPath = Path.Combine(directory, "performance-allocations-" + stem + ".csv");
+                    ProjectileLogPath = Path.Combine(directory, "performance-projectiles-" + stem + ".csv");
 
                     _header = BuildHeader();
                     _sessionMetadata = "# SariaMod performance telemetry, started "
@@ -241,6 +249,15 @@ namespace SariaMod.Performance
                 WorkAvailable.Set();
         }
 
+        // One line per telemetry second, built by PerformanceProjectileCosts.TakeSecondLine.
+        public static void EnqueueProjectiles(string line)
+        {
+            if (!_recording || string.IsNullOrEmpty(line))
+                return;
+            if (TryEnqueue(new PendingRecord(RecordKind.Projectiles, line)))
+                WorkAvailable.Set();
+        }
+
         internal static bool EnqueueEntity(SlowEntityRecord record)
         {
             if (!_recording || !TryEnqueue(new PendingRecord(record)))
@@ -282,7 +299,9 @@ namespace SariaMod.Performance
             StreamWriter hookshotWriter = null;
             StreamWriter entityWriter = null;
             StreamWriter allocationWriter = null;
+            StreamWriter projectileWriter = null;
             long allocationBytesWritten = 0L;
+            long projectileBytesWritten = 0L;
             long sessionBytesWritten = 0L;
             long spikeBytesWritten = 0L;
             long hookshotBytesWritten = 0L;
@@ -357,6 +376,22 @@ namespace SariaMod.Performance
                                 ref allocationBytesWritten,
                                 MaximumAllocationFileBytes);
                         }
+                        else if (record.Kind == RecordKind.Projectiles)
+                        {
+                            if (projectileWriter == null)
+                            {
+                                projectileWriter = OpenWriter(ProjectileLogPath, false);
+                                projectileWriter.Write(_sessionMetadata);
+                                projectileWriter.WriteLine(PerformanceProjectileCosts.SecondLineHeader);
+                                projectileWriter.Flush();
+                                projectileBytesWritten = projectileWriter.BaseStream.Position;
+                            }
+                            wroteAnything |= TryWriteLine(
+                                projectileWriter,
+                                record.Text,
+                                ref projectileBytesWritten,
+                                MaximumProjectileFileBytes);
+                        }
                         else if (record.Kind == RecordKind.Entity)
                         {
                             if (entityWriter == null)
@@ -396,6 +431,7 @@ namespace SariaMod.Performance
                         hookshotWriter?.Flush();
                         entityWriter?.Flush();
                         allocationWriter?.Flush();
+                        projectileWriter?.Flush();
                     }
 
                     if (!_stopping)
@@ -414,6 +450,7 @@ namespace SariaMod.Performance
                 hookshotWriter?.Dispose();
                 entityWriter?.Dispose();
                 allocationWriter?.Dispose();
+                projectileWriter?.Dispose();
             }
         }
 

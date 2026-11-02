@@ -69,6 +69,12 @@ namespace SariaMod.Performance
             PerformanceSlowWork entity = phase == "Drawing" ? frame.SlowestEntityDraw : frame.SlowestEntityUpdate;
             if ((phase == "Drawing" || phase == "Simulation update") && entity.Milliseconds >= 4)
                 next = "Slowest entity: " + entity.Content + " (" + Ms(entity.Milliseconds) + " ms). " + next;
+            // Many cheap projectiles of one type can cost more than any single one.
+            PerformanceProjectileCost projectiles = phase == "Drawing" ? frame.Projectiles.Draw1 : frame.Projectiles.Update1;
+            if ((phase == "Drawing" || phase == "Simulation update") && projectiles.Milliseconds >= 2)
+                next = "Costliest projectile type (Saria form: " + frame.Projectiles.SariaForm + "): " + projectiles.Content + ", "
+                    + projectiles.Count.ToString(CultureInfo.InvariantCulture) + " " + (phase == "Drawing" ? "draws" : "updates")
+                    + " for " + Ms(projectiles.Milliseconds) + " ms. " + next;
             return new PerformanceSpikeAssessment(summary, phase, evidence, next, sample.UtcTime,
                 sample.FrameMilliseconds, measured, sample.FrameMilliseconds > 0 ? measured / sample.FrameMilliseconds : 0,
                 covered, capture.CoverageNote, contributors, capture.MaximumUpdateUtc,

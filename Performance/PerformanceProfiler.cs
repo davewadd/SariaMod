@@ -1178,7 +1178,10 @@ namespace SariaMod.Performance
                 _lastTelemetryTimestamp = now;
                 PerformanceTelemetryWriter.EnqueueSample(snapshot);
                 PerformanceTelemetryWriter.EnqueueAllocations(BuildAllocationLine());
+                PerformanceTelemetryWriter.EnqueueProjectiles(PerformanceProjectileCosts.TakeSecondLine());
             }
+            else if (!PerformanceTelemetryWriter.IsRecording)
+                PerformanceProjectileCosts.ClearSecond();
         }
 
         // utc, all bytes this thread allocated since the last line, then the 15

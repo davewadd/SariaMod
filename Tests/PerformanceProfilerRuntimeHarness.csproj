@@ -11,6 +11,7 @@
     <Compile Include="LocatorPerformanceRuntimeTests.cs" />
     <Compile Include="PerformanceSlowdownRuntimeTests.cs" />
     <Compile Include="PerformanceFrameRuntimeTests.cs" />
+    <Compile Include="PerformanceProjectileCostRuntimeTests.cs" />
     <Compile Include="ThermalEnvironmentProfilerRuntimeTests.cs" />
     <Compile Include="IceFrostProducerRuntimeTests.cs" />
     <Compile Include="TileThermalInteractionRuntimeTests.cs" />

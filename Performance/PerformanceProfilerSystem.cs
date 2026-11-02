@@ -300,6 +300,7 @@ namespace SariaMod.Performance
             PerformanceProfiler.SetCounter(PerformanceCounter.ActiveDust, activeDust);
             PerformanceProfiler.SetCounter(PerformanceCounter.ActiveGore, activeGore);
             PerformanceProfiler.SetCounter(PerformanceCounter.SariaForm, sariaForm);
+            PerformanceProjectileCosts.SariaForm = sariaForm;
             PerformanceProfiler.SetCounter(PerformanceCounter.SariaChannelAttack, sariaAttack);
             PerformanceProfiler.SetCounter(PerformanceCounter.ReajActive, sariaHasReaj ? 1 : 0);
             PerformanceProfiler.SetCounter(PerformanceCounter.CorruptMindActive, corruptMind ? 1 : 0);

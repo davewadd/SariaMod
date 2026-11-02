@@ -169,6 +169,7 @@ internal static partial class PerformanceProfilerRuntimeTests
 
         CheckEntities(begin, complete);
         CheckFrameAttribution(begin, complete, frame);
+        CheckProjectileCosts();
         CheckFollowRecording(begin, complete, frame);
         CheckLocatorRecording(begin, complete, frame);
         CheckWriter(begin, complete);

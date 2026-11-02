@@ -14,7 +14,7 @@ namespace SariaMod.Performance
         long MainThreadAllocatedBytes, int Gc0, int Gc1, int Gc2,
         bool FocusedAtStart, bool FocusedAtEnd, bool FocusChanged, bool Paused, bool Menu,
         int DrawCalls, int UpdateLoopCalls, PerformanceSlowWork SlowestEntityUpdate,
-        PerformanceSlowWork SlowestEntityDraw);
+        PerformanceSlowWork SlowestEntityDraw, PerformanceProjectileFrame Projectiles);
 
     // Fixed-size, game-thread state. No retained collection grows with session
     // length. Collection counts cover the process; allocation/CPU cover this thread.
@@ -32,6 +32,7 @@ namespace SariaMod.Performance
         {
             baseline = false;
             ClearWork();
+            PerformanceProjectileCosts.Reset();
         }
 
         private static void ClearWork()
@@ -72,7 +73,9 @@ namespace SariaMod.Performance
             int identity, int owner, long start, bool failed)
         {
             if (!PerformanceProfiler.IsMeasurementCurrent(start)) return;
-            double milliseconds = (Stopwatch.GetTimestamp() - start) * (1000d / Stopwatch.Frequency);
+            long elapsed = Stopwatch.GetTimestamp() - start;
+            if (projectile) PerformanceProjectileCosts.Observe(drawing, type, elapsed);
+            double milliseconds = elapsed * (1000d / Stopwatch.Frequency);
             ref PerformanceSlowWork current = ref (drawing ? ref slowDraw : ref slowUpdate);
             if (milliseconds < PerformanceEntityDiagnostics.SlowEntityMilliseconds || milliseconds <= current.Milliseconds) return;
             current = new PerformanceSlowWork(projectile ? "projectile" : "npc",
@@ -96,7 +99,7 @@ namespace SariaMod.Performance
                 complete ? Math.Max(0, currentAllocated - allocated) : 0,
                 complete ? currentGc0 - gc0 : 0, complete ? currentGc1 - gc1 : 0, complete ? currentGc2 - gc2 : 0,
                 focusedStart, focusedEnd, focusChanged, Main.gamePaused, Main.gameMenu,
-                drawCalls, updateCalls, slowUpdate, slowDraw);
+                drawCalls, updateCalls, slowUpdate, slowDraw, PerformanceProjectileCosts.TakeFrame());
             baseline = true; baselineThread = thread;
             allocated = currentAllocated; cpu = currentCpu;
             gc0 = currentGc0; gc1 = currentGc1; gc2 = currentGc2;
