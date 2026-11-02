@@ -253,6 +253,78 @@ internal static partial class RovaCoreVisualTests
         }
     }
 
+    // A hill on the slanted path must be hit on its surface, and a meteor that
+    // starts inside rock must still arm once it falls into the open cave.
+    private static void CheckSkyFallArming(Action<EruptionClusterEmber> step, Vector2 landing)
+    {
+        float armHeight = Constant<float>(typeof(EruptionClusterEmber), "SkyFallArmHeight");
+        bool wasStoneSolid = GameMain.tileSolid[TileID.Stone];
+        GameMain.tileSolid[TileID.Stone] = true;
+        var placed = new List<Point>();
+        void Stone(int x, int y) { Tile tile = GameMain.tile[x, y]; tile.HasTile = true; tile.TileType = TileID.Stone; placed.Add(new Point(x, y)); }
+        EruptionClusterEmber Replica(EruptionClusterEmber source)
+        {
+            using var stream = new MemoryStream();
+            using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true)) source.SendExtraAI(writer);
+            stream.Position = 0; var replica = SkyMeteor();
+            using (var reader = new BinaryReader(stream)) replica.ReceiveExtraAI(reader);
+            replica.Projectile.ai[0] = landing.Y;
+            replica.Projectile.position = source.Projectile.position; replica.Projectile.velocity = source.Projectile.velocity;
+            return replica;
+        }
+        bool Solid(EruptionClusterEmber meteor)
+            => Collision.SolidCollision(meteor.Projectile.position, meteor.Projectile.width, meteor.Projectile.height);
+        try
+        {
+            // Fly the open path once, then raise a hill 10 tiles tall where the
+            // same path passes 160 px above the landing.
+            var free = SkyMeteor(); free.Projectile.Center = landing + new Vector2(-260f, -950f);
+            free.Projectile.ai[0] = landing.Y; ConfigureSkyFall(free, landing);
+            var hillMeteor = Replica(free);
+            int ticks = Field<int>(free, "returnTicks");
+            Vector2 crossing = Vector2.Zero;
+            for (int i = 0; i < ticks && crossing == Vector2.Zero; i++)
+            {
+                step(free);
+                if (free.Projectile.Center.Y >= landing.Y - 160f) crossing = free.Projectile.Center;
+            }
+            int column = (int)(crossing.X / 16f), top = (int)((landing.Y - 160f) / 16f);
+            for (int x = column - 1; x <= column + 1; x++)
+                for (int y = top; y < (int)(landing.Y / 16f) + 2; y++) Stone(x, y);
+            bool armedBeforeHill = false; float contactY = 0f;
+            for (int i = 0; i < ticks + 10 && contactY == 0f; i++)
+            {
+                step(hillMeteor);
+                if (Solid(hillMeteor)) { armedBeforeHill = hillMeteor.Projectile.tileCollide; contactY = hillMeteor.Projectile.Center.Y; }
+            }
+            Check(contactY > 0f && contactY < landing.Y - 56f && armedBeforeHill,
+                $"a hill above the old 56 px window is hit on its surface (contact {landing.Y - contactY:F0} px above the landing)");
+            foreach (Point point in placed) { Tile tile = GameMain.tile[point.X, point.Y]; tile.HasTile = false; }
+            placed.Clear();
+
+            // Rock from above the start down to 200 px over the landing, then a cave.
+            var buried = SkyMeteor(); buried.Projectile.Center = landing + new Vector2(0f, -950f);
+            buried.Projectile.ai[0] = landing.Y; ConfigureSkyFall(buried, landing);
+            int rockBottom = (int)((landing.Y - 200f) / 16f);
+            for (int x = (int)(landing.X / 16f) - 6; x <= (int)(landing.X / 16f) + 6; x++)
+                for (int y = (int)((landing.Y - 1100f) / 16f); y < rockBottom; y++) Stone(x, y);
+            int buriedTicks = Field<int>(buried, "returnTicks");
+            float armedY = 0f;
+            for (int i = 0; i < buriedTicks && armedY == 0f; i++)
+            {
+                step(buried);
+                if (buried.Projectile.tileCollide) armedY = buried.Projectile.Center.Y;
+            }
+            Check(armedY > rockBottom * 16f && armedY < landing.Y && landing.Y - armedY <= armHeight,
+                "a meteor that starts inside rock arms only once it is in the open cave above its landing");
+        }
+        finally
+        {
+            foreach (Point point in placed) { Tile tile = GameMain.tile[point.X, point.Y]; tile.HasTile = false; }
+            GameMain.tileSolid[TileID.Stone] = wasStoneSolid;
+        }
+    }
+
     private static void CheckMeteorLandingSurface()
     {
         var find = typeof(RovaBeam).GetMethod("FindMeteorLanding", All);
@@ -310,9 +382,10 @@ internal static partial class RovaCoreVisualTests
             Check(IsSky(meteor) && ticks >= 60 && ticks <= 90 && Vector2.Distance(meteor.Projectile.Center, landing) < 1f && falling,
                 "a sky-fall meteor only falls and reaches its landing at its own planned time, side " + side);
             Check(armed && armedAt > ticks / 2 && meteor.Projectile.scale > 1.8f,
-                "it uses the eruption meteor tile collision, armed only near the landing height, and grows on the way down");
+                "it uses the eruption meteor tile collision, armed only in its final fall, and grows on the way down");
             Check(Field<int>(meteor, "tailCount") == tailLength, "the fire tail keeps a short fixed history");
         }
+        CheckSkyFallArming(Step, landing);
 
         var original = SkyMeteor(); original.Projectile.Center = landing + new Vector2(-200, -900);
         original.Projectile.ai[0] = landing.Y; ConfigureSkyFall(original, landing);

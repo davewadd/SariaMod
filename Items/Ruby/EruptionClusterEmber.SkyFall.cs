@@ -23,6 +23,10 @@ namespace SariaMod.Items.Ruby
         internal const float SkyFallViewMargin = 96f;
         // Other players' screens are unknown, so assume at least a 1080p view.
         private static readonly Vector2 MinimumViewSize = new Vector2(1920f, 1080f);
+        // A falling meteor starts looking for open air this far above its
+        // landing (24 tiles), so a hill or ledge on its slanted path stops it
+        // on the surface. The eruption embers keep their short 56 px window.
+        internal const float SkyFallArmHeight = 384f;
         // A meteor that somehow misses every surface still erupts shortly after
         // its planned landing instead of sinking for the full flight time.
         private const int SkyFallOvershootTicks = 90;

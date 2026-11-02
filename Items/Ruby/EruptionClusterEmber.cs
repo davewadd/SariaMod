@@ -110,7 +110,8 @@ namespace SariaMod.Items.Ruby
             Projectile.velocity = next - center;
 
             bool descending = Projectile.velocity.Y > 0f;
-            if (!Projectile.tileCollide && descending && center.Y >= Projectile.ai[0] - 56f
+            float armHeight = skyFall ? SkyFallArmHeight : 56f;
+            if (!Projectile.tileCollide && descending && center.Y >= Projectile.ai[0] - armHeight
                 && !Collision.SolidCollision(Projectile.position, Projectile.width, Projectile.height))
             {
                 Projectile.tileCollide = true;
