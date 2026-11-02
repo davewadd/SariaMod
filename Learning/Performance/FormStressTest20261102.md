@@ -101,6 +101,37 @@ With DEBUG on (`Performance/Calls/PsychicPelletFastMode.cs`, on by default):
 Checked with `SariaLinkCableRuntimeHarness`, `SARIA_TEST_FILTER=water`. Needs a recording with DEBUG
 on and off in Water form to compare SariaTargeting and fps.
 
+## Follow-up: live Water test with DEBUG, 17:12 to 17:36
+
+Recording `20261102-171253-338-SP-67156`. Samples start at 17:17:03. The game sat paused (counters
+frozen) from 17:17:19 to 17:18:17, 17:18:53 to 17:19:44, 17:24:29 to 17:26:38, 17:31:18 to 17:32:27 and
+after 17:33:07, so the numbers below use running seconds only. Log retention deleted the spike files
+from before 17:19:45 during the session (about 16 MB of spikes per minute).
+
+- Water shot planner: fixed. Saria's own cost (update plus draw) was 13.6 ms per second with DEBUG on
+  against 26.3 with it off (only 10 seconds off). SariaTargeting is no longer among the top costs.
+- Running seconds with 150 to 200 enemies: Water 44 fps (DEBUG on), Fire 45 fps. Draw about 16 ms,
+  update about 7.5 ms per frame.
+- Largest cost now: the native foreground tile rebuild (`Main.RenderTiles`), which runs every 4th frame
+  (9,135 frames checked, always 4 apart) and took 9.4 ms each time in Water. Rebuild frames averaged
+  27.6 ms against 19.1 ms for the others. It was the largest named piece in 613 of the 685 spike
+  records after 17:19:45.
+- Cause: frost and heat on screen. In the same spot the rebuild cost 2.8 ms with neither, 5.6 ms with
+  heat only and 6.9 ms with both, rising as frost spread. Native drawing calls TileLoader.PreDraw,
+  DrawSingleTile and TileLoader.PostDraw for every tile, and each call ran
+  `IceObjectSpriteRenderer.At` (frost and heat lookups) inside its own timing scope.
+  `Tests/ThermalTileDrawRuntimeTests.cs` replays a 12,528 tile rebuild: 5.7 ms with those hooks,
+  1.6 ms with no frost or heat. The vanilla 9-piece lighting path was ruled out as the main cause:
+  `_highQualityLightingRequirement` is 30 at full quality, so most lit tiles already use it.
+- Fix behind DEBUG (c9bd26d): one lookup per tile, reused until that tile's PostDraw, and no timing
+  scope per tile. 2.6 ms in the same replay. The "Thermal tile lookups/s" counter shows three lookups
+  per tile with DEBUG off and one with it on. Not yet tested in game.
+- Next costs: HeatTerrainDraw at 2.4 to 2.9 ms every frame, and NPC drawing spikes of 25 to 32 ms (the
+  mask builds from item 6). Two 26 ms HeatTerrainFoundation frames (17:34:50, 17:35:43) came while the
+  game was paused and a build was running on the same machine, so they are not conclusive.
+- Recording issue: each spike record is about 260 KB and retention removed the start of the session.
+  Keep the active session's files, or make the records smaller.
+
 ## Next recording
 
 Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and
