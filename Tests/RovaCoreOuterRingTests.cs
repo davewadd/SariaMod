@@ -98,6 +98,10 @@ internal static partial class RovaCoreVisualTests
                     && Vector2.Dot(Field<Vector2>(p, "Velocity"), Field<Vector2>(p, "Position") - center.Projectile.Center) > 0f),
                 "the firing core sends out small heated smoke rings, and no vent smoke yet");
             var ages = ring.Select(p => Field<int>(p, "Alpha")).ToArray();
+            Check(ring.All(p => Vector2.Distance(Field<Vector2>(p, "Position"), center.Projectile.Center) >= 51.9f)
+                && ring.Length % 12 == 0 && ages.Distinct().Count() == ring.Length / 12
+                && ages.Distinct().OrderBy(a => a).Zip(ages.Distinct().OrderBy(a => a).Skip(1), (a, b) => b - a).All(d => d == 90),
+                "rings of twelve leave from the core's edge, one every half second");
             Check(ages.Distinct().Count() > 1 && ring.All(p => (int)Field<object>(p, "Kind")
                     == (int)(float)Smoke.GetMethod("GetCoolingStage", All).Invoke(null, new object[] { Field<int>(p, "Alpha") })),
                 "each ring puff tracks its own cooling color as it ages");

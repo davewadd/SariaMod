@@ -70,9 +70,11 @@ namespace SariaMod.Items.Ruby
         internal const int MaximumCoreSmokePuffs = 30;
         internal const int CoreSmokeIntervalTicks = 4;
         internal const int MaximumCoreRingPuffs = 48;
-        internal const int CoreRingIntervalTicks = 12;
-        internal const int CoreRingPuffCount = 6;
-        private const float CoreRingStartRadius = 10f;
+        // One ring every half second, born at the core's edge (the outer layer
+        // is 132 px wide) so the smoke circles the core instead of covering it.
+        internal const int CoreRingIntervalTicks = 30;
+        internal const int CoreRingPuffCount = 12;
+        private const float CoreRingStartRadius = 52f;
         private const float CoreRingSpeed = 2f;
         private const float CoreRingPuffScale = 0.32f;
         // The cooling smoke thins to this share of the firing smoke.
