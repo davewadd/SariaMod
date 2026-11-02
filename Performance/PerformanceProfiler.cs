@@ -345,6 +345,7 @@ namespace SariaMod.Performance
             "Thermal coating cap skips/s",
             "Thermal heat coating rollovers/s",
             "Thermal frost coating rollovers/s",
+            "Thermal tile lookups/s",
             "Sarias following",
             "Follow trail dots",
             "Follow path nodes",
@@ -1375,6 +1376,7 @@ namespace SariaMod.Performance
                 || counter == PerformanceCounter.ThermalCoatingCapSkips
                 || counter == PerformanceCounter.ThermalHeatCoatingRollovers
                 || counter == PerformanceCounter.ThermalFrostCoatingRollovers
+                || counter == PerformanceCounter.ThermalTileLookups
                 || counter == PerformanceCounter.SariaPathSearches
                 || counter == PerformanceCounter.SariaPathFailures
                 || counter == PerformanceCounter.SariaPathExpandedNodes

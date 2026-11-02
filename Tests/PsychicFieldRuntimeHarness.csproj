@@ -9,6 +9,7 @@
     <Compile Include="PsychicFieldClusterRuntimeTests.cs" />
     <Compile Include="PsychicFieldGapRuntimeTests.cs" />
     <Compile Include="PsychicFieldTileRuntimeTests.cs" />
+    <Compile Include="ThermalTileDrawRuntimeTests.cs" />
     <Compile Include="PsychicFieldEnemyRuntimeTests.cs" />
     <Compile Include="PsychicFieldEnemyVisualTests.cs" />
     <Compile Include="PsychicPelletRuntimeTests.cs" />

@@ -107,7 +107,18 @@ namespace SariaMod.TileGlow
         public override void DrawEffects(int i, int j, int type, SpriteBatch spriteBatch, ref TileDrawInfo drawData)
         {
             if (!TileGlowManager.HasRetainedTileVisuals && !PsychicFieldTileVisuals.HasRetainedVisuals) return;
+            // DEBUG: no timing scope per tile (see IceObjectSpriteRenderer.At).
+            if (PsychicPelletFastMode.Enabled)
+            {
+                ApplyTint(i, j, ref drawData);
+                return;
+            }
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.FrostNativeLighting);
+            ApplyTint(i, j, ref drawData);
+        }
+
+        private static void ApplyTint(int i, int j, ref TileDrawInfo drawData)
+        {
             float psychic = PsychicFieldTileVisuals.StrengthAt(i, j);
             if (TileGlowManager.HasRetainedTileVisuals && TileGlowManager.TryGetDrawSample(i, j, out Vector4 visual, out float crest))
             {

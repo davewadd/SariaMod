@@ -25,6 +25,8 @@ namespace SariaMod.Diagnostics
     //    (IceImbuedWaterBall.GetPlannedVelocity, chosen at release and synced);
     //  - a shot that would park just in front of a tile flies into it instead
     //    when it hits at least as many enemies.
+    // Tile redraw with frost or heat, 2026-11-02: one thermal lookup per tile
+    // instead of three (Tiles/TileGlow/IceObjectSpriteRenderer.cs, At).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

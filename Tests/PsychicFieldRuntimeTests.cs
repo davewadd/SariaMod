@@ -130,6 +130,12 @@ internal static partial class PsychicFieldRuntimeTests
         for (int i = 0; i < buffs.Length; i++) { Set(buffs[i], "Type", 100 + i); Register(buffs[i]); GameMain.debuff[100 + i] = true; }
         var hook = typeof(BuffLoader).GetField("HookReApplyNPC", All);
         hook.SetValue(null, Array.CreateInstance(hook.FieldType.GetElementType(), 0));
+        if (Environment.GetEnvironmentVariable("SARIA_THERMAL_TILE_ONLY") == "1")
+        {
+            Reset(); TileVisualRules(); ThermalTileDrawRules();
+            Console.WriteLine($"Thermal tile drawing: {checks} checks passed.");
+            return;
+        }
         if (Environment.GetEnvironmentVariable("SARIA_FIELD_SEARCH_ONLY") == "1")
         {
             FieldSearchRules();
@@ -146,7 +152,7 @@ internal static partial class PsychicFieldRuntimeTests
         }
         NativeContract(); FingerprintRules(); LinkingAndDrift(); ClusterRules(); EnemyMarks(); FieldAuthority(); PelletRules(); ReserveHeadRules();
         CrossingRules(); OldPsychicRules(); FieldLifecycleRules(); StaffFieldRules(); StaffSceneRules();
-        GapRules(); TileVisualRules(); EnemyLoadRules(); EnemyBuffSlotRules(); ImpactBudgetRules();
+        GapRules(); TileVisualRules(); ThermalTileDrawRules(); EnemyLoadRules(); EnemyBuffSlotRules(); ImpactBudgetRules();
         if (Environment.GetEnvironmentVariable("SARIA_FIELD_VISUAL_TEST") == "1") ReserveVisualRules();
         Console.WriteLine($"Psychic field runtime: {checks} checks passed.");
     }

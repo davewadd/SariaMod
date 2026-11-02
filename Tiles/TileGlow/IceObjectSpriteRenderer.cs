@@ -168,11 +168,38 @@ namespace SariaMod.TileGlow
             hooks.Add((target, handler));
         }
 
+        // DEBUG (2026-11-02): native tile drawing asks for the same tile three
+        // times in a row (TileLoader.PreDraw, DrawSingleTile, TileLoader.PostDraw).
+        // The thermal maps only change during updates, so PreDraw's answer is
+        // reused until that tile's PostDraw. A timing scope per tile cost about
+        // as much as the lookup, so DEBUG counts lookups instead of timing them.
+        private static int reusedX = int.MinValue, reusedY;
+        private static uint reusedTick;
+        private static float reusedOpacity, reusedHeatOpacity;
+
         private static Context At(SpriteBatch batch, int x, int y)
         {
             if (!TileGlowManager.HasRetainedTileVisuals && !TileHeatManager.HasRetainedArtwork)
                 return new Context { Batch = batch };
+            if (global::SariaMod.Diagnostics.PsychicPelletFastMode.Enabled)
+                return ReusedAt(batch, x, y);
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating);
+            return Lookup(batch, x, y);
+        }
+
+        private static Context ReusedAt(SpriteBatch batch, int x, int y)
+        {
+            if (x == reusedX && y == reusedY && Main.GameUpdateCount == reusedTick)
+                return new Context { Batch = batch, Opacity = reusedOpacity, HeatOpacity = reusedHeatOpacity };
+            Context fresh = Lookup(batch, x, y);
+            reusedX = x; reusedY = y; reusedTick = Main.GameUpdateCount;
+            reusedOpacity = fresh.Opacity; reusedHeatOpacity = fresh.HeatOpacity;
+            return fresh;
+        }
+
+        private static Context Lookup(SpriteBatch batch, int x, int y)
+        {
+            PerformanceProfiler.IncrementCounter(PerformanceCounter.ThermalTileLookups);
             TileGlowManager.TryGetObjectFrost(x, y, out float opacity);
             TileHeatManager.TryGetObjectHeat(x, y, out float heatOpacity);
             if (opacity > 0f || heatOpacity > 0f)
@@ -182,6 +209,8 @@ namespace SariaMod.TileGlow
             }
             return new Context { Batch = batch, Opacity = opacity, HeatOpacity = heatOpacity };
         }
+
+        private static void ForgetReusedTile() => reusedX = int.MinValue;
 
         private static void Single(SingleDelegate orig, TileDrawing self, TileDrawInfo data, bool solid, int waterStyle,
             Vector2 screenPosition, Vector2 screenOffset, int x, int y)
@@ -204,6 +233,7 @@ namespace SariaMod.TileGlow
         {
             Context previous = context;
             context = At(batch, x, y);
+            ForgetReusedTile();
             try { orig(x, y, type, batch); }
             finally { context = previous; }
         }

@@ -289,6 +289,7 @@ namespace SariaMod.Performance
         ThermalCoatingCapSkips,
         ThermalHeatCoatingRollovers,
         ThermalFrostCoatingRollovers,
+        ThermalTileLookups,
         SariaFollowing,
         SariaFollowTrailDots,
         SariaFollowPathNodes,
