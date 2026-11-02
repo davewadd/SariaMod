@@ -37,6 +37,8 @@ namespace SariaMod.Items.Ruby
             public EruptionSmokeKind Kind;
             public bool Active;
             public bool UsesGlobalBudget;
+            // Cools from Yellow through YellowOrange and Red to Smoke over its life.
+            public bool Cooling;
         }
 
         private readonly List<SmokePuff> smokePuffs;
@@ -51,6 +53,13 @@ namespace SariaMod.Items.Ruby
         }
 
         public void Spawn(Vector2 position, Vector2 velocity, EruptionSmokeKind kind)
+            => SpawnPuff(position, velocity, kind, 0.5f, false);
+
+        // A heated puff starts yellow and cools to plain smoke as it fades.
+        public void SpawnCooling(Vector2 position, Vector2 velocity, float scale)
+            => SpawnPuff(position, velocity, EruptionSmokeKind.Yellow, scale, true);
+
+        private void SpawnPuff(Vector2 position, Vector2 velocity, EruptionSmokeKind kind, float scale, bool cooling)
         {
             if (Main.dedServ)
             {
@@ -70,11 +79,12 @@ namespace SariaMod.Items.Ruby
             {
                 Position = position,
                 Velocity = velocity,
-                Scale = 0.5f,
+                Scale = scale,
                 Alpha = 0,
                 Kind = kind,
                 Active = true,
-                UsesGlobalBudget = !Independent
+                UsesGlobalBudget = !Independent,
+                Cooling = cooling
             };
             smokePuffs.Add(smokePuff);
             if (smokePuff.UsesGlobalBudget)
@@ -183,6 +193,9 @@ namespace SariaMod.Items.Ruby
                     continue;
                 }
 
+                if (smokePuff.Cooling)
+                    smokePuff.Kind = (EruptionSmokeKind)(int)GetCoolingStage(smokePuff.Alpha);
+
                 if (IsNearScreen(smokePuff))
                 {
                     AddLight(smokePuff);
@@ -191,6 +204,21 @@ namespace SariaMod.Items.Ruby
 
             RemoveInactiveGlobalQueueHead();
         }
+
+        // 0 (Yellow) to 3 (Smoke); a cooling puff is plain smoke by three
+        // quarters of its life, so the gray tail stays visible before it fades.
+        internal static float GetCoolingStage(int alpha)
+            => MathHelper.Clamp(alpha / (255f * CoolingSmokeLifeShare) * 3f, 0f, 3f);
+
+        private const float CoolingSmokeLifeShare = 0.75f;
+
+        private static Texture2D GetTexture(EruptionSmokeKind kind) => kind switch
+        {
+            EruptionSmokeKind.Yellow => yellowTexture,
+            EruptionSmokeKind.YellowOrange => yellowOrangeTexture,
+            EruptionSmokeKind.Red => redTexture,
+            _ => smokeTexture
+        };
 
         public void Draw()
         {
@@ -208,14 +236,6 @@ namespace SariaMod.Items.Ruby
                     continue;
                 }
 
-                Texture2D texture = smokePuff.Kind switch
-                {
-                    EruptionSmokeKind.Yellow => yellowTexture,
-                    EruptionSmokeKind.YellowOrange => yellowOrangeTexture,
-                    EruptionSmokeKind.Red => redTexture,
-                    _ => smokeTexture
-                };
-
                 Vector2 drawPosition = smokePuff.Position - Main.screenPosition;
                 float drawRadius = System.Math.Max(SmokeSourceRectangle.Width, SmokeSourceRectangle.Height)
                     * smokePuff.Scale
@@ -229,17 +249,38 @@ namespace SariaMod.Items.Ruby
                 }
 
                 float opacity = MathHelper.Clamp(1f - smokePuff.Alpha / 255f, 0f, 1f);
-                Main.spriteBatch.Draw(
-                    texture,
-                    drawPosition,
-                    SmokeSourceRectangle,
-                    Color.White * opacity,
-                    0f,
-                    SmokeSourceRectangle.Size() * 0.5f,
-                    smokePuff.Scale,
-                    SpriteEffects.None,
-                    0f);
+                if (!smokePuff.Cooling)
+                {
+                    DrawPuff(GetTexture(smokePuff.Kind), drawPosition, smokePuff.Scale, opacity);
+                    continue;
+                }
+
+                // Blend the current color into the next one. The lower copy is
+                // thinned so the two stacked copies keep the puff's own opacity.
+                float stage = GetCoolingStage(smokePuff.Alpha);
+                int index = System.Math.Min(3, (int)stage);
+                float blend = index >= 3 ? 0f : stage - index;
+                float lowerOpacity = blend <= 0f ? opacity
+                    : opacity * (1f - blend) / System.Math.Max(0.001f, 1f - opacity * blend);
+                DrawPuff(GetTexture((EruptionSmokeKind)index), drawPosition, smokePuff.Scale, lowerOpacity);
+                if (blend > 0f)
+                    DrawPuff(GetTexture((EruptionSmokeKind)(index + 1)), drawPosition, smokePuff.Scale, opacity * blend);
             }
+        }
+
+        private static void DrawPuff(Texture2D texture, Vector2 drawPosition, float scale, float opacity)
+        {
+            if (opacity <= 0f) return;
+            Main.spriteBatch.Draw(
+                texture,
+                drawPosition,
+                SmokeSourceRectangle,
+                Color.White * opacity,
+                0f,
+                SmokeSourceRectangle.Size() * 0.5f,
+                scale,
+                SpriteEffects.None,
+                0f);
         }
 
         public void Clear()

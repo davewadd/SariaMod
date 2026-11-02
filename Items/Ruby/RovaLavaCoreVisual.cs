@@ -52,7 +52,14 @@ namespace SariaMod.Items.Ruby
             public float Activity;
             public readonly RovaCoreRibbonMotion Ribbons = new RovaCoreRibbonMotion();
             public readonly RovaCoreHeatVisual Heat = new RovaCoreHeatVisual();
-            // Its own small budget, so core smoke never evicts explosion smoke.
+            // Their own small budgets, so core smoke never evicts explosion smoke.
+            // The heated ring stays behind the core layers while the beam fires.
+            public readonly EruptionSmokeVisuals RingSmoke = new EruptionSmokeVisuals(MaximumCoreRingPuffs)
+            {
+                Independent = true,
+                FadeStep = 3
+            };
+            // The cooling vent smoke draws over the whole core after the beam ends.
             public readonly EruptionSmokeVisuals Smoke = new EruptionSmokeVisuals(MaximumCoreSmokePuffs)
             {
                 Independent = true,
@@ -62,6 +69,12 @@ namespace SariaMod.Items.Ruby
 
         internal const int MaximumCoreSmokePuffs = 30;
         internal const int CoreSmokeIntervalTicks = 4;
+        internal const int MaximumCoreRingPuffs = 48;
+        internal const int CoreRingIntervalTicks = 12;
+        internal const int CoreRingPuffCount = 6;
+        private const float CoreRingStartRadius = 10f;
+        private const float CoreRingSpeed = 2f;
+        private const float CoreRingPuffScale = 0.32f;
         // The cooling smoke thins to this share of the firing smoke.
         private const float CoolingSmokeFloor = 0.4f;
         private const int CoolingSmokeFadeTicks = 360;
@@ -71,15 +84,40 @@ namespace SariaMod.Items.Ruby
         {
             if (rova == null || rova.CoreVisualCharging) return 0f;
             if (!rova.CoreVisualResting) return 1f;
+            return GetVentActivity(rova);
+        }
+
+        // The center vent smoke starts when the beam finishes and thins through the cooldown.
+        private static float GetVentActivity(RovaCenter rova)
+        {
+            if (rova == null || !rova.CoreVisualResting) return 0f;
             return MathHelper.Lerp(1f, CoolingSmokeFloor,
                 MathHelper.Clamp(rova.CoreVisualCooldownTicks / (float)CoolingSmokeFadeTicks, 0f, 1f));
         }
 
-        private static void UpdateCoreSmoke(LavaCoreState state, Vector2 center)
+        private static bool IsFiring(RovaCenter rova)
+            => rova != null && !rova.CoreVisualCharging && !rova.CoreVisualResting;
+
+        private static void UpdateCoreSmoke(LavaCoreState state, RovaCenter rova, Vector2 center)
         {
+            state.RingSmoke.Update();
             state.Smoke.Update();
-            if (state.Activity <= 0.01f || state.Age % CoreSmokeIntervalTicks != 0
-                || Main.rand.NextFloat() > state.Activity) return;
+            if (IsFiring(rova) && state.Age % CoreRingIntervalTicks == 0)
+            {
+                // Each ring turns by the golden angle so its puffs fill the gaps of the last one.
+                float phase = state.Age / CoreRingIntervalTicks * EruptionSmokeVisuals.GoldenAngle;
+                for (int i = 0; i < CoreRingPuffCount; i++)
+                {
+                    Vector2 direction = (phase + i * MathHelper.TwoPi / CoreRingPuffCount
+                        + Main.rand.NextFloat(-0.12f, 0.12f)).ToRotationVector2();
+                    state.RingSmoke.SpawnCooling(center + direction * CoreRingStartRadius,
+                        direction * (CoreRingSpeed * Main.rand.NextFloat(0.9f, 1.1f)), CoreRingPuffScale);
+                }
+            }
+
+            float vent = GetVentActivity(rova);
+            if (vent <= 0.01f || state.Age % CoreSmokeIntervalTicks != 0
+                || Main.rand.NextFloat() > vent) return;
             Vector2 position = center + new Vector2(Main.rand.NextFloat(-16f, 16f), Main.rand.NextFloat(-10f, 6f));
             Vector2 velocity = new Vector2(Main.rand.NextFloat(-0.35f, 0.35f), -Main.rand.NextFloat(1.4f, 2.4f));
             state.Smoke.Spawn(position, velocity, Main.rand.NextBool(4) ? EruptionSmokeKind.Red : EruptionSmokeKind.Smoke);
@@ -104,7 +142,7 @@ namespace SariaMod.Items.Ruby
             float targetActivity = GetTargetActivity(rova);
             state.Activity += MathHelper.Clamp(targetActivity - state.Activity, -1f / 30f, 1f / 30f);
             state.RingBoost += (RovaCoreLayerAnimation.ActiveOuterRingClockRate - 1f) * state.Activity;
-            UpdateCoreSmoke(state, projectile.Center);
+            UpdateCoreSmoke(state, rova, projectile.Center);
 
             if (projectile.ModProjectile is RovaCenter center
                 && center.CoreVisualCharging
@@ -155,6 +193,8 @@ namespace SariaMod.Items.Ruby
                 ?? (rova?.CoreVisualResting == true ? RovaBeam.BeamFadeOutTicks + rova.CoreVisualCooldownTicks : 0);
             if (continuingFade)
                 ringFadeTicks = Math.Max(ringFadeTicks, state.Age - state.BeamFadeStartAge);
+            // Smoke lives in world space; the sentry preview draws the core elsewhere.
+            bool drawSmoke = Vector2.DistanceSquared(center, projectile.Center - Main.screenPosition) < 1f;
 
             foreach (int layer in DrawOrder)
             {
@@ -162,9 +202,8 @@ namespace SariaMod.Items.Ruby
                 {
                     var heatPose = RovaCoreLayerAnimation.GetPose(1, state.Age, chargeTimer, charging, initialFormation);
                     state.Heat.Draw(projectile.Center, center, heatPose.Scale, heatPose.Opacity, state.Age);
-                    // Smoke lives in world space; the sentry preview draws the core elsewhere.
-                    if (Vector2.DistanceSquared(center, projectile.Center - Main.screenPosition) < 1f)
-                        state.Smoke.Draw();
+                    if (drawSmoke)
+                        state.RingSmoke.Draw();
                 }
                 // The wide beam and traveling impacts stay behind layer 4, including during its fade.
                 if (layer == 3)
@@ -213,6 +252,10 @@ namespace SariaMod.Items.Ruby
                 RovaCoreFlameFlicker.Draw(Main.spriteBatch, texture, center, pose, layer,
                     projectile.identity, state.Age);
             }
+
+            // The cooling vent smoke rises over every core layer.
+            if (drawSmoke)
+                state.Smoke.Draw();
         }
 
         public static void Remove(int projectileIndex)

@@ -79,29 +79,43 @@ internal static partial class RovaCoreVisualTests
         var center = Center(7); center.Projectile.whoAmI = 5; GameMain.projectile[5] = center.Projectile;
         center.Projectile.Center = new Vector2(900);
         var states = (IDictionary)Visual.GetField("States", All).GetValue(null);
-        IList Puffs() => (IList)Field<object>(Field<object>(states[5], "Smoke"), "smokePuffs");
+        Type Smoke = Visual.Assembly.GetType("SariaMod.Items.Ruby.EruptionSmokeVisuals", true);
+        IList Puffs(string name = "Smoke") => (IList)Field<object>(Field<object>(states[5], name), "smokePuffs");
         try
         {
             for (int i = 0; i < 90; i++) Update(center.Projectile);
-            Check(Field<float>(states[5], "Activity") == 0f && Field<float>(states[5], "RingBoost") == 0f && Puffs().Count == 0,
+            Check(Field<float>(states[5], "Activity") == 0f && Field<float>(states[5], "RingBoost") == 0f
+                && Puffs().Count == 0 && Puffs("RingSmoke").Count == 0,
                 "a charging core keeps its resting ring timing and puts out no smoke");
             Set(center, "BeamFired", true); Set(center, "BeamCooldownTimer", 0);
             for (int i = 0; i < 90; i++) Update(center.Projectile);
             float boost = Field<float>(states[5], "RingBoost");
             Check(Math.Abs(Field<float>(states[5], "Activity") - 1f) < 0.0001f && boost > 70f && boost < 90f,
                 "a firing core eases in, then runs its back ring at twice the resting rate");
-            int puffs = Puffs().Count;
-            var rising = Puffs().Cast<object>().Select(p => Field<Vector2>(p, "Velocity")).ToArray();
-            Check(puffs > 8 && puffs <= 30 && rising.All(v => v.Y < 0f && Math.Abs(v.X) <= 0.35f && Math.Abs(v.X) < -v.Y),
-                "smoke rises out of the firing core within its own small budget");
+            var ring = Puffs("RingSmoke").Cast<object>().ToArray();
+            Check(ring.Length > 12 && ring.Length <= 48 && Puffs().Count == 0
+                && ring.All(p => Field<bool>(p, "Cooling")
+                    && Vector2.Dot(Field<Vector2>(p, "Velocity"), Field<Vector2>(p, "Position") - center.Projectile.Center) > 0f),
+                "the firing core sends out small heated smoke rings, and no vent smoke yet");
+            var ages = ring.Select(p => Field<int>(p, "Alpha")).ToArray();
+            Check(ages.Distinct().Count() > 1 && ring.All(p => (int)Field<object>(p, "Kind")
+                    == (int)(float)Smoke.GetMethod("GetCoolingStage", All).Invoke(null, new object[] { Field<int>(p, "Alpha") })),
+                "each ring puff tracks its own cooling color as it ages");
+            float Stage(int alpha) => (float)Smoke.GetMethod("GetCoolingStage", All).Invoke(null, new object[] { alpha });
+            Check(Stage(0) == 0f && Math.Abs(Stage(64) - 1f) < 0.01f && Math.Abs(Stage(128) - 2f) < 0.01f
+                && Stage(192) == 3f && Stage(255) == 3f,
+                "ring smoke cools from yellow through yellow orange and red to smoke by three quarters of its life");
             Set(center, "BeamCooldownTimer", 400);
+            int ringAtRest = Puffs("RingSmoke").Count;
             for (int i = 0; i < 60; i++) Update(center.Projectile);
             float cooling = Field<float>(states[5], "Activity");
-            Check(Math.Abs(cooling - 0.4f) < 0.0001f && Puffs().Count > 0,
-                "the cooling core keeps putting out a thinner stream of smoke and ring copies");
+            var vent = Puffs().Cast<object>().Select(p => Field<Vector2>(p, "Velocity")).ToArray();
+            Check(Math.Abs(cooling - 0.4f) < 0.0001f && vent.Length > 0 && Puffs("RingSmoke").Count < ringAtRest
+                && vent.All(v => v.Y < 0f && Math.Abs(v.X) <= 0.35f && Math.Abs(v.X) < -v.Y),
+                "after firing, the ring stops and a thinner vent smoke rises out of the center");
             Set(center, "BeamFired", false);
             for (int i = 0; i < 200; i++) Update(center.Projectile);
-            Check(Field<float>(states[5], "Activity") == 0f && Puffs().Count == 0,
+            Check(Field<float>(states[5], "Activity") == 0f && Puffs().Count == 0 && Puffs("RingSmoke").Count == 0,
                 "the next charge settles back to the resting core and its smoke fades away");
         }
         finally { Visual.GetMethod("Remove", All).Invoke(null, new object[] { 5 }); center.Projectile.active = false; }
