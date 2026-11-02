@@ -298,6 +298,14 @@ namespace SariaMod.Items.Strange
             if (saria == null || !Main.player[Projectile.owner].active || Main.player[Projectile.owner].dead)
             { if (Authority) Projectile.Kill(); return; }
             Projectile.timeLeft = 2;
+            // Only Saria's Psychic form uses her attack pellets. In any other
+            // form the waiting pellets fade out where they wait and the group
+            // closes (the user, 2026-11-02); a later Psychic makes a new one.
+            if (saria.Transform != 0)
+            {
+                if (Authority) { RecallWaiting(); Projectile.Kill(); }
+                return;
+            }
             SariaCursorNetworking.PublishLocalCursor(Projectile);
             RefreshControlMode();
             PlayVolleySound(saria);

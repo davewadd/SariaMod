@@ -890,6 +890,32 @@ internal static partial class SariaLinkCableRuntimeTests
                 Check(fairy.StoredPower == 3, "idle LinkCable completes absorption into StoredPower");
             }
 
+            {
+                foreach (Projectile p in GameMain.projectile) if (p != saria.Projectile) p.active = false;
+                fairy.LinkCable = false; fairy.HealBallRightHoldActive = false; fairy.StoredPower = 0;
+                fairy.Player.inventory[0].type = ModContent.ItemType<HealBall>();
+                enemy.active = true; source.Center = saria.Projectile.Center;
+                var formGroup = (PsychicPelletGroup)Call(saria, "GetOrCreatePsychicGroup", source.Center);
+                Call(formGroup, "AddBatch", source, 3, new Vector2(40, 60));
+                for (int i = 0; i < 60; i++) formGroup.AI();
+                var formPellets = GameMain.projectile.Where(p => p.active && p.ModProjectile is LocatorPellet).ToArray();
+                Check(Get<int>(formGroup, "count") == 3 && formGroup.Projectile.active,
+                    "attack pellets wait in the group while Saria is in her Psychic form");
+                int savedForm = saria.Transform;
+                try
+                {
+                    saria.Transform = 2;
+                    formGroup.AI();
+                    Check(!formGroup.Projectile.active && Get<int>(formGroup, "count") == 0
+                        && formPellets.All(p => Get<byte>(p.ModProjectile, "psychicPhase") == 3),
+                        "in another form the waiting attack pellets leave and their group closes");
+                    for (int i = 0; i < 100; i++) foreach (Projectile p in formPellets) if (p.active) { p.numUpdates = 0; p.ModProjectile.AI(); }
+                    Check(formPellets.All(p => !p.active) && fairy.StoredPower == 3,
+                        "the attack pellets fade out and return as stored power for her next Psychic form");
+                }
+                finally { saria.Transform = savedForm; }
+            }
+
             foreach (int reserve in new[] { 0, 2, 8, 15, 50, 73, int.MaxValue })
             {
                 foreach (Projectile p in GameMain.projectile) if (p != saria.Projectile) p.active = false;
