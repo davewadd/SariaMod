@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -341,6 +342,9 @@ namespace SariaMod.Dusts
             return dust;
         }
 
+        // Kept as a real call: the locator harnesses detour this method, and a
+        // one-line forwarder would otherwise be inlined past the detour.
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static bool TrySpawnLoose(Vector2 center, Vector2 velocity, float scale, float brightness)
             => SpawnLoose(center, velocity, scale, brightness, false);
 

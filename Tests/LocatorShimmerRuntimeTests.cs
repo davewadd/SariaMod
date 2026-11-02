@@ -115,7 +115,7 @@ internal static partial class SariaLinkCableRuntimeTests
                 var projectile = new Projectile { active = true, scale = scale, oldPos = new Vector2[100] };
                 typeof(ModProjectile).GetProperty("Entity", All).SetValue(variant, projectile);
                 object visuals = variant.GetType().GetField("shimmerVisuals", All).GetValue(variant);
-                var rings = (Array)visualType.GetField("rings", All).GetValue(visuals);
+                Array rings = null;
                 var allDust = new List<Dust>();
                 float priorRadius = 0f;
                 for (int tick = 0; tick < 216; tick++)
@@ -124,6 +124,8 @@ internal static partial class SariaLinkCableRuntimeTests
                     projectile.Center = new Vector2(500 + tick * 2, 500 + MathF.Sin(tick * 0.1f) * 80f);
                     visualType.GetField("age", All).SetValue(visuals, tick + 1);
                     updateRings.Invoke(visuals, new object[] { projectile });
+                    // The rings are made on their first update.
+                    rings ??= (Array)visualType.GetField("rings", All).GetValue(visuals);
                     visualType.GetMethod("DrawVisuals", All).Invoke(visuals, new object[] { projectile, null, null });
                     Near(coreRotation, -tick * MathHelper.TwoPi / 128f, "center keeps its direction with 25 percent slower spin");
                     for (int layer = 0; layer < 2; layer++)
