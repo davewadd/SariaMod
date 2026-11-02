@@ -48,6 +48,8 @@ namespace SariaMod.Items.Ruby
             descentRetimed = false;
             hasPreviousCenter = false;
             skyFall = false;
+            skyFallFadeChecked = false;
+            skyFallFadeStartAge = -1;
             tailCount = 0;
             Projectile.width = Projectile.height = 14;
             Projectile.friendly = true;
@@ -142,6 +144,7 @@ namespace SariaMod.Items.Ruby
                 else return;
             }
             UpdateFlight();
+            UpdateSkyFallFade();
             if (Main.myPlayer == Projectile.owner && (TouchesEnemy() || age >= MaximumFlightTicks || SkyFallOverdue
                 || Projectile.Center.Y + Projectile.velocity.Y >= Main.maxTilesY * 16f - 32f))
             {
@@ -156,8 +159,9 @@ namespace SariaMod.Items.Ruby
                 return;
             }
             if (Main.dedServ) return;
-            Lighting.AddLight(Projectile.Center, new Color(255, 100, 20).ToVector3() * Projectile.scale);
-            if (age % 4 == 0)
+            Lighting.AddLight(Projectile.Center, new Color(255, 100, 20).ToVector3() * (Projectile.scale * Projectile.Opacity));
+            // A fading-in meteor leaves no dust trail until it is fully visible.
+            if (age % 4 == 0 && Projectile.Opacity >= 1f)
             {
                 Dust dust = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<FlameDust2>(),
                     -Projectile.velocity * 0.12f, Scale: Projectile.scale * 0.7f);
@@ -219,7 +223,7 @@ namespace SariaMod.Items.Ruby
             descentRetimed = reader.ReadBoolean();
             skyFall = reader.ReadBoolean();
             returnTicks = skyFall
-                ? Math.Clamp(receivedReturnTicks, SkyFallMinimumTicks, SkyFallMaximumTicks)
+                ? Math.Clamp(receivedReturnTicks, SkyFallMinimumTicks, SkyFallLongestTicks)
                 : Math.Clamp(receivedReturnTicks, 135, 237);
             hasPreviousCenter = false;
         }
@@ -236,6 +240,6 @@ namespace SariaMod.Items.Ruby
             return false;
         }
 
-        public override Color? GetAlpha(Color lightColor) => new Color(255, 255, 255, 100);
+        public override Color? GetAlpha(Color lightColor) => new Color(255, 255, 255, 100) * Projectile.Opacity;
     }
 }

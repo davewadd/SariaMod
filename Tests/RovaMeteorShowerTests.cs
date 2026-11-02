@@ -44,6 +44,7 @@ internal static partial class RovaCoreVisualTests
         var warning = typeof(RovaBeam).GetMethod("MeteorWarningIntensity", All);
         int cap = Constant<int>(typeof(RovaBeam), "MaximumShowerMeteorsPerOwner");
         var owner = GameMain.player[0];
+        Vector2 savedOwnerCenter = owner.Center; bool savedOwnerActive = owner.active;
         Vector2 impact = new Vector2(1200, 2400);
         int age = 1000;
         // The spawn hook returns slot 999. A real meteor there receives each
@@ -82,6 +83,8 @@ internal static partial class RovaCoreVisualTests
             Contact(impact);
             fairy.SariaUpgrade10 = true;
             GameMain.netMode = NetmodeID.SinglePlayer; GameMain.myPlayer = 0;
+            // The owner stands at the hit, so the usual start is already above their view.
+            owner.active = true; owner.dead = false; owner.Center = impact;
             landingX.Clear();
             if (probe != null) probe.Projectile.active = false;
             NewProbe();
@@ -112,6 +115,26 @@ internal static partial class RovaCoreVisualTests
                 "the warning covers the landing area only, at full strength once the shower starts");
             update.Invoke(beam, new object[] { owner });
             Check(Meteors(start) == 1, "a repeated beam timer sample cannot add another meteor");
+
+            float maximumDrop = Constant<float>(typeof(EruptionClusterEmber), "MaximumSkyFallDrop");
+            float margin = Constant<float>(typeof(EruptionClusterEmber), "SkyFallViewMargin");
+            Vector2 view = (Vector2)typeof(EruptionClusterEmber).GetMethod("AssumedViewHalfSize", All).Invoke(null, null);
+            Vector2 FirstStart(Vector2 ownerCenter)
+            {
+                Reset(); owner.Center = ownerCenter; int from = spawned.Count; Tick(30);
+                var made = spawned.Skip(from).Where(p => p.type == ShowerMeteorType).ToArray();
+                return made.Length == 1 ? made[0].position : new Vector2(float.NaN);
+            }
+            Vector2 above = impact - new Vector2(0, 900f);
+            Vector2 raised = FirstStart(above);
+            Check(raised.Y <= above.Y - view.Y - margin + 0.5f && raised.Y >= impact.Y - maximumDrop - 0.5f,
+                "a player standing above the hit never sees the meteor appear: it starts above their view");
+            Vector2 highest = FirstStart(impact - new Vector2(0, 3000f));
+            Check(Math.Abs(highest.Y - (impact.Y - maximumDrop)) < 0.5f,
+                "for a player far above the hit, the meteor starts no higher than its highest point");
+            Vector2 aside = FirstStart(impact + new Vector2(4000f, -3000f));
+            Check(aside.Y <= impact.Y - 760f && aside.Y >= impact.Y - 1100f,
+                "a player far to the side does not raise the meteor");
 
             var spawnTicks = new List<int>(); int seen = Meteors(start);
             for (int i = 0; i < 300; i++)
@@ -188,9 +211,46 @@ internal static partial class RovaCoreVisualTests
             Set(beam, "BeamEnding", false);
             beam.Projectile.Center = new Vector2(800);
             GameMain.netMode = NetmodeID.SinglePlayer; GameMain.myPlayer = 0;
+            owner.Center = savedOwnerCenter; owner.active = savedOwnerActive;
         }
         CheckMeteorLandingSurface();
         CheckSkyFallFlight(spawned);
+    }
+
+    private static void CheckSkyFallFade(Action<EruptionClusterEmber> step, Vector2 landing)
+    {
+        var fade = typeof(EruptionClusterEmber).GetMethod("UpdateSkyFallFade", All);
+        int fadeTicks = Constant<int>(typeof(EruptionClusterEmber), "SkyFallFadeInTicks");
+        int savedWidth = GameMain.screenWidth, savedHeight = GameMain.screenHeight;
+        Vector2 savedScreen = GameMain.screenPosition;
+        try
+        {
+            // This client's view is centered on the landing.
+            GameMain.screenWidth = 1920; GameMain.screenHeight = 1080;
+            GameMain.screenPosition = landing - new Vector2(960f, 540f);
+            EruptionClusterEmber Fly(float height)
+            {
+                var meteor = SkyMeteor(); meteor.Projectile.Center = landing - new Vector2(0, height);
+                meteor.Projectile.ai[0] = landing.Y; ConfigureSkyFall(meteor, landing);
+                step(meteor); fade.Invoke(meteor, null);
+                return meteor;
+            }
+            var seen = Fly(400f);
+            float first = seen.Projectile.Opacity;
+            for (int i = 0; i < fadeTicks / 2; i++) { step(seen); fade.Invoke(seen, null); }
+            float half = seen.Projectile.Opacity;
+            Color halfColor = seen.GetAlpha(Color.White) ?? Color.Transparent;
+            for (int i = 0; i < fadeTicks; i++) { step(seen); fade.Invoke(seen, null); }
+            Check(first == 0f && half > 0.4f && half < 0.6f && seen.Projectile.Opacity == 1f
+                && halfColor == new Color(255, 255, 255, 100) * half,
+                "a meteor that starts inside this player's view fades in over its first ticks");
+            var hidden = Fly(2000f);
+            Check(hidden.Projectile.Opacity == 1f, "a meteor that starts above this player's view is drawn at full strength");
+        }
+        finally
+        {
+            GameMain.screenWidth = savedWidth; GameMain.screenHeight = savedHeight; GameMain.screenPosition = savedScreen;
+        }
     }
 
     private static void CheckMeteorLandingSurface()
@@ -270,6 +330,26 @@ internal static partial class RovaCoreVisualTests
             Check(replica.Projectile.Center == original.Projectile.Center && replica.Projectile.scale == original.Projectile.scale,
                 "observers follow the same fall without rerolling it");
         }
+
+        int longest = Constant<int>(typeof(EruptionClusterEmber), "SkyFallLongestTicks");
+        var high = SkyMeteor(); high.Projectile.Center = landing + new Vector2(-300, -2200f);
+        high.Projectile.ai[0] = landing.Y; ConfigureSkyFall(high, landing);
+        int highTicks = Field<int>(high, "returnTicks");
+        bool highFalling = true;
+        for (int i = 0; i < highTicks; i++) { Step(high); highFalling &= high.Projectile.velocity.Y > 0f; }
+        Check(highTicks >= 84 && highTicks <= longest && highFalling && Vector2.Distance(high.Projectile.Center, landing) < 1f,
+            "a meteor from twice the usual height falls a little longer and still lands on time");
+        var highStart = SkyMeteor(); highStart.Projectile.Center = landing + new Vector2(-300, -2200f);
+        highStart.Projectile.ai[0] = landing.Y; ConfigureSkyFall(highStart, landing);
+        using (var stream = new MemoryStream())
+        {
+            using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true)) highStart.SendExtraAI(writer);
+            stream.Position = 0; var replica = SkyMeteor();
+            using (var reader = new BinaryReader(stream)) replica.ReceiveExtraAI(reader);
+            Check(Field<int>(replica, "returnTicks") == Field<int>(highStart, "returnTicks"),
+                "observers keep the longer flight time of a high meteor");
+        }
+        CheckSkyFallFade(Step, landing);
 
         var configureFlight = typeof(EruptionClusterEmber).GetMethod("ConfigureFlight", All);
         var lane = SkyMeteor(); lane.Projectile.Center = new Vector2(1600, 2400); lane.Projectile.ai[0] = 2400; lane.Projectile.ai[1] = 3;

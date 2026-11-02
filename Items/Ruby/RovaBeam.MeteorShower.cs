@@ -125,15 +125,37 @@ namespace SariaMod.Items.Ruby
             float landingX = MathHelper.Clamp(impact.X + Main.rand.NextBool().ToDirectionInt() * reach,
                 96f, Main.maxTilesX * 16f - 96f);
             Vector2 landing = FindMeteorLanding(landingX, impact);
-            float drop = Math.Min(Main.rand.NextFloat(760f, 1100f), Math.Max(1f, landing.Y - 48f));
+            float baseDrop = Main.rand.NextFloat(760f, 1100f);
             float approach = Main.rand.NextFloatDirection() * Main.rand.NextFloat(80f, 320f);
-            Vector2 start = new Vector2(MathHelper.Clamp(landing.X - approach, 48f, Main.maxTilesX * 16f - 48f),
+            float drop = Math.Min(GetHiddenMeteorDrop(landing, baseDrop, approach), Math.Max(1f, landing.Y - 48f));
+            // A higher start keeps the same slant on the way down.
+            float slant = Math.Max(1f, drop / baseDrop);
+            Vector2 start = new Vector2(MathHelper.Clamp(landing.X - approach * slant, 48f, Main.maxTilesX * 16f - 48f),
                 landing.Y - drop);
             int index = Projectile.NewProjectile(Projectile.GetSource_FromThis(), start, Vector2.Zero,
                 ModContent.ProjectileType<EruptionClusterEmber>(), Math.Max(1, Projectile.damage / 4), 0f,
                 Projectile.owner, landing.Y, Main.rand.Next(EruptionClusterEmber.EmberCount));
             if (Main.projectile.IndexInRange(index) && Main.projectile[index].ModProjectile is EruptionClusterEmber meteor)
                 meteor.ConfigureSkyFall(landing);
+        }
+
+        // Raises the start above the top of every living player's view that
+        // the flight could cross, up to the sky-fall maximum. Anything still
+        // visible from there fades in on that player's client instead.
+        internal static float GetHiddenMeteorDrop(Vector2 landing, float baseDrop, float approach)
+        {
+            Vector2 view = EruptionClusterEmber.AssumedViewHalfSize();
+            float maximumSlant = EruptionClusterEmber.MaximumSkyFallDrop / Math.Max(1f, baseDrop);
+            float pathReach = view.X + Math.Abs(approach) * Math.Max(1f, maximumSlant) + EruptionClusterEmber.SkyFallViewMargin;
+            float drop = baseDrop;
+            for (int i = 0; i < Main.maxPlayers; i++)
+            {
+                Player player = Main.player[i];
+                if (player == null || !player.active || player.dead ||Math.Abs(player.Center.X - landing.X) > pathReach) continue;
+                float viewTop = player.Center.Y - view.Y - EruptionClusterEmber.SkyFallViewMargin;
+                drop = Math.Max(drop, landing.Y - viewTop);
+            }
+            return Math.Min(drop, Math.Max(baseDrop, EruptionClusterEmber.MaximumSkyFallDrop));
         }
 
         // The top of the first floor in this column near the hit. Without one
