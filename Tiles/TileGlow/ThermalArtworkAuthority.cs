@@ -40,6 +40,7 @@ namespace SariaMod.TileGlow
             {
                 nextArtworkAuthorityTick = tick + HeatVisualRefreshTicks;
                 ExpireHeatArtworkHistory(tick);
+                lastAuthorityArtworkExpireTick = tick;
                 heatArtworkBeamSamples = heatArtworkBeams = 0;
                 for (int index = 0; index < Main.maxProjectiles; index++)
                 {

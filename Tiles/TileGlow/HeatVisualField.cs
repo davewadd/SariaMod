@@ -13,6 +13,13 @@ namespace SariaMod.TileGlow
         // Display-only fringe. Never add these cells to heatedTiles: that map
         // owns damage, thermal opposition, and falling embers on the server.
         internal const int HeatVisualRefreshTicks = 4;
+        // DEBUG (2026-11-03): the display field is rebuilt every 8 ticks instead
+        // of 4 and the frame blend spans that interval, so the picture moves
+        // between the same values over twice the time. The authority's artwork
+        // cadence keeps HeatVisualRefreshTicks.
+        internal const int HeatVisualRefreshTicksDebug = 8;
+        internal static int HeatVisualRefreshInterval
+            => Diagnostics.PsychicPelletFastMode.Enabled ? HeatVisualRefreshTicksDebug : HeatVisualRefreshTicks;
         internal const int MaximumHeatVisualCells = 4096;
         internal const int MaximumHeatMaterialCells = MaximumHeatVisualCells * 2;
         private static Dictionary<(int x, int y), float> heatVisualCurrent = new();
@@ -31,7 +38,7 @@ namespace SariaMod.TileGlow
         internal static IReadOnlyList<HeatMaterialCell> HeatMaterialCells => heatMaterialCells;
         internal static bool HasRetainedArtwork => (heatArtworkCurrent.Count | heatArtworkPrevious.Count) != 0;
         internal static float HeatVisualBlend => heatVisualTick == int.MinValue ? 0f
-            : MathHelper.Clamp(((int)Main.GameUpdateCount - heatVisualTick) / (float)HeatVisualRefreshTicks, 0f, 1f);
+            : MathHelper.Clamp(((int)Main.GameUpdateCount - heatVisualTick) / (float)HeatVisualRefreshInterval, 0f, 1f);
 
         internal static bool IsHeatMaterialTile(Tile tile) => tile.HasTile && !tile.IsActuated
             && Main.tileSolid[tile.TileType] && !Main.tileSolidTop[tile.TileType]
@@ -132,7 +139,7 @@ namespace SariaMod.TileGlow
             { ClearHeatVisualField(); return; }
             int tick = (int)Main.GameUpdateCount;
             Point camera = new((int)Main.screenPosition.X / 16, (int)Main.screenPosition.Y / 16);
-            if (heatVisualTick != int.MinValue && tick - heatVisualTick < HeatVisualRefreshTicks
+            if (heatVisualTick != int.MinValue && tick - heatVisualTick < HeatVisualRefreshInterval
                 && Math.Abs(camera.X - heatVisualCamera.X) < 4 && Math.Abs(camera.Y - heatVisualCamera.Y) < 4) return;
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.HeatVisualCache);
             (heatVisualPrevious, heatVisualCurrent) = (heatVisualCurrent, heatVisualPrevious);

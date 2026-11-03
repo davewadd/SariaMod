@@ -36,6 +36,7 @@ internal static class ThermalEnvironmentProfilerRuntimeTests
         CheckScopes();
         CheckTileEffectRollups();
         CheckMoltenCacheCadence();
+        CheckHeatRefreshInterval();
         CheckExportsAndUi();
         CheckCompiledInstrumentation();
         Console.WriteLine($"Completed {checks} thermal environment profiler registry, scope, export, UI and instrumentation checks (no GPU or recording).");
@@ -187,6 +188,35 @@ internal static class ThermalEnvironmentProfilerRuntimeTests
         Check(!Due(false, 100, 100) && Due(false, 101, 100) && !Due(false, 102, 100) && Due(false, 103, 100) && !Due(false, 104, 104),
             "the fire glow image refreshes on frame offsets 1 and 3 after a solid tile rebuild, never on the rebuild frame");
         Check(Due(true, 100, 100) && Due(true, 102, 100), "a stale fire glow image is redrawn at once");
+    }
+
+    // With DEBUG the heat display field refreshes every 8 ticks and the frame
+    // blend spans those 8 ticks; without it both stay at 4.
+    private static void CheckHeatRefreshInterval()
+    {
+        Type mode = ModAssembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
+        var interval = typeof(TileHeatManager).GetProperty("HeatVisualRefreshInterval", All);
+        var blend = typeof(TileHeatManager).GetProperty("HeatVisualBlend", All);
+        var visualTick = typeof(TileHeatManager).GetField("heatVisualTick", All);
+        object savedTick = visualTick.GetValue(null);
+        var gameTick = typeof(Terraria.Main).GetField("_gameUpdateCount", All);
+        object savedGameTick = gameTick.GetValue(null);
+        try
+        {
+            visualTick.SetValue(null, 100); gameTick.SetValue(null, 104u);
+            if (saved != true) mode.GetMethod("Toggle", All).Invoke(null, null);
+            Check((int)interval.GetValue(null) == 8 && Math.Abs((float)blend.GetValue(null) - 0.5f) < 0.0001f,
+                "DEBUG rebuilds the heat display field every 8 ticks and blends across them");
+            mode.GetMethod("Toggle", All).Invoke(null, null);
+            Check((int)interval.GetValue(null) == 4 && (float)blend.GetValue(null) == 1f,
+                "without DEBUG the heat display field keeps its 4 tick refresh and blend");
+        }
+        finally
+        {
+            if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != saved) mode.GetMethod("Toggle", All).Invoke(null, null);
+            visualTick.SetValue(null, savedTick); gameTick.SetValue(null, savedGameTick);
+        }
     }
 
     // The per effect totals (Performance/Calls/TileEffectRollups.cs) are sums

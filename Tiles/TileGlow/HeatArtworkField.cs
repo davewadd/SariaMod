@@ -110,7 +110,10 @@ namespace SariaMod.TileGlow
         {
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.HeatArtworkBuild);
             int left = minX / 2, top = minY / 2, right = maxX / 2, bottom = maxY / 2;
-            ExpireHeatArtworkHistory(ThermalArtworkClock.Now);
+            // DEBUG: the authority pass already expired the history this tick;
+            // nothing added since carries an older date, so once is enough.
+            if (!(Diagnostics.PsychicPelletFastMode.Enabled && lastAuthorityArtworkExpireTick == ThermalArtworkClock.Now))
+                ExpireHeatArtworkHistory(ThermalArtworkClock.Now);
             TryBeginHeatArtworkBuildCache(left, top, right, bottom);
             try
             {

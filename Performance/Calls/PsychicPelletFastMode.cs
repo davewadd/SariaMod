@@ -33,7 +33,10 @@ namespace SariaMod.Diagnostics
     // the PERF panel show each side):
     //  - the fire glow is drawn into a cached image every other frame and
     //    composited each frame (Tiles/TileGlow/HeatMoltenTerrain.Cache.cs),
-    //    like the psychic tile surface.
+    //    like the psychic tile surface;
+    //  - the heat display field is rebuilt every 8 ticks instead of 4 with the
+    //    frame blend spanning the same interval (HeatVisualField.cs), and the
+    //    rebuild skips a second history expiry in the authority's tick.
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

@@ -77,9 +77,14 @@ namespace SariaMod.TileGlow
             PerformanceProfiler.SetCounter(PerformanceCounter.HeatArtworkPersistentCells, heatArtworkHistory.Count);
         }
 
+        // The tick of the authority's last expiry (ThermalArtworkAuthority), so
+        // the display rebuild can skip a second pass in the same tick with DEBUG.
+        private static int lastAuthorityArtworkExpireTick = int.MinValue;
+
         private static void ClearHeatArtworkHistory()
         {
             heatArtworkHistory.Clear(); expiredHeatArtwork.Clear(); heatArtworkHistoryCapSkips = 0;
+            lastAuthorityArtworkExpireTick = int.MinValue;
             PerformanceProfiler.SetCounter(PerformanceCounter.HeatArtworkPersistentCells, 0);
         }
 
