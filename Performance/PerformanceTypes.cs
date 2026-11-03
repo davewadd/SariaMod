@@ -199,6 +199,14 @@ namespace SariaMod.Performance
         SariaCombat,
         SariaThreatScan,
         SariaPsychicBodyVisuals,
+        // Per effect totals, derived each update and frame from the top-level
+        // categories listed in Performance/Calls/TileEffectRollups.cs.
+        FireTileUpdate,
+        FireTileDraw,
+        IceTileUpdate,
+        IceTileDraw,
+        PsychicTileUpdateTotal,
+        PsychicTileDrawTotal,
         Count
     }
 

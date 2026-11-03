@@ -34,6 +34,7 @@ internal static class ThermalEnvironmentProfilerRuntimeTests
             ModAssembly.GetType("SariaMod.Performance.UI.PerformanceProfilerUiAdapter"));
         CheckRegistry();
         CheckScopes();
+        CheckTileEffectRollups();
         CheckExportsAndUi();
         CheckCompiledInstrumentation();
         Console.WriteLine($"Completed {checks} thermal environment profiler registry, scope, export, UI and instrumentation checks (no GPU or recording).");
@@ -174,6 +175,45 @@ internal static class ThermalEnvironmentProfilerRuntimeTests
         Check(PerformanceProfiler.BeginTiming(PerformanceCategory.FrostApply) == 0L,
             "uninitialized headless callers do not start timing");
         Set("_initialized", true);
+    }
+
+    // The per effect totals (Performance/Calls/TileEffectRollups.cs) are sums
+    // of top-level categories in their own domain, filled at commit time.
+    private static void CheckTileEffectRollups()
+    {
+        Type rollups = ModAssembly.GetType("SariaMod.Performance.TileEffectRollups", true);
+        Array domains = Field<Array>("CategoryDomains");
+        var totals = new[]
+        {
+            PerformanceCategory.FireTileUpdate, PerformanceCategory.FireTileDraw, PerformanceCategory.IceTileUpdate,
+            PerformanceCategory.IceTileDraw, PerformanceCategory.PsychicTileUpdateTotal, PerformanceCategory.PsychicTileDrawTotal,
+        };
+        var seen = new HashSet<PerformanceCategory>();
+        foreach (PerformanceCategory total in totals)
+        {
+            var parts = (PerformanceCategory[])rollups.GetMethod("PartsOf", All).Invoke(null, new object[] { total });
+            string domain = domains.GetValue((int)total).ToString();
+            Check(parts.Length > 0 && parts.All(p => domains.GetValue((int)p).ToString() == domain) && parts.All(seen.Add),
+                "tile effect total sums top-level categories of its own domain, each in one total only: " + total);
+        }
+        long[] ticks = new long[(int)PerformanceCategory.Count];
+        int[] calls = new int[(int)PerformanceCategory.Count];
+        ticks[(int)PerformanceCategory.TileHeatUpdate] = 5; calls[(int)PerformanceCategory.TileHeatUpdate] = 2;
+        ticks[(int)PerformanceCategory.FrostUpdate] = 3; calls[(int)PerformanceCategory.FrostUpdate] = 1;
+        ticks[(int)PerformanceCategory.FrostScreenUpdate] = 4; calls[(int)PerformanceCategory.FrostScreenUpdate] = 1;
+        rollups.GetMethod("FillUpdate", All).Invoke(null, new object[] { ticks, calls });
+        Check(ticks[(int)PerformanceCategory.FireTileUpdate] == 5 && calls[(int)PerformanceCategory.FireTileUpdate] == 1
+            && ticks[(int)PerformanceCategory.IceTileUpdate] == 7 && calls[(int)PerformanceCategory.IceTileUpdate] == 1
+            && ticks[(int)PerformanceCategory.PsychicTileUpdateTotal] == 0 && calls[(int)PerformanceCategory.PsychicTileUpdateTotal] == 0,
+            "update totals add their parts and count one call per update in which a part ran");
+        Array.Clear(ticks, 0, ticks.Length); Array.Clear(calls, 0, calls.Length);
+        ticks[(int)PerformanceCategory.HeatTerrainDraw] = 6; calls[(int)PerformanceCategory.HeatTerrainDraw] = 1;
+        ticks[(int)PerformanceCategory.HeatHazardBandDraw] = 2; calls[(int)PerformanceCategory.HeatHazardBandDraw] = 1;
+        ticks[(int)PerformanceCategory.PsychicTileDraw] = 9; calls[(int)PerformanceCategory.PsychicTileDraw] = 3;
+        rollups.GetMethod("FillRender", All).Invoke(null, new object[] { ticks, calls });
+        Check(ticks[(int)PerformanceCategory.FireTileDraw] == 8 && ticks[(int)PerformanceCategory.IceTileDraw] == 0
+            && ticks[(int)PerformanceCategory.PsychicTileDrawTotal] == 9 && calls[(int)PerformanceCategory.PsychicTileDrawTotal] == 1,
+            "draw totals add their parts and count one call per frame in which a part ran");
     }
 
     private static void DisabledMeasurements()

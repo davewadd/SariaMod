@@ -256,6 +256,12 @@ namespace SariaMod.Performance
             "Saria combat (SariaAI extension)",
             "Saria nearby threat scan",
             "Saria psychic body visuals",
+            "Fire tile effect update",
+            "Fire tile effect draw",
+            "Ice tile effect update",
+            "Ice tile effect draw",
+            "Psychic tile effect update",
+            "Psychic tile effect draw",
         };
 
         private static readonly string[] CounterNames =
@@ -792,6 +798,7 @@ namespace SariaMod.Performance
             long unattributedTicks = Math.Max(0L, elapsedTicks - phaseTicks);
             CurrentUpdateCategoryTicks[(int)PerformanceCategory.Unattributed] = unattributedTicks;
             CurrentUpdateCategoryCalls[(int)PerformanceCategory.Unattributed] = 1;
+            TileEffectRollups.FillUpdate(CurrentUpdateCategoryTicks, CurrentUpdateCategoryCalls);
 
             int updateIndex = _updateHead;
             UpdateHistory[_updateHead] = _lastUpdateMilliseconds;
@@ -938,6 +945,7 @@ namespace SariaMod.Performance
         private static int CommitRenderCategories()
         {
             int renderIndex = _renderHead;
+            TileEffectRollups.FillRender(CurrentRenderCategoryTicks, CurrentRenderCategoryCalls);
             for (int category = 0; category < CategoryCount; category++)
             {
                 if (CategoryDomains[category] != CategoryDomain.Render)
@@ -1693,7 +1701,10 @@ namespace SariaMod.Performance
                 PerformanceCategory.PsychicReserveUpdate,
                 PerformanceCategory.PsychicTileUpdate,
                 PerformanceCategory.PsychicFieldEnemyMarks,
-                PerformanceCategory.PsychicFieldCrossings);
+                PerformanceCategory.PsychicFieldCrossings,
+                PerformanceCategory.FireTileUpdate,
+                PerformanceCategory.IceTileUpdate,
+                PerformanceCategory.PsychicTileUpdateTotal);
             AssignCategoryDomain(
                 domains,
                 CategoryDomain.Render,
@@ -1775,7 +1786,10 @@ namespace SariaMod.Performance
                 PerformanceCategory.PsychicReserveDraw,
                 PerformanceCategory.PsychicFieldDraw,
                 PerformanceCategory.PsychicTileDraw,
-                PerformanceCategory.PsychicFieldEnemyDraw);
+                PerformanceCategory.PsychicFieldEnemyDraw,
+                PerformanceCategory.FireTileDraw,
+                PerformanceCategory.IceTileDraw,
+                PerformanceCategory.PsychicTileDrawTotal);
 
             for (int category = 0; category < domains.Length; category++)
             {
