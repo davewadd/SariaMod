@@ -81,6 +81,7 @@ internal static class ThermalEnvironmentProfilerRuntimeTests
             PerformanceCounter.ThermalCoatingFlushes, PerformanceCounter.ThermalCoatingCapSkips,
             PerformanceCounter.ThermalHeatCoatingRollovers, PerformanceCounter.ThermalFrostCoatingRollovers,
             PerformanceCounter.ThermalTileLookups,
+            PerformanceCounter.TerrainTiles9Slice, PerformanceCounter.TerrainTiles4Slice,
             PerformanceCounter.SariaPathSearches, PerformanceCounter.SariaPathFailures,
             PerformanceCounter.SariaPathExpandedNodes, PerformanceCounter.SariaPathNodeLimits,
             PerformanceCounter.SariaPathCacheHits,

@@ -132,6 +132,44 @@ from before 17:19:45 during the session (about 16 MB of spikes per minute).
 - Recording issue: each spike record is about 260 KB and retention removed the start of the session.
   Keep the active session's files, or make the records smaller.
 
+## Follow-up: attack fight, 2026-11-03 14:53 to 14:56
+
+Recording `20261103-145021-455-SP-57540` at 1712x900, DEBUG on throughout, 150 to 200 enemies, Rova and
+Water attacks in a heated, frosted cave. Running seconds only: 44 fps in the fights, 60 fps in the 11
+quiet seconds. Per frame, fight seconds against quiet seconds (ms): draw 15.7 against 9.2, update 8.3
+against 6.9. The extra 8 ms, largest first:
+
+| Cost | Extra ms per frame | What it is |
+|---|---|---|
+| TerrainTileRebuild | 2.8 (11 ms every 4th frame) | vanilla tile redraw with frost, heat and bright light on screen |
+| HeatTerrainDraw | 2.25 (foundation 1.4, relief 0.5) | the molten terrain glow, 6,200 quads per frame |
+| TileHeatUpdate + HeatVisualCache | 0.75 (2.7 ms total, 2 ms even when quiet) | the heat simulation |
+| PsychicTileDraw | 0.7 | barrier tile tint quads, 4,600 per frame |
+| DrawParticles + DustPhase | 0.9 | 4,900 dust against 1,400 |
+| NpcsPhase + DrawNpcs | 0.85 | 172 against 132 NPCs |
+
+Projectiles (`ProjectileCostReport.ps1`, Water, ms per second): Saria 15.4 (planner, see below),
+Flame 9.7 (up to 49 in bursts, about 0.1 ms per Flame update, 5 to 7 alive), RovaCenter 7.9 (draw
+0.15 to 0.22 ms each), RovaHeatField 5.9, RovaEmber 5.6, RovaBeam 2.6 (one 29 ms second), HealBubble
+2.3, Explosion3 1.7, IcyWindVisual 1.75. About 70 ms per second in all, so 1.2 ms per frame.
+
+- Water planner, second round. Plans took 7 to 12 ms with DEBUG on, several per second (entity log
+  14:54:50, 14:55:29 to 14:55:32), even though the Nov 2 crowd replay cost 1.5 ms. The difference is
+  Saria hovering above the crowd: a ball crosses open air for 60 to 100 ticks and every tick tests
+  every NPC that could come near. Reproduced in `CheckFastPlannerDenseCrowdCost` (hovering, cave):
+  plain loop 11 ms, old planner 26 ms. Fix: each tick's NPC rectangles go into a 128 px grid once per
+  plan and the ball only checks the cells it covers (2.8 ms, same choices in 300 random scenes and
+  three crowds). With easing on, the full-reach candidates now sit at the distance an easing ball
+  reaches in time instead of being evaluated and discarded (29 of 62 candidates were wasted).
+- Tile redraw: the Nov 2 lookup fix was active (ThermalTileLookups 70k/s, one per tile) and the
+  rebuild still costs 9.4 ms in the worst frames. The rest is inside vanilla drawing. Vanilla draws a
+  tile in 9 lit pieces once its light passes 30 (at full quality), 4 past the medium mark, else 1, so a
+  bright cave is many times the pushes of a dark one. New counters "Terrain tiles drawn in 9 pieces/s"
+  and "4 pieces/s" will show the split next run. With DEBUG, a dark tile the frost tint alone
+  brightened keeps its native piece count, the psychic tint rule.
+- Not conclusive: 185 to 260 ms interface frames at 14:57 and 17:36 (Nov 2) were both at session end
+  while the game was paused.
+
 ## Next recording
 
 Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and

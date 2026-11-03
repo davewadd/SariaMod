@@ -27,6 +27,8 @@ namespace SariaMod.Diagnostics
     //    when it hits at least as many enemies.
     // Tile redraw with frost or heat, 2026-11-02: one thermal lookup per tile
     // instead of three (Tiles/TileGlow/IceObjectSpriteRenderer.cs, At).
+    // 2026-11-03: a dark tile the frost tint alone brightened keeps its native
+    // piece count (Tiles/TileGlow/IceTileLighting.cs), as the psychic tint does.
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

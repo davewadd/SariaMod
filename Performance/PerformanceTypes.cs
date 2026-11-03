@@ -290,6 +290,8 @@ namespace SariaMod.Performance
         ThermalHeatCoatingRollovers,
         ThermalFrostCoatingRollovers,
         ThermalTileLookups,
+        TerrainTiles9Slice,
+        TerrainTiles4Slice,
         SariaFollowing,
         SariaFollowTrailDots,
         SariaFollowPathNodes,

@@ -15,10 +15,17 @@ namespace SariaMod.Performance
     internal static class PerformanceFrameHooks
     {
         private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
-        private static MethodInfo endDrawMethod, assetMethod, modAssetMethod;
+        private static MethodInfo endDrawMethod, assetMethod, modAssetMethod, slice9Method, slice4Method;
         private static readonly Action<Action<Game>, Game> EndDrawHandler = MeasureEndDraw;
         private static readonly Action<Action<AssetRepository>, AssetRepository> AssetsHandler = MeasureAssets;
         private static readonly Action<Action> ModAssetsHandler = MeasureModAssets;
+        // Vanilla draws a solid tile in 9 lit pieces when its light passes the
+        // high quality requirement (30 at full quality), 4 past the medium one,
+        // otherwise 1. These count the 9 and 4 piece tiles per rebuild.
+        private delegate void SliceCall(int x, int y, ref Vector3[] slices);
+        private delegate void SliceHook(SliceCall orig, int x, int y, ref Vector3[] slices);
+        private static readonly SliceHook Slice9Handler = Count9Slice;
+        private static readonly SliceHook Slice4Handler = Count4Slice;
         private static int drawDepth, drawThread;
         private static bool InDraw => drawDepth > 0 && drawThread == Environment.CurrentManagedThreadId;
         internal static string CoverageNote { get; private set; } = "";
@@ -57,6 +64,19 @@ namespace SariaMod.Performance
                 CoverageNote += " Asset transfer detail unavailable or partial; full drawing still includes it.";
                 mod?.Logger?.Warn(CoverageNote, error);
             }
+            try
+            {
+                Type[] sliceTypes = { typeof(int), typeof(int), typeof(Vector3[]).MakeByRefType() };
+                slice9Method = typeof(Lighting).GetMethod("GetColor9Slice", All, null, sliceTypes, null);
+                slice4Method = typeof(Lighting).GetMethod("GetColor4Slice", All, null, sliceTypes, null);
+                HookEndpointManager.Add(slice9Method, Slice9Handler);
+                HookEndpointManager.Add(slice4Method, Slice4Handler);
+            }
+            catch (Exception error)
+            {
+                slice9Method = slice4Method = null;
+                mod?.Logger?.Warn("Tile piece counters unavailable.", error);
+            }
             On.Terraria.Main.DrawTiles += MeasureDrawTiles;
             On.Terraria.Main.DrawWalls += MeasureDrawWalls;
             On.Terraria.Main.RenderTiles += MeasureRenderTiles;
@@ -88,6 +108,9 @@ namespace SariaMod.Performance
         {
             On.Terraria.Main.Update -= MeasureEngineUpdate;
             On.Terraria.Main.Draw -= MeasureDraw;
+            if (slice9Method != null) HookEndpointManager.Remove(slice9Method, Slice9Handler);
+            if (slice4Method != null) HookEndpointManager.Remove(slice4Method, Slice4Handler);
+            slice9Method = slice4Method = null;
             On.Terraria.Main.DrawTiles -= MeasureDrawTiles;
             On.Terraria.Main.DrawWalls -= MeasureDrawWalls;
             On.Terraria.Main.RenderTiles -= MeasureRenderTiles;
@@ -207,6 +230,18 @@ namespace SariaMod.Performance
             bool completed = false;
             try { orig(self, index, behindTiles); completed = true; }
             finally { PerformanceFrameDiagnostics.ObserveEntity(true, false, type, index, -1, -1, start, !completed); }
+        }
+
+        private static void Count9Slice(SliceCall orig, int x, int y, ref Vector3[] slices)
+        {
+            PerformanceProfiler.IncrementCounter(PerformanceCounter.TerrainTiles9Slice);
+            orig(x, y, ref slices);
+        }
+
+        private static void Count4Slice(SliceCall orig, int x, int y, ref Vector3[] slices)
+        {
+            PerformanceProfiler.IncrementCounter(PerformanceCounter.TerrainTiles4Slice);
+            orig(x, y, ref slices);
         }
 
         private static void MeasureDrawTiles(On.Terraria.Main.orig_DrawTiles orig, Main self, bool solidLayer, bool forRenderTargets, bool intoRenderTargets, int waterStyle)

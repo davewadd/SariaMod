@@ -346,6 +346,8 @@ namespace SariaMod.Performance
             "Thermal heat coating rollovers/s",
             "Thermal frost coating rollovers/s",
             "Thermal tile lookups/s",
+            "Terrain tiles drawn in 9 pieces/s",
+            "Terrain tiles drawn in 4 pieces/s",
             "Sarias following",
             "Follow trail dots",
             "Follow path nodes",
@@ -1377,6 +1379,8 @@ namespace SariaMod.Performance
                 || counter == PerformanceCounter.ThermalHeatCoatingRollovers
                 || counter == PerformanceCounter.ThermalFrostCoatingRollovers
                 || counter == PerformanceCounter.ThermalTileLookups
+                || counter == PerformanceCounter.TerrainTiles9Slice
+                || counter == PerformanceCounter.TerrainTiles4Slice
                 || counter == PerformanceCounter.SariaPathSearches
                 || counter == PerformanceCounter.SariaPathFailures
                 || counter == PerformanceCounter.SariaPathExpandedNodes

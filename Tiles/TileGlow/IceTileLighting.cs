@@ -120,16 +120,27 @@ namespace SariaMod.TileGlow
         private static void ApplyTint(int i, int j, ref TileDrawInfo drawData)
         {
             float psychic = PsychicFieldTileVisuals.StrengthAt(i, j);
+            Color native = drawData.tileLight;
+            bool routed = false;
             if (TileGlowManager.HasRetainedTileVisuals && TileGlowManager.TryGetDrawSample(i, j, out Vector4 visual, out float crest))
             {
                 drawData.tileLight = FrostLight(drawData.tileLight, visual * (1f - psychic * .6f), crest);
                 TileGlowManager.NativeTintCount++;
                 if (PerformanceProfiler.Enabled)
                     PerformanceProfiler.IncrementCounter(PerformanceCounter.FrostNativeTints);
+                // DEBUG (2026-11-03): a dark tile the frost tint alone brightened
+                // keeps its native piece count, the rule the psychic tint already
+                // follows, instead of becoming 9 lit pieces.
+                if (PsychicPelletFastMode.Enabled && drawData.tileLight != native)
+                {
+                    tintedX = i; tintedY = j; untintedLight = native;
+                    routed = true;
+                }
             }
             if (psychic > 0f)
             {
-                tintedX = i; tintedY = j; untintedLight = drawData.tileLight;
+                tintedX = i; tintedY = j;
+                if (!routed) untintedLight = drawData.tileLight;
                 Vector3 original = drawData.tileLight.ToVector3();
                 Color tint = new Color(Vector3.Lerp(original, Vector3.Max(original, new Vector3(.9f, .35f, .78f)), psychic * .35f));
                 tint.A = drawData.tileLight.A;
