@@ -250,12 +250,14 @@ namespace SariaMod.TileGlow
                     EffectPriority.High);
                 heatDistortionFilterRegistered = true;
             }
+            LoadMoltenCache();
 
             Instance = this;
         }
 
         public override void Unload()
         {
+            UnloadMoltenCache();
             ClearMoltenPalette();
             preparedMoltenCells.Clear(); moltenDrawPrepared = false;
             ClearHeatArtworkHistory();

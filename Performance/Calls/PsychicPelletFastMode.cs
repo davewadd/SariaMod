@@ -29,6 +29,11 @@ namespace SariaMod.Diagnostics
     // instead of three (Tiles/TileGlow/IceObjectSpriteRenderer.cs, At).
     // 2026-11-03: a dark tile the frost tint alone brightened keeps its native
     // piece count (Tiles/TileGlow/IceTileLighting.cs), as the psychic tint does.
+    // Tile effects A/B, 2026-11-03 (fire, ice and psychic tile effect totals in
+    // the PERF panel show each side):
+    //  - the fire glow is drawn into a cached image every other frame and
+    //    composited each frame (Tiles/TileGlow/HeatMoltenTerrain.Cache.cs),
+    //    like the psychic tile surface.
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

@@ -35,6 +35,7 @@ internal static class ThermalEnvironmentProfilerRuntimeTests
         CheckRegistry();
         CheckScopes();
         CheckTileEffectRollups();
+        CheckMoltenCacheCadence();
         CheckExportsAndUi();
         CheckCompiledInstrumentation();
         Console.WriteLine($"Completed {checks} thermal environment profiler registry, scope, export, UI and instrumentation checks (no GPU or recording).");
@@ -175,6 +176,17 @@ internal static class ThermalEnvironmentProfilerRuntimeTests
         Check(PerformanceProfiler.BeginTiming(PerformanceCategory.FrostApply) == 0L,
             "uninitialized headless callers do not start timing");
         Set("_initialized", true);
+    }
+
+    // The cached fire glow image (HeatMoltenTerrain.Cache.cs) refreshes on the
+    // two frames between solid tile rebuilds, or at once when it cannot be reused.
+    private static void CheckMoltenCacheCadence()
+    {
+        var due = typeof(TileHeatManager).GetMethod("MoltenCacheRefreshDue", All);
+        bool Due(bool stale, ulong frame, ulong rebuild) => (bool)due.Invoke(null, new object[] { stale, frame, rebuild });
+        Check(!Due(false, 100, 100) && Due(false, 101, 100) && !Due(false, 102, 100) && Due(false, 103, 100) && !Due(false, 104, 104),
+            "the fire glow image refreshes on frame offsets 1 and 3 after a solid tile rebuild, never on the rebuild frame");
+        Check(Due(true, 100, 100) && Due(true, 102, 100), "a stale fire glow image is redrawn at once");
     }
 
     // The per effect totals (Performance/Calls/TileEffectRollups.cs) are sums

@@ -238,12 +238,14 @@ namespace SariaMod.TileGlow
         }
 
         internal static void DrawMoltenTerrain(TileBatch batch)
-            => DrawMoltenTerrainPass(batch, false);
+            => DrawMoltenTerrainPass(batch, false, Main.screenPosition);
 
         internal static void DrawMoltenTerrainRelief(TileBatch batch)
-            => DrawMoltenTerrainPass(batch, true);
+            => DrawMoltenTerrainPass(batch, true, Main.screenPosition);
 
-        private static void DrawMoltenTerrainPass(TileBatch batch, bool nativeRelief)
+        // origin: world position drawn at (0,0). The screen position for the
+        // direct path; the cached image's top-left corner for the DEBUG path.
+        private static void DrawMoltenTerrainPass(TileBatch batch, bool nativeRelief, Vector2 origin)
         {
             if (batch == null || Main.dedServ || Main.gameMenu) return;
             using var measurement = PerformanceProfiler.Measure(nativeRelief
@@ -284,7 +286,7 @@ namespace SariaMod.TileGlow
                     texture = cell.Texture; frame = cell.Frame;
                 }
                 else { texture = pixel; frame = new Rectangle(0, 0, 1, 1); }
-                Vector2 position = new Vector2(cell.X * 16, cell.Y * 16) - Main.screenPosition;
+                Vector2 position = new Vector2(cell.X * 16, cell.Y * 16) - origin;
                 if (TileMaterialDraw.TryDrawUniform(batch, texture, position, frame, shape, nativeRelief, vertexColors, out int merged))
                 { submitted += merged; continue; }
                 ReadOnlySpan<VertexColors> cached = MoltenTerrainRunsAnchored(shape)
