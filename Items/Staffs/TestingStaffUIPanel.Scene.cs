@@ -27,9 +27,10 @@ namespace SariaMod.Items.Strange
                 if (i == 4) TestingStaffFieldOptions.Team = (byte)((TestingStaffFieldOptions.Team + direction + 6) % 6);
                 if (i == 5) TestingStaffFieldOptions.Spacing = Math.Clamp(TestingStaffFieldOptions.Spacing + direction * (shift ? 250 : 50), 0, 2400);
             }
-            Rectangle preset = FieldRow(bounds, 6);
+            if (HandleTileEffectRow(FieldRow(bounds, SceneTileEffectRow), mouse)) return true;
+            Rectangle preset = FieldRow(bounds, 7);
             if (preset.Contains(mouse)) TestingStaffSceneOptions.Preset(mouse.X >= preset.Center.X);
-            if (FieldRow(bounds, 7).Contains(mouse)) PsychicFieldNetworking.RequestCloseStaffScene();
+            if (FieldRow(bounds, 8).Contains(mouse)) PsychicFieldNetworking.RequestCloseStaffScene();
             return true;
         }
 
@@ -49,10 +50,11 @@ namespace SariaMod.Items.Strange
                 DrawButton(batch, minus, "-", minus.Contains(mouse)); DrawButton(batch, plus, "+", plus.Contains(mouse));
                 DrawCenteredText(batch, value, new Rectangle(minus.Right, row.Y, plus.Left - minus.Right, row.Height), ValueColor, .57f);
             }
-            Rectangle presets = FieldRow(bounds, 6);
+            DrawTileEffectRow(batch, FieldRow(bounds, SceneTileEffectRow), mouse);
+            Rectangle presets = FieldRow(bounds, 7);
             DrawFieldButton(batch, new Rectangle(presets.X, presets.Y, presets.Width / 2 - 2, presets.Height), "1 water + 1 Rova", mouse);
             DrawFieldButton(batch, new Rectangle(presets.Center.X + 2, presets.Y, presets.Width / 2 - 2, presets.Height), "3 water + 3 Rova", mouse);
-            DrawFieldButton(batch, FieldRow(bounds, 7), "Close all test summons", mouse);
+            DrawFieldButton(batch, FieldRow(bounds, 8), "Close all test summons", mouse);
             DrawCenteredText(batch, "6 psychic in both presets. Click world to place.",
                 new Rectangle(bounds.X + 4, bounds.Bottom - 23, bounds.Width - 8, 18), MutedColor, .46f);
         }

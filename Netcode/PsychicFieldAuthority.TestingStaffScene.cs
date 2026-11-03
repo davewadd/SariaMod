@@ -24,9 +24,9 @@ namespace SariaMod.Netcode
         }
 
         internal static void IssueScene(ulong world, uint session, int owner, uint sequence, Vector2 center,
-            int water, int psychic, int rova, int spirits, byte team, int spacing, int damage)
+            int water, int psychic, int rova, int spirits, byte team, int spacing, int damage, byte tileEffects)
         {
-            if (!ValidScene(center, water, psychic, rova, spirits, team, spacing, damage)
+            if (!ValidScene(center, water, psychic, rova, spirits, team, spacing, damage) || tileEffects > TestingStaffFieldOptions.AllTiles
                 || !AcceptStaffFieldRequest(world, session, owner, sequence)) return;
             Update();
             int available = 0;
@@ -55,7 +55,7 @@ namespace SariaMod.Netcode
                     if (Main.netMode == NetmodeID.Server) NetMessage.SendData(MessageID.SyncProjectile, -1, -1, null, slot);
                 }
             }
-            if (admittedFields > 0) IssueAcceptedTest(session, owner, center, damage, admittedFields, spirits, team, spacing);
+            if (admittedFields > 0) IssueAcceptedTest(session, owner, center, damage, admittedFields, spirits, team, spacing, tileEffects);
         }
 
         internal static void CloseScene(ulong world, uint session, int owner, uint sequence)

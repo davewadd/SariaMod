@@ -77,6 +77,7 @@ namespace SariaMod.TileGlow
             {
                 Projectile p = Main.projectile[sample.Source];
                 if (p.active && p.ModProjectile is PsychicFieldProjectile field && field.FieldId == sample.SourceId
+                    && field.AppliesPsychicTiles
                     && (uint)p.owner < Main.maxPlayers && Main.player[p.owner].active && !Main.player[p.owner].dead
                     && Vector2.DistanceSquared(point, p.Center) <= PsychicFieldSystem.FieldRadius * PsychicFieldSystem.FieldRadius) return true;
             }
@@ -134,6 +135,13 @@ namespace SariaMod.TileGlow
             if (updated == Main.GameUpdateCount) return;
             updated = Main.GameUpdateCount;
             PsychicFieldSystem.CopyActiveFields(fields);
+            // A Testing Staff barrier with its psychic tiles turned off tints
+            // nothing. Gaps are only filled while every barrier tints, since the
+            // gap geometry is shared with the barriers' own field clusters.
+            bool allTint = true;
+            for (int i = fields.Count - 1; i >= 0; i--)
+                if (fields[i].ModProjectile is PsychicFieldProjectile untinted && !untinted.AppliesPsychicTiles)
+                { fields.RemoveAt(i); allTint = false; }
             if (fields.Count == 0) { if (active) Clear(); return; }
             active = true;
             using var measurement = PsychicReserveDiagnostics.MeasureTileUpdate();
@@ -151,7 +159,7 @@ namespace SariaMod.TileGlow
                 regions.Add(new Rectangle(left, top, right - left + 1, bottom - top + 1));
                 regionSources.Add(field.whoAmI);
             }
-            PsychicFieldSystem.AppendGapTileBounds(regions);
+            if (allTint) PsychicFieldSystem.AppendGapTileBounds(regions);
             while (regionSources.Count < regions.Count) regionSources.Add(-1);
             for (int regionIndex = 0; regionIndex < regions.Count; regionIndex++)
             {

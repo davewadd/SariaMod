@@ -51,6 +51,16 @@ internal static partial class PsychicFieldRuntimeTests
             Check(Math.Abs(strength(250, 201) - .55f) < .001f && Math.Abs(strength(250, 202) - .18f) < .001f,
                 "pink follows the existing frost depth falloff");
             Check(strength(250, 203) == 0 && strength(310, 200) == 0, "pink excludes deep and outside tiles");
+            Type settingsType = Authority.Assembly.GetType("SariaMod.Netcode.PsychicFieldTestSettings", true);
+            object Settings(byte tileEffects) => Activator.CreateInstance(settingsType, All, null,
+                new object[] { (byte)0, (ushort)1, (byte)0, 1UL, tileEffects }, null);
+            Call(typeof(PsychicFieldProjectile), field, "InstallTest", Settings(1));
+            Step(); update();
+            Check(strength(250, 200) == 0, "a test barrier with its psychic tiles off tints nothing");
+            Call(typeof(PsychicFieldProjectile), field, "InstallTest", Settings(5));
+            for (int i = 0; i < 24; i++) { Step(); update(); }
+            Check(Math.Abs(strength(250, 200) - 1) < .001f, "turning the psychic tiles back on restores the tint");
+            Call(typeof(PsychicFieldProjectile), field, "InstallTest", Activator.CreateInstance(settingsType));
             Check(TileGlowManager.GetGlowingTileCount() == frostBefore && (heat?.Count ?? 0) == heatBefore,
                 "pink sampling never creates or changes thermal tiles");
             Tile probe = GameMain.tile[250, 200]; probe.IsActuated = true;

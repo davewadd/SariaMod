@@ -56,7 +56,7 @@ internal static partial class PsychicFieldRuntimeTests
         try
         {
             void Spawn(int water, int fields, int rova, uint sequence) => AuthorityCall("IssueScene", World, Session(0), 0,
-                sequence, new Vector2(3400), water, fields, rova, 160, (byte)2, 900, 100);
+                sequence, new Vector2(3400), water, fields, rova, 160, (byte)2, 900, 100, (byte)4);
             int Count<T>() => GameMain.projectile.Count(p => p.active && p.ModProjectile is T);
             Spawn(1, 6, 1, 1);
             Check(Count<TestingStaffWaterSummon>() == 1 && Count<TestingStaffRovaCenter>() == 1 && Fields.Count == 6,

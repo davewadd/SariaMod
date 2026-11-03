@@ -424,6 +424,7 @@ namespace SariaMod.Items.Strange
             Projectile.timeLeft = 2;
             Projectile.rotation += 0.015f;
             UpdateNetworkVisual();
+            UpdateTileEffects();
 
             Lighting.AddLight(Projectile.Center, Color.DeepPink.ToVector3() * 0.65f);
             PsychicFieldSystem.RefreshEnemyBuffs();

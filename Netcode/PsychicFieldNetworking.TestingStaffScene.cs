@@ -16,12 +16,13 @@ namespace SariaMod.Netcode
             ulong world = PsychicFieldAuthority.WorldSession; uint session = PsychicFieldAuthority.Session(owner);
             if (world == 0 || session == 0) { if (Main.netMode == NetmodeID.MultiplayerClient) RequestSession(); return; }
             uint sequence = ++staffFieldSequence;
+            byte tileEffects = TestingStaffFieldOptions.TileEffects;
             if (Main.netMode != NetmodeID.MultiplayerClient)
-            { PsychicFieldAuthority.IssueScene(world, session, owner, sequence, center, water, psychic, rova, spirits, team, spacing, damage); return; }
+            { PsychicFieldAuthority.IssueScene(world, session, owner, sequence, center, water, psychic, rova, spirits, team, spacing, damage, tileEffects); return; }
             var packet = Packet(StaffSceneMessage);
             packet.Write(world); packet.Write(session); packet.Write(sequence);
             packet.Write(center.X); packet.Write(center.Y); packet.Write((ushort)water); packet.Write((ushort)psychic); packet.Write((ushort)rova);
-            packet.Write((ushort)spirits); packet.Write(team); packet.Write((ushort)spacing); packet.Write(damage); packet.Send();
+            packet.Write((ushort)spirits); packet.Write(team); packet.Write((ushort)spacing); packet.Write(damage); packet.Write(tileEffects); packet.Send();
         }
 
         internal static void RequestCloseStaffScene()
@@ -67,7 +68,8 @@ namespace SariaMod.Netcode
                 Vector2 center = new(reader.ReadSingle(), reader.ReadSingle());
                 int water = reader.ReadUInt16(), psychic = reader.ReadUInt16(), rova = reader.ReadUInt16(), spirits = reader.ReadUInt16();
                 byte team = reader.ReadByte(); int spacing = reader.ReadUInt16(), damage = reader.ReadInt32();
-                PsychicFieldAuthority.IssueScene(requestedWorld, session, sender, sequence, center, water, psychic, rova, spirits, team, spacing, damage);
+                byte tileEffects = reader.ReadByte();
+                PsychicFieldAuthority.IssueScene(requestedWorld, session, sender, sequence, center, water, psychic, rova, spirits, team, spacing, damage, tileEffects);
             }
             return true;
         }

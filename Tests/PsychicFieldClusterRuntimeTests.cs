@@ -107,7 +107,7 @@ internal static partial class PsychicFieldRuntimeTests
             byte oldLayout = Get<byte>(bridge[0], "VisualLayout");
             byte canonicalAge = (byte)AuthorityCall("VisualAge", bridge[0]);
             writer.Write(999999UL); writer.Write((byte)6); writer.Write((byte)((oldLayout + 1) % 5));
-            writer.Write((byte)3); writer.Write((ushort)1); writer.Write((byte)80); writer.Write(999999UL);
+            writer.Write((byte)3); writer.Write((ushort)1); writer.Write((byte)80); writer.Write(999999UL); writer.Write((byte)4);
             writer.Write((byte)255); writer.Flush(); stream.Position = 0;
             using var reader = new BinaryReader(stream);
             bridge[0].ReceiveExtraAI(reader);
