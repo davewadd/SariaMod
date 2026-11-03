@@ -126,6 +126,9 @@ internal static partial class PsychicFieldRuntimeTests
             for (int x = 0; x < 25; x++)
                 AddHeat((ThermalLeft + 90) / 2 + x, (ThermalTop + 20) / 2 + y, .5f + x % 3 * .2f);
             heat.GetMethod("InvalidateHeatArtworkSamples", All).Invoke(null, null);
+            glow.GetMethod("RebuildVisibleGrid", All).Invoke(null, null);
+            Check((int)glow.GetField("visibleGridWidth", All).GetValue(null) == 30 && (int)glow.GetField("visibleGridHeight", All).GetValue(null) == 15,
+                "the dense frost index spans the visible tiles' bounds");
             Check((bool)glow.GetProperty("HasRetainedTileVisuals", All).GetValue(null)
                 && (bool)heat.GetProperty("HasRetainedArtwork", All).GetValue(null), "thermal draw fixture has frost and heat");
 
@@ -173,6 +176,7 @@ internal static partial class PsychicFieldRuntimeTests
             }
             visibleIndices.Clear(); visibleTiles.Clear(); artwork.Clear(); artworkTicks.Clear();
             heat.GetMethod("InvalidateHeatArtworkSamples", All).Invoke(null, null);
+            glow.GetMethod("RebuildVisibleGrid", All).Invoke(null, null);
             profilerReady.SetValue(null, true);
             double idle = Time(150);
             Console.WriteLine($"Thermal tile hooks per {tiles}-tile rebuild: {string.Join("; ", results)}; no frost or heat={idle:F3}ms");
@@ -182,6 +186,7 @@ internal static partial class PsychicFieldRuntimeTests
             fastMode.SetValue(null, wasFast); profilerReady.SetValue(null, wasReady);
             visibleIndices.Clear(); visibleTiles.Clear(); artwork.Clear(); artworkTicks.Clear();
             heat.GetMethod("InvalidateHeatArtworkSamples", All).Invoke(null, null);
+            glow.GetMethod("RebuildVisibleGrid", All).Invoke(null, null);
             GameMain.tile = tilemap; GameMain.maxTilesX = width; GameMain.maxTilesY = height; GameMain.dedServ = dedicated;
         }
     }

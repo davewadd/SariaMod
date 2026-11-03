@@ -39,7 +39,9 @@ namespace SariaMod.Diagnostics
     //    rebuild skips a second history expiry in the authority's tick;
     //  - the psychic tile material reads neighbor strengths from a dense
     //    array filled once per prepare (PsychicFieldTileVisuals.cs), the same
-    //    coverage grids as the dictionary path.
+    //    coverage grids as the dictionary path;
+    //  - the visible frost tiles are indexed by a dense grid for the per tile
+    //    lookups inside Terraria's tile redraw (TileGlowManager.cs).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

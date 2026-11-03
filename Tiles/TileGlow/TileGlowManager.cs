@@ -67,11 +67,52 @@ namespace SariaMod.TileGlow
 
         // Native tile drawing only reads cached display samples. No geometry scans,
         // state advancement, texture copies or draw-command interception here.
+        // DEBUG (2026-11-03): the visible tiles are also indexed by a dense grid
+        // over their bounds, so the per tile lookups inside Terraria's tile
+        // redraw (DrawEffects and the sprite coating) read an array instead of
+        // the dictionary. The grid is built from the dictionary after every
+        // visible list rebuild, so a coordinate outside the grid is in neither.
+        private const int MaximumVisibleGridCells = 65536;
+        private static int[] visibleGrid = Array.Empty<int>();
+        private static int visibleGridLeft, visibleGridTop, visibleGridWidth, visibleGridHeight;
+
+        internal static void RebuildVisibleGrid()
+        {
+            visibleGridWidth = visibleGridHeight = 0;
+            if (visibleTileIndices.Count == 0) return;
+            int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
+            foreach (var key in visibleTileIndices.Keys)
+            {
+                left = Math.Min(left, key.x); top = Math.Min(top, key.y);
+                right = Math.Max(right, key.x); bottom = Math.Max(bottom, key.y);
+            }
+            long width = (long)right - left + 1, height = (long)bottom - top + 1;
+            if (width * height > MaximumVisibleGridCells) return;
+            int length = (int)(width * height);
+            if (visibleGrid.Length < length) visibleGrid = new int[Math.Max(length, visibleGrid.Length * 2)];
+            else Array.Clear(visibleGrid, 0, length);
+            visibleGridLeft = left; visibleGridTop = top; visibleGridWidth = (int)width; visibleGridHeight = (int)height;
+            foreach (var entry in visibleTileIndices)
+                visibleGrid[(entry.Key.y - top) * visibleGridWidth + entry.Key.x - left] = entry.Value + 1;
+        }
+
+        private static bool TryVisibleIndex(int x, int y, out int index)
+        {
+            if (PsychicPelletFastMode.Enabled && visibleGridWidth != 0)
+            {
+                int gx = x - visibleGridLeft, gy = y - visibleGridTop;
+                index = (uint)gx < (uint)visibleGridWidth && (uint)gy < (uint)visibleGridHeight
+                    ? visibleGrid[gy * visibleGridWidth + gx] - 1 : -1;
+                return index >= 0;
+            }
+            return visibleTileIndices.TryGetValue((x, y), out index);
+        }
+
         internal static bool TryGetDrawSample(int x, int y, out Vector4 visual, out float crest)
         {
             visual = Vector4.Zero;
             crest = 0f;
-            if (Main.dedServ || Main.gameMenu || !visibleTileIndices.TryGetValue((x, y), out int index))
+            if (Main.dedServ || Main.gameMenu || !TryVisibleIndex(x, y, out int index))
                 return false;
             FrostDrawTile tile = visibleTiles[index];
             float blend = VisualFrameBlend;
@@ -84,7 +125,7 @@ namespace SariaMod.TileGlow
         internal static bool TryGetObjectFrost(int x, int y, out float opacity)
         {
             opacity = 0f;
-            if (!visibleTileIndices.TryGetValue((x, y), out int index) || visibleTiles[index].MaterialShape >= 0
+            if (!TryVisibleIndex(x, y, out int index) || visibleTiles[index].MaterialShape >= 0
                 || !TryGetDrawSample(x, y, out Vector4 visual, out float crest)) return false;
             opacity = IceFrostMaterial.Opacity(visual.W, crest);
             return opacity > 1f / 255f;
@@ -390,6 +431,7 @@ namespace SariaMod.TileGlow
             CacheMaterialFrames(previousSampleTick);
             UpdateWallGlows();
             CacheFogSources(previousSampleTick);
+            RebuildVisibleGrid();
             geometryChecks += lastGeometryChecks;
             if (PerformanceProfiler.Enabled)
             {
@@ -558,6 +600,7 @@ namespace SariaMod.TileGlow
             tilesToRemove.Clear();
             visibleTiles.Clear();
             visibleTileIndices.Clear();
+            visibleGridWidth = visibleGridHeight = 0;
             edgeLights.Clear();
             shimmerTiles.Clear();
             NearbyFrost = 0f;
