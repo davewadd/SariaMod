@@ -36,7 +36,10 @@ namespace SariaMod.Diagnostics
     //    like the psychic tile surface;
     //  - the heat display field is rebuilt every 8 ticks instead of 4 with the
     //    frame blend spanning the same interval (HeatVisualField.cs), and the
-    //    rebuild skips a second history expiry in the authority's tick.
+    //    rebuild skips a second history expiry in the authority's tick;
+    //  - the psychic tile material reads neighbor strengths from a dense
+    //    array filled once per prepare (PsychicFieldTileVisuals.cs), the same
+    //    coverage grids as the dictionary path.
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

@@ -115,6 +115,7 @@ internal static partial class PsychicFieldRuntimeTests
             }
             Check(bytes == 0, "twelve-field tile sampling has no warm allocations");
             Console.WriteLine($"Twelve-field tile sampling zoom0.3: {elapsed * 1000d / Stopwatch.Frequency / 300:F4}ms/update, allocation={bytes}");
+            DenseStrengthRules(type);
             clear(); Check(strength(250, 200) == 0, "world reset clears pink and thermal visual attenuation");
             ThermalIdleRules();
         }
@@ -122,6 +123,53 @@ internal static partial class PsychicFieldRuntimeTests
         {
             clear(); Reset(); GameMain.tile = tilemap; GameMain.GameViewMatrix = view;
             GameMain.maxTilesX = width; GameMain.maxTilesY = height; GameMain.dedServ = dedicated;
+        }
+    }
+
+    // DEBUG prepares the tile material from a dense strength array; every
+    // cell's coverage grid must equal the dictionary path's, bit for bit.
+    private static void DenseStrengthRules(Type type)
+    {
+        Type mode = type.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
+        var prepare = type.GetMethod("PrepareMaterial", All);
+        var cells = (IList)type.GetField("materialCells", All).GetValue(null);
+        var legacyGrid = type.GetMethod("MaterialGrid", All);
+        var denseGrid = type.GetMethod("MaterialGridFromStrengths", All);
+        var fill = type.GetMethod("FillStrengthGrid", All);
+        try
+        {
+            if (!saved) mode.GetMethod("Toggle", All).Invoke(null, null);
+            double Time(bool dense)
+            {
+                if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != dense) mode.GetMethod("Toggle", All).Invoke(null, null);
+                prepare.Invoke(null, new object[] { 16 });
+                long started = Stopwatch.GetTimestamp();
+                for (int i = 0; i < 20; i++) prepare.Invoke(null, new object[] { 16 });
+                return (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency / 20;
+            }
+            double denseMs = Time(true);
+            int count = cells.Count;
+            Check(count > 500, $"dense preparation keeps the twelve-field cells ({count})");
+            var denseCoverage = new object[count];
+            for (int i = 0; i < count; i++) denseCoverage[i] = Get<object>(cells[i], "Coverage");
+            double legacyMs = Time(false);
+            Check(cells.Count == count, "both preparations keep the same cells");
+            bool same = true;
+            for (int i = 0; i < count && same; i++)
+            {
+                object legacy = Get<object>(cells[i], "Coverage"), dense = denseCoverage[i];
+                same = Get<float>(legacy, "Center").Equals(Get<float>(dense, "Center"))
+                    && Get<Vector4>(legacy, "Edges").Equals(Get<Vector4>(dense, "Edges"))
+                    && Get<Vector4>(legacy, "Corners").Equals(Get<Vector4>(dense, "Corners"));
+            }
+            Check(same, "the dense strength array gives every cell the same coverage grid as the dictionary path");
+            Console.WriteLine($"Psychic tile preparation, twelve fields zoom0.3: dictionary={legacyMs:F3}ms, dense={denseMs:F3}ms per prepare, cells={count}");
+        }
+        finally
+        {
+            if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != saved) mode.GetMethod("Toggle", All).Invoke(null, null);
+            cells.Clear();
         }
     }
 
