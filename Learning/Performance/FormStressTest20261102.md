@@ -170,6 +170,31 @@ Flame 9.7 (up to 49 in bursts, about 0.1 ms per Flame update, 5 to 7 alive), Rov
 - Not conclusive: 185 to 260 ms interface frames at 14:57 and 17:36 (Nov 2) were both at session end
   while the game was paused.
 
+## Follow-up: tile effects, 2026-11-03 (plan `concurrent-soaring-deer`)
+
+Six steps, each its own commit, all measured against the old path with the DEBUG button:
+
+1. Per effect totals in the profiler (878236c): Fire, Ice and Psychic tile effect update and draw, in the
+   PERF panel, the sample CSV and every spike frame (`Performance/Calls/TileEffectRollups.cs`).
+2. Testing Staff barriers with chosen tile effects (70722ee): Fire, Ice and Psychic checkboxes in the
+   Psychic Field and Combined barrier panels, any mix, applied to the next barriers and to this
+   player's placed ones. Fire and ice use the Rova and ice burst calls and durations.
+3. Fire glow drawn from a cached image every other frame, never on the tile rebuild frame (6eab4cc).
+   Direct path unchanged (benchmark checksum 76E4C075AA7A5173). Expected 2.5 ms per frame down to
+   about 1.2 and nothing of it on rebuild frames.
+4. Heat display field rebuilt every 8 ticks instead of 4 with the blend spanning the interval, and no
+   second history expiry in the authority's tick (68ffe7c). Expected HeatVisualCache 0.6 down to 0.3.
+5. Psychic tile material from a dense strength array, same coverage grids (9ea9f30): prepare 0.32 ms
+   down to 0.12 per refresh in the twelve field replay.
+6. Visible frost tiles indexed by a dense grid for the per tile lookups inside the tile redraw: the
+   12,528 tile replay's DEBUG hooks 2.6 ms down to 2.2 (original path 5.7).
+
+Not yet played in game. The next recording should compare the six totals with DEBUG on and off.
+Harness state: `PsychicFieldRuntimeHarness` stops at the combined scene shoot check that depends on
+the unfinished Testing Staff rework (the held item fixture now carries the staff ModItem, which that
+rework needs); the tile path runs with `SARIA_THERMAL_TILE_ONLY=1`. `IceGore3RuntimeHarness` stops at
+the Derpy Rod check from the same rework after its frost checks pass.
+
 ## Next recording
 
 Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and
