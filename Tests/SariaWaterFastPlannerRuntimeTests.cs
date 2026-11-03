@@ -50,6 +50,7 @@ internal static partial class SariaLinkCableRuntimeTests
         {
             CheckFastPlannerMatchesOld();
             CheckFastPlannerCrowdCost();
+            CheckFastPlannerDenseCrowdCost();
             CheckPlannedBallEasing();
             CheckTileSiblingChoice();
         }
@@ -150,6 +151,87 @@ internal static partial class SariaLinkCableRuntimeTests
         // Measured about 4.4 times cheaper; the margin keeps timing noise from failing it.
         Check(fastMs * 3d < oldMs, $"the cheap planner costs under a third of the old one in a crowd ({fastMs:0.00} against {oldMs:0.00} ms)");
         Check(allocated < 4096, "the cheap planner reuses its buffers instead of allocating per plan");
+    }
+
+    // The Nov 3 fight: 200 enemies packed within 700 px of Saria, a third of
+    // them fast flyers, over a floor with a few pillars. The recording showed 7
+    // to 12 ms per plan there with DEBUG on.
+    private static void CheckFastPlannerDenseCrowdCost()
+    {
+        CheckFastPlannerDenseCrowdCost(false, false);
+        CheckFastPlannerDenseCrowdCost(true, false);
+        CheckFastPlannerDenseCrowdCost(true, true);
+    }
+
+    // hover: Saria floats 450 px above the crowd, so every ball crosses open
+    // air for most of its flight before anything can touch it.
+    private static void CheckFastPlannerDenseCrowdCost(bool cave, bool hover)
+    {
+        ResetTiles(); ClearAimEnemies();
+        Vector2 origin = new Vector2(1600, hover ? 1050 : 1500);
+        if (cave)
+        {
+            // Solid rock with an irregular chamber carved around Saria, like a cave fight.
+            for (int x = 30; x < 220; x++)
+                for (int y = 40; y < 140; y++)
+                {
+                    Vector2 world = new Vector2(x * 16 + 8, y * 16 + 8);
+                    float wobble = 1f + 0.18f * MathF.Sin(x * 0.37f) * MathF.Cos(y * 0.29f);
+                    float dx = (world.X - 1600f) / 760f, dy = (world.Y - (hover ? 1300f : 1500f)) / 420f;
+                    if (dx * dx + dy * dy > wobble) Tile(x, y);
+                }
+        }
+        else
+        {
+            for (int x = 30; x < 220; x++) Tile(x, 104);
+            for (int pillar = 70; pillar <= 130; pillar += 20)
+                for (int y = 90; y < 104; y++) Tile(pillar, y);
+        }
+        var random = new Random(1103);
+        Vector2 crowd = new Vector2(1600, 1500);
+        for (int i = 0; i < GameMain.maxNPCs; i++)
+        {
+            float angle = (float)random.NextDouble() * MathHelper.TwoPi, distance = 60f + (float)random.NextDouble() * 640f;
+            Vector2 center = crowd + angle.ToRotationVector2() * distance;
+            if (hover) center.Y = 1500f + (float)random.NextDouble() * 160f;
+            bool flyer = i % 3 == 0;
+            if (!flyer && !cave) center.Y = Math.Min(center.Y, 1640f);
+            float speed = flyer ? 4f + (float)random.NextDouble() * 4f : 1f + (float)random.NextDouble() * 2f;
+            Vector2 velocity = (origin - center).SafeNormalize(Vector2.UnitX) * speed;
+            if (!flyer) velocity.Y = (float)random.NextDouble() * 2f - 1f;
+            NPC npc = AimEnemy(i, center, velocity);
+            npc.noTileCollide = flyer;
+            npc.width = flyer ? 30 : 20; npc.height = flyer ? 30 : 44;
+            npc.Center = center;
+        }
+        object old = PlanWith(false, origin), fast = PlanWith(true, origin, false, false);
+        Check(SamePlan(old, fast), "in the packed crowd the cheap planner still picks the old planner's shot: " + PlanText(fast));
+        double Time(Action action)
+        {
+            action(); action();
+            var watch = Stopwatch.StartNew();
+            for (int i = 0; i < 10; i++) action();
+            return watch.Elapsed.TotalMilliseconds / 10d;
+        }
+        MethodInfo collect = WaterPlanner.GetMethod("CollectTargets", All), forecast = WaterPlanner.GetMethod("Forecast", All);
+        void Collect() => collect.Invoke(null, new object[] { origin, origin, 106, 133, 1f });
+        double forecastMs = Time(() =>
+        {
+            Collect();
+            int count = (int)WaterPlanner.GetField("fastCount", All).GetValue(null);
+            for (int t = 0; t < count; t++) forecast.Invoke(null, new object[] { t, 133 });
+        });
+        double oldMs = Time(() => PlanWith(false, origin)), fastMs = Time(() => PlanWith(true, origin));
+        FieldInfo gridMinimum = WaterPlanner.GetField("GridMinimumNear", All);
+        object savedMinimum = gridMinimum.GetValue(null);
+        gridMinimum.SetValue(null, int.MaxValue);
+        double loopMs;
+        try { loopMs = Time(() => PlanWith(true, origin)); }
+        finally { gridMinimum.SetValue(null, savedMinimum); }
+        int candidates = (int)WaterPlanner.GetField("fastCandidateCount", All).GetValue(null);
+        string scene = "packed crowd" + (cave ? " in a cave" : "") + (hover ? ", Saria hovering above" : "");
+        Console.WriteLine($"Water planner {scene}: old={oldMs:0.00} ms, fast={fastMs:0.00} ms per plan (plain loop {loopMs:0.00} ms), forecast all={forecastMs:0.00} ms, candidates={candidates}, {PlanText(fast)}");
+        Check(fastMs < 4d, $"a plan in the {scene} stays under 4 ms ({fastMs:0.00} ms)");
     }
 
     // A planned ball slows into its stop point with DEBUG on, stops dead with

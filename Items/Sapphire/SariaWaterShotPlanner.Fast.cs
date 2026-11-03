@@ -15,7 +15,13 @@ namespace SariaMod.Items.Sapphire
     //    blocked by a wall is not run through tile collision again;
     //  - each candidate only checks NPCs that can come near its path;
     //  - a parked ball's tiles are not checked again;
-    //  - buffers are reused, nothing is allocated per plan.
+    //  - buffers are reused, nothing is allocated per plan;
+    //  - (Nov 3) when many NPCs can come near a path, each tick's NPC rectangles
+    //    are bucketed into a 128 px grid once per plan, and the ball only checks
+    //    the cells it covers instead of every NPC. The Nov 3 fight (200 enemies
+    //    below a hovering Saria) cost 7 to 12 ms per plan with the plain loop;
+    //  - (Nov 3) with easing on, the full-reach candidates sit at the distance an
+    //    easing ball covers in time, instead of being evaluated and discarded.
     // Two changes on top, both asked for: the ball eases into its stop point
     // (IceImbuedWaterBall.GetPlannedVelocity), and a shot that would park in the
     // air just in front of a tile flies into that tile instead when it still
@@ -39,6 +45,18 @@ namespace SariaMod.Items.Sapphire
         private static readonly SeedDistance seedDistance = new SeedDistance();
         private static Rectangle[] fastPositions = Array.Empty<Rectangle>();
         private static int fastStride, fastCount, fastCandidateCount;
+        // Per tick NPC grid: 128 px cells, 32 by 32, wrapping every 4096 px (a far
+        // NPC sharing a cell is only an extra check, never a missed one).
+        private const int GridShift = 7, GridSide = 32, GridCells = GridSide * GridSide;
+        private const int GridEntriesPerTick = Main.maxNPCs * 4;
+        // Below this many NPCs near a path the plain loop is cheaper than the grid.
+        internal static int GridMinimumNear = 32;
+        private static int[] gridHead = Array.Empty<int>(), gridNext = Array.Empty<int>(), gridNpc = Array.Empty<int>();
+        private static int[] gridTickStamp = Array.Empty<int>();
+        private static bool[] gridTickFull = Array.Empty<bool>();
+        private static int gridStamp;
+        private static int easedReachTicks = -1;
+        private static float easedReach;
 
         private sealed class SeedDistance : IComparer<int>
         {
@@ -58,15 +76,16 @@ namespace SariaMod.Items.Sapphire
             try
             {
                 CollectTargets(origin, rangeOrigin, flightTicks, horizon, scale);
+                PrepareGrid();
                 bool frozenOnly = !CollectSeeds(origin, false, out int seedCount);
                 if (frozenOnly) CollectSeeds(origin, true, out seedCount);
-                AddCandidatesFast(origin, flightTicks, horizon, seedCount);
+                AddCandidatesFast(origin, flightTicks, horizon, seedCount, ease);
                 shot = default;
                 EvaluateCandidatesFast(origin, scale, flightTicks, burstDelay, frozenOnly, ease, tileSiblings, ref shot);
                 if (!shot.Valid && !frozenOnly)
                 {
                     CollectSeeds(origin, true, out seedCount);
-                    AddCandidatesFast(origin, flightTicks, horizon, seedCount);
+                    AddCandidatesFast(origin, flightTicks, horizon, seedCount, ease);
                     EvaluateCandidatesFast(origin, scale, flightTicks, burstDelay, true, ease, tileSiblings, ref shot);
                 }
                 return shot.Valid;
@@ -145,6 +164,112 @@ namespace SariaMod.Items.Sapphire
         private static Vector2 CenterAtFast(int t, int tick)
             => Forecast(t, Math.Clamp(tick, 0, fastStride - 1)).Center.ToVector2();
 
+        private static void PrepareGrid()
+        {
+            if (gridHead.Length < GridCells * fastStride) gridHead = new int[GridCells * fastStride];
+            if (gridNext.Length < GridEntriesPerTick * fastStride)
+            {
+                gridNext = new int[GridEntriesPerTick * fastStride];
+                gridNpc = new int[GridEntriesPerTick * fastStride];
+            }
+            if (gridTickStamp.Length < fastStride)
+            {
+                gridTickStamp = new int[fastStride];
+                gridTickFull = new bool[fastStride];
+            }
+            gridStamp++;
+        }
+
+        // Buckets every collected NPC's rectangle at this tick, once per plan.
+        // False when the tick holds more entries than the grid can take.
+        private static bool BuildGridTick(int tick)
+        {
+            if (gridTickStamp[tick] == gridStamp) return !gridTickFull[tick];
+            gridTickStamp[tick] = gridStamp;
+            gridTickFull[tick] = false;
+            int headBase = tick * GridCells, entry = tick * GridEntriesPerTick, entryEnd = entry + GridEntriesPerTick;
+            Array.Fill(gridHead, -1, headBase, GridCells);
+            for (int t = 0; t < fastCount; t++)
+            {
+                Rectangle rect = Forecast(t, tick);
+                int left = rect.Left >> GridShift, right = rect.Right >> GridShift;
+                int top = rect.Top >> GridShift, bottom = rect.Bottom >> GridShift;
+                for (int cy = top; cy <= bottom; cy++)
+                for (int cx = left; cx <= right; cx++)
+                {
+                    if (entry == entryEnd)
+                    {
+                        gridTickFull[tick] = true;
+                        return false;
+                    }
+                    int cell = headBase + (cx & (GridSide - 1)) + (cy & (GridSide - 1)) * GridSide;
+                    gridNpc[entry] = t;
+                    gridNext[entry] = gridHead[cell];
+                    gridHead[cell] = entry++;
+                }
+            }
+            return true;
+        }
+
+        // The grid cells the circle's bounding box covers at this tick.
+        private static void GridRange(Vector2 center, float radius, out int left, out int right, out int top, out int bottom)
+        {
+            left = (int)Math.Floor(center.X - radius - 1f) >> GridShift;
+            right = (int)Math.Ceiling(center.X + radius + 1f) >> GridShift;
+            top = (int)Math.Floor(center.Y - radius - 1f) >> GridShift;
+            bottom = (int)Math.Ceiling(center.Y + radius + 1f) >> GridShift;
+        }
+
+        // Same answer as testing every near NPC: any NPC touching the circle
+        // overlaps a cell its bounding box covers.
+        private static bool GridContact(int tick, Rectangle hitbox, Vector2 center, float radius)
+        {
+            GridRange(center, radius, out int left, out int right, out int top, out int bottom);
+            int headBase = tick * GridCells;
+            for (int cy = top; cy <= bottom; cy++)
+            for (int cx = left; cx <= right; cx++)
+                for (int e = gridHead[headBase + (cx & (GridSide - 1)) + (cy & (GridSide - 1)) * GridSide]; e >= 0; e = gridNext[e])
+                    if (CircularHitboxUtility.Intersects(hitbox, fastPositions[gridNpc[e] * fastStride + tick], radius)) return true;
+            return false;
+        }
+
+        private static void GridMarkDirect(int tick, Rectangle hitbox, Vector2 center, float radius)
+        {
+            GridRange(center, radius, out int left, out int right, out int top, out int bottom);
+            int headBase = tick * GridCells;
+            for (int cy = top; cy <= bottom; cy++)
+            for (int cx = left; cx <= right; cx++)
+                for (int e = gridHead[headBase + (cx & (GridSide - 1)) + (cy & (GridSide - 1)) * GridSide]; e >= 0; e = gridNext[e])
+                {
+                    int t = gridNpc[e];
+                    if (!fastDirect[t] && CircularHitboxUtility.Intersects(hitbox, fastPositions[t * fastStride + tick], radius))
+                        fastDirect[t] = true;
+                }
+        }
+
+        // The farthest stop point an easing ball reaches within its flight, on
+        // the shared motion (IceImbuedWaterBall.GetPlannedVelocity), less 1 px.
+        private static float EasedReach(int flightTicks)
+        {
+            if (easedReachTicks == flightTicks) return easedReach;
+            float low = 0f, high = flightTicks * IceImbuedWaterBall.ReleaseSpeed;
+            for (int i = 0; i < 24; i++)
+            {
+                float middle = 0.5f * (low + high);
+                if (EasingArrives(middle, flightTicks)) low = middle; else high = middle;
+            }
+            easedReachTicks = flightTicks;
+            return easedReach = Math.Max(0f, low - 1f);
+        }
+
+        private static bool EasingArrives(float distance, int flightTicks)
+        {
+            Vector2 position = Vector2.Zero, destination = new Vector2(distance, 0f);
+            for (int tick = 0; tick < flightTicks; tick++)
+                position += IceImbuedWaterBall.GetPlannedVelocity(destination - position, true);
+            return Vector2.DistanceSquared(position, destination) <= 0.01f;
+        }
+
         // The bound on where an NPC can be by a tick, from its speed alone.
         private static Rectangle ReachBox(int t, int tick)
         {
@@ -187,11 +312,11 @@ namespace SariaMod.Items.Sapphire
             return count > 0;
         }
 
-        private static void AddCandidatesFast(Vector2 origin, int flightTicks, int horizon, int seedCount)
+        private static void AddCandidatesFast(Vector2 origin, int flightTicks, int horizon, int seedCount, bool ease)
         {
             fastCandidateCount = 0;
             if (seedCount == 0) return;
-            float reach = flightTicks * IceImbuedWaterBall.ReleaseSpeed;
+            float reach = ease ? EasedReach(flightTicks) : flightTicks * IceImbuedWaterBall.ReleaseSpeed;
             for (int s = 0; s < seedCount; s++)
             {
                 int target = fastSeeds[s];
@@ -289,6 +414,7 @@ namespace SariaMod.Items.Sapphire
                 fastDirect[t] = false;
                 if (ReachBox(t, flightTicks).Intersects(pathBox)) fastNear[near++] = t;
             }
+            bool grid = near >= GridMinimumNear;
             int expirationTick = flightTicks;
             bool tileImpact = false;
             bool parkedClear = false, parkedNear = false;
@@ -324,12 +450,15 @@ namespace SariaMod.Items.Sapphire
                 }
                 bool innerContact = false;
                 Vector2 hitCenter = new Vector2(damageHitbox.Center.X, damageHitbox.Center.Y);
-                for (int n = 0; n < near && !innerContact; n++)
-                {
-                    int t = fastNear[n];
-                    innerContact = MayTouch(t, tick, hitCenter, innerRadius)
-                        && CircularHitboxUtility.Intersects(damageHitbox, Forecast(t, tick), innerRadius);
-                }
+                bool gridTick = grid && BuildGridTick(tick);
+                if (gridTick) innerContact = GridContact(tick, damageHitbox, hitCenter, innerRadius);
+                else
+                    for (int n = 0; n < near && !innerContact; n++)
+                    {
+                        int t = fastNear[n];
+                        innerContact = MayTouch(t, tick, hitCenter, innerRadius)
+                            && CircularHitboxUtility.Intersects(damageHitbox, Forecast(t, tick), innerRadius);
+                    }
                 if (innerContact || tick == flightTicks)
                 {
                     expirationTick = tick;
@@ -340,12 +469,14 @@ namespace SariaMod.Items.Sapphire
                 damageHitbox.X = (int)projectilePosition.X;
                 damageHitbox.Y = (int)projectilePosition.Y;
                 hitCenter = new Vector2(damageHitbox.Center.X, damageHitbox.Center.Y);
-                for (int n = 0; n < near; n++)
-                {
-                    int t = fastNear[n];
-                    if (!fastDirect[t] && MayTouch(t, tick, hitCenter, hitRadius))
-                        fastDirect[t] = CircularHitboxUtility.Intersects(damageHitbox, Forecast(t, tick), hitRadius);
-                }
+                if (gridTick) GridMarkDirect(tick, damageHitbox, hitCenter, hitRadius);
+                else
+                    for (int n = 0; n < near; n++)
+                    {
+                        int t = fastNear[n];
+                        if (!fastDirect[t] && MayTouch(t, tick, hitCenter, hitRadius))
+                            fastDirect[t] = CircularHitboxUtility.Intersects(damageHitbox, Forecast(t, tick), hitRadius);
+                    }
             }
             int burstTick = expirationTick + burstDelay;
             int useful = 0, directCount = 0;
