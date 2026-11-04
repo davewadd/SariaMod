@@ -318,7 +318,7 @@ namespace SariaMod.TileGlow
                 ? node.Strength : 0f;
 
         internal static float SampleHeatBandNode(int x, int y) => MathHelper.Lerp(
-            LiveHeatBandNode(heatBandPrevious, x, y), LiveHeatBandNode(heatBandCurrent, x, y), HeatVisualBlend);
+            LiveHeatBandNode(heatBandPrevious, x, y), LiveHeatBandNode(heatBandCurrent, x, y), HeatBandBlend);
 
         private static void ClearHeatHazardFog()
         {

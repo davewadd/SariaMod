@@ -146,7 +146,7 @@ namespace SariaMod.TileGlow
         {
             // No live result survives this draw, even if another draw occurs in
             // the same tick after cooling, expiry, actuation or a section change.
-            float blend = HeatVisualBlend;
+            float blend = HeatBandBlend;
             for (int i = 0; i < heatBandDrawSourceCoordinates.Count; i++)
             {
                 var source = heatBandDrawSourceCoordinates[i];

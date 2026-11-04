@@ -11,15 +11,20 @@ namespace SariaMod.Diagnostics
     // index grids, and the psychic object and wall coats. Their history is in
     // Learning/Performance.
     // The switch now covers the heated tile rework (2026-11-04):
-    //  - the heated tile update reads a tile's terrain every tick only on
-    //    screen, once per sweep off screen, and rolls for an ember before it
-    //    reads the tile below; the visual states advance in place with a tick
-    //    stamp marking the live ones (Tiles/TileGlow/HeatTileSweep.cs);
+    //  - nothing visits every heated tile each tick: a sweep every 15 ticks
+    //    removes expired tiles and tiles whose terrain is gone and refreshes the
+    //    heat field bounds, the lights replay from lists, and ember and surface
+    //    particle rolls pick random tiles at the same overall rate
+    //    (Tiles/TileGlow/HeatTileSweep.cs);
+    //  - the display field walks the view, one row in eight per tick, moving the
+    //    visual states as it goes, and swaps in every 8 ticks; it is built 320 px
+    //    past the screen and rebuilds at once only when the camera nearly leaves
+    //    that. The artwork tint and hazard bands refresh every 16 ticks instead
+    //    of 8, the artwork spread over ticks (Tiles/TileGlow/HeatVisualSweep.cs);
+    //  - heated tiles draw in Terraria's tile redraw as 4 lit pieces on the
+    //    surface and 1 when buried, instead of 9 (Tiles/TileGlow/IceTileLighting.cs);
     //  - the heat tint on the map is one image refreshed every 8 ticks instead
-    //    of a quad per heated tile per frame (UI/SariaMapAreas.cs);
-    //  - the heat display field is built 320 px past the screen, the camera
-    //    forces a rebuild only when the screen plus 160 px leaves that, and
-    //    the screen's chunks are visited before the margin's (HeatVisualField.cs).
+    //    of a quad per heated tile per frame (UI/SariaMapAreas.cs).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

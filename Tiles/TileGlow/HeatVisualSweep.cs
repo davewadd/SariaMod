@@ -1,0 +1,510 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Microsoft.Xna.Framework;
+using SariaMod.Performance;
+using Terraria;
+
+namespace SariaMod.TileGlow
+{
+    // DEBUG (the user, 2026-11-04): the display field, walked from the view instead
+    // of from every heated tile, and spread evenly over the ticks so no tick pays
+    // for all of it. The originals spent 20 ms in one tick every 8 ticks at 58,000
+    // heated tiles, on top of 8 ms every tick for the visual states.
+    //  - Each tick one row in eight of the area around the view moves its visual
+    //    states, collects its lights and surface tiles, and notes its glow
+    //    strength in a grid. Tiles off screen cost nothing and catch up when the
+    //    view reaches them.
+    //  - When all eight groups are done (every 8 ticks, as before) the grid becomes
+    //    the display field in one step, so the picture never shows a half walked
+    //    state. The cell limit bounds the spreading, so this step stays small.
+    //  - The artwork tint and the hazard bands rebuild every 16 ticks instead of
+    //    8, blending over those 16. The artwork stamps a sixth of its seeds per
+    //    tick into its build arrays and swaps in when done; neither of them
+    //    runs on a tick that publishes the field.
+    //  - The burial depth is kept in the state and rechecked every 30 ticks or so,
+    //    the way frost keeps it, instead of being worked out once per tile.
+    // A first build or a camera jump does everything at once, as the originals did.
+    public partial class TileHeatManager
+    {
+        private const int HeatWalkGroups = HeatVisualRefreshInterval;
+        private const int HeatSlowRefreshTicks = 16;
+        private const int HeatArtworkStampTicks = 6;
+        // A rebuild takes about 8 ticks to reach the screen, so a new one starts
+        // 8 ticks after the last swapped in, keeping the 16 tick rhythm.
+        private const int HeatArtworkRestartTicks = HeatSlowRefreshTicks - HeatWalkGroups;
+        // Past the screen by more than the camera crosses between two rebuilds.
+        private const float HeatLightMargin = 256f;
+        // How little of the built margin may be left before the walk stops
+        // spreading out and rebuilds at once.
+        private const float HeatUrgentMargin = 64f;
+        private const int HeatDepthRecheckTicks = 30;
+
+        private struct HeatLightEntry
+        {
+            internal Vector2 Position;
+            internal Vector3 Color;
+        }
+
+        private struct HeatSurfaceEntry
+        {
+            internal int X, Y;
+            internal float Intensity, NormalizedDistance;
+            internal Color HeatColor;
+        }
+
+        private struct HeatArtworkTransfer
+        {
+            internal int X, Y;
+            internal float Value;
+        }
+
+        private struct HeatWalkCell
+        {
+            internal float Strength, Hazard;
+            internal int Stamp;
+        }
+
+        private struct HeatSeedEntry
+        {
+            internal int X, Y;
+            internal float Strength;
+            internal ArtworkExposure Exposure;
+        }
+
+        private static readonly List<HeatLightEntry>[] heatLightGroups = CreateHeatWalkGroups<HeatLightEntry>();
+        private static readonly List<HeatSurfaceEntry>[] heatSurfaceGroups = CreateHeatWalkGroups<HeatSurfaceEntry>();
+        private static HeatWalkCell[] heatWalkCells = Array.Empty<HeatWalkCell>();
+        private static Rectangle heatWalkArea, heatWalkInner, heatWalkRisingArea;
+        private static int heatWalkGroup = -1, heatWalkStart, heatWalkPublishTick, heatWalkLastTick = int.MinValue;
+
+        private static readonly List<HeatHazardFogSource> pendingHeatHazardSources = new(MaximumHeatHazardFogSources);
+        private static readonly List<HeatArtworkTransfer> heatArtworkTransfers = new();
+        private static float[] heatSeedStrengths = Array.Empty<float>();
+        private static ArtworkExposure[] heatSeedExposures = Array.Empty<ArtworkExposure>();
+        private static int heatSeedLeft, heatSeedTop, heatSeedWidth, heatSeedHeight;
+        private static readonly HeatSeedEntry[] heatStampSeeds = new HeatSeedEntry[MaximumHeatArtworkCells];
+        private static int heatStampCount, heatStampNext = -1;
+
+        private static byte[] heatRouteMask = Array.Empty<byte>(), heatRouteBack = Array.Empty<byte>();
+        private static int heatRouteLeft, heatRouteTop, heatRouteWidth, heatRouteHeight;
+        private static int heatArtworkTick = int.MinValue, heatBandTick = int.MinValue;
+
+        private static List<T>[] CreateHeatWalkGroups<T>()
+        {
+            var groups = new List<T>[HeatWalkGroups];
+            for (int i = 0; i < groups.Length; i++) groups[i] = new List<T>();
+            return groups;
+        }
+
+        internal static float HeatArtworkBlend => SlowHeatBlend(heatArtworkTick);
+        internal static float HeatBandBlend => SlowHeatBlend(heatBandTick);
+
+        private static float SlowHeatBlend(int builtTick) => !Diagnostics.PsychicPelletFastMode.Enabled || builtTick == int.MinValue
+            ? HeatVisualBlend
+            : MathHelper.Clamp(((int)Main.GameUpdateCount - builtTick) / (float)HeatSlowRefreshTicks, 0f, 1f);
+
+        // True for a heated tile the last walk saw. Buried tiles draw as one lit
+        // piece, surface tiles as four. Terraria would draw both as nine once the
+        // heat lights brighten them, the largest cost of its tile redraw.
+        internal static bool TryGetHeatRoute(int x, int y, out bool buried)
+        {
+            buried = false;
+            if (heatRouteWidth == 0 || !Diagnostics.PsychicPelletFastMode.Enabled) return false;
+            uint column = unchecked((uint)(x - heatRouteLeft)), row = unchecked((uint)(y - heatRouteTop));
+            if (column >= (uint)heatRouteWidth || row >= (uint)heatRouteHeight) return false;
+            byte route = heatRouteMask[(int)row * heatRouteWidth + (int)column];
+            buried = route == 2;
+            return route != 0;
+        }
+
+        private static void UpdateHeatVisualFieldFast()
+        {
+            int tick = (int)Main.GameUpdateCount;
+            using var measurement = PerformanceProfiler.Measure(PerformanceCategory.HeatVisualCache);
+            UpdateOptimizedViewBounds();
+            // The states change here without the original's chunk index, which
+            // rebuilds itself on this mismatch if DEBUG is turned off.
+            optimizedIndexedVisualStateCount = -1;
+            bool first = heatVisualTick == int.MinValue || tick < heatVisualTick
+                || heatArtworkTick == int.MinValue || heatBandTick == int.MinValue;
+            bool jump = !first && !HeatVisualBuiltCovers(0f);
+            if (first || jump || !HeatVisualBuiltCovers(HeatUrgentMargin))
+            {
+                if (first || jump) heatStampNext = -1;
+                BeginHeatWalk(tick, tick, jump);
+                for (int group = 0; group < HeatWalkGroups; group++) WalkHeatRows(group, tick);
+                PublishHeatWalk(tick, first || jump);
+                heatWalkGroup = -1; heatWalkLastTick = tick;
+                return;
+            }
+            // Picked up again after DEBUG was off: what was half done is old.
+            if (tick - heatWalkLastTick != 1) { heatWalkGroup = -1; heatStampNext = -1; }
+            if (heatWalkGroup < 0) BeginHeatWalk(tick, tick + HeatWalkGroups - 1, false);
+            heatWalkLastTick = tick;
+            WalkHeatRows(heatWalkGroup++, tick);
+            if (heatWalkGroup == HeatWalkGroups)
+            {
+                PublishHeatWalk(tick, false);
+                heatWalkGroup = -1;
+                return;
+            }
+            if (heatStampNext >= 0) StampHeatArtworkSeeds(tick);
+            else if (tick - heatArtworkTick >= HeatArtworkRestartTicks) BeginHeatArtworkStamp();
+            else if (tick - heatBandTick >= HeatSlowRefreshTicks) RefreshHeatBandsFast(tick);
+        }
+
+        private static void BeginHeatWalk(int tick, int publishTick, bool jump)
+        {
+            HeatVisualTileBounds(HeatVisualMarginDebug, out int minX, out int minY, out int maxX, out int maxY);
+            heatWalkArea = new Rectangle(minX, minY, Math.Max(0, maxX - minX + 1), Math.Max(0, maxY - minY + 1));
+            HeatVisualTileBounds(HeatVisualMargin, out int innerMinX, out int innerMinY, out int innerMaxX, out int innerMaxY);
+            innerMinX = Math.Max(innerMinX, minX); innerMaxX = Math.Min(innerMaxX, maxX);
+            innerMinY = Math.Max(innerMinY, minY); innerMaxY = Math.Min(innerMaxY, maxY);
+            heatWalkInner = new Rectangle(innerMinX, innerMinY, Math.Max(0, innerMaxX - innerMinX + 1), Math.Max(0, innerMaxY - innerMinY + 1));
+            HeatVisualTileBounds(0f, out int screenMinX, out int screenMinY, out int screenMaxX, out int screenMaxY);
+            heatWalkRisingArea = jump ? Rectangle.Empty
+                : new Rectangle(screenMinX, screenMinY, screenMaxX - screenMinX + 1, screenMaxY - screenMinY + 1);
+            heatWalkStart = tick; heatWalkPublishTick = publishTick; heatWalkGroup = 0;
+            int cells = heatWalkArea.Width * heatWalkArea.Height;
+            if (heatWalkCells.Length < cells) heatWalkCells = new HeatWalkCell[cells];
+            else Array.Clear(heatWalkCells, 0, cells);
+            if (heatRouteBack.Length < cells) heatRouteBack = new byte[cells];
+            else Array.Clear(heatRouteBack, 0, cells);
+        }
+
+        private static void WalkHeatRows(int group, int tick)
+        {
+            heatLightGroups[group].Clear(); heatSurfaceGroups[group].Clear();
+            if (heatedTiles == null || heatedTiles.Count == 0) return;
+            Rectangle area = heatWalkArea;
+            // By world row, so a row keeps its group as the view moves and its
+            // lights are always replaced by its own group.
+            for (int y = area.Top + (group - area.Top & HeatWalkGroups - 1); y < area.Bottom; y += HeatWalkGroups)
+            for (int x = area.Left; x < area.Right; x++)
+                WalkHeatCell(x, y, group, tick);
+        }
+
+        private static void WalkHeatCell(int x, int y, int group, int tick)
+        {
+            Tile tile = Main.tile[x, y];
+            if (!tile.HasTile || (!IsHeatSurfaceTile(tile) && !IsDoorHeatSurfaceTile(tile))) return;
+            var key = (x, y);
+            if (!heatedTiles.TryGetValue(key, out TileHeatData data) || !IsHeatSectionLoaded(x, y)) return;
+            ref VisualHeatState state = ref CollectionsMarshal.GetValueRefOrAddDefault(visualHeatStates, key, out bool had);
+            float target = GetHeatIntensity(data, tick);
+            // Inside the rising area a new state is new heat in plain view and
+            // rises from nothing. Anywhere else it is a tile the view has only now
+            // reached, so it starts where the heat already is, as if followed all along.
+            if (!had && !heatWalkRisingArea.Contains(x, y))
+            {
+                state = new VisualHeatState(target, data.NormalizedDistance, target > MoltenVisualThreshold ? 1f : 0f);
+                state.Tick = tick;
+            }
+            else AdvanceHeatVisualState(ref state, data, target, had, tick);
+            if (!had || tick >= state.NextDepthTick)
+            {
+                state.Depth = (byte)GetBuriedDepth(x, y);
+                // Spread over tiles, so a large field does not recheck in one tick.
+                state.NextDepthTick = tick + HeatDepthRecheckTicks + (x * 7 + y * 13 & 15);
+            }
+            int depth = state.Depth;
+            int index = (y - heatWalkArea.Top) * heatWalkArea.Width + x - heatWalkArea.Left;
+            heatRouteBack[index] = (byte)(depth == 0 ? 1 : 2);
+            CollectHeatLight(x, y, data, target, depth, group, tick);
+            ref HeatWalkCell cell = ref heatWalkCells[index];
+            cell.Stamp = data.ArtworkStamp;
+            cell.Strength = HeatVisualStrength(state, depth, x, y);
+            if (depth == 0 && target >= HeatDamageIntensityThreshold)
+            {
+                float fade = Math.Clamp((target - HeatDamageIntensityThreshold) / 0.12f, 0f, 1f);
+                cell.Hazard = target * fade * fade * (3f - 2f * fade) * Math.Clamp(state.Reveal, 0f, 1f);
+            }
+        }
+
+        // As far as the original per tick lerp would have moved it in that many
+        // ticks, toward where the heat is now.
+        private static void AdvanceHeatVisualState(ref VisualHeatState state, in TileHeatData data, float target, bool had, int tick)
+        {
+            float distance = data.NormalizedDistance;
+            int elapsed = tick - (had ? state.Tick : data.StartTick);
+            if (!had) state = new VisualHeatState(0f, distance, 0f);
+            state.Tick = tick;
+            if (elapsed <= 0) return;
+            float rate = target > state.Intensity
+                ? had && target >= HeatDamageIntensityThreshold ? VisualHeatReheatRiseRate : VisualHeatRiseRate
+                : VisualHeatFallRate;
+            state.Intensity = target + (state.Intensity - target) * Remaining(rate, elapsed);
+            state.NormalizedDistance = distance < state.NormalizedDistance
+                ? distance : distance + (state.NormalizedDistance - distance) * Remaining(VisualHeatFallRate, elapsed);
+            float revealTarget = target > MoltenVisualThreshold ? 1f : 0f;
+            float revealRate = revealTarget > state.Reveal ? MathHelper.Lerp(0.12f, 0.07f, distance) : 0.045f;
+            state.Reveal = revealTarget + (state.Reveal - revealTarget) * Remaining(revealRate, elapsed);
+        }
+
+        private static float Remaining(float rate, int ticks) => ticks == 8 ? Pow8(1f - rate) : MathF.Pow(1f - rate, ticks);
+
+        private static float Pow8(float value)
+        {
+            float squared = value * value, fourth = squared * squared;
+            return fourth * fourth;
+        }
+
+        private static void CollectHeatLight(int x, int y, in TileHeatData data, float intensity, int depth, int group, int tick)
+        {
+            if (!IsHeatTileOnScreen(new Vector2(x * 16f, y * 16f) - Main.screenPosition, HeatLightMargin)) return;
+            float molten = GetMoltenVisualStrength(intensity);
+            Color emitted = Color.Lerp(MoltenBodyRed, LavaRed, molten);
+            float multiplier = depth >= 2 ? 0.3f : depth == 1 ? 0.8f : MathHelper.Lerp(0.8f, 1.65f, molten);
+            heatLightGroups[group].Add(new HeatLightEntry
+            {
+                Position = new Vector2(x * 16f + 8f, y * 16f + 8f),
+                Color = emitted.ToVector3() * intensity * multiplier
+            });
+            if (depth != 0 || intensity <= 0.3f || !HasAirAbove(x, y)) return;
+            float distance = data.NormalizedDistance;
+            heatSurfaceGroups[group].Add(new HeatSurfaceEntry
+            {
+                X = x, Y = y, Intensity = intensity, NormalizedDistance = distance,
+                HeatColor = GetHeatColor(data.GetProgress(tick), distance)
+            });
+        }
+
+        // All at the tick the field will carry, so a publish has one shimmer phase.
+        private static float HeatVisualStrength(in VisualHeatState state, int depth, int x, int y)
+        {
+            float strength = GetMoltenVisualOpacity(state.Intensity) * state.Reveal
+                * GetSpatialVisualFade(state.NormalizedDistance) * (depth >= 2 ? 0.28f : depth == 1 ? 0.62f : 1f);
+            return strength * (0.94f + MathF.Sin(heatWalkPublishTick * 0.035f + x * 0.17f + y * 0.11f) * 0.06f);
+        }
+
+        private static void PublishHeatWalk(int tick, bool allLayers)
+        {
+            FadeUnvisitedHeatStates(tick);
+            (heatVisualPrevious, heatVisualCurrent) = (heatVisualCurrent, heatVisualPrevious);
+            heatVisualCurrent.Clear(); heatMaterialCells.Clear();
+            heatVisualTick = tick;
+            heatVisualCamera = new Point((int)Main.screenPosition.X / 16, (int)Main.screenPosition.Y / 16);
+            Rectangle area = heatVisualBuilt = heatWalkArea;
+            (heatRouteMask, heatRouteBack) = (heatRouteBack, heatRouteMask);
+            heatRouteLeft = area.Left; heatRouteTop = area.Top; heatRouteWidth = area.Width; heatRouteHeight = area.Height;
+            PrepareHeatSeeds(area);
+            pendingHeatHazardSources.Clear();
+            BeginHeatVisualBuild(area.Left, area.Top, area.Right - 1, area.Bottom - 1);
+            try
+            {
+                // The screen's cells first, so when a limit is reached it is the
+                // margin that goes without.
+                Rectangle inner = heatWalkInner;
+                for (int y = inner.Top; y < inner.Bottom; y++)
+                for (int x = inner.Left; x < inner.Right; x++)
+                    PublishHeatCell(x, y);
+                for (int y = area.Top; y < area.Bottom; y++)
+                {
+                    bool innerRow = inner.Width > 0 && y >= inner.Top && y < inner.Bottom;
+                    for (int x = area.Left; x < area.Right; x++)
+                    {
+                        if (innerRow && x == inner.Left) { x = inner.Right - 1; continue; }
+                        PublishHeatCell(x, y);
+                    }
+                }
+                if (allLayers)
+                {
+                    BeginHeatArtworkStamp();
+                    while (heatStampNext >= 0) StampHeatArtworkSeeds(tick);
+                }
+                foreach (HeatArtworkTransfer transfer in heatArtworkTransfers)
+                    if (area.Contains(transfer.X, transfer.Y))
+                        AddHeatVisualSample(transfer.X, transfer.Y, transfer.Value);
+            }
+            finally { FinishHeatVisualBuild(); }
+            if (allLayers) RefreshHeatBandsFast(tick);
+            CacheHeatMaterialCells();
+            PerformanceProfiler.SetCounter(PerformanceCounter.HeatVisualCells, heatVisualCurrent.Count);
+            LogHeatVisualSample(tick);
+        }
+
+        private static void PrepareHeatSeeds(Rectangle area)
+        {
+            heatSeedLeft = area.Left / 2; heatSeedTop = area.Top / 2;
+            heatSeedWidth = area.Width == 0 ? 0 : (area.Right - 1) / 2 - heatSeedLeft + 1;
+            heatSeedHeight = area.Height == 0 ? 0 : (area.Bottom - 1) / 2 - heatSeedTop + 1;
+            int seeds = heatSeedWidth * heatSeedHeight;
+            if (heatSeedStrengths.Length < seeds)
+            {
+                heatSeedStrengths = new float[seeds];
+                heatSeedExposures = new ArtworkExposure[seeds];
+            }
+            else
+            {
+                Array.Clear(heatSeedStrengths, 0, seeds);
+                Array.Clear(heatSeedExposures, 0, seeds);
+            }
+        }
+
+        private static void PublishHeatCell(int x, int y)
+        {
+            Rectangle area = heatWalkArea;
+            HeatWalkCell cell = heatWalkCells[(y - area.Top) * area.Width + x - area.Left];
+            if (cell.Hazard > 1f / 255f && pendingHeatHazardSources.Count < MaximumHeatHazardFogSources)
+                pendingHeatHazardSources.Add(new HeatHazardFogSource { X = x, Y = y, Strength = cell.Hazard });
+            float strength = cell.Strength;
+            if (strength <= 1f / 255f) return;
+            int seed = (y / 2 - heatSeedTop) * heatSeedWidth + x / 2 - heatSeedLeft;
+            heatSeedStrengths[seed] = Math.Max(heatSeedStrengths[seed], strength);
+            heatSeedExposures[seed].Add(strength, cell.Stamp, 0, false);
+            // Once the cell limit is reached a later tile could only brighten a
+            // cell it overlaps along that edge, so the spreading stops here.
+            if (heatVisualBuildActive && heatVisualBuildCount >= MaximumHeatVisualCells) return;
+            for (int dy = -2; dy <= 2; dy++)
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                int nx = x + dx, ny = y + dy;
+                float value = strength * heatFringeWeights[(dy + 2) * 5 + dx + 2];
+                if (nx < area.Left || nx >= area.Right || ny < area.Top || ny >= area.Bottom || value <= 1f / 255f) continue;
+                AddHeatVisualSample(nx, ny, value);
+            }
+        }
+
+        // What the walk did not reach: tiles no longer heated keep their fading
+        // glow until it is gone. Anything outside the walked area leaves; its state
+        // is cheap to make again if the tile comes back into view.
+        private static void FadeUnvisitedHeatStates(int tick)
+        {
+            visualStatesToRemove.Clear();
+            Rectangle area = heatWalkArea;
+            foreach (var kvp in visualHeatStates)
+            {
+                if (kvp.Value.Tick >= heatWalkStart) continue;
+                int x = kvp.Key.x, y = kvp.Key.y;
+                if (!area.Contains(x, y)) { visualStatesToRemove.Add(kvp.Key); continue; }
+                ref VisualHeatState state = ref CollectionsMarshal.GetValueRefOrNullRef(visualHeatStates, kvp.Key);
+                if (heatedTiles != null && heatedTiles.ContainsKey(kvp.Key) && !IsHeatSectionLoaded(x, y)) { state.Tick = tick; continue; }
+                int elapsed = Math.Max(0, tick - state.Tick);
+                state.Tick = tick;
+                state.Intensity *= Remaining(VisualHeatFallRate, elapsed);
+                state.Reveal *= Remaining(0.045f, elapsed);
+                if (state.Intensity <= VisualHeatRemovalThreshold) { visualStatesToRemove.Add(kvp.Key); continue; }
+                if (!CanDrawHeatAt(x, y)) continue;
+                Tile tile = Main.tile[x, y];
+                if (!IsHeatSurfaceTile(tile) && !IsDoorHeatSurfaceTile(tile)) continue;
+                ref HeatWalkCell cell = ref heatWalkCells[(y - area.Top) * area.Width + x - area.Left];
+                cell.Strength = HeatVisualStrength(state, state.Depth, x, y);
+                cell.Stamp = int.MinValue;
+            }
+            for (int i = 0; i < visualStatesToRemove.Count; i++)
+                if (visualHeatStates.Remove(visualStatesToRemove[i]))
+                    PerformanceProfiler.IncrementCounter(PerformanceCounter.VisualHeatRemovals);
+        }
+
+        // BuildHeatArtworkField's work, with the stamping spread over ticks into
+        // the build arrays while the last field stays on screen. The arrays are
+        // marked active only while a call here fills them, because a draw that
+        // finds them active stops using its sample cache.
+        private static void BeginHeatArtworkStamp()
+        {
+            using var measurement = PerformanceProfiler.Measure(PerformanceCategory.HeatArtworkBuild);
+            Rectangle built = heatVisualBuilt;
+            int left = built.Left / 2, top = built.Top / 2, right = (built.Right - 1) / 2, bottom = (built.Bottom - 1) / 2;
+            heatArtworkBeamSamples = heatArtworkBeams = 0;
+            if (lastAuthorityArtworkExpireTick != ThermalArtworkClock.Now)
+                ExpireHeatArtworkHistory(ThermalArtworkClock.Now);
+            BeginHeatArtworkBuildArrays(left, top, right, bottom);
+            AddLiveBeamArtwork(left, top, right, bottom);
+            RestoreHeatArtworkHistory(left, top, right, bottom);
+            heatArtworkBuildActive = false;
+            // The screen's seeds first, as the walk does, for the same reason.
+            heatStampCount = 0;
+            int innerLeft = heatWalkInner.Left / 2 - heatSeedLeft, innerRight = (heatWalkInner.Right - 1) / 2 - heatSeedLeft;
+            int innerTop = heatWalkInner.Top / 2 - heatSeedTop, innerBottom = (heatWalkInner.Bottom - 1) / 2 - heatSeedTop;
+            for (int row = Math.Max(0, innerTop); row <= innerBottom && row < heatSeedHeight; row++)
+            for (int column = Math.Max(0, innerLeft); column <= innerRight && column < heatSeedWidth; column++)
+                CopyHeatArtworkSeed(column, row);
+            for (int row = 0; row < heatSeedHeight; row++)
+            for (int column = 0; column < heatSeedWidth; column++)
+                if (row < innerTop || row > innerBottom || column < innerLeft || column > innerRight)
+                    CopyHeatArtworkSeed(column, row);
+            heatStampNext = 0;
+        }
+
+        private static void CopyHeatArtworkSeed(int column, int row)
+        {
+            int seed = row * heatSeedWidth + column;
+            float strength = heatSeedStrengths[seed];
+            if (strength <= 0f || heatStampCount >= MaximumHeatArtworkCells) return;
+            heatStampSeeds[heatStampCount++] = new HeatSeedEntry
+            {
+                X = column + heatSeedLeft, Y = row + heatSeedTop,
+                Strength = strength, Exposure = heatSeedExposures[seed]
+            };
+        }
+
+        private static void StampHeatArtworkSeeds(int tick)
+        {
+            using var measurement = PerformanceProfiler.Measure(PerformanceCategory.HeatArtworkBuild);
+            int end = Math.Min(heatStampCount, heatStampNext + (heatStampCount + HeatArtworkStampTicks - 1) / HeatArtworkStampTicks);
+            int left = heatArtworkBuildLeft, top = heatArtworkBuildTop;
+            int right = left + heatArtworkBuildWidth - 1, bottom = top + heatArtworkBuildHeight - 1;
+            for (; heatStampNext < end; heatStampNext++)
+            {
+                ref HeatSeedEntry seed = ref heatStampSeeds[heatStampNext];
+                foreach (var sample in heatArtworkTerrainKernel)
+                {
+                    int x = seed.X + sample.x, y = seed.Y + sample.y;
+                    if (x < left || x > right || y < top || y > bottom) continue;
+                    float value = seed.Exposure.Strength * sample.falloff, newest = seed.Exposure.NewestStrength * sample.falloff;
+                    bool hasValue = !(value <= 1f / 255f), hasNewest = !(newest <= 1f / 255f);
+                    if (hasValue || hasNewest)
+                        StoreHeatArtworkBuildPair(x, y, value, seed.Exposure.Tick, newest, seed.Exposure.NewestTick, hasValue, hasNewest);
+                }
+            }
+            if (heatStampNext < heatStampCount) return;
+            heatStampNext = -1;
+            // Finished: this is the moment BeginHeatArtworkSample stands for.
+            InvalidateHeatArtworkSamples();
+            (heatArtworkPrevious, heatArtworkCurrent) = (heatArtworkCurrent, heatArtworkPrevious);
+            (previousHeatArtworkTicks, heatArtworkTicks) = (heatArtworkTicks, previousHeatArtworkTicks);
+            heatArtworkCurrent.Clear(); heatArtworkTicks.Clear();
+            heatArtworkTick = tick;
+            heatArtworkBuildActive = true;
+            CommitHeatArtworkBuildCache();
+            PerformanceProfiler.SetCounter(PerformanceCounter.HeatArtworkCells, heatArtworkCurrent.Count);
+            PerformanceProfiler.SetCounter(PerformanceCounter.HeatBeamSamples, heatArtworkBeamSamples);
+            // TransferHeatArtwork's work, kept for the publishes until the next one.
+            Rectangle built = heatVisualBuilt;
+            heatArtworkTransfers.Clear();
+            foreach (var node in heatArtworkCurrent)
+            for (int dy = 0; dy < 2; dy++)
+            for (int dx = 0; dx < 2; dx++)
+            {
+                int x = node.Key.x * 2 + dx, y = node.Key.y * 2 + dy;
+                if (!built.Contains(x, y) || !CanDrawHeatAt(x, y)) continue;
+                if (!IsHeatMaterialTile(Main.tile[x, y])) continue;
+                float value = SampleCurrentLayerHeatArtwork(x, y, TileGlowManager.GetArtworkFrostTick(x, y, false));
+                if (value > 1f / 255f) heatArtworkTransfers.Add(new HeatArtworkTransfer { X = x, Y = y, Value = value * 0.55f });
+            }
+        }
+
+        private static void RefreshHeatBandsFast(int tick)
+        {
+            BeginHeatHazardFogSample();
+            heatBandTick = tick;
+            heatHazardFogSources.AddRange(pendingHeatHazardSources);
+            FinishHeatHazardFogSample();
+        }
+
+        private static void ClearHeatVisualSweep()
+        {
+            for (int group = 0; group < HeatWalkGroups; group++)
+            {
+                heatLightGroups[group].Clear();
+                heatSurfaceGroups[group].Clear();
+            }
+            heatRouteWidth = heatRouteHeight = heatSeedWidth = heatSeedHeight = heatSweepKeyCount = heatStampCount = 0;
+            heatWalkArea = heatWalkInner = heatWalkRisingArea = Rectangle.Empty;
+            pendingHeatHazardSources.Clear(); heatArtworkTransfers.Clear();
+            heatWalkGroup = heatStampNext = -1;
+            heatArtworkTick = heatBandTick = lastHeatSweepTick = heatWalkLastTick = int.MinValue;
+        }
+    }
+}

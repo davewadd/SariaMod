@@ -19,7 +19,24 @@ namespace SariaMod.TileGlow
             long width = (long)right - left + 1, height = (long)bottom - top + 1;
             if (width > MaximumHeatArtworkBuildSlots || height > MaximumHeatArtworkBuildSlots
                 || width * height > MaximumHeatArtworkBuildSlots) return false;
-            int length = (int)(width * height);
+            BeginHeatArtworkBuildArrays(left, top, (int)width, (int)height, true);
+            return true;
+        }
+
+        // DEBUG (HeatVisualSweep.cs): the same arrays filled over several ticks
+        // while the field on screen stays in place. The view is always far inside
+        // the slot limit; a larger one simply builds what fits from the top left.
+        private static void BeginHeatArtworkBuildArrays(int left, int top, int right, int bottom)
+        {
+            ClearHeatArtworkBuildCache();
+            int width = Math.Max(0, right - left + 1);
+            int height = width == 0 ? 0 : Math.Clamp(bottom - top + 1, 0, MaximumHeatArtworkBuildSlots / width);
+            BeginHeatArtworkBuildArrays(left, top, width, height, true);
+        }
+
+        private static void BeginHeatArtworkBuildArrays(int left, int top, int width, int height, bool active)
+        {
+            int length = width * height;
             if (heatArtworkBuildSlots.Length < length)
             {
                 int capacity = Math.Max(128, heatArtworkBuildSlots.Length);
@@ -34,9 +51,8 @@ namespace SariaMod.TileGlow
                 heatArtworkBuildExposures = new ArtworkExposure[MaximumHeatArtworkCells];
             }
             heatArtworkBuildLeft = left; heatArtworkBuildTop = top;
-            heatArtworkBuildWidth = (int)width; heatArtworkBuildHeight = (int)height;
-            heatArtworkBuildActive = true;
-            return true;
+            heatArtworkBuildWidth = width; heatArtworkBuildHeight = height;
+            heatArtworkBuildActive = active;
         }
 
         private static bool TryAddHeatArtworkBuildPair(int x, int y, float value, int applicationTick,
@@ -50,11 +66,19 @@ namespace SariaMod.TileGlow
                 CommitHeatArtworkBuildCache();
                 return false;
             }
-            int slot = row * heatArtworkBuildWidth + column;
+            StoreHeatArtworkBuildPair(x, y, value, applicationTick, newestValue, newestTick, first, newest);
+            InvalidateHeatArtworkSamples();
+            return true;
+        }
+
+        private static void StoreHeatArtworkBuildPair(int x, int y, float value, int applicationTick,
+            float newestValue, int newestTick, bool first, bool newest)
+        {
+            int slot = (y - heatArtworkBuildTop) * heatArtworkBuildWidth + x - heatArtworkBuildLeft;
             int stored = heatArtworkBuildSlots[slot], index;
             if (stored == 0)
             {
-                if (heatArtworkBuildCount >= MaximumHeatArtworkCells) return true;
+                if (heatArtworkBuildCount >= MaximumHeatArtworkCells) return;
                 index = heatArtworkBuildCount++;
                 heatArtworkBuildSlots[slot] = index + 1;
                 heatArtworkBuildKeys[index] = (x, y);
@@ -70,11 +94,9 @@ namespace SariaMod.TileGlow
                 if (first) strength = Math.Max(strength, value);
                 if (newest) strength = Math.Max(strength, newestValue);
             }
-            InvalidateHeatArtworkSamples();
             ref ArtworkExposure paired = ref heatArtworkBuildExposures[index];
             if (first) paired.Add(value, applicationTick, 0, false);
             if (newest) paired.Add(newestValue, newestTick, 0, false);
-            return true;
         }
 
         private static void CommitHeatArtworkBuildCache()

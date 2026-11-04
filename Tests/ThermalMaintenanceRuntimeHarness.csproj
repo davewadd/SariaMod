@@ -16,6 +16,7 @@
     <Reference Include="../bin/Debug/net6.0/SariaMod.dll" />
     <Reference Include="$(TmlInstall)/tModLoader.dll" Private="false" />
     <Reference Include="$(TmlInstall)/Libraries/FNA/1.0.0/FNA.dll" Private="false" />
+    <Reference Include="$(TmlInstall)/Libraries/monomod.runtimedetour/22.5.31.2/lib/net5.0/MonoMod.RuntimeDetour.dll" Private="false" />
     <Reference Include="$(TmlInstall)/Libraries/ReLogic/1.0.0/ReLogic.dll" Private="false" />
   </ItemGroup>
 </Project>

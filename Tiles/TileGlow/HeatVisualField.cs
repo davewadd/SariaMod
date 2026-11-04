@@ -26,11 +26,9 @@ namespace SariaMod.TileGlow
         private static readonly float[] heatFringeWeights = CreateHeatFringeWeights();
         private static int heatVisualTick = int.MinValue;
         private static Point heatVisualCamera;
-        // DEBUG (2026-11-04): the field is built 320 px past the screen instead
-        // of 160, and the camera forces a rebuild only when the screen plus its
-        // 160 px leaves what was built, instead of after 4 tiles of travel. The
-        // chunks under the screen are visited before the margin's, so when the
-        // cell limit is reached it is the margin that goes without.
+        // DEBUG (HeatVisualSweep.cs): the field is built 320 px past the screen
+        // instead of 160, and the camera does not force a rebuild until little of
+        // that is left, instead of after 4 tiles of travel.
         private const float HeatVisualMargin = 160f, HeatVisualMarginDebug = 320f;
         private static Rectangle heatVisualBuilt;
 
@@ -142,14 +140,15 @@ namespace SariaMod.TileGlow
         {
             if (Main.dedServ || Main.gameMenu || visualHeatStates == null || optimizedHeatChunks == null)
             { ClearHeatVisualField(); return; }
+            if (Diagnostics.PsychicPelletFastMode.Enabled)
+            {
+                UpdateHeatVisualFieldFast();
+                return;
+            }
             int tick = (int)Main.GameUpdateCount;
             Point camera = new((int)Main.screenPosition.X / 16, (int)Main.screenPosition.Y / 16);
-            bool fast = Diagnostics.PsychicPelletFastMode.Enabled;
-            if (heatVisualTick != int.MinValue && tick - heatVisualTick < HeatVisualRefreshInterval)
-            {
-                if (fast ? HeatVisualBuiltCovers(HeatVisualMargin)
-                    : Math.Abs(camera.X - heatVisualCamera.X) < 4 && Math.Abs(camera.Y - heatVisualCamera.Y) < 4) return;
-            }
+            if (heatVisualTick != int.MinValue && tick - heatVisualTick < HeatVisualRefreshInterval
+                && Math.Abs(camera.X - heatVisualCamera.X) < 4 && Math.Abs(camera.Y - heatVisualCamera.Y) < 4) return;
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.HeatVisualCache);
             (heatVisualPrevious, heatVisualCurrent) = (heatVisualCurrent, heatVisualPrevious);
             heatVisualCurrent.Clear(); heatMaterialCells.Clear();
@@ -158,32 +157,14 @@ namespace SariaMod.TileGlow
             heatVisualTick = tick; heatVisualCamera = camera;
             if (optimizedIndexedVisualStateCount != visualHeatStates.Count) RebuildOptimizedHeatChunks();
             UpdateOptimizedViewBounds();
-            HeatVisualTileBounds(fast ? HeatVisualMarginDebug : HeatVisualMargin, out int minX, out int minY, out int maxX, out int maxY);
+            HeatVisualTileBounds(HeatVisualMargin, out int minX, out int minY, out int maxX, out int maxY);
             heatVisualBuilt = new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1);
             BeginHeatVisualBuild(minX, minY, maxX, maxY);
             try
             {
-                int firstChunkX = minX / OptimizedHeatChunkSize, lastChunkX = maxX / OptimizedHeatChunkSize;
-                int firstChunkY = minY / OptimizedHeatChunkSize, lastChunkY = maxY / OptimizedHeatChunkSize;
-                if (fast)
-                {
-                    HeatVisualTileBounds(HeatVisualMargin, out int innerMinX, out int innerMinY, out int innerMaxX, out int innerMaxY);
-                    int innerFirstX = innerMinX / OptimizedHeatChunkSize, innerLastX = innerMaxX / OptimizedHeatChunkSize;
-                    int innerFirstY = innerMinY / OptimizedHeatChunkSize, innerLastY = innerMaxY / OptimizedHeatChunkSize;
-                    for (int cy = innerFirstY; cy <= innerLastY; cy++)
-                    for (int cx = innerFirstX; cx <= innerLastX; cx++)
-                        SampleHeatVisualChunk(cx, cy, minX, minY, maxX, maxY, tick);
-                    for (int cy = firstChunkY; cy <= lastChunkY; cy++)
-                    for (int cx = firstChunkX; cx <= lastChunkX; cx++)
-                        if (cx < innerFirstX || cx > innerLastX || cy < innerFirstY || cy > innerLastY)
-                            SampleHeatVisualChunk(cx, cy, minX, minY, maxX, maxY, tick);
-                }
-                else
-                {
-                    for (int cy = firstChunkY; cy <= lastChunkY; cy++)
-                    for (int cx = firstChunkX; cx <= lastChunkX; cx++)
-                        SampleHeatVisualChunk(cx, cy, minX, minY, maxX, maxY, tick);
-                }
+                for (int cy = minY / OptimizedHeatChunkSize; cy <= maxY / OptimizedHeatChunkSize; cy++)
+                for (int cx = minX / OptimizedHeatChunkSize; cx <= maxX / OptimizedHeatChunkSize; cx++)
+                    SampleHeatVisualChunk(cx, cy, minX, minY, maxX, maxY, tick);
                 BuildHeatArtworkField(minX, minY, maxX, maxY);
                 TransferHeatArtwork(minX, minY, maxX, maxY);
             }
@@ -208,7 +189,6 @@ namespace SariaMod.TileGlow
 
         private static bool HeatVisualBuiltCovers(float margin)
         {
-            UpdateOptimizedViewBounds();
             HeatVisualTileBounds(margin, out int minX, out int minY, out int maxX, out int maxY);
             return heatVisualBuilt.Contains(new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1));
         }
@@ -283,6 +263,7 @@ namespace SariaMod.TileGlow
         private static void ClearHeatVisualField()
         {
             ClearHeatVisualBuild();
+            ClearHeatVisualSweep();
             heatVisualCurrent.Clear(); heatVisualPrevious.Clear(); heatMaterialCells.Clear();
             previousHeatMaterialSamples.Reset(); currentHeatMaterialSamples.Reset();
             ClearHeatArtworkField(); ClearHeatHazardFog();

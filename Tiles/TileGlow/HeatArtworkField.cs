@@ -117,21 +117,7 @@ namespace SariaMod.TileGlow
             TryBeginHeatArtworkBuildCache(left, top, right, bottom);
             try
             {
-                // The gameplay beam index is server-only. Discover visuals locally,
-                // once per cache refresh, with no ember update or network changes.
-                // Admit beams first so dense old terrain cannot consume their space.
-                for (int index = 0; index < Main.maxProjectiles; index++)
-                {
-                    if (heatArtworkBeams >= 32 || heatArtworkBeamSamples >= MaximumBeamArtworkSamples) break;
-                    Projectile projectile = Main.projectile[index];
-                    if (projectile == null || !projectile.active || projectile.ModProjectile is not RovaBeam beam) continue;
-                    Vector2 start = projectile.Center, end = beam.GetBeamEndpointPosition();
-                    float alpha = beam.GetBeamEndpointAlpha();
-                    if (!float.IsFinite(start.X) || !float.IsFinite(start.Y) || !float.IsFinite(end.X) || !float.IsFinite(end.Y)
-                        || !float.IsFinite(alpha) || alpha <= 0f || Vector2.DistanceSquared(start, end) < 1f) continue;
-                    heatArtworkBeams++;
-                    AddBeamArtworkSegment(start, end, Math.Clamp(alpha, 0f, 1f), left, top, right, bottom);
-                }
+                AddLiveBeamArtwork(left, top, right, bottom);
                 RestoreHeatArtworkHistory(left, top, right, bottom);
                 // Aggregate terrain before splatting. One9x9kernel per32px bin is
                 // cheaper than a large per-tile kernel and naturally widens walls.
@@ -150,6 +136,25 @@ namespace SariaMod.TileGlow
             finally { CommitHeatArtworkBuildCache(); }
             PerformanceProfiler.SetCounter(PerformanceCounter.HeatArtworkCells, heatArtworkCurrent.Count);
             PerformanceProfiler.SetCounter(PerformanceCounter.HeatBeamSamples, heatArtworkBeamSamples);
+        }
+
+        private static void AddLiveBeamArtwork(int left, int top, int right, int bottom)
+        {
+            // The gameplay beam index is server-only. Discover visuals locally,
+            // once per cache refresh, with no ember update or network changes.
+            // Admit beams first so dense old terrain cannot consume their space.
+            for (int index = 0; index < Main.maxProjectiles; index++)
+            {
+                if (heatArtworkBeams >= 32 || heatArtworkBeamSamples >= MaximumBeamArtworkSamples) break;
+                Projectile projectile = Main.projectile[index];
+                if (projectile == null || !projectile.active || projectile.ModProjectile is not RovaBeam beam) continue;
+                Vector2 start = projectile.Center, end = beam.GetBeamEndpointPosition();
+                float alpha = beam.GetBeamEndpointAlpha();
+                if (!float.IsFinite(start.X) || !float.IsFinite(start.Y) || !float.IsFinite(end.X) || !float.IsFinite(end.Y)
+                    || !float.IsFinite(alpha) || alpha <= 0f || Vector2.DistanceSquared(start, end) < 1f) continue;
+                heatArtworkBeams++;
+                AddBeamArtworkSegment(start, end, Math.Clamp(alpha, 0f, 1f), left, top, right, bottom);
+            }
         }
 
         private static void AddBeamArtworkSegment(Vector2 start, Vector2 end, float alpha, int left, int top, int right, int bottom)
@@ -202,7 +207,7 @@ namespace SariaMod.TileGlow
         }
 
         internal static float SampleHeatArtwork(int x, int y) => MathHelper.Lerp(
-            InterpolateArtwork(heatArtworkPrevious, x, y), InterpolateArtwork(heatArtworkCurrent, x, y), HeatVisualBlend);
+            InterpolateArtwork(heatArtworkPrevious, x, y), InterpolateArtwork(heatArtworkCurrent, x, y), HeatArtworkBlend);
 
         private static float LayerArtworkAt(Dictionary<(int x, int y), ArtworkExposure> field, int tileX, int tileY, int frostTick)
         {
@@ -218,7 +223,7 @@ namespace SariaMod.TileGlow
         {
             int frostTick = TileGlowManager.GetArtworkFrostTick(x, y, wall);
             SampleHeatArtworkPair(x, y, frostTick, out float previous, out float current);
-            return MathHelper.Lerp(previous, current, HeatVisualBlend);
+            return MathHelper.Lerp(previous, current, HeatArtworkBlend);
         }
 
         private static void TransferHeatArtwork(int minX, int minY, int maxX, int maxY)

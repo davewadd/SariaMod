@@ -138,8 +138,10 @@ namespace SariaMod.TileGlow
             public float Intensity;
             public float NormalizedDistance;
             public float Reveal;
-            // The last tick a heated tile advanced this state (HeatTileSweep.cs).
-            public int Tick;
+            // DEBUG only (HeatVisualSweep.cs): the rebuild that last moved this
+            // state, and its burial depth until the next recheck.
+            public int Tick, NextDepthTick;
+            public byte Depth;
 
             public VisualHeatState(float intensity, float normalizedDistance, float reveal)
             {
@@ -1805,6 +1807,8 @@ namespace SariaMod.TileGlow
                 owner,
                 damage);
 
+            if (Diagnostics.PsychicPelletFastMode.Enabled)
+                NoteHeatFieldApplication(key.x, key.y, incoming, currentTick);
             TileGlowManager.WarmByHeat(key.x, key.y, GetHeatIntensity(incoming, currentTick));
 
             if (!heatedTiles.TryGetValue(key, out TileHeatData existing))
@@ -1867,14 +1871,14 @@ namespace SariaMod.TileGlow
 
         private void UpdateHeatedTiles()
         {
-            if (heatedTiles == null || heatedTiles.Count == 0)
-            {
-                PerformanceProfiler.SetCounter(PerformanceCounter.HeatedTiles, 0);
-                return;
-            }
             if (Diagnostics.PsychicPelletFastMode.Enabled)
             {
                 UpdateHeatedTilesFast();
+                return;
+            }
+            if (heatedTiles == null || heatedTiles.Count == 0)
+            {
+                PerformanceProfiler.SetCounter(PerformanceCounter.HeatedTiles, 0);
                 return;
             }
 
@@ -1983,11 +1987,9 @@ namespace SariaMod.TileGlow
         {
             if (Main.dedServ || visualHeatStates == null || visualStatesToRemove == null || visualStateKeys == null)
                 return;
+            // DEBUG moves the states when the display field is rebuilt (HeatVisualSweep.cs).
             if (Diagnostics.PsychicPelletFastMode.Enabled)
-            {
-                UpdateVisualHeatStatesFast();
                 return;
-            }
 
             int currentTick = (int)Main.GameUpdateCount;
             visualStatesToRemove.Clear();
@@ -2067,12 +2069,17 @@ namespace SariaMod.TileGlow
             if (Main.netMode == NetmodeID.MultiplayerClient)
                 return;
 
-            Array.Clear(heatFieldOwnerNeeded, 0, heatFieldOwnerNeeded.Length);
-            Array.Clear(heatFieldBoundsByOwner, 0, heatFieldBoundsByOwner.Length);
-            Array.Clear(heatFieldDamageByOwner, 0, heatFieldDamageByOwner.Length);
+            // DEBUG keeps the bounds in the sweep and at each application (HeatTileSweep.cs).
+            bool sweptBounds = Diagnostics.PsychicPelletFastMode.Enabled;
+            if (!sweptBounds)
+            {
+                Array.Clear(heatFieldOwnerNeeded, 0, heatFieldOwnerNeeded.Length);
+                Array.Clear(heatFieldBoundsByOwner, 0, heatFieldBoundsByOwner.Length);
+                Array.Clear(heatFieldDamageByOwner, 0, heatFieldDamageByOwner.Length);
+            }
             int currentTick = (int)Main.GameUpdateCount;
 
-            if (heatedTiles != null)
+            if (heatedTiles != null && !sweptBounds)
             {
                 foreach (var kvp in heatedTiles)
                 {
@@ -2452,7 +2459,7 @@ namespace SariaMod.TileGlow
             return !tile.HasTile || tile.IsActuated;
         }
 
-        private static void SpawnHeatSurfaceParticles(int x, int y, float intensity, float normalizedDist, Color heatColor)
+        private static void SpawnHeatSurfaceParticles(int x, int y, float intensity, float normalizedDist, Color heatColor, float chanceScale = 1f)
         {
             if (heatParticlesSpawnedThisTick >= MaxHeatParticlesPerTick)
                 return;
@@ -2469,7 +2476,7 @@ namespace SariaMod.TileGlow
 
             // Heated terrain should smolder quietly instead of filling the
             // whole beam path with particles.
-            if (Main.rand.NextFloat() < 0.0125f * heatAmount)
+            if (Main.rand.NextFloat() < 0.0125f * heatAmount * chanceScale)
             {
                 Vector2 dustPos = surfaceBase + new Vector2(Main.rand.NextFloat(2f, 14f), Main.rand.NextFloat(-2f, 8f));
                 Vector2 dustVel = new Vector2(Main.rand.NextFloat(-0.45f, 0.45f), Main.rand.NextFloat(-1.45f, -0.35f));
@@ -2479,7 +2486,7 @@ namespace SariaMod.TileGlow
             }
 
             if (heatParticlesSpawnedThisTick < MaxHeatParticlesPerTick
-                && Main.rand.NextFloat() < 0.0075f * heatAmount)
+                && Main.rand.NextFloat() < 0.0075f * heatAmount * chanceScale)
             {
                 Vector2 sparkPos = surfaceBase + new Vector2(Main.rand.NextFloat(1f, 15f), Main.rand.NextFloat(0f, 12f));
                 Vector2 sparkVel = new Vector2(Main.rand.NextFloat(-0.8f, 0.8f), Main.rand.NextFloat(-2.4f, -0.8f));
@@ -2490,7 +2497,7 @@ namespace SariaMod.TileGlow
             }
 
             if (heatParticlesSpawnedThisTick < MaxHeatParticlesPerTick
-                && Main.rand.NextFloat() < 0.0055f * heatAmount)
+                && Main.rand.NextFloat() < 0.0055f * heatAmount * chanceScale)
             {
                 Vector2 smokePos = surfaceBase + new Vector2(Main.rand.NextFloat(2f, 14f), Main.rand.NextFloat(-4f, 6f));
                 Vector2 smokeVel = new Vector2(Main.rand.NextFloat(-0.25f, 0.25f), Main.rand.NextFloat(-0.7f, -0.15f));

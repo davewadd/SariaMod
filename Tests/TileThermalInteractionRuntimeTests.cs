@@ -278,109 +278,282 @@ internal static class TileThermalInteractionRuntimeTests
             "past the former foreground cap, frost still cools heat and is still admitted");
     }
 
-    // The DEBUG update passes (Tiles/TileGlow/HeatTileSweep.cs) against the
-    // originals on the same heated tiles, all off screen: expiry, every visual
-    // state's values and the fade-out match exactly; a tile whose terrain is
-    // gone leaves on its sweep turn instead of at once.
+    // The DEBUG heat passes (Tiles/TileGlow/HeatTileSweep.cs, HeatVisualSweep.cs)
+    // against the originals on the same heated ground with the camera over it.
     private static void CheckFastUpdatePasses()
     {
         Type mode = HeatManager.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
         bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
         void Debug(bool on) { if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != on) mode.GetMethod("Toggle", All).Invoke(null, null); }
         MethodInfo updateTiles = HeatManager.GetMethod("UpdateHeatedTiles", All);
+        MethodInfo updateField = HeatManager.GetMethod("UpdateHeatVisualField", All);
+        MethodInfo clearField = HeatManager.GetMethod("ClearHeatVisualField", All);
+        var hasAirAbove = (Func<int, int, bool>)Delegate.CreateDelegate(typeof(Func<int, int, bool>), HeatManager.GetMethod("HasAirAbove", All));
         var instance = new TileHeatManager();
         Vector2 savedCamera = Main.screenPosition;
-        int savedWidth = Main.screenWidth, savedHeight = Main.screenHeight;
+        int savedWidth = Main.screenWidth, savedHeight = Main.screenHeight, savedX = Main.maxTilesX, savedY = Main.maxTilesY;
+        var savedTiles = Main.tile; var savedView = Main.GameViewMatrix; var savedRand = Main.rand; Player savedPlayer = Main.player[0];
+        var lights = new Dictionary<Vector2, Vector3>();
+        double particleChance = 0; int embers = 0;
+        using var lightFixture = new MonoMod.RuntimeDetour.Hook(typeof(Lighting).GetMethod("AddLight", new[] { typeof(Vector2), typeof(Vector3) }),
+            (Action<Vector2, Vector3>)((position, color) => lights[position] = color));
+        using var particleFixture = new MonoMod.RuntimeDetour.Hook(HeatManager.GetMethod("SpawnHeatSurfaceParticles", All),
+            (Action<int, int, float, float, Color, float>)((x, y, intensity, distance, color, chance) => { if (hasAirAbove(x, y)) particleChance += chance; }));
+        using var emberFixture = new MonoMod.RuntimeDetour.Hook(HeatManager.GetMethod("SpawnFallingTileEmber", All),
+            (Func<int, int, TileHeatData, bool>)((x, y, data) => { embers++; return true; }));
+        void View(int width, int height)
+        {
+            Main.screenWidth = width; Main.screenHeight = height;
+            Main.GameViewMatrix = new Terraria.Graphics.SpriteViewMatrix(null);
+            Main.GameViewMatrix.SetViewportOverride(new Microsoft.Xna.Framework.Graphics.Viewport(0, 0, width, height));
+        }
+        void Begin(bool debug, int left, int right, int top, int bottom, int start, Func<int, int, int> duration, int owner = -1, int damage = 0)
+        {
+            Debug(debug); Heat.Clear(); HeatVisuals.Clear(); clearField.Invoke(null, null);
+            ((IDictionary)HeatManager.GetField("buriedDepthCache", All).GetValue(null)).Clear();
+            ((IDictionary)HeatManager.GetField("optimizedHeatChunks", All).GetValue(null)).Clear();
+            HeatManager.GetField("optimizedIndexedVisualStateCount", All).SetValue(null, 0);
+            Tick(start);
+            for (int x = left; x < right; x++)
+            for (int y = top; y < bottom; y++)
+                if (Main.tile[x, y].HasTile)
+                    TileHeatManager.ApplyHeatToTile(x, y, (x + y) % 7 * 10f, 100f, duration(x, y), owner, damage);
+        }
+        void Step(int tick) { lights.Clear(); Tick(tick); updateTiles.Invoke(instance, null); AdvanceHeatVisuals(); updateField.Invoke(null, null); }
+        Dictionary<(int, int), float> Floats(string name)
+        {
+            var result = new Dictionary<(int, int), float>();
+            foreach (DictionaryEntry entry in (IDictionary)HeatManager.GetField(name, All).GetValue(null))
+                result[((int, int))entry.Key] = (float)entry.Value;
+            return result;
+        }
+        Dictionary<(int, int), float> States(string name)
+        {
+            var result = new Dictionary<(int, int), float>();
+            foreach (DictionaryEntry entry in HeatVisuals) result[((int, int))entry.Key] = Field<float>(entry.Value, name);
+            return result;
+        }
+        Dictionary<(int, int), float> Sources()
+        {
+            var result = new Dictionary<(int, int), float>();
+            foreach (object source in (IList)HeatManager.GetField("heatHazardFogSources", All).GetValue(null))
+                result[(Field<int>(source, "X"), Field<int>(source, "Y"))] = Field<float>(source, "Strength");
+            return result;
+        }
+        // The largest difference inside what the original builds; a value only
+        // one side has counts in full.
+        double Worst(Dictionary<(int, int), float> original, Dictionary<(int, int), float> fast, Rectangle area)
+        {
+            double worst = 0;
+            foreach (var pair in original)
+                if (area.Contains(pair.Key.Item1, pair.Key.Item2)) worst = Math.Max(worst, Math.Abs(pair.Value - fast.GetValueOrDefault(pair.Key)));
+            foreach (var pair in fast)
+                if (area.Contains(pair.Key.Item1, pair.Key.Item2) && !original.ContainsKey(pair.Key)) worst = Math.Max(worst, Math.Abs(pair.Value));
+            return worst;
+        }
+        object[] routeArguments = new object[3];
+        MethodInfo route = HeatManager.GetMethod("TryGetHeatRoute", All);
+        bool Routed(int x, int y, out bool buried)
+        {
+            routeArguments[0] = x; routeArguments[1] = y; routeArguments[2] = false;
+            bool routed = (bool)route.Invoke(null, routeArguments);
+            buried = (bool)routeArguments[2];
+            return routed;
+        }
         try
         {
+            Main.rand = new Terraria.Utilities.UnifiedRandom(4210);
+            Main.maxTilesX = 400; Main.maxTilesY = 300;
+            Main.tile = (Tilemap)Activator.CreateInstance(typeof(Tilemap), All, null, new object[] { (ushort)400, (ushort)300 }, null);
             Reset(TileID.Stone, NetmodeID.SinglePlayer, 1000);
-            Main.screenWidth = 480; Main.screenHeight = 320; Main.screenPosition = new Vector2(20000f);
-            for (int x = 20; x < 80; x++)
-            for (int y = 20; y < 60; y++) { Tile tile = Main.tile[x, y]; tile.HasTile = true; tile.TileType = TileID.Stone; }
-            void Fill()
-            {
-                Heat.Clear(); HeatVisuals.Clear(); Tick(1000);
-                for (int x = 20; x < 80; x++)
-                for (int y = 20; y < 60; y++)
-                    TileHeatManager.ApplyHeatToTile(x, y, (x + y) % 7 * 10f, 100f, 20 + (x * 3 + y) % 60);
-            }
-            Dictionary<(int, int), float[]> States()
-            {
-                var result = new Dictionary<(int, int), float[]>();
-                foreach (DictionaryEntry entry in HeatVisuals)
-                    result[((int, int))entry.Key] = new[] { Field<float>(entry.Value, "Intensity"), Field<float>(entry.Value, "NormalizedDistance"), Field<float>(entry.Value, "Reveal") };
-                return result;
-            }
-            void Run(int from, int ticks) { for (int t = 1; t <= ticks; t++) { Tick(from + t); updateTiles.Invoke(instance, null); AdvanceHeatVisuals(); } }
-            Debug(false); Fill(); Run(1000, 40);
-            var original = States(); int originalHeat = Heat.Count;
-            Debug(true); Fill(); Run(1000, 40);
-            var fast = States();
-            bool same = original.Count == fast.Count && originalHeat == Heat.Count;
-            foreach (var pair in original)
-                same &= fast.TryGetValue(pair.Key, out float[] values)
-                    && values[0] == pair.Value[0] && values[1] == pair.Value[1] && values[2] == pair.Value[2];
-            Assert(same && Heat.Count > 0 && Heat.Count < 2400 && fast.Count > Heat.Count,
-                $"the DEBUG passes expire the same tiles and give every visual state the original's exact values ({Heat.Count} heated, {fast.Count} states)");
-
-            // (60, 59) lasts until tick 1079 and its sweep turn is tick 1049.
-            Tile mined = Main.tile[60, 59]; mined.HasTile = false;
-            Run(1040, 1);
-            Assert(Heat.Contains((60, 59)), "off screen, a tile whose terrain is gone waits for its sweep turn");
-            Run(1041, 15);
-            Assert(!Heat.Contains((60, 59)), "and leaves within one sweep");
-
-            // Cost with 30,000 heated tiles, all off screen.
-            for (int x = 20; x < 220; x++)
-            for (int y = 20; y < 170; y++) { Tile tile = Main.tile[x, y]; tile.HasTile = true; tile.TileType = TileID.Stone; }
-            double Time(bool debug)
-            {
-                Debug(debug); Heat.Clear(); HeatVisuals.Clear(); Tick(2000);
-                for (int x = 20; x < 220; x++)
-                for (int y = 20; y < 170; y++) TileHeatManager.ApplyHeatToTile(x, y, (x + y) % 7 * 10f, 100f, 3000);
-                Run(2000, 5);
-                long started = Stopwatch.GetTimestamp();
-                Run(2005, 30);
-                return (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency / 30;
-            }
-            double originalMs = Time(false), fastMs = Time(true);
-            Console.WriteLine($"Heated tile update passes, 30000 tiles off screen: original={originalMs:F3}ms, DEBUG={fastMs:F3}ms per tick");
-            Assert(fastMs < originalMs, $"the DEBUG passes cost less than the originals with 30000 heated tiles ({originalMs:F3} to {fastMs:F3} ms)");
-
-            // DEBUG display field (HeatVisualField.cs): built 320 px past the
-            // screen, so a camera move inside that keeps it; past it, a rebuild.
-            Debug(true);
-            var savedView = Main.GameViewMatrix;
-            Main.GameViewMatrix = new Terraria.Graphics.SpriteViewMatrix(null);
-            Main.GameViewMatrix.SetViewportOverride(new Microsoft.Xna.Framework.Graphics.Viewport(0, 0, 480, 320));
+            Main.tile[100, 100].ClearEverything();
+            for (int x = 0; x < 400; x++)
+            for (int y = 30; y < 300; y++)
+                if (x % 16 >= 5 || y % 16 >= 4) { Tile tile = Main.tile[x, y]; tile.HasTile = true; tile.TileType = TileID.Stone; }
             HeatManager.GetMethod("InitializeOptimizedTileHeatRenderer", All).Invoke(null, null);
-            try
+
+            // The same history through both, compared while the glow is rising,
+            // while it is steady, while it fades and after the heat has expired.
+            View(480, 320); Main.screenPosition = new Vector2(1200f, 800f);
+            int[] marks = { 57, 129, 337, 641 };
+            var field = new Dictionary<(int, int), float>[2][]; var intensity = new Dictionary<(int, int), float>[2][];
+            var reveal = new Dictionary<(int, int), float>[2][]; var sources = new Dictionary<(int, int), float>[2];
+            var lightMaps = new Dictionary<Vector2, Vector3>[2]; var particles = new double[2];
+            Rectangle area = default;
+            for (int run = 0; run < 2; run++)
             {
-                FieldInfo visualTick = HeatManager.GetField("heatVisualTick", All);
-                MethodInfo updateField = HeatManager.GetMethod("UpdateHeatVisualField", All);
-                Main.screenPosition = new Vector2(1200f); visualTick.SetValue(null, int.MinValue);
-                Tick(2100); updateField.Invoke(null, null);
-                Assert((int)visualTick.GetValue(null) == 2100, "the display field is built with the camera at rest");
-                Main.screenPosition = new Vector2(1200f + 128f, 1200f); Tick(2102); updateField.Invoke(null, null);
-                Assert((int)visualTick.GetValue(null) == 2100, "a camera move inside the built margin keeps the field");
-                Main.screenPosition = new Vector2(1200f + 192f, 1200f); Tick(2103); updateField.Invoke(null, null);
-                Assert((int)visualTick.GetValue(null) == 2103, "a move past the built margin rebuilds it at once");
+                field[run] = new Dictionary<(int, int), float>[marks.Length]; intensity[run] = new Dictionary<(int, int), float>[marks.Length];
+                reveal[run] = new Dictionary<(int, int), float>[marks.Length];
+                Begin(run == 1, 60, 130, 30, 90, 3000, (x, y) => 400 + (x * 3 + y) % 200);
+                Step(3001);
+                // The screen. Past it the original has no artwork from the heat
+                // beyond its 160 px margin, where DEBUG, built to 320, does.
+                if (run == 0)
+                {
+                    area = (Rectangle)HeatManager.GetField("heatVisualBuilt", All).GetValue(null);
+                    area.Inflate(-10, -10);
+                }
+                particleChance = 0;
+                for (int t = 2; t <= 641; t++)
+                {
+                    Step(3000 + t);
+                    if (t == 58) lightMaps[run] = new Dictionary<Vector2, Vector3>(lights);
+                    if (t == 300) particles[run] = particleChance;
+                    if (t == 57) sources[run] = Sources();
+                    int mark = Array.IndexOf(marks, t);
+                    if (mark < 0) continue;
+                    field[run][mark] = Floats("heatVisualCurrent");
+                    intensity[run][mark] = States("Intensity"); reveal[run][mark] = States("Reveal");
+                }
             }
-            finally
+            string[] names = { "rising", "steady", "fading", "expired" };
+            double[] limits = { 0.08, 0.03, 0.08, 0.03 };
+            for (int mark = 0; mark < marks.Length; mark++)
             {
-                HeatManager.GetMethod("ClearOptimizedTileHeatWorldState", All).Invoke(null, null);
-                Main.GameViewMatrix = savedView;
+                double worstField = Worst(field[0][mark], field[1][mark], area), worstState = Worst(intensity[0][mark], intensity[1][mark], area);
+                double worstReveal = Worst(reveal[0][mark], reveal[1][mark], area);
+                Console.WriteLine($"Heat DEBUG vs original, {names[mark]} (tick {marks[mark]}): field {worstField:F4}, intensity {worstState:F4}, reveal {worstReveal:F4}, states {intensity[0][mark].Count} and {intensity[1][mark].Count}");
+                Assert(worstField <= limits[mark] && worstState <= limits[mark] && worstReveal <= limits[mark],
+                    $"{names[mark]} heat: the DEBUG display field and states match the originals within {limits[mark]}");
             }
+            Assert(field[0][1].Count > 200 && intensity[0][3].Count > 0, "the comparison saw real glow, and states still fading after the heat expired");
+            double worstSource = Worst(sources[0], sources[1], area);
+            Console.WriteLine($"Heat DEBUG vs original, hazard sources {sources[0].Count} and {sources[1].Count}: worst {worstSource:F4}");
+            Assert(sources[0].Count > 0 && worstSource <= 0.03, "the hazard bands have the same sources and strengths");
+            double worstLight = 0; int missingLights = 0;
+            foreach (var pair in lightMaps[0])
+                if (lightMaps[1].TryGetValue(pair.Key, out Vector3 color)) worstLight = Math.Max(worstLight, (pair.Value - color).Length());
+                else missingLights++;
+            Console.WriteLine($"Heat DEBUG vs original, lights {lightMaps[0].Count} and {lightMaps[1].Count}: worst {worstLight:F4}, missing {missingLights}");
+            Assert(lightMaps[0].Count > 0 && missingLights == 0 && worstLight <= 0.05, "every light the original adds is added with the same color");
+            Console.WriteLine($"Heat DEBUG vs original, surface particle chance over 300 ticks: {particles[0]:F0} and {particles[1]:F0}");
+            Assert(particles[0] > 0 && Math.Abs(particles[1] - particles[0]) <= particles[0] * 0.15, "surface particles are rolled at the original's rate");
+
+            // The last run was DEBUG on, so its route is still in place.
+            Begin(true, 60, 130, 30, 90, 4000, (x, y) => 400);
+            Step(4001);
+            Assert(Routed(85, 49, out bool surfaceBuried) && !surfaceBuried, "a heated surface tile draws as four pieces");
+            Assert(Routed(90, 56, out bool deepBuried) && deepBuried, "a heated buried tile draws as one piece");
+            Assert(!Routed(57, 40, out _) && !Routed(85, 49 + 400, out _), "a tile that is not heated keeps Terraria's own choice");
+            Debug(false);
+            Assert(!Routed(85, 49, out _), "with DEBUG off nothing is routed");
+
+            // Camera: inside the built margin nothing rebuilds, past it the field
+            // does, and only a jump off the built area rebuilds every layer.
+            Debug(true);
+            FieldInfo visualTick = HeatManager.GetField("heatVisualTick", All), artworkTick = HeatManager.GetField("heatArtworkTick", All);
+            View(480, 320); Heat.Clear(); HeatVisuals.Clear(); clearField.Invoke(null, null);
+            Main.screenPosition = new Vector2(1200f);
+            Tick(5100); updateField.Invoke(null, null);
+            Assert((int)visualTick.GetValue(null) == 5100, "the display field is built with the camera at rest");
+            Main.screenPosition = new Vector2(1200f + 128f, 1200f); Tick(5102); updateField.Invoke(null, null);
+            Assert((int)visualTick.GetValue(null) == 5100, "a camera move inside the built margin keeps the field");
+            Main.screenPosition = new Vector2(1200f + 300f, 1200f); Tick(5103); updateField.Invoke(null, null);
+            Assert((int)visualTick.GetValue(null) == 5103 && (int)artworkTick.GetValue(null) == 5100, "a move past the built margin rebuilds it at once, without the slower layers");
+            Main.screenPosition = new Vector2(3000f, 1200f); Tick(5104); updateField.Invoke(null, null);
+            Assert((int)artworkTick.GetValue(null) == 5104, "a jump off the built area rebuilds every layer");
+            for (int tick = 5105; tick < 5140; tick++) { Tick(tick); updateField.Invoke(null, null); }
+            int artworkAt = (int)artworkTick.GetValue(null), bandAt = (int)HeatManager.GetField("heatBandTick", All).GetValue(null);
+            Assert(artworkAt > 5120 && bandAt > 5120 && artworkAt != bandAt && (artworkAt - 5104) % 8 != 0 && (bandAt - 5104) % 8 != 0,
+                $"artwork and bands keep to their own ticks, apart from the field's (artwork {artworkAt}, bands {bandAt})");
+
+            // Sweep: terrain and lifetime, and the heat field bounds.
+            View(320, 240); Main.screenPosition = new Vector2(30000f, 800f);
+            Main.player[0] = (Player)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Player));
+            Main.player[0].active = true;
+            HeatManager.GetField("heatFieldOwnerNeeded", All).SetValue(null, new bool[Main.maxPlayers]);
+            HeatManager.GetField("heatFieldBoundsByOwner", All).SetValue(null, new Rectangle[Main.maxPlayers]);
+            HeatManager.GetField("heatFieldDamageByOwner", All).SetValue(null, new int[Main.maxPlayers]);
+            HeatManager.GetField("tileEmberCountsByOwner", All).SetValue(null, new int[Main.maxPlayers]);
+            bool Needed() => ((bool[])HeatManager.GetField("heatFieldOwnerNeeded", All).GetValue(null))[0];
+            Rectangle Bounds() => ((Rectangle[])HeatManager.GetField("heatFieldBoundsByOwner", All).GetValue(null))[0];
+            Begin(true, 70, 72, 40, 42, 6000, (x, y) => 40, 0, 50);
+            Assert(Needed() && Bounds().Contains(70 * 16 + 8, 40 * 16 + 8) && Bounds().Contains(71 * 16 + 8, 41 * 16 + 8),
+                "a new application reaches the heat field bounds at once");
+            Step(6001);
+            { Tile mined = Main.tile[70, 40]; mined.HasTile = false; }
+            for (int tick = 6002; tick <= 6016; tick++) Step(tick);
+            Assert(!Heat.Contains((70, 40)) && Heat.Contains((71, 40)), "a tile whose terrain is gone leaves within one sweep");
+            Assert(!Bounds().Contains(70 * 16 + 8, 40 * 16 + 8 - HeatCollisionOverhangForTest), "and the bounds shrink to what is left");
+            for (int tick = 6017; tick <= 6056; tick++) Step(tick);
+            Assert(Heat.Count == 0, "expired tiles leave within one sweep");
+            Assert(!Needed(), "and with nothing left the bounds are gone");
+            { Tile mined = Main.tile[70, 40]; mined.HasTile = true; mined.TileType = TileID.Stone; }
+
+            // Embers per tile: forty tiles with air below, forty without. The
+            // caves and terrain make rows at y = 36 (below a cave row) unsuitable,
+            // so these rows are built on their own.
+            for (int x = 200; x < 240; x++)
+            {
+                for (int y = 40; y < 44; y++) Main.tile[x, y].ClearEverything();
+                for (int y = 60; y < 64; y++) { Tile solid = Main.tile[x, y]; solid.HasTile = true; solid.TileType = TileID.Stone; }
+                Tile hanging = Main.tile[x, 40]; hanging.HasTile = true; hanging.TileType = TileID.Stone;
+            }
+            int Embers(bool debug)
+            {
+                Debug(debug); Heat.Clear(); HeatVisuals.Clear(); clearField.Invoke(null, null); Tick(7000);
+                for (int x = 200; x < 240; x++)
+                {
+                    TileHeatManager.ApplyHeatToTile(x, 40, 0f, 100f, 100000, 0, 50);
+                    TileHeatManager.ApplyHeatToTile(x, 61, 0f, 100f, 100000, 0, 50);
+                }
+                FieldInfo last = HeatManager.GetField("lastFallingEmberSpawnTick", All);
+                embers = 0;
+                for (int tick = 7001; tick <= 10000; tick++) { Tick(tick); last.SetValue(null, -1000000); updateTiles.Invoke(instance, null); }
+                return embers;
+            }
+            int originalEmbers = Embers(false), fastEmbers = Embers(true);
+            Console.WriteLine($"Heat DEBUG vs original, falling embers over 3000 ticks: {originalEmbers} and {fastEmbers}");
+            Assert(originalEmbers > 300 && Math.Abs(fastEmbers - originalEmbers) <= originalEmbers * 0.2, "falling embers spawn at the original's rate");
+
+            // Cost at the tile count of the 2026-11-04 recording: the view moving
+            // over about 59,000 heated tiles at full screen size.
+            View(1920, 1080);
+            int heated = 0;
+            var typeSum = new double[5]; var typeCount = new int[5]; var typeWorst = new double[5];
+            (double average, double high, double worst) Cost(bool debug)
+            {
+                Main.screenPosition = new Vector2(1400f, 900f);
+                Begin(debug, 10, 390, 30, 200, 20000, (x, y) => 3000);
+                heated = Heat.Count;
+                for (int tick = 20001; tick <= 20030; tick++) Step(tick);
+                var costs = new double[240];
+                for (int i = 0; i < costs.Length; i++)
+                {
+                    Main.screenPosition.X += 6f;
+                    long started = Stopwatch.GetTimestamp();
+                    Step(20031 + i);
+                    costs[i] = (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency;
+                    if (!debug) continue;
+                    int at = 20031 + i, type = (int)HeatManager.GetField("heatVisualTick", All).GetValue(null) == at ? 0
+                        : (int)HeatManager.GetField("heatArtworkTick", All).GetValue(null) == at ? 1
+                        : (int)HeatManager.GetField("heatBandTick", All).GetValue(null) == at ? 2
+                        : (int)HeatManager.GetField("lastHeatSweepTick", All).GetValue(null) == at ? 3 : 4;
+                    typeSum[type] += costs[i]; typeCount[type]++; typeWorst[type] = Math.Max(typeWorst[type], costs[i]);
+                }
+                if (debug)
+                    for (int type = 0; type < 5; type++)
+                        Console.WriteLine($"  {new[] { "field swap", "artwork swap", "bands", "sweep", "other" }[type]}: {typeCount[type]} ticks, average {typeSum[type] / Math.Max(1, typeCount[type]):F2} ms, worst {typeWorst[type]:F2}");
+                double sum = 0; foreach (double cost in costs) sum += cost;
+                Array.Sort(costs);
+                return (sum / costs.Length, costs[(int)(costs.Length * 0.95)], costs[^1]);
+            }
+            var before = Cost(false); var after = Cost(true);
+            Console.WriteLine($"Heat update with {heated} tiles, moving at 1920x1080: original average {before.average:F2} ms, 95% {before.high:F2}, worst {before.worst:F2}; DEBUG average {after.average:F2} ms, 95% {after.high:F2}, worst {after.worst:F2}");
+            Assert(after.average < before.average && after.worst < before.worst, $"the DEBUG passes cost less than the originals with {heated} heated tiles");
         }
         finally
         {
             Debug(saved);
+            HeatManager.GetMethod("ClearOptimizedTileHeatWorldState", All).Invoke(null, null);
+            Heat.Clear(); HeatVisuals.Clear(); clearField.Invoke(null, null);
             Main.screenPosition = savedCamera; Main.screenWidth = savedWidth; Main.screenHeight = savedHeight;
-            for (int x = 20; x < 220; x++)
-            for (int y = 20; y < 170; y++) Main.tile[x, y].ClearEverything();
-            Heat.Clear(); HeatVisuals.Clear();
+            Main.tile = savedTiles; Main.maxTilesX = savedX; Main.maxTilesY = savedY;
+            Main.GameViewMatrix = savedView; Main.rand = savedRand; Main.player[0] = savedPlayer;
         }
     }
+
+    private const int HeatCollisionOverhangForTest = 20;
 
     private static float[] SampleState()
     {
@@ -404,6 +577,15 @@ internal sealed class TileThermalFixtureState : IDisposable
 
     internal TileThermalFixtureState()
     {
+        // These fixtures test the original heat passes. CheckFastUpdatePasses
+        // turns DEBUG on where it compares the two.
+        Type debugMode = typeof(TileGlowManager).Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        if ((bool)debugMode.GetProperty("Enabled", All).GetValue(null))
+        {
+            MethodInfo toggle = debugMode.GetMethod("Toggle", All);
+            toggle.Invoke(null, null);
+            restore.Add(() => toggle.Invoke(null, null));
+        }
         try
         {
             Preserve(typeof(TileHeatManager));

@@ -30,6 +30,9 @@ namespace SariaMod.TileGlow
         private static Action<TileDrawing, Color> setMediumQuality;
         private static int tintedX = -1, tintedY = -1;
         private static Color untintedLight;
+        // DEBUG: this tile is heated (TileHeatManager.TryGetHeatRoute). Its heat
+        // lights would make it 9 pieces whatever it looked like before them.
+        private static bool heatRouted, heatRoutedSingle;
         private delegate void SlicedBlockCall(TileDrawing self, Vector2 normalTilePosition, int tileX, int tileY, TileDrawInfo drawData);
         private static readonly MethodInfo slicedBlock = typeof(TileDrawing).GetMethod("DrawSingleTile_SlicedBlock",
             BindingFlags.Instance | BindingFlags.NonPublic);
@@ -71,6 +74,7 @@ namespace SariaMod.TileGlow
             getMediumQuality = null; setMediumQuality = null;
             nativeSlicedBlock = null;
             tintedX = tintedY = -1;
+            heatRouted = false;
         }
 
         // A sliced block is drawn for most solid tiles on screen. Rather than
@@ -106,6 +110,8 @@ namespace SariaMod.TileGlow
 
         public override void DrawEffects(int i, int j, int type, SpriteBatch spriteBatch, ref TileDrawInfo drawData)
         {
+            heatRouted = TileHeatManager.TryGetHeatRoute(i, j, out heatRoutedSingle);
+            if (heatRouted) { tintedX = i; tintedY = j; }
             if (!TileGlowManager.HasRetainedTileVisuals && !PsychicFieldTileVisuals.HasRetainedVisuals) return;
             // No timing scope per tile: the profiler counts these as thermal tile lookups.
             ApplyTint(i, j, ref drawData);
@@ -151,9 +157,11 @@ namespace SariaMod.TileGlow
                 return;
             }
             tintedX = tintedY = -1;
+            bool heat = heatRouted;
+            heatRouted = false;
             Color high = getHighQuality(self);
             // Already bright enough for 9 pieces without the tint: unchanged.
-            if (untintedLight.R > high.R || untintedLight.G > high.G || untintedLight.B > high.B)
+            if (!heat && (untintedLight.R > high.R || untintedLight.G > high.G || untintedLight.B > high.B))
             {
                 orig(self, normalTilePosition, tileX, tileY, drawData);
                 return;
@@ -165,7 +173,7 @@ namespace SariaMod.TileGlow
             if (single)
             {
                 medium = getMediumQuality(self);
-                single = untintedLight.R <= medium.R && untintedLight.G <= medium.G && untintedLight.B <= medium.B;
+                single = heat ? heatRoutedSingle : untintedLight.R <= medium.R && untintedLight.G <= medium.G && untintedLight.B <= medium.B;
             }
             setHighQuality(self, NoHighQualityRequirement);
             if (single) setMediumQuality(self, NoHighQualityRequirement);
