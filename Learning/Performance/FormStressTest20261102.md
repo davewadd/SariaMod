@@ -248,7 +248,7 @@ standing on it without fire protection, and this area is always under the player
 own user while it is on and until the ground has faded.
 
 Worth remembering when reading a recording made with it:
-- Fire and ice refresh one band of rows per tick (about 1 to 1.3 ms offline over solid ground with both
+- Fire and ice refresh one band of rows per tick (about 1 to 1.7 ms offline over solid ground with both
   on). That cost shows under the heat and frost apply rows, not in the per effect update totals.
 - Fire and ice keep their normal fade after it turns off (20 and 25 seconds). Wait that long before
   measuring the next effect, or the old one is still in the numbers.
