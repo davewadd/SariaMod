@@ -63,6 +63,7 @@ namespace SariaMod.Items.Strange
                 && TestingStaffUISystem.SelectedProjectileIndex != 19
                 && TestingStaffUISystem.SelectedProjectileIndex != 20
                 && TestingStaffUISystem.SelectedProjectileIndex != TestingStaffUISystem.TestSariaIndex
+                && TestingStaffUISystem.SelectedProjectileIndex != TestingStaffUISystem.TileAreaIndex
                 && TestingStaffUISystem.GetProjectileName(TestingStaffUISystem.SelectedProjectileIndex) != nameof(LocatorLoop);
             Item.mana = 0;
 
@@ -115,6 +116,12 @@ namespace SariaMod.Items.Strange
                 // One test Saria per click, owned by the player chosen in the options panel.
                 TestSariaNetworking.RequestSpawn(Main.MouseWorld, TestingStaffSariaOptions.Mode,
                     TestingStaffSariaOptions.AttachedPlayer);
+                return false;
+            }
+            if (TestingStaffUISystem.SelectedProjectileIndex == TestingStaffUISystem.TileAreaIndex)
+            {
+                // Not a projectile: each use turns the area around the player on or off.
+                TestingStaffTileArea.Toggle(TestingStaffUISystem.SelectedDamage);
                 return false;
             }
             if (TestingStaffUISystem.SelectedProjectileIndex == 19)

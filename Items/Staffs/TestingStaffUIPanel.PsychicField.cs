@@ -11,15 +11,16 @@ namespace SariaMod.Items.Strange
     {
         private static int FieldOptionsHeight => TestingStaffSceneOptions.Visible ? 279
             : TestingStaffPelletOptions.Visible ? PelletOptionsHeight
-            : TestingStaffSariaOptions.Visible ? SariaOptionsHeight : 199;
+            : TestingStaffSariaOptions.Visible ? SariaOptionsHeight
+            : TestingStaffTileArea.Visible ? TileAreaOptionsHeight : 199;
         // The row of three tile effect checkboxes (fire, ice, psychic) in the
         // psychic field panel and the combined scene panel.
         private const int FieldTileEffectRow = 3, SceneTileEffectRow = 6;
         // The options panel under the main panel: psychic field, combined
-        // barrier test, Locator Pellet (TestingStaffUIPanel.Pellets.cs) or
-        // Test Saria (TestingStaffUIPanel.Saria.cs).
+        // barrier test, Locator Pellet (TestingStaffUIPanel.Pellets.cs), Test Saria
+        // (TestingStaffUIPanel.Saria.cs) or Tile effect area (TestingStaffUIPanel.TileArea.cs).
         private static bool HasOptionsPanel => TestingStaffFieldOptions.Visible || TestingStaffPelletOptions.Visible
-            || TestingStaffSariaOptions.Visible;
+            || TestingStaffSariaOptions.Visible || TestingStaffTileArea.Visible;
         private static Rectangle GetFieldOptionsBounds(Rectangle panel)
             => HasOptionsPanel ? new Rectangle(panel.X, panel.Bottom + 4, panel.Width, FieldOptionsHeight) : Rectangle.Empty;
         private static Rectangle FieldRow(Rectangle panel, int row) => new(panel.X + 8, panel.Y + 22 + row * 25, panel.Width - 16, 22);
@@ -32,6 +33,7 @@ namespace SariaMod.Items.Strange
             if (!bounds.Contains(mouse)) return false;
             if (TestingStaffPelletOptions.Visible) return HandlePelletOptions(bounds, mouse);
             if (TestingStaffSariaOptions.Visible) return HandleSariaOptions(bounds, mouse);
+            if (TestingStaffTileArea.Visible) return HandleTileAreaOptions(bounds, mouse);
             if (TestingStaffSceneOptions.Visible) return HandleSceneOptions(bounds, mouse);
             bool shift = Main.keyState.IsKeyDown(Keys.LeftShift) || Main.keyState.IsKeyDown(Keys.RightShift);
             bool control = Main.keyState.IsKeyDown(Keys.LeftControl) || Main.keyState.IsKeyDown(Keys.RightControl);
@@ -64,6 +66,7 @@ namespace SariaMod.Items.Strange
             if (bounds.IsEmpty) return;
             if (TestingStaffPelletOptions.Visible) { DrawPelletOptions(batch, bounds, mouse); return; }
             if (TestingStaffSariaOptions.Visible) { DrawSariaOptions(batch, bounds, mouse); return; }
+            if (TestingStaffTileArea.Visible) { DrawTileAreaOptions(batch, bounds, mouse); return; }
             if (TestingStaffSceneOptions.Visible) { DrawSceneOptions(batch, bounds, mouse); return; }
             DrawRectangle(batch, bounds, PanelBackground, PanelBorder);
             DrawCenteredText(batch, "Psychic Field test", new Rectangle(bounds.X, bounds.Y, bounds.Width, 22), TitleColor, .68f);
@@ -78,7 +81,7 @@ namespace SariaMod.Items.Strange
                 DrawButton(batch, minus, "-", minus.Contains(mouse)); DrawButton(batch, plus, "+", plus.Contains(mouse));
                 DrawCenteredText(batch, value, new Rectangle(minus.Right, row.Y, plus.Left - minus.Right, row.Height), ValueColor, .57f);
             }
-            DrawTileEffectRow(batch, FieldRow(bounds, FieldTileEffectRow), mouse);
+            DrawTileEffectRow(batch, FieldRow(bounds, FieldTileEffectRow), mouse, TestingStaffFieldOptions.TileEffects);
             Rectangle preset = FieldRow(bounds, 4), actions = FieldRow(bounds, 5);
             DrawFieldButton(batch, preset, "Preset: 12 fields / 320 spirits", mouse);
             Rectangle close = new(actions.X, actions.Y, actions.Width / 2 - 2, actions.Height);
@@ -105,22 +108,28 @@ namespace SariaMod.Items.Strange
         private static bool HandleTileEffectRow(Rectangle row, Point mouse)
         {
             if (!row.Contains(mouse)) return false;
-            for (int i = 0; i < 3; i++)
-            {
-                if (!TileEffectCell(row, i).Contains(mouse)) continue;
-                TestingStaffFieldOptions.TileEffects ^= TestingStaffFieldOptions.TileEffectBit(i);
+            if (FlipTileEffect(row, mouse, ref TestingStaffFieldOptions.TileEffects))
                 PsychicFieldNetworking.RequestStaffFieldEffects(TestingStaffFieldOptions.TileEffects);
-                break;
-            }
             return true;
         }
 
-        private static void DrawTileEffectRow(SpriteBatch batch, Rectangle row, Point mouse)
+        private static bool FlipTileEffect(Rectangle row, Point mouse, ref byte effects)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                if (!TileEffectCell(row, i).Contains(mouse)) continue;
+                effects ^= TestingStaffFieldOptions.TileEffectBit(i);
+                return true;
+            }
+            return false;
+        }
+
+        private static void DrawTileEffectRow(SpriteBatch batch, Rectangle row, Point mouse, byte effects)
         {
             for (int i = 0; i < 3; i++)
             {
                 Rectangle cell = TileEffectCell(row, i), box = TileEffectBox(cell);
-                bool on = (TestingStaffFieldOptions.TileEffects & TestingStaffFieldOptions.TileEffectBit(i)) != 0;
+                bool on = (effects & TestingStaffFieldOptions.TileEffectBit(i)) != 0;
                 DrawRectangle(batch, box, on ? SelectedBackground : cell.Contains(mouse) ? ButtonHover : ButtonBackground,
                     on ? SelectedBorder : PanelBorder);
                 if (on) DrawRectangle(batch, new Rectangle(box.X + 4, box.Y + 4, 8, 8), SelectedBorder, Color.Transparent);

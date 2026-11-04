@@ -38,12 +38,14 @@ namespace SariaMod.Items.Strange
             "Psychic Field",
             "Combined barrier test",
             "Test Saria",
+            "Tile effect area",
         };
 
         // Saved selections use these indices, so new options are appended above
         // and placed in the menu here. Test Saria (21) is the first menu row.
         internal const int TestSariaIndex = 21;
-        private static readonly int[] ProjectileMenuOrder = { TestSariaIndex, 0, 1, 2, 3, 4, 16, 17, 18, 19, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20 };
+        internal const int TileAreaIndex = 22;
+        private static readonly int[] ProjectileMenuOrder = { TestSariaIndex, 0, 1, 2, 3, 4, 16, 17, 18, 19, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, TileAreaIndex };
         internal static int GetMenuProjectileIndex(int row) => ProjectileMenuOrder[WrapProjectileIndex(row)];
         internal static int GetProjectileMenuRow(int index) => System.Array.IndexOf(ProjectileMenuOrder, WrapProjectileIndex(index));
 

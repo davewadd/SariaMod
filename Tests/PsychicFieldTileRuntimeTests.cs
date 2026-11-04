@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Diagnostics;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Items.Strange;
@@ -8,6 +9,7 @@ using SariaMod.TileGlow;
 using Terraria;
 using Terraria.Graphics;
 using Terraria.ID;
+using Terraria.ModLoader;
 using MonoMod.RuntimeDetour.HookGen;
 using System.Linq.Expressions;
 using SariaMod.Performance;
@@ -119,11 +121,162 @@ internal static partial class PsychicFieldRuntimeTests
             DenseStrengthRules(type);
             clear(); Check(strength(250, 200) == 0, "world reset clears pink and thermal visual attenuation");
             ThermalIdleRules();
+            TileAreaRules(update, strength);
         }
         finally
         {
             clear(); Reset(); GameMain.tile = tilemap; GameMain.GameViewMatrix = view;
             GameMain.maxTilesX = width; GameMain.maxTilesY = height; GameMain.dedServ = dedicated;
+        }
+    }
+
+    // The Testing Staff's "Tile effect area": no projectile, each use of the staff
+    // turns it on or off, and it applies the ticked effects past the screen.
+    private static void TileAreaRules(Action update, Func<int, int, float> strength)
+    {
+        Type area = typeof(TestingStaffTileArea), mode = typeof(PsychicFieldTileVisuals).Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool savedDebug = (bool)mode.GetProperty("Enabled", All).GetValue(null);
+        if (!savedDebug) mode.GetMethod("Toggle", All).Invoke(null, null);
+        var effects = area.GetField("TileEffects", All);
+        byte savedEffects = (byte)effects.GetValue(null);
+        bool IsOn() => (bool)area.GetProperty("IsOn", All).GetValue(null);
+        void Tick() { Step(); Call(area, null, "Update"); }
+        var heatField = typeof(TileHeatManager).GetField("heatedTiles", All);
+        object savedHeat = heatField.GetValue(null);
+        var heat = (IDictionary)Activator.CreateInstance(heatField.FieldType);
+        heatField.SetValue(null, heat);
+        var frost = (IDictionary)typeof(TileGlowManager).GetField("glowingTiles", All).GetValue(null);
+        var walls = (IDictionary)typeof(TileGlowManager).GetField("wallGlows", All).GetValue(null);
+        Player player = GameMain.player[0];
+        Vector2 savedCenter = player.Center, savedZoom = GameMain.GameViewMatrix.Zoom;
+        Item held = player.HeldItem; int savedType = held.type;
+        var staff = new TestingStaff();
+        void Use()
+        {
+            // The floating on and off text needs loaded fonts, except on a server.
+            GameMain.netMode = NetmodeID.Server;
+            staff.Shoot(player, null, Vector2.Zero, Vector2.Zero, 0, 100, 0f);
+            GameMain.netMode = NetmodeID.SinglePlayer;
+        }
+        void Clear() { heat.Clear(); frost.Clear(); walls.Clear(); }
+        try
+        {
+            Reset(); GameMain.GameViewMatrix.Zoom = Vector2.One;
+            player.Center = new Vector2(4008, 3100);
+            // Area: 960 + 320 by 540 + 320 pixels out from the player, so tiles 170 to 330 by 140 to 247.
+            const int Left = 170, Right = 330, Top = 140, Bottom = 247, StoneRows = Bottom - 200 + 1, Columns = Right - Left + 1;
+            held.type = 990;
+            typeof(ModItem).GetProperty("Entity", All).SetValue(staff, held); typeof(Item).GetProperty("ModItem", All).SetValue(held, staff); Register(staff);
+            int index = (int)typeof(TestingStaffUISystem).GetField("TileAreaIndex", All).GetValue(null);
+            Check(TestingStaffUISystem.GetProjectileName(index) == "Tile effect area", "the staff lists the tile effect area");
+            Check((int)Call(typeof(TestingStaffUISystem), null, "GetMenuProjectileIndex", TestingStaffUISystem.ProjectileOptionCount - 1) == index,
+                "the tile effect area is the last menu row, leaving saved selections alone");
+            staff.SelectedProjectileIndex = index;
+            held.autoReuse = true; staff.CanUseItem(player);
+            Check(!held.autoReuse, "holding the button down cannot flip the area back and forth");
+
+            // The panel: its own checkboxes, not the barriers'.
+            Rectangle main = new(100, 100, 300, 300);
+            Rectangle bounds = (Rectangle)Call(typeof(TestingStaffUIPanel), null, "GetFieldOptionsBounds", main);
+            Check(bounds.Height == 95, "selecting the area shows its panel");
+            var barrierField = area.Assembly.GetType("SariaMod.Items.Strange.TestingStaffFieldOptions", true).GetField("TileEffects", All);
+            byte barrierEffects = (byte)barrierField.GetValue(null);
+            effects.SetValue(null, (byte)4);
+            Call(typeof(TestingStaffUIPanel), null, "HandleTileAreaOptions", bounds, new Point(bounds.X + 12, bounds.Y + 30));
+            Check((byte)effects.GetValue(null) == 5 && (byte)barrierField.GetValue(null) == barrierEffects,
+                "a checkbox changes the area's effects and leaves the barriers' alone");
+
+            // Fire only.
+            int projectiles() => GameMain.projectile.Count(p => p.active);
+            effects.SetValue(null, (byte)1); Clear();
+            int before = projectiles();
+            Check(!IsOn(), "the area starts off");
+            Use();
+            Check(IsOn() && projectiles() == before, "using the staff turns the area on without spawning a projectile");
+            int mostInOneTick = 0, stamped = 0;
+            for (int i = 0; i < 15; i++) { Tick(); mostInOneTick = Math.Max(mostInOneTick, heat.Count - stamped); stamped = heat.Count; }
+            Console.WriteLine($"Tile effect area, fire: {heat.Count} tiles heated in 15 ticks, at most {mostInOneTick} in one tick");
+            Check(heat.Count == StoneRows * Columns, $"fire reaches every terrain tile in the area in fifteen ticks ({heat.Count} of {StoneRows * Columns})");
+            Check(heat.Contains((Left, 200)) && heat.Contains((Right, Bottom)) && !heat.Contains((Left - 1, 200)) && !heat.Contains((Right + 1, 200)) && !heat.Contains((250, Bottom + 1)),
+                "fire stops at the edges of the area");
+            Check(mostInOneTick <= StoneRows * Columns / 5, "the refresh is spread over the fifteen ticks, not one frame");
+            TileHeatData hot = (TileHeatData)heat[(250, 200)];
+            Check(hot.Owner == 0 && hot.Damage == TestingStaffUISystem.SelectedDamage && hot.Duration == TileHeatManager.DefaultHeatDuration,
+                "fire uses the player, the staff's damage and the normal heat duration");
+            Check(frost.Count == 0 && walls.Count == 0, "the fire box alone adds no frost");
+            int startTick = hot.StartTick;
+            for (int i = 0; i < 15; i++) Tick();
+            Check(((TileHeatData)heat[(250, 200)]).StartTick > startTick, "tiles keep being refreshed while it is on");
+            Step(); update();
+            Check(strength(250, 200) == 0, "the fire box alone adds no psychic tint");
+            Use();
+            Check(!IsOn(), "using the staff again turns it off");
+            startTick = ((TileHeatData)heat[(250, 200)]).StartTick;
+            for (int i = 0; i < 15; i++) Tick();
+            Check(((TileHeatData)heat[(250, 200)]).StartTick == startTick && heat.Count == StoneRows * Columns, "turned off, it stops refreshing and fire fades normally");
+
+            // Ice only, with a wall further out than one frost application can reach.
+            Clear(); effects.SetValue(null, (byte)2);
+            Tile farWall = GameMain.tile[175, 190]; farWall.WallType = WallID.Stone;
+            Use();
+            for (int i = 0; i < 15; i++) Tick();
+            Console.WriteLine($"Tile effect area, ice: {frost.Count} tiles and {walls.Count} walls frosted");
+            Check(frost.Contains((250, 200)) && frost.Contains((Left, 200)) && frost.Contains((Right, 200)) && !frost.Contains((Left - 1, 200)),
+                "frost covers the surface across the whole area and stops at its edges");
+            Check(!frost.Contains((250, 240)), "frost still skips buried tiles");
+            Check(walls.Contains((175, 190)), "frost reaches walls past its usual radius");
+            TileGlowData cold = (TileGlowData)frost[(250, 200)];
+            Check(cold.MaxRadius == 1024f && Math.Abs(cold.NormalizedDistance - 108f / MathF.Sqrt(1280f * 1280f + 860f * 860f)) < .001f,
+                "frost keeps a radius join snapshots accept and the tile's share of the area");
+            Check(heat.Count == 0, "the ice box alone adds no heat");
+            Use();
+            Clear();
+
+            // Psychic only, tinting past a barrier's radius.
+            effects.SetValue(null, (byte)4);
+            Tile torch = GameMain.tile[300, 195]; torch.HasTile = true; torch.TileType = TileID.Torches;
+            Use();
+            Tick(); update();
+            for (int i = 0; i < 24; i++) { Tick(); update(); }
+            Check(Math.Abs(strength(250, 200) - 1) < .001f && Math.Abs(strength(300, 200) - 1) < .001f && Math.Abs(strength(195, 200) - 1) < .001f,
+                "psychic tints across the view with no barrier placed");
+            Check(heat.Count == 0 && frost.Count == 0, "the psychic box alone adds no heat or frost");
+            Check((float)Call(typeof(PsychicFieldTileVisuals), null, "ObjectOpacityAt", 300, 195) > 0f, "psychic coats objects in the area");
+            Tile nearWall = GameMain.tile[200, 190]; nearWall.WallType = WallID.Stone;
+            Call(typeof(PsychicFieldTileVisuals), null, "PrepareWallCoverage");
+            Check((float)Call(typeof(PsychicFieldTileVisuals), null, "WallOpacityAt", 200, 190) > 0f, "psychic coats walls in the area");
+            Check((float)Call(typeof(PsychicFieldTileVisuals), null, "WallOpacityAt", 169, 190) == 0f, "psychic stops at the edge of the area");
+            player.dead = true; Tick();
+            Check(strength(250, 200) == 0, "the tint stops while the player is dead");
+            player.dead = false; Tick();
+            Check(strength(250, 200) > 0f, "the tint comes back on respawn");
+            Use();
+            Check(strength(250, 200) == 0, "turning it off removes the psychic tint at once");
+            Step(); update();
+            Check(!(bool)typeof(PsychicFieldTileVisuals).GetProperty("HasRetainedVisuals", All).GetValue(null), "with no barrier and the area off the psychic tiles fully stop");
+
+            // Worst case for one tick, both thermal effects over solid ground.
+            effects.SetValue(null, (byte)3);
+            player.Center = new Vector2(4008, 4800); Clear();
+            Use();
+            for (int i = 0; i < 30; i++) Tick();
+            long started = Stopwatch.GetTimestamp();
+            for (int i = 0; i < 150; i++) Tick();
+            Console.WriteLine($"Tile effect area over solid ground, fire and ice: {(Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency / 150:F3}ms per tick to refresh one band");
+            Use();
+            Call(area, null, "Reset");
+            Check(!IsOn(), "a world change turns it off");
+        }
+        finally
+        {
+            Clear();
+            Call(area, null, "Reset");
+            effects.SetValue(null, savedEffects); heatField.SetValue(null, savedHeat);
+            player.Center = savedCenter; GameMain.GameViewMatrix.Zoom = savedZoom;
+            typeof(Item).GetProperty("ModItem", All).SetValue(held, null); held.type = savedType;
+            GameMain.dedServ = false; player.dead = false;
+            foreach (var (x, y) in new[] { (175, 190), (200, 190), (300, 195) }) GameMain.tile[x, y].ClearEverything();
+            if (!savedDebug) mode.GetMethod("Toggle", All).Invoke(null, null);
         }
     }
 

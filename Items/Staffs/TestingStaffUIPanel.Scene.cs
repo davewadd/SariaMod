@@ -50,7 +50,7 @@ namespace SariaMod.Items.Strange
                 DrawButton(batch, minus, "-", minus.Contains(mouse)); DrawButton(batch, plus, "+", plus.Contains(mouse));
                 DrawCenteredText(batch, value, new Rectangle(minus.Right, row.Y, plus.Left - minus.Right, row.Height), ValueColor, .57f);
             }
-            DrawTileEffectRow(batch, FieldRow(bounds, SceneTileEffectRow), mouse);
+            DrawTileEffectRow(batch, FieldRow(bounds, SceneTileEffectRow), mouse, TestingStaffFieldOptions.TileEffects);
             Rectangle presets = FieldRow(bounds, 7);
             DrawFieldButton(batch, new Rectangle(presets.X, presets.Y, presets.Width / 2 - 2, presets.Height), "1 water + 1 Rova", mouse);
             DrawFieldButton(batch, new Rectangle(presets.Center.X + 2, presets.Y, presets.Width / 2 - 2, presets.Height), "3 water + 3 Rova", mouse);

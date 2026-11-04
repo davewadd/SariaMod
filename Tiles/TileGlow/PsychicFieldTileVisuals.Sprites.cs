@@ -80,11 +80,15 @@ namespace SariaMod.TileGlow
                     int rowLeft = Math.Max(left, (int)Math.Ceiling((center.X - reach - 8) / 16));
                     int rowRight = Math.Min(right, (int)Math.Floor((center.X + reach - 8) / 16));
                     if (rowLeft > rowRight) continue;
-                    Span<float> row = wallMask.AsSpan((y - top) * stride + rowLeft - left, rowRight - rowLeft + 1);
-                    if (fade >= 1f) row.Fill(1f);
-                    else for (int i = 0; i < row.Length; i++) row[i] = Math.Max(row[i], fade);
+                    FillWallRow(wallMask.AsSpan((y - top) * stride + rowLeft - left, rowRight - rowLeft + 1), fade);
                 }
             }
+            // The Testing Staff's tile effect area tints its whole rectangle.
+            Rectangle staffArea = TestingStaffTileArea.PsychicTileBounds;
+            int areaLeft = Math.Max(left, staffArea.Left), areaRight = Math.Min(right, staffArea.Right - 1);
+            if (!staffArea.IsEmpty && areaLeft <= areaRight)
+                for (int y = Math.Max(top, staffArea.Top); y <= Math.Min(bottom, staffArea.Bottom - 1); y++)
+                    FillWallRow(wallMask.AsSpan((y - top) * stride + areaLeft - left, areaRight - areaLeft + 1), TestingStaffTileArea.Fade(WallFadeTicks));
             // Gaps are only filled while every barrier tints, as in UpdateSamples.
             if (allTint)
             {
@@ -100,6 +104,12 @@ namespace SariaMod.TileGlow
             }
             wallFields.Clear();
             wallMaskLeft = left; wallMaskTop = top; wallMaskHeight = (int)height; wallMaskWidth = stride;
+        }
+
+        private static void FillWallRow(Span<float> row, float fade)
+        {
+            if (fade >= 1f) row.Fill(1f);
+            else for (int i = 0; i < row.Length; i++) row[i] = Math.Max(row[i], fade);
         }
 
         internal static float WallOpacityAt(int x, int y)

@@ -15,6 +15,8 @@ namespace SariaMod.TileGlow
     public sealed partial class PsychicFieldTileVisuals : ModSystem
     {
         private const int Phases = 6, PhaseCapacity = 32768;
+        // A sample's source: a barrier's slot, -1 for a gap between barriers, or this.
+        private const int StaffAreaSource = -2;
         private sealed class TileKeyComparer : IEqualityComparer<long>
         {
             public bool Equals(long first, long second) => first == second;
@@ -81,7 +83,7 @@ namespace SariaMod.TileGlow
                     && (uint)p.owner < Main.maxPlayers && Main.player[p.owner].active && !Main.player[p.owner].dead
                     && Vector2.DistanceSquared(point, p.Center) <= PsychicFieldSystem.FieldRadius * PsychicFieldSystem.FieldRadius) return true;
             }
-            return PsychicFieldSystem.ContainsActiveCoverage(point);
+            return TestingStaffTileArea.TintsTile(sample.X, sample.Y) || PsychicFieldSystem.ContainsActiveCoverage(point);
         }
         private static float DepthStrength(int depth) => depth == 0 ? 1f : depth == 1 ? .55f : depth == 2 ? .18f : 0f;
         private static float Blend(Sample sample)
@@ -140,7 +142,8 @@ namespace SariaMod.TileGlow
             // nothing. Gaps are only filled while every barrier tints, since the
             // gap geometry is shared with the barriers' own field clusters.
             bool allTint = KeepTintingFields(fields);
-            if (fields.Count == 0) { if (active) Clear(); return; }
+            Rectangle staffArea = TestingStaffTileArea.PsychicTileBounds;
+            if (fields.Count == 0 && staffArea.IsEmpty) { if (active) Clear(); return; }
             active = true;
             using var measurement = PsychicReserveDiagnostics.MeasureTileUpdate();
             int phase = (int)(updated % Phases);
@@ -159,11 +162,13 @@ namespace SariaMod.TileGlow
             }
             if (allTint) PsychicFieldSystem.AppendGapTileBounds(regions);
             while (regionSources.Count < regions.Count) regionSources.Add(-1);
+            if (!staffArea.IsEmpty) { regions.Add(staffArea); regionSources.Add(StaffAreaSource); }
             for (int regionIndex = 0; regionIndex < regions.Count; regionIndex++)
             {
                 Rectangle region = regions[regionIndex];
                 int sourceIndex = regionSources[regionIndex];
                 Projectile source = sourceIndex >= 0 ? Main.projectile[sourceIndex] : null;
+                bool gap = sourceIndex == -1;
                 int left = Math.Max(viewLeft, region.Left), right = Math.Min(viewRight, region.Right - 1);
                 int top = Math.Max(viewTop, region.Top), bottom = Math.Min(viewBottom, region.Bottom - 1);
                 top += (phase - top % Phases + Phases) % Phases;
@@ -184,7 +189,7 @@ namespace SariaMod.TileGlow
                     long key = Key(x, y);
                     if (visited.Count >= PhaseCapacity || !visited.Add(key) || !Loaded(x, y)
                         || !TileGlowManager.EligibleTile(x, y)) continue;
-                    if (source == null && !PsychicFieldSystem.ContainsActiveCoverage(new Vector2(x * 16 + 8, y * 16 + 8))) continue;
+                    if (gap && !PsychicFieldSystem.ContainsActiveCoverage(new Vector2(x * 16 + 8, y * 16 + 8))) continue;
                     bool existed = previous.TryGetValue(key, out Sample sample);
                     if (!existed || updated - sample.GeometryTick >= 30)
                     {
@@ -197,7 +202,7 @@ namespace SariaMod.TileGlow
                     if (sample.Strength > 0 || sample.Previous > 0)
                     {
                         Vector2 point = new(x * 16 + 8, y * 16 + 8);
-                        if (source == null) foreach (Projectile field in fields)
+                        if (gap) foreach (Projectile field in fields)
                             if (Vector2.DistanceSquared(point, field.Center) <= PsychicFieldSystem.FieldRadius * PsychicFieldSystem.FieldRadius)
                             { sample.Source = field.whoAmI; sample.SourceId = ((PsychicFieldProjectile)field.ModProjectile).FieldId; break; }
                         drawing[phase].Add(sample);

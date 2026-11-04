@@ -221,6 +221,39 @@ Lesson: FNA does not apply a custom effect on an empty SpriteBatch End, and Tile
 batch empty. To draw a TileBatch through a custom effect, Begin with a null effect and apply the pass
 right after Begin.
 
+Played in `performance-samples-20261104-144756-568-SP-37408.csv` (DEBUG on throughout, so no same-spot
+comparison). Against the same 6 second window of the earlier run:
+
+| | Before, 24 | Now, 24 | About 290 moving | 282 settled |
+|---|---|---|---|---|
+| FPS | 60.1 | 59.8 | 58.5 | 60.0 |
+| Frame p95 (ms) | 17.11 | 17.27 | 21.88 | 18.86 |
+| Psychic tile draw (ms) | 0.65 | 0.54 | 2.54 | 2.18 |
+| Surface quads | 4,835 | 4,678 | 19,026 | 16,120 |
+| Whole game draw (ms) | 6.44 | 7.14 | 11.77 | 9.74 |
+| Whole game update (ms) | 2.48 | 2.14 | 4.97 | 3.77 |
+
+The coats themselves stayed at 0.01 to 0.07 ms per frame. The surface still costs about 0.135 ms per
+1,000 quads, the same as before, and reached 8.9 ms on its worst redraw frames, so that is the next
+psychic target. Moving about 290 barriers used the whole frame (draw 11.77 plus update 4.97). The wall
+coat peak was about 1,400 per pass, so a screen full of walls has still not been measured.
+
+## Testing Staff tile effect area, 2026-11-04
+
+A staff entry that is not a projectile: each use turns a tile effect on or off around the player, past
+the screen on every side, with the effects ticked in its own panel. It gives each effect the same ground
+with no barrier costs mixed in. `Items/Staffs/TestingStaffTileArea.cs` holds it; only the local game has
+it, nothing is sent in multiplayer.
+
+Worth remembering when reading a recording made with it:
+- Fire and ice refresh one band of rows per tick (about 1 to 1.3 ms offline over solid ground with both
+  on). That cost shows under the heat and frost apply rows, not in the per effect update totals.
+- Fire and ice keep their normal fade after it turns off (20 and 25 seconds). Wait that long before
+  measuring the next effect, or the old one is still in the numbers.
+- The effects' own limits are unchanged. Frost draws at most 2,048 tiles and 1,024 walls, and the heat
+  field holds 4,096 cells. On a cave or wall heavy screen they can stop partway, and past that point the
+  cost stops growing too, so such a screen understates ice and fire compared to psychic.
+
 ## Next recording
 
 Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and
