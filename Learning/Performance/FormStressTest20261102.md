@@ -310,6 +310,51 @@ Worth remembering when reading a recording made with it:
   field holds 4,096 cells. On a cave or wall heavy screen they can stop partway, and past that point the
   cost stops growing too, so such a screen understates ice and fire compared to psychic.
 
+## Heated tiles at 58,000 tiles, 2026-11-04
+
+The 16:52 recording (area tool, walking, DEBUG on with the earlier rework, up to 59,038 heated tiles) held
+31.6 fps with no spare time and only 11% GPU. Per frame at 58,000 tiles: heated tile pass 5.04 ms, visual
+states 5.49, heat field bounds 2.45, display field 2.60 on average but about 20 ms on one tick in eight,
+Terraria's tile redraw 5.05 (1.66 with no fire, because the heat lights push every tile in view to 9 lit
+pieces), fire draw 3.44. So the largest cost was walking every heated tile three times per tick, and the
+worst stutter was the single tick that rebuilt the field, artwork and bands together.
+
+Now, behind DEBUG, nothing costs more with more heated tiles off screen:
+
+1. `Tiles/TileGlow/HeatTileSweep.cs`: a sweep every 15 ticks removes expired tiles and tiles whose terrain
+   is gone and refreshes the heat field bounds, which a new application also widens at once. Lights replay
+   from lists. Ember and surface particle rolls pick random tiles at the rate the per tile rolls added up to.
+2. `Tiles/TileGlow/HeatVisualSweep.cs`: one row in eight of the area around the view is walked per tick,
+   moving its visual states by as many ticks as passed since the last visit. Every 8 ticks the result
+   becomes the display field in one step. A tile with no state that the view reaches off screen starts where
+   its heat already is. Artwork and bands refresh every 16 ticks and not on a publish tick, with the artwork
+   stamped over several ticks. A first build or camera jump still does it all at once.
+3. `Tiles/TileGlow/IceTileLighting.cs`: a tile the last walk saw as heated draws as 4 lit pieces on the
+   surface and 1 buried, instead of 9.
+
+Offline, 59,200 heated tiles with the view moving at 1920x1080 (`Tests/TileThermalInteractionRuntimeTests.cs`,
+the three update passes only):
+
+| | Average | 95% of ticks | Worst tick |
+|---|---|---|---|
+| Original | 14.16 ms | 26.44 ms | 37.78 ms |
+| DEBUG | 1.83 ms | 3.94 ms | 4.95 ms |
+
+The same history run through both, compared on the screen's tiles (largest difference in the display field,
+which runs 0 to 1): 0.045 while the glow rises, 0.017 steady, 0.017 fading, nothing after expiry. Lights
+the same colors, hazard sources within 0.01, particle rate within 4%, embers 508 and 559 over 3000 ticks.
+
+Expected in game: about 3.4 ms update and 11 ms draw, against 17 and 14 in the recording. The tile redraw
+part of that is an estimate, because it needs the real game to measure.
+
+What looks or behaves differently and may need tying down:
+- Heated tiles lose smooth per piece lighting: 4 pieces on the surface, 1 flat piece when buried.
+- New heat reaches the glow up to 8 ticks later than the original, and the artwork tint and bands up to
+  about 16 ticks later. Lights also update every 8 ticks instead of every tick.
+- A tile whose terrain is mined stays in the heated list up to 15 ticks (it stops glowing on the next walk).
+- When the 4,096 field cell limit is reached, later tiles stop spreading glow at all, instead of brightening
+  cells along the cut off edge. The limit itself is unchanged and a fully heated screen still reaches it.
+
 ## Next recording
 
 Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and
