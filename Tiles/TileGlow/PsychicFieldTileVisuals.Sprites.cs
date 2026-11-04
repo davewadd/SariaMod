@@ -9,8 +9,8 @@ using Terraria.ID;
 
 namespace SariaMod.TileGlow
 {
-    // DEBUG (the user, 2026-11-04): the psychic tiles reach what fire and ice
-    // reach. The terrain surface stays in PsychicFieldTileVisuals.cs. Everything
+    // The psychic tiles reach what fire and ice reach (the user, 2026-11-04).
+    // The terrain surface stays in PsychicFieldTileVisuals.cs. Everything
     // else gets the shared sprite coating (IceObjectSpriteRenderer, psychic tag in
     // Effects/IceObjectFrost.fx): platforms, furniture, doors, trees, grass and
     // vines, and the walls. Strength matches heat's: .76 on objects, .58 on walls.
@@ -53,7 +53,7 @@ namespace SariaMod.TileGlow
         internal static void PrepareWallCoverage()
         {
             wallMaskWidth = 0;
-            if (!active || Main.dedServ || Main.gameMenu || !PsychicPelletFastMode.Enabled) return;
+            if (!active || Main.dedServ || Main.gameMenu) return;
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.PsychicSpriteCoating);
             TileGlowManager.GetViewBounds(WallMaskMargin, out int left, out int top, out int right, out int bottom);
             long width = (long)right - left + 1, height = (long)bottom - top + 1;

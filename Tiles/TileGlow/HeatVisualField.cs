@@ -12,14 +12,12 @@ namespace SariaMod.TileGlow
     {
         // Display-only fringe. Never add these cells to heatedTiles: that map
         // owns damage, thermal opposition, and falling embers on the server.
+        // The authority's artwork cadence (ThermalArtworkAuthority).
         internal const int HeatVisualRefreshTicks = 4;
-        // DEBUG (2026-11-03): the display field is rebuilt every 8 ticks instead
-        // of 4 and the frame blend spans that interval, so the picture moves
-        // between the same values over twice the time. The authority's artwork
-        // cadence keeps HeatVisualRefreshTicks.
-        internal const int HeatVisualRefreshTicksDebug = 8;
-        internal static int HeatVisualRefreshInterval
-            => Diagnostics.PsychicPelletFastMode.Enabled ? HeatVisualRefreshTicksDebug : HeatVisualRefreshTicks;
+        // The display field is rebuilt every 8 ticks and the frame blend spans
+        // that interval, so the picture moves between the same values over
+        // twice the time of the authority's cadence.
+        internal const int HeatVisualRefreshInterval = 8;
         internal const int MaximumHeatVisualCells = 4096;
         internal const int MaximumHeatMaterialCells = MaximumHeatVisualCells * 2;
         private static Dictionary<(int x, int y), float> heatVisualCurrent = new();

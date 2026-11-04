@@ -29,7 +29,6 @@ internal static partial class PsychicFieldRuntimeTests
     private static void ThermalTileDrawRules()
     {
         Type glow = typeof(TileGlowManager), heat = typeof(TileHeatManager), renderer = typeof(IceObjectSpriteRenderer);
-        var fastMode = typeof(PerformanceProfiler).Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true).GetProperty("Enabled", All);
         var visibleTiles = (IList)glow.GetField("visibleTiles", All).GetValue(null);
         var visibleIndices = (IDictionary)glow.GetField("visibleTileIndices", All).GetValue(null);
         var artwork = (IDictionary)heat.GetField("heatArtworkCurrent", All).GetValue(null);
@@ -39,7 +38,7 @@ internal static partial class PsychicFieldRuntimeTests
         var tilemap = GameMain.tile;
         int width = GameMain.maxTilesX, height = GameMain.maxTilesY;
         bool dedicated = GameMain.dedServ;
-        object wasFast = fastMode.GetValue(null), wasReady = profilerReady.GetValue(null);
+        object wasReady = profilerReady.GetValue(null);
         var contextField = renderer.GetField("context", All);
         thermalOpacity = Expression.Lambda<Func<float>>(Expression.Field(Expression.Field(null, contextField), "Opacity")).Compile();
         thermalHeatOpacity = Expression.Lambda<Func<float>>(Expression.Field(Expression.Field(null, contextField), "HeatOpacity")).Compile();
@@ -133,47 +132,24 @@ internal static partial class PsychicFieldRuntimeTests
             Check((bool)glow.GetProperty("HasRetainedTileVisuals", All).GetValue(null)
                 && (bool)heat.GetProperty("HasRetainedArtwork", All).GetValue(null), "thermal draw fixture has frost and heat");
 
-            (List<float> Values, List<uint> Light) Capture(bool fast)
-            {
-                fastMode.SetValue(null, fast);
-                thermalCapture.Clear(); thermalLight.Clear(); capturingThermal = true;
-                try { Rebuild(); } finally { capturingThermal = false; }
-                return (new List<float>(thermalCapture), new List<uint>(thermalLight));
-            }
-            var legacyValues = Capture(false); var fastValues = Capture(true);
-            bool same = legacyValues.Values.Count == fastValues.Values.Count && legacyValues.Light.Count == fastValues.Light.Count;
+            thermalCapture.Clear(); thermalLight.Clear(); capturingThermal = true;
+            try { Rebuild(); } finally { capturingThermal = false; }
             int coated = 0, tinted = 0;
-            for (int i = 0; same && i < legacyValues.Values.Count; i++)
-            {
-                same = legacyValues.Values[i].Equals(fastValues.Values[i]);
-                if (legacyValues.Values[i] > 1f / 255f) coated++;
-            }
-            for (int i = 0; same && i < legacyValues.Light.Count; i++)
-            {
-                same = legacyValues.Light[i] == fastValues.Light[i];
-                if (legacyValues.Light[i] != new Color(20, 30, 40, 255).PackedValue) tinted++;
-            }
-            Check(same, "one lookup per tile gives every native callback the same frost, heat and lighting values");
+            foreach (float value in thermalCapture) if (value > 1f / 255f) coated++;
+            foreach (uint light in thermalLight) if (light != new Color(20, 30, 40, 255).PackedValue) tinted++;
             Check(coated > 100 && tinted > 300, $"thermal draw fixture coats and tints tiles (coats={coated}, tints={tinted})");
 
             int tiles = ThermalColumns * ThermalRows;
-            long Lookups(bool fast)
-            {
-                fastMode.SetValue(null, fast);
-                long before = counters[(int)PerformanceCounter.ThermalTileLookups];
-                Rebuild();
-                return counters[(int)PerformanceCounter.ThermalTileLookups] - before;
-            }
-            Check(Lookups(false) == tiles * 3L, "the original path looks up every tile three times");
-            Check(Lookups(true) == tiles, "DEBUG looks up every tile once");
+            long before = counters[(int)PerformanceCounter.ThermalTileLookups];
+            Rebuild();
+            Check(counters[(int)PerformanceCounter.ThermalTileLookups] - before == tiles,
+                "the three native callbacks for a tile share one thermal lookup");
 
             var results = new List<string>();
             foreach (bool profiling in new[] { true, false })
             {
                 profilerReady.SetValue(null, profiling);
-                fastMode.SetValue(null, false); double legacy = Time(150);
-                fastMode.SetValue(null, true); double fast = Time(150);
-                results.Add($"profiler {(profiling ? "on" : "off")}: original={legacy:F3}ms, DEBUG={fast:F3}ms");
+                results.Add($"profiler {(profiling ? "on" : "off")}={Time(150):F3}ms");
             }
             visibleIndices.Clear(); visibleTiles.Clear(); artwork.Clear(); artworkTicks.Clear();
             heat.GetMethod("InvalidateHeatArtworkSamples", All).Invoke(null, null);
@@ -181,11 +157,11 @@ internal static partial class PsychicFieldRuntimeTests
             profilerReady.SetValue(null, true);
             double idle = Time(150);
             Console.WriteLine($"Thermal tile hooks per {tiles}-tile rebuild: {string.Join("; ", results)}; no frost or heat={idle:F3}ms");
-            PsychicCoatReplay(fastMode, Time);
+            PsychicCoatReplay(Time, idle);
         }
         finally
         {
-            fastMode.SetValue(null, wasFast); profilerReady.SetValue(null, wasReady);
+            profilerReady.SetValue(null, wasReady);
             visibleIndices.Clear(); visibleTiles.Clear(); artwork.Clear(); artworkTicks.Clear();
             heat.GetMethod("InvalidateHeatArtworkSamples", All).Invoke(null, null);
             glow.GetMethod("RebuildVisibleGrid", All).Invoke(null, null);
@@ -193,9 +169,9 @@ internal static partial class PsychicFieldRuntimeTests
         }
     }
 
-    // What the new psychic rules add when only psychic is on: the same tile hook
+    // What the psychic rules add when only psychic is on: the same tile hook
     // replay with a barrier over it, then a wall pass over 10,000 open wall cells.
-    private static void PsychicCoatReplay(System.Reflection.PropertyInfo fastMode, Func<int, double> time)
+    private static void PsychicCoatReplay(Func<int, double> time, double idle)
     {
         Type type = typeof(PsychicFieldTileVisuals), renderer = typeof(IceObjectSpriteRenderer);
         var update = (Action)type.GetMethod("UpdateSamples", All).CreateDelegate(typeof(Action));
@@ -215,10 +191,9 @@ internal static partial class PsychicFieldRuntimeTests
             NewField(0, new Vector2((ThermalLeft + 72) * 16, (ThermalTop + 43) * 16));
             for (int i = 0; i < 24; i++) { Step(); update(); }
             profilerReady.SetValue(null, true);
-            fastMode.SetValue(null, false); double tilesOff = time(150);
-            fastMode.SetValue(null, true); double tilesOn = time(150);
-            Console.WriteLine($"Psychic only tile hooks per {ThermalColumns * ThermalRows}-tile rebuild: DEBUG off (no coat)={tilesOff:F3}ms, DEBUG on (objects coated)={tilesOn:F3}ms");
-            Check(tilesOn < tilesOff + 1f, $"the psychic object lookups stay small in the tile hooks ({tilesOff:F3} to {tilesOn:F3} ms)");
+            double tiles = time(150);
+            Console.WriteLine($"Psychic only tile hooks per {ThermalColumns * ThermalRows}-tile rebuild: {tiles:F3}ms with the tint and object coats, {idle:F3}ms with nothing on");
+            Check(tiles < idle + 3.5f, $"the psychic tint and object lookups stay small in the tile hooks ({idle:F3} to {tiles:F3} ms)");
 
             // Open walls, in view, under one barrier.
             for (int y = WallTop; y < WallTop + WallRows; y++)
@@ -277,23 +252,17 @@ internal static partial class PsychicFieldRuntimeTests
                     wallPost(postOrig, x, y, WallID.Stone, owner);
                 }
             }
-            double WallTime(bool debug)
-            {
-                fastMode.SetValue(null, debug);
-                WallPass(); clearPending();
-                long started = Stopwatch.GetTimestamp();
-                for (int i = 0; i < 30; i++) { WallPass(); clearPending(); }
-                return (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency / 30;
-            }
-            double wallsOff = WallTime(false), wallsOn = WallTime(true);
-            fastMode.SetValue(null, true);
+            WallPass(); clearPending();
+            long started = Stopwatch.GetTimestamp();
+            for (int i = 0; i < 30; i++) { WallPass(); clearPending(); }
+            double walls = (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency / 30;
             WallPass();
             int coated = pending.Count;
             clearPending();
             // The barrier's circle is 40 tiles in radius: about 5,027 cells.
             Check(coated > 4900 && coated < 5150, $"a barrier coats the open walls under it ({coated} of {WallColumns * WallRows})");
-            Console.WriteLine($"Psychic only wall pass, {WallColumns * WallRows} wall cells, {coated} coats queued: DEBUG off={wallsOff:F3}ms, DEBUG on={wallsOn:F3}ms per pass (the pass runs every 4th frame)");
-            Check(wallsOn < 3f, $"queueing a screen of psychic wall coats stays small ({wallsOn:F3} ms per pass)");
+            Console.WriteLine($"Psychic only wall pass, {WallColumns * WallRows} wall cells, {coated} coats queued: {walls:F3}ms per pass (the pass runs every 4th frame)");
+            Check(walls < 3f, $"queueing a screen of psychic wall coats stays small ({walls:F3} ms per pass)");
         }
         finally
         {

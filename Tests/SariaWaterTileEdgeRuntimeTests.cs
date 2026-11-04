@@ -9,18 +9,8 @@ using GameMain = Terraria.Main;
 
 internal static partial class SariaLinkCableRuntimeTests
 {
+    // The planner and the eased ball must agree with each other near slope edges.
     private static void CheckWaterShotTileEdges()
-    {
-        // The DEBUG planner and eased ball must agree with each other the same way.
-        foreach (bool debug in new[] { false, true })
-        {
-            bool saved = SetWaterDebug(debug);
-            try { CheckWaterShotTileEdges(debug); }
-            finally { SetWaterDebug(saved); }
-        }
-    }
-
-    private static void CheckWaterShotTileEdges(bool debug)
     {
         ResetTiles(); ClearAimEnemies();
         Type planner = typeof(Saria).Assembly.GetType("SariaMod.Items.Sapphire.SariaWaterShotPlanner", true);
@@ -75,10 +65,9 @@ internal static partial class SariaLinkCableRuntimeTests
                 if (mismatches <= 8)
                     Console.WriteLine($"Water tile-edge false direct: origin={origin}, target={enemy.Hitbox}, destination={destination}, predictedStop={Get<Vector2>(plan, "BurstCenter")}, actualStop={stopped}");
             }
-            Console.WriteLine($"Water tile-edge scan (DEBUG {(debug ? "on" : "off")}): directPlans={directPlans}, falseDirectPlans={mismatches}");
+            Console.WriteLine($"Water tile-edge scan: directPlans={directPlans}, falseDirectPlans={mismatches}");
             Check(directPlans > 0 && mismatches == 0,
-                "every predicted frozen-enemy direct hit near a slope edge reaches the actual damage hitbox before tile expiration, DEBUG "
-                    + (debug ? "on" : "off"));
+                "every predicted frozen-enemy direct hit near a slope edge reaches the actual damage hitbox before tile expiration");
         }
         finally
         {

@@ -102,20 +102,6 @@ namespace SariaMod.TileGlow
             => TileMaterialColorMath.Pack(molten.R, (byte)Math.Min(255, molten.G * .45f + molten.R * .22f),
                 (byte)Math.Min(255, molten.B + molten.R * .66f), molten.A);
 
-        internal static IceFrostMaterial.Grid MaterialGrid(int x, int y)
-        {
-            float c = StrengthAt(x, y), l = StrengthAt(x - 1, y), r = StrengthAt(x + 1, y);
-            float t = StrengthAt(x, y - 1), b = StrengthAt(x, y + 1);
-            return new IceFrostMaterial.Grid
-            {
-                Center = c * .8f,
-                Edges = new Vector4(c + l, c + r, c + t, c + b) * .4f,
-                Corners = new Vector4(c + l + t + StrengthAt(x - 1, y - 1),
-                    c + r + t + StrengthAt(x + 1, y - 1), c + l + b + StrengthAt(x - 1, y + 1),
-                    c + r + b + StrengthAt(x + 1, y + 1)) * .2f
-            };
-        }
-
         public override void PostUpdateEverything() => UpdateSamples();
         public override void OnWorldLoad() => Clear();
         public override void OnWorldUnload() => Clear();
@@ -237,8 +223,8 @@ namespace SariaMod.TileGlow
             finally { materialCells.Clear(); PsychicReserveDiagnostics.RecordTileQuads(quads); }
         }
 
-        // DEBUG (2026-11-03): the strengths of every drawn sample in and around
-        // the view are read once into a dense array, so each cell's nine
+        // The strengths of every drawn sample in and around the view are read
+        // once into a dense array per prepare, so each cell's nine
         // neighbor reads are array reads instead of a dictionary lookup, tile
         // checks and a coverage check each. A coordinate with no drawn sample
         // reads 0, which is what StrengthAt returns for it.
@@ -288,8 +274,7 @@ namespace SariaMod.TileGlow
             using var measurement = PsychicReserveDiagnostics.MeasureTilePrepare();
             materialCells.Clear();
             TileGlowManager.GetViewBounds(viewMargin, out int left, out int top, out int right, out int bottom);
-            bool dense = PsychicPelletFastMode.Enabled;
-            if (dense) FillStrengthGrid(left, top, right, bottom);
+            FillStrengthGrid(left, top, right, bottom);
             foreach (var phase in drawing)
             foreach (Sample sample in phase)
             {
@@ -303,7 +288,7 @@ namespace SariaMod.TileGlow
                 if (!TileHeatManager.TryGetMoltenTerrainTexture(tile, sample.X, sample.Y, out Texture2D texture, out Rectangle frame)) texture = null;
                 materialCells.Add(new MaterialCell { X = sample.X, Y = sample.Y,
                     Shape = tile.IsHalfBlock ? 5 : (int)tile.Slope,
-                    Coverage = dense ? MaterialGridFromStrengths(sample.X, sample.Y) : MaterialGrid(sample.X, sample.Y),
+                    Coverage = MaterialGridFromStrengths(sample.X, sample.Y),
                     Texture = texture, Frame = frame });
             }
         }

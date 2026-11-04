@@ -118,7 +118,7 @@ internal static partial class PsychicFieldRuntimeTests
             }
             Check(bytes == 0, "twelve-field tile sampling has no warm allocations");
             Console.WriteLine($"Twelve-field tile sampling zoom0.3: {elapsed * 1000d / Stopwatch.Frequency / 300:F4}ms/update, allocation={bytes}");
-            DenseStrengthRules(type);
+            DensePreparationRules(type);
             clear(); Check(strength(250, 200) == 0, "world reset clears pink and thermal visual attenuation");
             ThermalIdleRules();
             TileAreaRules(update, strength);
@@ -134,9 +134,7 @@ internal static partial class PsychicFieldRuntimeTests
     // turns it on or off, and it applies the ticked effects past the screen.
     private static void TileAreaRules(Action update, Func<int, int, float> strength)
     {
-        Type area = typeof(TestingStaffTileArea), mode = typeof(PsychicFieldTileVisuals).Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
-        bool savedDebug = (bool)mode.GetProperty("Enabled", All).GetValue(null);
-        if (!savedDebug) mode.GetMethod("Toggle", All).Invoke(null, null);
+        Type area = typeof(TestingStaffTileArea);
         var effects = area.GetField("TileEffects", All);
         byte savedEffects = (byte)effects.GetValue(null);
         bool IsOn() => (bool)area.GetProperty("IsOn", All).GetValue(null);
@@ -276,18 +274,14 @@ internal static partial class PsychicFieldRuntimeTests
             typeof(Item).GetProperty("ModItem", All).SetValue(held, null); held.type = savedType;
             GameMain.dedServ = false; player.dead = false;
             foreach (var (x, y) in new[] { (175, 190), (200, 190), (300, 195) }) GameMain.tile[x, y].ClearEverything();
-            if (!savedDebug) mode.GetMethod("Toggle", All).Invoke(null, null);
         }
     }
 
-    // With DEBUG on the psychic tiles coat what fire and ice coat: everything
-    // that is not terrain surface, the native special draws, and the walls.
+    // The psychic tiles coat what fire and ice coat: everything that is not
+    // terrain surface, the native special draws, and the walls.
     private static void PsychicSpriteRules(Action update, PsychicFieldProjectile field, Func<byte, object> settings)
     {
         Type type = typeof(PsychicFieldTileVisuals), renderer = typeof(IceObjectSpriteRenderer);
-        Type mode = type.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
-        bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
-        void Debug(bool on) { if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != on) mode.GetMethod("Toggle", All).Invoke(null, null); }
         float Object(int x, int y) => (float)Call(type, null, "ObjectOpacityAt", x, y);
         float Wall(int x, int y) => (float)Call(type, null, "WallOpacityAt", x, y);
         void PrepareWalls() => Call(type, null, "PrepareWallCoverage");
@@ -300,7 +294,6 @@ internal static partial class PsychicFieldRuntimeTests
             platformFrame = GameMain.tileFrameImportant[TileID.Platforms];
         try
         {
-            Debug(true);
             GameMain.tileSolid[TileID.Platforms] = GameMain.tileSolidTop[TileID.Platforms] = GameMain.tileFrameImportant[TileID.Platforms] = true;
             PlaceTile(250, 195, TileID.Torches); PlaceTile(251, 195, TileID.Platforms); PlaceTile(252, 195, TileID.Trees);
             for (int i = 0; i < 24; i++) { Step(); update(); }
@@ -342,19 +335,9 @@ internal static partial class PsychicFieldRuntimeTests
             PrepareWalls();
             Check(Math.Abs(Object(250, 195) - objectStrength) < .001f && Math.Abs(Wall(255, 190) - wallStrength) < .001f,
                 "turning the psychic box back on restores both coats");
-            Debug(false);
-            Check(At(250, 195) == 0f, "with DEBUG off the native tile draw has no psychic coat");
-            contextField.SetValue(null, query);
-            Call(renderer, null, "Query", 252, 195);
-            Check(Get<float>(contextField.GetValue(null), "PsychicOpacity") == 0f, "with DEBUG off special draws have no psychic coat");
-            contextField.SetValue(null, savedContext);
-            PrepareWalls();
-            Check(Get<float>(Call(renderer, null, "WallAt", null, 255, 190), "PsychicOpacity") == 0f, "with DEBUG off walls have no psychic coat");
-            Debug(true);
         }
         finally
         {
-            Debug(saved);
             GameMain.tileSolid[TileID.Platforms] = platformSolid; GameMain.tileSolidTop[TileID.Platforms] = platformTop;
             GameMain.tileFrameImportant[TileID.Platforms] = platformFrame;
             foreach (var (x, y) in new[] { (250, 195), (251, 195), (252, 195), (330, 195), (255, 190), (310, 190) }) GameMain.tile[x, y].ClearEverything();
@@ -365,51 +348,37 @@ internal static partial class PsychicFieldRuntimeTests
         }
     }
 
-    // DEBUG prepares the tile material from a dense strength array; every
-    // cell's coverage grid must equal the dictionary path's, bit for bit.
-    private static void DenseStrengthRules(Type type)
+    // The tile material is prepared from a dense strength array filled once per
+    // prepare. Every cell's coverage grid must equal what the nine dictionary
+    // lookups give, bit for bit (the path the array replaced on 2026-11-04).
+    private static void DensePreparationRules(Type type)
     {
-        Type mode = type.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
-        bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
         var prepare = type.GetMethod("PrepareMaterial", All);
         var cells = (IList)type.GetField("materialCells", All).GetValue(null);
-        var legacyGrid = type.GetMethod("MaterialGrid", All);
-        var denseGrid = type.GetMethod("MaterialGridFromStrengths", All);
-        var fill = type.GetMethod("FillStrengthGrid", All);
+        var strength = (Func<int, int, float>)type.GetMethod("StrengthAt", All).CreateDelegate(typeof(Func<int, int, float>));
         try
         {
-            if (!saved) mode.GetMethod("Toggle", All).Invoke(null, null);
-            double Time(bool dense)
-            {
-                if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != dense) mode.GetMethod("Toggle", All).Invoke(null, null);
-                prepare.Invoke(null, new object[] { 16 });
-                long started = Stopwatch.GetTimestamp();
-                for (int i = 0; i < 20; i++) prepare.Invoke(null, new object[] { 16 });
-                return (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency / 20;
-            }
-            double denseMs = Time(true);
+            prepare.Invoke(null, new object[] { 16 });
+            long started = Stopwatch.GetTimestamp();
+            for (int i = 0; i < 20; i++) prepare.Invoke(null, new object[] { 16 });
+            double denseMs = (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency / 20;
             int count = cells.Count;
             Check(count > 500, $"dense preparation keeps the twelve-field cells ({count})");
-            var denseCoverage = new object[count];
-            for (int i = 0; i < count; i++) denseCoverage[i] = Get<object>(cells[i], "Coverage");
-            double legacyMs = Time(false);
-            Check(cells.Count == count, "both preparations keep the same cells");
             bool same = true;
             for (int i = 0; i < count && same; i++)
             {
-                object legacy = Get<object>(cells[i], "Coverage"), dense = denseCoverage[i];
-                same = Get<float>(legacy, "Center").Equals(Get<float>(dense, "Center"))
-                    && Get<Vector4>(legacy, "Edges").Equals(Get<Vector4>(dense, "Edges"))
-                    && Get<Vector4>(legacy, "Corners").Equals(Get<Vector4>(dense, "Corners"));
+                int x = Get<int>(cells[i], "X"), y = Get<int>(cells[i], "Y");
+                object dense = Get<object>(cells[i], "Coverage");
+                float c = strength(x, y), l = strength(x - 1, y), r = strength(x + 1, y), t = strength(x, y - 1), b = strength(x, y + 1);
+                same = Get<float>(dense, "Center").Equals(c * .8f)
+                    && Get<Vector4>(dense, "Edges").Equals(new Vector4(c + l, c + r, c + t, c + b) * .4f)
+                    && Get<Vector4>(dense, "Corners").Equals(new Vector4(c + l + t + strength(x - 1, y - 1),
+                        c + r + t + strength(x + 1, y - 1), c + l + b + strength(x - 1, y + 1), c + r + b + strength(x + 1, y + 1)) * .2f);
             }
-            Check(same, "the dense strength array gives every cell the same coverage grid as the dictionary path");
-            Console.WriteLine($"Psychic tile preparation, twelve fields zoom0.3: dictionary={legacyMs:F3}ms, dense={denseMs:F3}ms per prepare, cells={count}");
+            Check(same, "the dense strength array gives every cell the same coverage grid as nine dictionary lookups");
+            Console.WriteLine($"Psychic tile preparation, twelve fields zoom0.3: {denseMs:F3}ms per prepare, cells={count}");
         }
-        finally
-        {
-            if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != saved) mode.GetMethod("Toggle", All).Invoke(null, null);
-            cells.Clear();
-        }
+        finally { cells.Clear(); }
     }
 
     private delegate bool ThermalLookup(int x, int y, out float opacity);

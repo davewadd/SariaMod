@@ -191,13 +191,12 @@ internal static class ThermalEnvironmentProfilerRuntimeTests
         Check(Due(true, 100, 100) && Due(true, 102, 100), "a stale fire glow image is redrawn at once");
     }
 
-    // With DEBUG the heat display field refreshes every 8 ticks and the frame
-    // blend spans those 8 ticks; without it both stay at 4.
+    // The heat display field refreshes every 8 ticks and the frame blend spans
+    // those 8 ticks; the authority's artwork cadence stays at 4.
     private static void CheckHeatRefreshInterval()
     {
-        Type mode = ModAssembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
-        bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
-        var interval = typeof(TileHeatManager).GetProperty("HeatVisualRefreshInterval", All);
+        int interval = (int)typeof(TileHeatManager).GetField("HeatVisualRefreshInterval", All).GetRawConstantValue();
+        int authority = (int)typeof(TileHeatManager).GetField("HeatVisualRefreshTicks", All).GetRawConstantValue();
         var blend = typeof(TileHeatManager).GetProperty("HeatVisualBlend", All);
         var visualTick = typeof(TileHeatManager).GetField("heatVisualTick", All);
         object savedTick = visualTick.GetValue(null);
@@ -206,18 +205,10 @@ internal static class ThermalEnvironmentProfilerRuntimeTests
         try
         {
             visualTick.SetValue(null, 100); gameTick.SetValue(null, 104u);
-            if (saved != true) mode.GetMethod("Toggle", All).Invoke(null, null);
-            Check((int)interval.GetValue(null) == 8 && Math.Abs((float)blend.GetValue(null) - 0.5f) < 0.0001f,
-                "DEBUG rebuilds the heat display field every 8 ticks and blends across them");
-            mode.GetMethod("Toggle", All).Invoke(null, null);
-            Check((int)interval.GetValue(null) == 4 && (float)blend.GetValue(null) == 1f,
-                "without DEBUG the heat display field keeps its 4 tick refresh and blend");
+            Check(interval == 8 && authority == 4 && Math.Abs((float)blend.GetValue(null) - 0.5f) < 0.0001f,
+                "the heat display field is rebuilt every 8 ticks and blends across them, with the authority at 4");
         }
-        finally
-        {
-            if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != saved) mode.GetMethod("Toggle", All).Invoke(null, null);
-            visualTick.SetValue(null, savedTick); gameTick.SetValue(null, savedGameTick);
-        }
+        finally { visualTick.SetValue(null, savedTick); gameTick.SetValue(null, savedGameTick); }
     }
 
     // The per effect totals (Performance/Calls/TileEffectRollups.cs) are sums
@@ -341,14 +332,14 @@ internal static class ThermalEnvironmentProfilerRuntimeTests
         {
             (typeof(TileHeatManager), "UpdateHeatVisualField"), (typeof(TileHeatManager), "BuildHeatArtworkField"),
             (typeof(TileHeatManager), "ExpireHeatArtworkHistory"), (typeof(TileHeatManager), "RestoreHeatArtworkHistory"),
-            (typeof(IceObjectSpriteRenderer), "At"), (typeof(IceObjectSpriteRenderer), "WallAt"),
+            (typeof(IceObjectSpriteRenderer), "WallAt"),
             (typeof(IceObjectSpriteRenderer), "Push"), (typeof(IceObjectSpriteRenderer), "WallTile"),
             (typeof(IceObjectSpriteRenderer), "Flush"), (typeof(IceObjectSpriteRenderer), "DrawPendingWalls"),
             (typeof(TileGlowManager), "ApplyGlowInRadius"), (typeof(TileGlowManager), "ApplyGlowToTile"),
             (typeof(TileGlowManager), "ApplyWallGlowInRadius"), (typeof(TileGlowManager), "PreUpdatePlayers"),
             (typeof(TileGlowManager), "UpdateGlowingTiles"), (typeof(TileGlowManager), "UpdateWallGlows"),
             (typeof(TileGlowManager), "CacheMaterialFrames"), (typeof(TileGlowManager), "CacheFogSources"),
-            (typeof(TileGlowManager), "HasNearbyFrost"), (typeof(IceTileLighting), "DrawEffects"),
+            (typeof(TileGlowManager), "HasNearbyFrost"),
             (typeof(IceTileSpriteRenderer), "DrawFrostMaterial"), (typeof(IceTileSpriteRenderer), "DrawMist"),
             (typeof(IceTileSpriteRenderer), "PostUpdateEverything"), (typeof(IceTileSpriteRenderer), "DrawVignette"),
             (typeof(HeatEnvironmentRenderer), "PostDrawTiles"), (typeof(TileHeatManager), "DrawMoltenTerrainPass"),

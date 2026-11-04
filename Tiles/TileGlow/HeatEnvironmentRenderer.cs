@@ -52,7 +52,7 @@ namespace SariaMod.TileGlow
             if (Main.dedServ || Main.gameMenu || TileHeatManager.HeatMaterialCells.Count == 0) return;
             TileBatch batch = Main.tileBatch;
             if (batch == null) return;
-            // DEBUG composites the cached image (HeatMoltenTerrain.Cache.cs).
+            // The cached image is composited when it is usable (HeatMoltenTerrain.Cache.cs).
             if (TileHeatManager.TryDrawMoltenCache()) return;
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.HeatTerrainDraw);
             using var prepared = TileHeatManager.PrepareMoltenDraw();

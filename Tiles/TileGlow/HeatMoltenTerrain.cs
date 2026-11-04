@@ -244,7 +244,7 @@ namespace SariaMod.TileGlow
             => DrawMoltenTerrainPass(batch, true, Main.screenPosition);
 
         // origin: world position drawn at (0,0). The screen position for the
-        // direct path; the cached image's top-left corner for the DEBUG path.
+        // direct path; the cached image's top-left corner for the image.
         private static void DrawMoltenTerrainPass(TileBatch batch, bool nativeRelief, Vector2 origin)
         {
             if (batch == null || Main.dedServ || Main.gameMenu) return;

@@ -238,6 +238,17 @@ The coats themselves stayed at 0.01 to 0.07 ms per frame. The surface still cost
 psychic target. Moving about 290 barriers used the whole frame (draw 11.77 plus update 4.97). The wall
 coat peak was about 1,400 per pass, so a screen full of walls has still not been measured.
 
+## The DEBUG button emptied, 2026-11-04
+
+Everything the button switched up to this point is now permanent on both sides of it (the user: "move
+the current debug stuff to the actual game"): the water shot planner with its eased arrival and 8 tick
+replanning, one thermal lookup per tile in the tile redraw, the fire glow cached image, the heat
+display field's 8 tick refresh, the dense psychic strength and frost index grids, and the psychic
+object and wall coats. The original water planner was deleted with the switch; it had been proved
+shot for shot against the new one over 300 random scenes. The heat terrain benchmark checksum is now
+921BEECB266166C5 (it was 76E4C075AA7A5173 with the 4 tick refresh, which the button used to restore).
+The button now covers only the heated tile rework below.
+
 ## Testing Staff tile effect area, 2026-11-04
 
 A staff entry that is not a projectile: each use turns a tile effect on or off around the player, past

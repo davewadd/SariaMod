@@ -6,8 +6,8 @@ using Terraria;
 
 namespace SariaMod.Items.Sapphire
 {
-    // The DEBUG planner (the user, 2026-11-02). It makes the same choices as
-    // TryPlan above: same seeds, candidates, physics and ranking, with these
+    // The planner (the user, 2026-11-02). It makes the same choices as the
+    // original planner it replaced: same seeds, candidates, physics and ranking, with these
     // savings (the Nov 2 stress test measured 2.7 ms per update, up to 50 ms
     // per plan, with 150 to 200 NPCs):
     //  - NPCs that can never reach the ball's area are not forecast at all;

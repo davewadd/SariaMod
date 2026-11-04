@@ -19,7 +19,7 @@ The temporary Link Cable toggle, input, movement, jump, camera, interaction, and
 ## In-game use
 
 - Click the `PERF` button in the upper-right corner to open the dashboard.
-- The right-edge `DEBUG ON`/`DEBUG OFF` button is the developer A/B switch. Left-click flips `Calls/PsychicPelletFastMode.cs` (currently the aggressive dense-scene fixes for psychic pellets and barriers). Right-click opens or closes the packet inspector.
+- The right-edge `DEBUG ON`/`DEBUG OFF` button is the developer A/B switch. Left-click flips `Calls/PsychicPelletFastMode.cs` (currently the heated tile rework; everything it covered before 2026-11-04 is permanent). Right-click opens or closes the packet inspector.
 - Recordings show the switch state: the samples CSV has a `counter_PsychicDebugMode` column (1 ON, 0 OFF), every frame in a spike capture has `"debug":"ON"` or `"OFF"`, each capture also has `debugAtWrite`, and the dashboard lists `DEBUG mode (1 ON, 0 OFF)`.
 - Drag the dashboard by its header.
 - `Reset` clears the rolling history.

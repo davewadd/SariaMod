@@ -6,8 +6,8 @@ namespace SariaMod.Items.Sapphire
 {
     public sealed partial class IceImbuedWaterBall
     {
-        // With DEBUG on, a planned ball eases into its stop point instead of
-        // stopping dead (the user, 2026-11-02): from 36 px out its speed is
+        // A planned ball eases into its stop point instead of stopping dead
+        // (the user, 2026-11-02): from 36 px out its speed is
         // sqrt(2 * 0.5 * distance), at least 0.75 px per tick, about 11 ticks
         // for the last 36 px instead of 6. SariaWaterShotPlanner models the same motion.
         internal const float ArrivalDeceleration = 0.5f;
@@ -25,8 +25,8 @@ namespace SariaMod.Items.Sapphire
             plannedDestination = destination;
             hasPlannedDestination = true;
             reachedPlannedDestination = false;
-            // Chosen by the owner at release and synced, so every client flies it the same way.
-            plannedEase = PsychicPelletFastMode.Enabled;
+            // Synced with the destination, so every client flies it the same way.
+            plannedEase = true;
             fixedPointShot = true;
             Projectile.netUpdate = true;
         }

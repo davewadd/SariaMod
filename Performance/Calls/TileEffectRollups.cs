@@ -6,8 +6,8 @@ namespace SariaMod.Performance
     // never nest in each other, filled when an update or a frame is committed.
     // Not included: TileHeatCollision (runs inside TileHeatUpdate and from
     // projectile hits), ThermalSpriteCoating and FrostNativeLighting (the per
-    // tile hooks inside Terraria's tile redraw, which DEBUG counts as "Thermal
-    // tile lookups" instead of timing).
+    // tile hooks inside Terraria's tile redraw, which the profiler counts as
+    // "Thermal tile lookups" instead of timing).
     internal static class TileEffectRollups
     {
         private static readonly PerformanceCategory[] FireUpdate = { PerformanceCategory.TileHeatUpdate };

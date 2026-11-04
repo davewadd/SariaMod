@@ -107,13 +107,7 @@ namespace SariaMod.TileGlow
         public override void DrawEffects(int i, int j, int type, SpriteBatch spriteBatch, ref TileDrawInfo drawData)
         {
             if (!TileGlowManager.HasRetainedTileVisuals && !PsychicFieldTileVisuals.HasRetainedVisuals) return;
-            // DEBUG: no timing scope per tile (see IceObjectSpriteRenderer.At).
-            if (PsychicPelletFastMode.Enabled)
-            {
-                ApplyTint(i, j, ref drawData);
-                return;
-            }
-            using var measurement = PerformanceProfiler.Measure(PerformanceCategory.FrostNativeLighting);
+            // No timing scope per tile: the profiler counts these as thermal tile lookups.
             ApplyTint(i, j, ref drawData);
         }
 
@@ -128,10 +122,10 @@ namespace SariaMod.TileGlow
                 TileGlowManager.NativeTintCount++;
                 if (PerformanceProfiler.Enabled)
                     PerformanceProfiler.IncrementCounter(PerformanceCounter.FrostNativeTints);
-                // DEBUG (2026-11-03): a dark tile the frost tint alone brightened
-                // keeps its native piece count, the rule the psychic tint already
-                // follows, instead of becoming 9 lit pieces.
-                if (PsychicPelletFastMode.Enabled && drawData.tileLight != native)
+                // A dark tile the frost tint alone brightened keeps its native
+                // piece count, the rule the psychic tint already follows,
+                // instead of becoming 9 lit pieces.
+                if (drawData.tileLight != native)
                 {
                     tintedX = i; tintedY = j; untintedLight = native;
                     routed = true;

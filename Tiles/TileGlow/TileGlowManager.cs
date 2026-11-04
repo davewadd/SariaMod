@@ -67,11 +67,12 @@ namespace SariaMod.TileGlow
 
         // Native tile drawing only reads cached display samples. No geometry scans,
         // state advancement, texture copies or draw-command interception here.
-        // DEBUG (2026-11-03): the visible tiles are also indexed by a dense grid
-        // over their bounds, so the per tile lookups inside Terraria's tile
-        // redraw (DrawEffects and the sprite coating) read an array instead of
-        // the dictionary. The grid is built from the dictionary after every
-        // visible list rebuild, so a coordinate outside the grid is in neither.
+        // The visible tiles are also indexed by a dense grid over their bounds,
+        // so the per tile lookups inside Terraria's tile redraw (DrawEffects and
+        // the sprite coating) read an array instead of the dictionary. The grid
+        // is built from the dictionary after every visible list rebuild, so a
+        // coordinate outside the grid is in neither. Too large a span (the
+        // limit below) keeps the dictionary.
         private const int MaximumVisibleGridCells = 65536;
         private static int[] visibleGrid = Array.Empty<int>();
         private static int visibleGridLeft, visibleGridTop, visibleGridWidth, visibleGridHeight;
@@ -98,7 +99,7 @@ namespace SariaMod.TileGlow
 
         private static bool TryVisibleIndex(int x, int y, out int index)
         {
-            if (PsychicPelletFastMode.Enabled && visibleGridWidth != 0)
+            if (visibleGridWidth != 0)
             {
                 int gx = x - visibleGridLeft, gy = y - visibleGridTop;
                 index = (uint)gx < (uint)visibleGridWidth && (uint)gy < (uint)visibleGridHeight

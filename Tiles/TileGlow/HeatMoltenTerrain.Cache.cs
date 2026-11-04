@@ -1,22 +1,21 @@
 using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using SariaMod.Diagnostics;
 using SariaMod.Performance;
 using Terraria;
 using Terraria.Graphics;
 
 namespace SariaMod.TileGlow
 {
-    // DEBUG (2026-11-03): the molten foundation and relief are drawn into a
-    // cached image at the start of every other frame, never on the frame
-    // Terraria rebuilds its solid tiles, and composited in
-    // HeatEnvironmentRenderer.PostDrawTiles on every frame, the way
-    // PsychicFieldTileVisuals.Cache.cs draws the pink surface. Both passes use
-    // the same premultiplied AlphaBlend, so compositing the image gives the
-    // same colors as drawing the quads directly. The molten shimmer advances
-    // at 30 refreshes a second instead of 60. The direct path stays the
-    // fallback for zoom below 1, large camera jumps and DEBUG off.
+    // The molten foundation and relief are drawn into a cached image at the
+    // start of every other frame, never on the frame Terraria rebuilds its
+    // solid tiles, and composited in HeatEnvironmentRenderer.PostDrawTiles on
+    // every frame, the way PsychicFieldTileVisuals.Cache.cs draws the pink
+    // surface. Both passes use the same premultiplied AlphaBlend, so
+    // compositing the image gives the same colors as drawing the quads
+    // directly. The molten shimmer advances at 30 refreshes a second instead
+    // of 60. The direct path stays the fallback for zoom below 1 and large
+    // camera jumps.
     public partial class TileHeatManager
     {
         // Image border around the screen; the visual field is built 160 px past it.
@@ -53,7 +52,7 @@ namespace SariaMod.TileGlow
             moltenLastSolidRebuild = moltenDrawFrame;
         }
 
-        private static bool MoltenCacheAllowed => PsychicPelletFastMode.Enabled && Main.GameViewMatrix != null
+        private static bool MoltenCacheAllowed => Main.GameViewMatrix != null
             && Main.GameViewMatrix.Zoom.X >= 1f && Main.GameViewMatrix.Zoom.Y >= 1f;
 
         private static bool MoltenImageUsable => moltenCache != null && !moltenCache.IsDisposed && !moltenCache.IsContentLost

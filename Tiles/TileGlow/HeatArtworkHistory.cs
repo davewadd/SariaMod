@@ -78,7 +78,7 @@ namespace SariaMod.TileGlow
         }
 
         // The tick of the authority's last expiry (ThermalArtworkAuthority), so
-        // the display rebuild can skip a second pass in the same tick with DEBUG.
+        // the display rebuild can skip a second pass in the same tick.
         private static int lastAuthorityArtworkExpireTick = int.MinValue;
 
         private static void ClearHeatArtworkHistory()
