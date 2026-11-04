@@ -25,6 +25,8 @@ Work directly on the `DavidAdditions` branch; do not create or switch branches f
 
 When the user asks to watch or observe the running game, read `Performance\AI_LIVE_CAPTURE_INSTRUCTIONS.md` completely before making any capability claim or using a generic screen tool. Follow that runbook's active-session and shutdown rules, including remaining active until the user explicitly stops live observation.
 
+Ask before adding to a design. Anything beyond the request, such as a safety feature, a convenience, extra behavior, or a guard around a decision, needs the user's approval before it is built. Suggesting it is welcome. When the user says something that was added is unnecessary, remove it and only that: do not alter it, replace it, or add anything around the removal. Tests covering what was requested are normal work.
+
 ## GitHub and User-Visible Writing
 
 Use the authenticated `gh` CLI as the default interface for GitHub work in this repository, including issue and pull request lookup, comments, labels, and state changes. Before a GitHub write, run `gh auth status` and confirm the repository with `gh repo view`. After a write, verify the result with the appropriate `gh issue view`, `gh pr view`, or related command. Use connectors or MCP tools only when `gh` cannot perform the required operation, and verify the final state before continuing.
