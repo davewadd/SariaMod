@@ -11,7 +11,12 @@ namespace SariaMod.Diagnostics
     // index grids, and the psychic object and wall coats. Their history is in
     // Learning/Performance.
     // The switch now covers the heated tile rework (2026-11-04):
-    //  - (filled in as each part lands)
+    //  - the heated tile update reads a tile's terrain every tick only on
+    //    screen, once per sweep off screen, and rolls for an ember before it
+    //    reads the tile below; the visual states advance in place with a tick
+    //    stamp marking the live ones (Tiles/TileGlow/HeatTileSweep.cs);
+    //  - the heat tint on the map is one image refreshed every 8 ticks instead
+    //    of a quad per heated tile per frame (UI/SariaMapAreas.cs).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

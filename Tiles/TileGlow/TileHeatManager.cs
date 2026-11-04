@@ -138,6 +138,8 @@ namespace SariaMod.TileGlow
             public float Intensity;
             public float NormalizedDistance;
             public float Reveal;
+            // The last tick a heated tile advanced this state (HeatTileSweep.cs).
+            public int Tick;
 
             public VisualHeatState(float intensity, float normalizedDistance, float reveal)
             {
@@ -1870,6 +1872,11 @@ namespace SariaMod.TileGlow
                 PerformanceProfiler.SetCounter(PerformanceCounter.HeatedTiles, 0);
                 return;
             }
+            if (Diagnostics.PsychicPelletFastMode.Enabled)
+            {
+                UpdateHeatedTilesFast();
+                return;
+            }
 
             int currentTick = (int)Main.GameUpdateCount;
             bool allowVisuals = !Main.dedServ;
@@ -1976,6 +1983,11 @@ namespace SariaMod.TileGlow
         {
             if (Main.dedServ || visualHeatStates == null || visualStatesToRemove == null || visualStateKeys == null)
                 return;
+            if (Diagnostics.PsychicPelletFastMode.Enabled)
+            {
+                UpdateVisualHeatStatesFast();
+                return;
+            }
 
             int currentTick = (int)Main.GameUpdateCount;
             visualStatesToRemove.Clear();

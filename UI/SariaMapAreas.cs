@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SariaMod.Diagnostics;
 using SariaMod.Items.Strange;
 using SariaMod.TileGlow;
 using Terraria;
@@ -32,13 +33,28 @@ namespace SariaMod.UI
         private static Texture2D discTexture;
         private static readonly List<Projectile> fields = new();
 
+        // DEBUG (2026-11-04): the heat tint comes from one image, a pixel per
+        // tile over the map's visible range plus a margin, refreshed every
+        // HeatImageRefreshTicks, instead of one quad per heated tile per frame.
+        // Each pixel holds the color the quad would have had. Too large a range
+        // (the fullscreen map) keeps the per tile path.
+        private const int HeatImageRefreshTicks = 8, HeatImageMargin = 32, MaximumHeatImageCells = 1 << 20;
+        private static Texture2D heatImage;
+        private static Color[] heatImagePixels = Array.Empty<Color>();
+        private static Rectangle heatImageArea;
+        private static int heatImageTick = int.MinValue;
+
         public override void Unload()
         {
             fields.Clear();
-            Texture2D old = discTexture;
-            discTexture = null;
+            Texture2D old = discTexture, oldHeat = heatImage;
+            discTexture = null; heatImage = null;
+            heatImagePixels = Array.Empty<Color>(); heatImageArea = Rectangle.Empty; heatImageTick = int.MinValue;
             if (old != null) Main.QueueMainThreadAction(() => old.Dispose());
+            if (oldHeat != null) Main.QueueMainThreadAction(() => oldHeat.Dispose());
         }
+
+        public override void OnWorldUnload() => heatImageTick = int.MinValue;
 
         internal static void Draw(ref MapOverlayDrawContext context)
         {
@@ -66,6 +82,8 @@ namespace SariaMod.UI
             float right = mapPosition.X + (bounds.Right - mapOffset.X) / mapScale + 1f;
             float top = mapPosition.Y + (bounds.Top - mapOffset.Y) / mapScale - 1f;
             float bottom = mapPosition.Y + (bounds.Bottom - mapOffset.Y) / mapScale + 1f;
+            if (PsychicPelletFastMode.Enabled && TryDrawHeatImage(heat, mapPosition, mapOffset, mapScale, bounds, left, top, right, bottom, tick))
+                return;
             foreach (KeyValuePair<(int x, int y), TileHeatData> pair in heat)
             {
                 (int x, int y) = pair.Key;
@@ -79,6 +97,57 @@ namespace SariaMod.UI
                 DrawClipped(pixel, new Vector4(screenX, screenY, mapScale, mapScale), new Rectangle(0, 0, 1, 1),
                     HeatColor * (HeatAlpha * MathHelper.Clamp(intensity, 0f, 1f)), bounds);
             }
+        }
+
+        private static bool TryDrawHeatImage(Dictionary<(int x, int y), TileHeatData> heat, Vector2 mapPosition, Vector2 mapOffset,
+            float mapScale, Rectangle bounds, float left, float top, float right, float bottom, int tick)
+        {
+            int viewLeft = Math.Max(0, (int)Math.Floor(left)), viewTop = Math.Max(0, (int)Math.Floor(top));
+            int viewRight = Math.Min(Main.maxTilesX - 1, (int)Math.Ceiling(right)), viewBottom = Math.Min(Main.maxTilesY - 1, (int)Math.Ceiling(bottom));
+            if (viewRight < viewLeft || viewBottom < viewTop) return true;
+            Rectangle view = new(viewLeft, viewTop, viewRight - viewLeft + 1, viewBottom - viewTop + 1);
+            if ((long)view.Width * view.Height > MaximumHeatImageCells) return false;
+            bool usable = heatImage != null && !heatImage.IsDisposed
+                && heatImage.Width == heatImageArea.Width && heatImage.Height == heatImageArea.Height;
+            if (!usable || !heatImageArea.Contains(view) || tick - heatImageTick >= HeatImageRefreshTicks || tick < heatImageTick)
+            {
+                int areaLeft = Math.Max(0, viewLeft - HeatImageMargin), areaTop = Math.Max(0, viewTop - HeatImageMargin);
+                int areaRight = Math.Min(Main.maxTilesX - 1, viewRight + HeatImageMargin), areaBottom = Math.Min(Main.maxTilesY - 1, viewBottom + HeatImageMargin);
+                Rectangle area = new(areaLeft, areaTop, areaRight - areaLeft + 1, areaBottom - areaTop + 1);
+                if ((long)area.Width * area.Height > MaximumHeatImageCells) area = view;
+                if (!RefreshHeatImage(heat, area, tick)) return false;
+            }
+            float screenX = (heatImageArea.X - mapPosition.X) * mapScale + mapOffset.X;
+            float screenY = (heatImageArea.Y - mapPosition.Y) * mapScale + mapOffset.Y;
+            DrawClipped(heatImage, new Vector4(screenX, screenY, heatImageArea.Width * mapScale, heatImageArea.Height * mapScale),
+                new Rectangle(0, 0, heatImageArea.Width, heatImageArea.Height), Color.White, bounds);
+            return true;
+        }
+
+        private static bool RefreshHeatImage(Dictionary<(int x, int y), TileHeatData> heat, Rectangle area, int tick)
+        {
+            int length = area.Width * area.Height;
+            if (heatImagePixels.Length < length) heatImagePixels = new Color[length];
+            else Array.Clear(heatImagePixels, 0, length);
+            foreach (KeyValuePair<(int x, int y), TileHeatData> pair in heat)
+            {
+                (int x, int y) = pair.Key;
+                if (x < area.Left || x >= area.Right || y < area.Top || y >= area.Bottom) continue;
+                float intensity = TileHeatManager.MapHeatIntensity(pair.Value, tick);
+                if (intensity <= 0.02f) continue;
+                heatImagePixels[(y - area.Top) * area.Width + x - area.Left] = HeatColor * (HeatAlpha * MathHelper.Clamp(intensity, 0f, 1f));
+            }
+            if (heatImage == null || heatImage.IsDisposed || heatImage.Width != area.Width || heatImage.Height != area.Height)
+            {
+                heatImage?.Dispose();
+                heatImage = null;
+                GraphicsDevice device = Main.graphics?.GraphicsDevice;
+                if (device == null) return false;
+                heatImage = new Texture2D(device, area.Width, area.Height);
+            }
+            heatImage.SetData(heatImagePixels, 0, length);
+            heatImageArea = area; heatImageTick = tick;
+            return true;
         }
 
         private static void DrawFields(Vector2 mapPosition, Vector2 mapOffset, float mapScale, Rectangle bounds)

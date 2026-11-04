@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using Microsoft.Xna.Framework;
@@ -103,6 +104,7 @@ internal static class TileThermalInteractionRuntimeTests
             CheckSnapshotCoexistence();
             CheckOrderedPackets();
             CheckCapacityCooling();
+            CheckFastUpdatePasses();
             Console.WriteLine($"Completed {checks} thermal interaction checks (no GPU or sockets).");
         }
         finally
@@ -274,6 +276,85 @@ internal static class TileThermalInteractionRuntimeTests
         Assert(!Damaging() && !Heat.Contains((100, 100)) && Frost.Contains((100, 100))
             && Frost.Count == former + 1 && Walls.Count == 0,
             "past the former foreground cap, frost still cools heat and is still admitted");
+    }
+
+    // The DEBUG update passes (Tiles/TileGlow/HeatTileSweep.cs) against the
+    // originals on the same heated tiles, all off screen: expiry, every visual
+    // state's values and the fade-out match exactly; a tile whose terrain is
+    // gone leaves on its sweep turn instead of at once.
+    private static void CheckFastUpdatePasses()
+    {
+        Type mode = HeatManager.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
+        void Debug(bool on) { if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != on) mode.GetMethod("Toggle", All).Invoke(null, null); }
+        MethodInfo updateTiles = HeatManager.GetMethod("UpdateHeatedTiles", All);
+        var instance = new TileHeatManager();
+        Vector2 savedCamera = Main.screenPosition;
+        int savedWidth = Main.screenWidth, savedHeight = Main.screenHeight;
+        try
+        {
+            Reset(TileID.Stone, NetmodeID.SinglePlayer, 1000);
+            Main.screenWidth = 480; Main.screenHeight = 320; Main.screenPosition = new Vector2(20000f);
+            for (int x = 20; x < 80; x++)
+            for (int y = 20; y < 60; y++) { Tile tile = Main.tile[x, y]; tile.HasTile = true; tile.TileType = TileID.Stone; }
+            void Fill()
+            {
+                Heat.Clear(); HeatVisuals.Clear(); Tick(1000);
+                for (int x = 20; x < 80; x++)
+                for (int y = 20; y < 60; y++)
+                    TileHeatManager.ApplyHeatToTile(x, y, (x + y) % 7 * 10f, 100f, 20 + (x * 3 + y) % 60);
+            }
+            Dictionary<(int, int), float[]> States()
+            {
+                var result = new Dictionary<(int, int), float[]>();
+                foreach (DictionaryEntry entry in HeatVisuals)
+                    result[((int, int))entry.Key] = new[] { Field<float>(entry.Value, "Intensity"), Field<float>(entry.Value, "NormalizedDistance"), Field<float>(entry.Value, "Reveal") };
+                return result;
+            }
+            void Run(int from, int ticks) { for (int t = 1; t <= ticks; t++) { Tick(from + t); updateTiles.Invoke(instance, null); AdvanceHeatVisuals(); } }
+            Debug(false); Fill(); Run(1000, 40);
+            var original = States(); int originalHeat = Heat.Count;
+            Debug(true); Fill(); Run(1000, 40);
+            var fast = States();
+            bool same = original.Count == fast.Count && originalHeat == Heat.Count;
+            foreach (var pair in original)
+                same &= fast.TryGetValue(pair.Key, out float[] values)
+                    && values[0] == pair.Value[0] && values[1] == pair.Value[1] && values[2] == pair.Value[2];
+            Assert(same && Heat.Count > 0 && Heat.Count < 2400 && fast.Count > Heat.Count,
+                $"the DEBUG passes expire the same tiles and give every visual state the original's exact values ({Heat.Count} heated, {fast.Count} states)");
+
+            // (60, 59) lasts until tick 1079 and its sweep turn is tick 1049.
+            Tile mined = Main.tile[60, 59]; mined.HasTile = false;
+            Run(1040, 1);
+            Assert(Heat.Contains((60, 59)), "off screen, a tile whose terrain is gone waits for its sweep turn");
+            Run(1041, 15);
+            Assert(!Heat.Contains((60, 59)), "and leaves within one sweep");
+
+            // Cost with 30,000 heated tiles, all off screen.
+            for (int x = 20; x < 220; x++)
+            for (int y = 20; y < 170; y++) { Tile tile = Main.tile[x, y]; tile.HasTile = true; tile.TileType = TileID.Stone; }
+            double Time(bool debug)
+            {
+                Debug(debug); Heat.Clear(); HeatVisuals.Clear(); Tick(2000);
+                for (int x = 20; x < 220; x++)
+                for (int y = 20; y < 170; y++) TileHeatManager.ApplyHeatToTile(x, y, (x + y) % 7 * 10f, 100f, 3000);
+                Run(2000, 5);
+                long started = Stopwatch.GetTimestamp();
+                Run(2005, 30);
+                return (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency / 30;
+            }
+            double originalMs = Time(false), fastMs = Time(true);
+            Console.WriteLine($"Heated tile update passes, 30000 tiles off screen: original={originalMs:F3}ms, DEBUG={fastMs:F3}ms per tick");
+            Assert(fastMs < originalMs, $"the DEBUG passes cost less than the originals with 30000 heated tiles ({originalMs:F3} to {fastMs:F3} ms)");
+        }
+        finally
+        {
+            Debug(saved);
+            Main.screenPosition = savedCamera; Main.screenWidth = savedWidth; Main.screenHeight = savedHeight;
+            for (int x = 20; x < 220; x++)
+            for (int y = 20; y < 170; y++) Main.tile[x, y].ClearEverything();
+            Heat.Clear(); HeatVisuals.Clear();
+        }
     }
 
     private static float[] SampleState()
