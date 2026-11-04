@@ -243,7 +243,9 @@ coat peak was about 1,400 per pass, so a screen full of walls has still not been
 A staff entry that is not a projectile: each use turns a tile effect on or off around the player, past
 the screen on every side, with the effects ticked in its own panel. It gives each effect the same ground
 with no barrier costs mixed in. `Items/Staffs/TestingStaffTileArea.cs` holds it; only the local game has
-it, nothing is sent in multiplayer.
+it, nothing is sent in multiplayer. Heated ground takes a fifteenth of max life per second from anyone
+standing on it without fire protection, and this area is always under the player, so it protects its
+own user while it is on and until the ground has faded.
 
 Worth remembering when reading a recording made with it:
 - Fire and ice refresh one band of rows per tick (about 1 to 1.3 ms offline over solid ground with both
