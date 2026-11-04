@@ -191,7 +191,6 @@ internal static partial class PsychicFieldRuntimeTests
             effects.SetValue(null, (byte)1); Clear();
             int before = projectiles();
             Check(!IsOn(), "the area starts off");
-            Check(!TileHeatManager.IsPlayerFireProtected(player), "without the area nothing protects the player from fire");
             Use();
             Check(IsOn() && projectiles() == before, "using the staff turns the area on without spawning a projectile");
             int mostInOneTick = 0, stamped = 0;
@@ -205,6 +204,7 @@ internal static partial class PsychicFieldRuntimeTests
             Check(hot.Owner == 0 && hot.Damage == TestingStaffUISystem.SelectedDamage && hot.Duration == TileHeatManager.DefaultHeatDuration,
                 "fire uses the player, the staff's damage and the normal heat duration");
             Check(frost.Count == 0 && walls.Count == 0, "the fire box alone adds no frost");
+            Check(!TileHeatManager.IsPlayerFireProtected(player), "the area burns its user like any heated ground, since that cost is part of the test");
             int startTick = hot.StartTick;
             for (int i = 0; i < 15; i++) Tick();
             Check(((TileHeatData)heat[(250, 200)]).StartTick > startTick, "tiles keep being refreshed while it is on");
@@ -215,9 +215,6 @@ internal static partial class PsychicFieldRuntimeTests
             startTick = ((TileHeatData)heat[(250, 200)]).StartTick;
             for (int i = 0; i < 15; i++) Tick();
             Check(((TileHeatData)heat[(250, 200)]).StartTick == startTick && heat.Count == StoneRows * Columns, "turned off, it stops refreshing and fire fades normally");
-            Check(TileHeatManager.IsPlayerFireProtected(player), "its heat cannot burn the player while the ground fades");
-            for (int i = 0; i < 1200; i++) Step();
-            Check(!TileHeatManager.IsPlayerFireProtected(player), "the protection ends once the ground has faded");
 
             // Ice only, with a wall further out than one frost application can reach.
             Clear(); effects.SetValue(null, (byte)2);

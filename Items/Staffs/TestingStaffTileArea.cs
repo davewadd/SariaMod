@@ -24,16 +24,13 @@ namespace SariaMod.Items.Strange
         internal static byte TileEffects = TestingStaffFieldOptions.PsychicTiles;
         internal static bool IsOn { get; private set; }
         private static int damage;
-        private static uint startedTick, fireProtectedUntil;
+        private static uint startedTick;
         private static bool tintsPsychic;
         private static Rectangle tileBounds;
 
         internal static Rectangle PsychicTileBounds => tintsPsychic ? tileBounds : Rectangle.Empty;
         internal static bool TintsTile(int x, int y) => tintsPsychic && tileBounds.Contains(x, y);
         internal static float Fade(int ticks) => Math.Min(1f, (Main.GameUpdateCount - startedTick) / (float)ticks);
-        // The area is always under the player's feet, so its heat cannot burn them,
-        // neither while it is on nor while the ground fades afterward.
-        internal static bool ProtectsFromFire(Player player) => player.whoAmI == Main.myPlayer && Main.GameUpdateCount < fireProtectedUntil;
 
         internal static void Toggle(int selectedDamage)
         {
@@ -55,7 +52,6 @@ namespace SariaMod.Items.Strange
             IsOn = tintsPsychic = false;
             tileBounds = Rectangle.Empty;
             damage = 0;
-            fireProtectedUntil = 0;
         }
 
         internal static void Update()
@@ -75,7 +71,6 @@ namespace SariaMod.Items.Strange
             tileBounds = new Rectangle(left, top, right - left, bottom - top);
             tintsPsychic = (TileEffects & TestingStaffFieldOptions.PsychicTiles) != 0;
             bool fire = (TileEffects & TestingStaffFieldOptions.FireTiles) != 0, ice = (TileEffects & TestingStaffFieldOptions.IceTiles) != 0;
-            if (fire) fireProtectedUntil = Main.GameUpdateCount + TileHeatManager.DefaultHeatDuration + 1;
             if (!fire && !ice) return;
             int band = (int)(Main.GameUpdateCount % RefreshTicks);
             int first = top + tileBounds.Height * band / RefreshTicks, next = top + tileBounds.Height * (band + 1) / RefreshTicks;

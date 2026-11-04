@@ -2913,8 +2913,7 @@ namespace SariaMod.TileGlow
             return player.HasBuff(ModContent.BuffType<Veil>())
                 || player.HasBuff(BuffID.ObsidianSkin)
                 || player.lavaImmune
-                || player.fireWalk
-                || global::SariaMod.Items.Strange.TestingStaffTileArea.ProtectsFromFire(player);
+                || player.fireWalk;
         }
 
         private static void TryDamagePlayerFromHeat(Player player)
