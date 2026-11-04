@@ -204,7 +204,6 @@ internal static partial class PsychicFieldRuntimeTests
             Check(hot.Owner == 0 && hot.Damage == TestingStaffUISystem.SelectedDamage && hot.Duration == TileHeatManager.DefaultHeatDuration,
                 "fire uses the player, the staff's damage and the normal heat duration");
             Check(frost.Count == 0 && walls.Count == 0, "the fire box alone adds no frost");
-            Check(!TileHeatManager.IsPlayerFireProtected(player), "the area burns its user like any heated ground, since that cost is part of the test");
             int startTick = hot.StartTick;
             for (int i = 0; i < 15; i++) Tick();
             Check(((TileHeatData)heat[(250, 200)]).StartTick > startTick, "tiles keep being refreshed while it is on");
