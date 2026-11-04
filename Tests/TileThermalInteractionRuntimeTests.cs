@@ -346,6 +346,31 @@ internal static class TileThermalInteractionRuntimeTests
             double originalMs = Time(false), fastMs = Time(true);
             Console.WriteLine($"Heated tile update passes, 30000 tiles off screen: original={originalMs:F3}ms, DEBUG={fastMs:F3}ms per tick");
             Assert(fastMs < originalMs, $"the DEBUG passes cost less than the originals with 30000 heated tiles ({originalMs:F3} to {fastMs:F3} ms)");
+
+            // DEBUG display field (HeatVisualField.cs): built 320 px past the
+            // screen, so a camera move inside that keeps it; past it, a rebuild.
+            Debug(true);
+            var savedView = Main.GameViewMatrix;
+            Main.GameViewMatrix = new Terraria.Graphics.SpriteViewMatrix(null);
+            Main.GameViewMatrix.SetViewportOverride(new Microsoft.Xna.Framework.Graphics.Viewport(0, 0, 480, 320));
+            HeatManager.GetMethod("InitializeOptimizedTileHeatRenderer", All).Invoke(null, null);
+            try
+            {
+                FieldInfo visualTick = HeatManager.GetField("heatVisualTick", All);
+                MethodInfo updateField = HeatManager.GetMethod("UpdateHeatVisualField", All);
+                Main.screenPosition = new Vector2(1200f); visualTick.SetValue(null, int.MinValue);
+                Tick(2100); updateField.Invoke(null, null);
+                Assert((int)visualTick.GetValue(null) == 2100, "the display field is built with the camera at rest");
+                Main.screenPosition = new Vector2(1200f + 128f, 1200f); Tick(2102); updateField.Invoke(null, null);
+                Assert((int)visualTick.GetValue(null) == 2100, "a camera move inside the built margin keeps the field");
+                Main.screenPosition = new Vector2(1200f + 192f, 1200f); Tick(2103); updateField.Invoke(null, null);
+                Assert((int)visualTick.GetValue(null) == 2103, "a move past the built margin rebuilds it at once");
+            }
+            finally
+            {
+                HeatManager.GetMethod("ClearOptimizedTileHeatWorldState", All).Invoke(null, null);
+                Main.GameViewMatrix = savedView;
+            }
         }
         finally
         {

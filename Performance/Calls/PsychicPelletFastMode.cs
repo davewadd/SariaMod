@@ -16,7 +16,10 @@ namespace SariaMod.Diagnostics
     //    reads the tile below; the visual states advance in place with a tick
     //    stamp marking the live ones (Tiles/TileGlow/HeatTileSweep.cs);
     //  - the heat tint on the map is one image refreshed every 8 ticks instead
-    //    of a quad per heated tile per frame (UI/SariaMapAreas.cs).
+    //    of a quad per heated tile per frame (UI/SariaMapAreas.cs);
+    //  - the heat display field is built 320 px past the screen, the camera
+    //    forces a rebuild only when the screen plus 160 px leaves that, and
+    //    the screen's chunks are visited before the margin's (HeatVisualField.cs).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

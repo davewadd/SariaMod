@@ -261,7 +261,37 @@ much frost stays from normal attacks; the Testing Staff area refreshes faster th
 so it is not affected by them.
 
 Harness state: `ThermalMaintenanceRuntimeHarness` stops at "artwork persistence: departed beam retains
-its coating" and did so before today's changes (checked at 7191db4 with the cap work stashed).
+its coating" and `HeatBandPerformanceRuntimeHarness` at "heat environment: real hot core retains strong
+red coating". Both did so before today's changes (checked at 7191db4 with the cap work stashed, and
+with the DEBUG side off), so the heat artwork coating was already broken by something earlier.
+
+## Heated tiles reworked behind DEBUG, 2026-11-04
+
+The 15:25 fire recording (area tool, about 30,000 heated tiles after walking) spent, per frame: heated
+tile update 4.7 ms, visual states 4.5 ms, heat field rebuild 2.0 ms average (every tick while the camera
+moved), the map 12.5 ms (`SariaMapAreas.DrawHeat` drew a quad per heated tile per frame), fire draw 3.6
+ms, and the native tile rebuild 5.2 ms (vanilla draws every tile the heat lights as 9 pieces). The
+rework, all behind DEBUG so the old side can be recorded:
+
+1. `Tiles/TileGlow/HeatTileSweep.cs`: the heated tile pass reads a tile's terrain every tick only on
+   screen and once per 15 tick sweep off screen, and rolls for an ember before reading the tile below.
+   The visual states advance in place with a tick stamp marking the live ones. A check runs both sides
+   on the same tiles and gets the same expiries and the same state values, bit for bit. 30,000 tiles off
+   screen: 7.3 ms down to 3.2 ms per tick for the two passes (offline).
+2. `UI/SariaMapAreas.cs`: the map tint is one image, a pixel per tile over the visible range plus 32
+   tiles, refreshed every 8 ticks. The fullscreen map keeps the per tile path. The image is sampled by
+   the map's own sampler, so tile edges may look a little softer than the quads did.
+3. `Tiles/TileGlow/HeatVisualField.cs`: the display field is built 320 px past the screen instead of
+   160, and the camera forces a rebuild only when the screen plus 160 px leaves that, instead of after
+   4 tiles of travel. The screen's chunks are visited first, so when the 4,096 cell limit is reached the
+   margin goes without. A full rebuild costs about 5.4 ms offline, so in a moving fight this is the
+   difference between 5 ms every frame and 5 ms every 8th frame.
+
+Not changed: the 4,096 heat visual cell limit (it was pinned in the recording, so the glow was cut off),
+the 9 piece tile drawing vanilla chooses under the heat lights, and the lights themselves. The two
+passes still cost about 3 ms per tick with 30,000 heated tiles; advancing only the states on screen and
+catching the others up when they come back would take that to well under 1 ms, at the cost of a less
+exact state for a tile reheated while off screen.
 
 ## Testing Staff tile effect area, 2026-11-04
 

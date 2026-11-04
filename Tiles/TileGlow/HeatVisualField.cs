@@ -26,6 +26,13 @@ namespace SariaMod.TileGlow
         private static readonly float[] heatFringeWeights = CreateHeatFringeWeights();
         private static int heatVisualTick = int.MinValue;
         private static Point heatVisualCamera;
+        // DEBUG (2026-11-04): the field is built 320 px past the screen instead
+        // of 160, and the camera forces a rebuild only when the screen plus its
+        // 160 px leaves what was built, instead of after 4 tiles of travel. The
+        // chunks under the screen are visited before the margin's, so when the
+        // cell limit is reached it is the margin that goes without.
+        private const float HeatVisualMargin = 160f, HeatVisualMarginDebug = 320f;
+        private static Rectangle heatVisualBuilt;
 
         internal struct HeatMaterialCell
         {
@@ -137,8 +144,12 @@ namespace SariaMod.TileGlow
             { ClearHeatVisualField(); return; }
             int tick = (int)Main.GameUpdateCount;
             Point camera = new((int)Main.screenPosition.X / 16, (int)Main.screenPosition.Y / 16);
-            if (heatVisualTick != int.MinValue && tick - heatVisualTick < HeatVisualRefreshInterval
-                && Math.Abs(camera.X - heatVisualCamera.X) < 4 && Math.Abs(camera.Y - heatVisualCamera.Y) < 4) return;
+            bool fast = Diagnostics.PsychicPelletFastMode.Enabled;
+            if (heatVisualTick != int.MinValue && tick - heatVisualTick < HeatVisualRefreshInterval)
+            {
+                if (fast ? HeatVisualBuiltCovers(HeatVisualMargin)
+                    : Math.Abs(camera.X - heatVisualCamera.X) < 4 && Math.Abs(camera.Y - heatVisualCamera.Y) < 4) return;
+            }
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.HeatVisualCache);
             (heatVisualPrevious, heatVisualCurrent) = (heatVisualCurrent, heatVisualPrevious);
             heatVisualCurrent.Clear(); heatMaterialCells.Clear();
@@ -147,44 +158,31 @@ namespace SariaMod.TileGlow
             heatVisualTick = tick; heatVisualCamera = camera;
             if (optimizedIndexedVisualStateCount != visualHeatStates.Count) RebuildOptimizedHeatChunks();
             UpdateOptimizedViewBounds();
-            GetOptimizedViewBounds(160f, out float left, out float right, out float top, out float bottom);
-            int minX = Math.Max(0, (int)Math.Floor((Main.screenPosition.X + left) / 16f));
-            int maxX = Math.Min(Main.maxTilesX - 1, (int)Math.Ceiling((Main.screenPosition.X + right) / 16f));
-            int minY = Math.Max(0, (int)Math.Floor((Main.screenPosition.Y + top) / 16f));
-            int maxY = Math.Min(Main.maxTilesY - 1, (int)Math.Ceiling((Main.screenPosition.Y + bottom) / 16f));
+            HeatVisualTileBounds(fast ? HeatVisualMarginDebug : HeatVisualMargin, out int minX, out int minY, out int maxX, out int maxY);
+            heatVisualBuilt = new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1);
             BeginHeatVisualBuild(minX, minY, maxX, maxY);
             try
             {
-                for (int cy = minY / OptimizedHeatChunkSize; cy <= maxY / OptimizedHeatChunkSize; cy++)
-                for (int cx = minX / OptimizedHeatChunkSize; cx <= maxX / OptimizedHeatChunkSize; cx++)
+                int firstChunkX = minX / OptimizedHeatChunkSize, lastChunkX = maxX / OptimizedHeatChunkSize;
+                int firstChunkY = minY / OptimizedHeatChunkSize, lastChunkY = maxY / OptimizedHeatChunkSize;
+                if (fast)
                 {
-                    if (!optimizedHeatChunks.TryGetValue(PackOptimizedChunkKey(cx, cy), out HashSet<long> keys)) continue;
-                    foreach (long key in keys)
-                    {
-                        UnpackOptimizedTileKey(key, out int x, out int y);
-                        if (x < minX || x > maxX || y < minY || y > maxY || !CanDrawHeatAt(x, y)
-                            || !visualHeatStates.TryGetValue((x, y), out VisualHeatState state)) continue;
-                        Tile tile = Main.tile[x, y];
-                        if (!IsHeatSurfaceTile(tile) && !IsDoorHeatSurfaceTile(tile)) continue;
-                        int depth = GetCachedBuriedDepth(x, y);
-                        if (depth == 0) AddHeatHazardFogSource(x, y, state.Reveal);
-                        float strength = GetMoltenVisualOpacity(state.Intensity) * state.Reveal
-                            * GetSpatialVisualFade(state.NormalizedDistance) * (depth >= 2 ? 0.28f : depth == 1 ? 0.62f : 1f);
-                        strength *= 0.94f + MathF.Sin(tick * 0.035f + x * 0.17f + y * 0.11f) * 0.06f;
-                        if (strength <= 1f / 255f) continue;
-                        AddHeatArtworkSeed(x, y, strength);
-                        // A compact circular kernel rounds beam-head corners and
-                        // fades through two neighboring cells. Only real heat seeds
-                        // the field; decorative cells never spread it further.
-                        for (int dy = -2; dy <= 2; dy++)
-                        for (int dx = -2; dx <= 2; dx++)
-                        {
-                            int nx = x + dx, ny = y + dy;
-                            float value = strength * heatFringeWeights[(dy + 2) * 5 + dx + 2];
-                            if (nx < minX || nx > maxX || ny < minY || ny > maxY || value <= 1f / 255f) continue;
-                            AddHeatVisualSample(nx, ny, value);
-                        }
-                    }
+                    HeatVisualTileBounds(HeatVisualMargin, out int innerMinX, out int innerMinY, out int innerMaxX, out int innerMaxY);
+                    int innerFirstX = innerMinX / OptimizedHeatChunkSize, innerLastX = innerMaxX / OptimizedHeatChunkSize;
+                    int innerFirstY = innerMinY / OptimizedHeatChunkSize, innerLastY = innerMaxY / OptimizedHeatChunkSize;
+                    for (int cy = innerFirstY; cy <= innerLastY; cy++)
+                    for (int cx = innerFirstX; cx <= innerLastX; cx++)
+                        SampleHeatVisualChunk(cx, cy, minX, minY, maxX, maxY, tick);
+                    for (int cy = firstChunkY; cy <= lastChunkY; cy++)
+                    for (int cx = firstChunkX; cx <= lastChunkX; cx++)
+                        if (cx < innerFirstX || cx > innerLastX || cy < innerFirstY || cy > innerLastY)
+                            SampleHeatVisualChunk(cx, cy, minX, minY, maxX, maxY, tick);
+                }
+                else
+                {
+                    for (int cy = firstChunkY; cy <= lastChunkY; cy++)
+                    for (int cx = firstChunkX; cx <= lastChunkX; cx++)
+                        SampleHeatVisualChunk(cx, cy, minX, minY, maxX, maxY, tick);
                 }
                 BuildHeatArtworkField(minX, minY, maxX, maxY);
                 TransferHeatArtwork(minX, minY, maxX, maxY);
@@ -197,6 +195,53 @@ namespace SariaMod.TileGlow
             CacheHeatMaterialCells();
             PerformanceProfiler.SetCounter(PerformanceCounter.HeatVisualCells, heatVisualCurrent.Count);
             LogHeatVisualSample(tick);
+        }
+
+        private static void HeatVisualTileBounds(float margin, out int minX, out int minY, out int maxX, out int maxY)
+        {
+            GetOptimizedViewBounds(margin, out float left, out float right, out float top, out float bottom);
+            minX = Math.Max(0, (int)Math.Floor((Main.screenPosition.X + left) / 16f));
+            maxX = Math.Min(Main.maxTilesX - 1, (int)Math.Ceiling((Main.screenPosition.X + right) / 16f));
+            minY = Math.Max(0, (int)Math.Floor((Main.screenPosition.Y + top) / 16f));
+            maxY = Math.Min(Main.maxTilesY - 1, (int)Math.Ceiling((Main.screenPosition.Y + bottom) / 16f));
+        }
+
+        private static bool HeatVisualBuiltCovers(float margin)
+        {
+            UpdateOptimizedViewBounds();
+            HeatVisualTileBounds(margin, out int minX, out int minY, out int maxX, out int maxY);
+            return heatVisualBuilt.Contains(new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1));
+        }
+
+        private static void SampleHeatVisualChunk(int cx, int cy, int minX, int minY, int maxX, int maxY, int tick)
+        {
+            if (!optimizedHeatChunks.TryGetValue(PackOptimizedChunkKey(cx, cy), out HashSet<long> keys)) return;
+            foreach (long key in keys)
+            {
+                UnpackOptimizedTileKey(key, out int x, out int y);
+                if (x < minX || x > maxX || y < minY || y > maxY || !CanDrawHeatAt(x, y)
+                    || !visualHeatStates.TryGetValue((x, y), out VisualHeatState state)) continue;
+                Tile tile = Main.tile[x, y];
+                if (!IsHeatSurfaceTile(tile) && !IsDoorHeatSurfaceTile(tile)) continue;
+                int depth = GetCachedBuriedDepth(x, y);
+                if (depth == 0) AddHeatHazardFogSource(x, y, state.Reveal);
+                float strength = GetMoltenVisualOpacity(state.Intensity) * state.Reveal
+                    * GetSpatialVisualFade(state.NormalizedDistance) * (depth >= 2 ? 0.28f : depth == 1 ? 0.62f : 1f);
+                strength *= 0.94f + MathF.Sin(tick * 0.035f + x * 0.17f + y * 0.11f) * 0.06f;
+                if (strength <= 1f / 255f) continue;
+                AddHeatArtworkSeed(x, y, strength);
+                // A compact circular kernel rounds beam-head corners and
+                // fades through two neighboring cells. Only real heat seeds
+                // the field; decorative cells never spread it further.
+                for (int dy = -2; dy <= 2; dy++)
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    int nx = x + dx, ny = y + dy;
+                    float value = strength * heatFringeWeights[(dy + 2) * 5 + dx + 2];
+                    if (nx < minX || nx > maxX || ny < minY || ny > maxY || value <= 1f / 255f) continue;
+                    AddHeatVisualSample(nx, ny, value);
+                }
+            }
         }
 
         private static void CacheHeatMaterialCells()
@@ -241,7 +286,7 @@ namespace SariaMod.TileGlow
             heatVisualCurrent.Clear(); heatVisualPrevious.Clear(); heatMaterialCells.Clear();
             previousHeatMaterialSamples.Reset(); currentHeatMaterialSamples.Reset();
             ClearHeatArtworkField(); ClearHeatHazardFog();
-            heatVisualTick = int.MinValue; heatVisualCamera = default;
+            heatVisualTick = int.MinValue; heatVisualCamera = default; heatVisualBuilt = Rectangle.Empty;
             PerformanceProfiler.SetCounter(PerformanceCounter.HeatVisualCells, 0);
             PerformanceProfiler.SetCounter(PerformanceCounter.HeatArtworkCells, 0);
             PerformanceProfiler.SetCounter(PerformanceCounter.HeatBeamSamples, 0);
