@@ -25,7 +25,7 @@ namespace SariaMod.TileGlow
 
         // Shared scratch storage, no per-entry allocations or sorting in draw
         // hooks. Each layer checks at most twice a second, only above its target.
-        private static readonly List<PressureCandidate> pressureCandidates = new(MaximumActiveTiles);
+        private static readonly List<PressureCandidate> pressureCandidates = new(FormerMaximumActiveTiles);
         private static readonly Comparison<PressureCandidate> oldestFirst = (left, right) =>
         {
             int comparison = right.Age.CompareTo(left.Age);

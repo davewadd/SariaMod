@@ -124,7 +124,7 @@ namespace SariaMod.TileGlow
                 // Do not overwrite a live attack received while the player joined.
                 bool exists = glowingTiles.TryGetValue(key, out TileGlowData existing);
                 if (exists && !existing.IsExpired(tick)) return;
-                if ((!exists && glowingTiles.Count >= MaximumActiveTiles) || (loaded && !EligibleTile(entry.X, entry.Y))) return;
+                if (loaded && !EligibleTile(entry.X, entry.Y)) return;
                 TileGlowData restored = entry.Glow;
                 RememberArtworkFrost(entry.X, entry.Y, false, ref restored, restoring: true);
                 glowingTiles[key] = restored;
@@ -133,8 +133,7 @@ namespace SariaMod.TileGlow
             {
                 bool exists = wallGlows.TryGetValue(key, out WallGlowState existing);
                 if (exists && !existing.Glow.IsExpired(tick)) return;
-                if ((!exists && wallGlows.Count >= MaximumActiveWalls) || (loaded
-                    && (!EligibleWall(entry.X, entry.Y, out ushort type) || type != entry.WallType))) return;
+                if (loaded && (!EligibleWall(entry.X, entry.Y, out ushort type) || type != entry.WallType)) return;
                 TileGlowData restored = entry.Glow;
                 RememberArtworkFrost(entry.X, entry.Y, true, ref restored, restoring: true);
                 wallGlows[key] = new WallGlowState { WallType = entry.WallType, Glow = restored };

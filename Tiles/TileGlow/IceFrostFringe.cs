@@ -30,7 +30,7 @@ namespace SariaMod.TileGlow
                 int x = prior.X, y = prior.Y;
                 if (prior.Current.W <= 1f / 255f || !EligibleTile(x, y) || glowingTiles.ContainsKey(entry.Key)
                     || x < minX || y < minY || x > maxX || y > maxY
-                    || fringeCount >= MaximumFringeTiles || visibleTiles.Count >= MaximumVisibleTiles) continue;
+                    || fringeCount >= MaximumFringeTiles) continue;
                 Tile terrain = Main.tile[x, y];
                 prior.Depth = tick % GeometryUpdateInterval >= VisualUpdateInterval ? prior.Depth : GetBuriedDepth(x, y);
                 prior.MaterialShape = IsTerrainSurface(x, y, 0) ? terrain.IsHalfBlock ? 5 : (int)terrain.Slope : -1;
@@ -66,7 +66,7 @@ namespace SariaMod.TileGlow
                         }
                         continue;
                     }
-                    if (fringeCount >= MaximumFringeTiles || visibleTiles.Count >= MaximumVisibleTiles) continue;
+                    if (fringeCount >= MaximumFringeTiles) continue;
                     bool hasHistory = fringeHistory.TryGetValue((x, y), out FrostDrawTile history);
                     int depth = hasHistory && tick % GeometryUpdateInterval >= VisualUpdateInterval
                         ? history.Depth : GetBuriedDepth(x, y);

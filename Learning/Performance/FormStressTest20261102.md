@@ -249,6 +249,20 @@ shot for shot against the new one over 300 random scenes. The heat terrain bench
 921BEECB266166C5 (it was 76E4C075AA7A5173 with the 4 tick refresh, which the button used to restore).
 The button now covers only the heated tile rework below.
 
+## Ice caps removed, 2026-11-04
+
+The 15:25 recording pinned frost at every hard cap (8,192 active tiles, 2,048 visible tiles, 1,024
+visible walls). All four hard caps are gone (the user: "remove the cap for ice. we will make it
+perform well enough to not need one. but keep the old limit as a note"): `FormerMaximum*` in
+`TileGlowManager.cs` and `IceWallGlow.cs` keep the old numbers as the collections' starting capacity.
+Nothing refuses frost any more, on tiles, walls, join snapshots or the fringe. The soft pressure
+targets (3,584 tiles and 1,792 walls, oldest faded first above them) are unchanged and still limit how
+much frost stays from normal attacks; the Testing Staff area refreshes faster than the grace period,
+so it is not affected by them.
+
+Harness state: `ThermalMaintenanceRuntimeHarness` stops at "artwork persistence: departed beam retains
+its coating" and did so before today's changes (checked at 7191db4 with the cap work stashed).
+
 ## Testing Staff tile effect area, 2026-11-04
 
 A staff entry that is not a projectile: each use turns a tile effect on or off around the player, past

@@ -314,48 +314,43 @@ internal static class IceWallGlowRuntimeTests
         Main.screenWidth = Main.screenHeight = 4096;
     }
 
+    // The hard caps (6144 active and 1024 visible walls, 8192 foreground tiles)
+    // went on 2026-11-04. The two layers still never consume each other's storage.
     private static void CapsAndIsolation()
     {
         Reset(); Fill(7000); FullView(); Sample(1006);
-        Assert(Active == 6144 && Visible == 1024, "excess wall applications obey exact independent 6144/1024 caps");
+        Assert(Active == 7000 && Visible == 7000, "wall applications past the former 6144/1024 caps are all kept and drawn");
         Tick(1012); Apply(20, 20, 0f, 256f, 3000);
-        Assert(Active == 6144 && State(20, 20).StartTick == 1012 && State(20, 20).Duration == 3000,
-            "existing wall refresh remains admitted at the active cap");
+        Assert(Active == 7000 && State(20, 20).StartTick == 1012 && State(20, 20).Duration == 3000,
+            "an existing wall refresh keeps the count");
         for (int i = 0; i < 10000; i++)
         {
             int x = 120 + i % 100, y = 20 + i / 100;
             Tile tile = Put(x, y, 0); tile.HasTile = true; tile.TileType = TileID.Tables;
             TileGlowManager.ApplyGlowToTile(x, y, 0f, 128f);
         }
-        Assert(TileGlowManager.GetGlowingTileCount() == 8192 && Active == 6144,
-            "full wall storage cannot consume any of the 8192 foreground slots");
+        Assert(TileGlowManager.GetGlowingTileCount() == 10000 && Active == 7000,
+            "foreground tiles and walls are stored independently");
         Clear();
-        Assert(Active == 0 && Visible == 0 && TileGlowManager.GetGlowingTileCount() == 8192,
+        Assert(Active == 0 && Visible == 0 && TileGlowManager.GetGlowingTileCount() == 10000,
             "wall cleanup leaves foreground lifetimes intact");
         Apply(20, 20, 0f, 128f, 1500); Update();
-        Assert(Active == 1 && Visible == 1 && TileGlowManager.GetGlowingTileCount() == 8192,
-            "full foreground storage cannot block wall admission");
+        Assert(Active == 1 && Visible == 1 && TileGlowManager.GetGlowingTileCount() == 10000,
+            "a full foreground store cannot block wall admission");
 
         Reset(); Fill(6144, 10); FullView(); Sample(1006); Tick(1011); Put(200, 200); Apply(200, 200, 0f, 64f, 1500);
-        Assert(Active == 1 && Visible == 0 && States.Contains((200, 200)),
-            "full-cap admission reclaims expired walls and their cached samples before rejecting a new wall");
+        Sample(1012);
+        Assert(Active == 1 && Visible == 1 && States.Contains((200, 200)),
+            "the next cache update removes expired walls and their samples and keeps the new wall");
         Reset(); Fill(6144); Tile removed = Main.tile[20, 20]; removed.WallType = 0;
-        Tick(1001); Put(200, 200); Apply(200, 200, 0f, 64f, 1500);
+        Tick(1001); Put(200, 200); Apply(200, 200, 0f, 64f, 1500); Sample(1006);
         Assert(Active == 6144 && !States.Contains((20, 20)) && States.Contains((200, 200)),
-            "full-cap admission also reclaims an invalid wall without consuming a foreground slot");
+            "the next cache update also removes an invalid wall");
 
         Reset(); Fill(1025); FullView();
         for (int tick = 1000; tick <= 1120; tick += 6) Sample(tick);
-        Assert(Visible == 1024 && !Query(20, 36, out _), "visible-cap tail has no drawable sample");
-        Main.screenPosition = new Vector2(0f, 36 * 16f); Sample(1126);
-        Assert(Opacity(20, 36) == 0f && Visible < 1024, "previously capped wall starts from zero when it gains a display slot");
-        Sample(1132);
-        Assert(Query(20, 36, out _), "admitted tail wall brightens through normal cache interpolation");
-        Main.screenPosition = Vector2.Zero; Sample(1138);
-        Assert(Visible == 1024 && !Query(20, 36, out _), "restored broad viewport excludes the tail at the same hard cap");
-        Main.screenPosition = new Vector2(0f, 36 * 16f); Sample(1144);
-        Assert(Opacity(20, 36) == 0f, "cap re-entry rejects a 12-tick-old sample that missed the immediate predecessor");
-        Console.WriteLine($"Wall diagnostic: active={Active}, cap-return visible={Visible}, previous-covered tail opacity={Opacity(20, 36):F6}.");
+        Assert(Visible == 1025 && Query(20, 36, out _), "every wall in view is drawn past the former 1024 visible cap");
+        Console.WriteLine($"Wall diagnostic: active={Active}, visible={Visible}, last wall opacity={Opacity(20, 36):F6}.");
     }
 
     private static void CaptureLight(Vector2 position, float red, float green, float blue) => lightCalls++;

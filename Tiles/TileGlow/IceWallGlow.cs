@@ -9,13 +9,14 @@ namespace SariaMod.TileGlow
 {
     public partial class TileGlowManager
     {
-        internal const int MaximumActiveWalls = 6144;
-        internal const int MaximumVisibleWalls = 1024;
-        private static readonly Dictionary<(int x, int y), WallGlowState> wallGlows = new(MaximumActiveWalls);
-        private static readonly Dictionary<(int x, int y), WallDrawSample> visibleWallGlows = new(MaximumVisibleWalls);
-        private static readonly List<(int x, int y)> wallsToRemove = new(MaximumActiveWalls);
+        // The caps until 2026-11-04, kept as a note and as the starting
+        // capacity (see FormerMaximumActiveTiles); nothing refuses frost past them.
+        internal const int FormerMaximumActiveWalls = 6144;
+        internal const int FormerMaximumVisibleWalls = 1024;
+        private static readonly Dictionary<(int x, int y), WallGlowState> wallGlows = new(FormerMaximumActiveWalls);
+        private static readonly Dictionary<(int x, int y), WallDrawSample> visibleWallGlows = new(FormerMaximumVisibleWalls);
+        private static readonly List<(int x, int y)> wallsToRemove = new(FormerMaximumActiveWalls);
         private static int lastWallVisualTick = int.MinValue;
-        private static int lastWallAdmissionCleanupTick = int.MinValue;
 
         private struct WallGlowState
         {
@@ -85,21 +86,6 @@ namespace SariaMod.TileGlow
             bool exists = wallGlows.TryGetValue(key, out WallGlowState existing);
             var refreshed = new TileGlowData(tick, duration, distance, radius);
             TileHeatManager.CoolByFrost(x, y, refreshed.GetChillStrength(tick));
-            if (!exists && wallGlows.Count >= MaximumActiveWalls && lastWallAdmissionCleanupTick != tick)
-            {
-                lastWallAdmissionCleanupTick = tick;
-                wallsToRemove.Clear();
-                foreach (var entry in wallGlows)
-                    if (entry.Value.Glow.IsExpired(tick) || (IsFrostSectionLoaded(entry.Key.x, entry.Key.y)
-                        && (!EligibleWall(entry.Key.x, entry.Key.y, out ushort actualType)
-                            || actualType != entry.Value.WallType))) wallsToRemove.Add(entry.Key);
-                foreach (var removed in wallsToRemove)
-                {
-                    wallGlows.Remove(removed);
-                    visibleWallGlows.Remove(removed);
-                }
-            }
-            if (!exists && wallGlows.Count >= MaximumActiveWalls) return;
             float crest = 0f;
             if (exists && existing.WallType == wallType && !existing.Glow.IsExpired(tick))
             {
@@ -147,8 +133,7 @@ namespace SariaMod.TileGlow
                 if (!IsFrostSectionLoaded(key.x, key.y)) continue;
                 if (!EligibleWall(key.x, key.y, out ushort wallType) || wallType != state.WallType)
                 { wallsToRemove.Add(key); continue; }
-                if (key.x < minX || key.y < minY || key.x > maxX || key.y > maxY
-                    || visibleWallGlows.Count >= MaximumVisibleWalls) continue;
+                if (key.x < minX || key.y < minY || key.x > maxX || key.y > maxY) continue;
                 Vector4 current = data.AdvanceVisual(tick, 0);
                 bool consecutive = previousSampleTick != int.MinValue && data.DrawTick == previousSampleTick
                     && elapsed > 0 && elapsed <= VisualUpdateInterval * 2;
@@ -196,7 +181,7 @@ namespace SariaMod.TileGlow
             wallGlows.Clear();
             visibleWallGlows.Clear();
             wallsToRemove.Clear();
-            lastWallVisualTick = lastWallAdmissionCleanupTick = int.MinValue;
+            lastWallVisualTick = int.MinValue;
             lastWallPressureTick = int.MinValue;
             pressureWallFades = 0;
             PerformanceProfiler.SetCounter(PerformanceCounter.FrostActiveWalls, 0);

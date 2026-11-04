@@ -13,8 +13,11 @@ namespace SariaMod.TileGlow
     public partial class TileGlowManager : ModSystem
     {
         public const int DefaultGlowDuration = 1500;
-        internal const int MaximumActiveTiles = 8192;
-        internal const int MaximumVisibleTiles = 2048;
+        // The caps until 2026-11-04 (the user: "remove the cap for ice. we will
+        // make it perform well enough to not need one"). Kept as a note and as
+        // the collections' starting capacity; nothing refuses frost past them.
+        internal const int FormerMaximumActiveTiles = 8192;
+        internal const int FormerMaximumVisibleTiles = 2048;
         internal const int VisualUpdateInterval = 6;
         internal const int GeometryUpdateInterval = 30;
         internal const int MaximumEdgeLights = 64;
@@ -22,18 +25,15 @@ namespace SariaMod.TileGlow
         internal const int FrostAccentInterval = 3;
         internal const float MaximumApplicationRadius = 1024f;
         private static readonly Dictionary<(int x, int y), TileGlowData> glowingTiles = new();
-        private static readonly List<(int x, int y)> tilesToRemove = new(MaximumActiveTiles);
-        private static readonly List<FrostDrawTile> visibleTiles = new(MaximumVisibleTiles);
-        private static readonly Dictionary<(int x, int y), int> visibleTileIndices = new(MaximumVisibleTiles);
+        private static readonly List<(int x, int y)> tilesToRemove = new(FormerMaximumActiveTiles);
+        private static readonly List<FrostDrawTile> visibleTiles = new(FormerMaximumVisibleTiles);
+        private static readonly Dictionary<(int x, int y), int> visibleTileIndices = new(FormerMaximumVisibleTiles);
         private static readonly List<int> edgeLights = new(MaximumEdgeLights);
-        private static readonly List<int> shimmerTiles = new(MaximumVisibleTiles);
+        private static readonly List<int> shimmerTiles = new(FormerMaximumVisibleTiles);
         private static int lastVisualTick = int.MinValue;
-        private static int lastAdmissionCleanupTick = int.MinValue;
         private static int nextShimmerTick;
         private static int nextFrostAccentTick;
         private static int nextDiagnosticTick;
-        private static int admissionCapHits;
-        private static int visibleCapHits;
         private static int geometryChecks;
         private static int shimmerSpawns;
         private static int frostAccentSpawns;
@@ -301,15 +301,6 @@ namespace SariaMod.TileGlow
             // Cooling affects gameplay even if the cosmetic frost cache is full.
             // Use this attack's strength, not the older profile kept for recharge.
             TileHeatManager.CoolByFrost(x, y, refreshed.GetChillStrength(tick));
-            if (!exists && glowingTiles.Count >= MaximumActiveTiles && lastAdmissionCleanupTick != tick)
-            {
-                lastAdmissionCleanupTick = tick;
-                tilesToRemove.Clear();
-                foreach (var entry in glowingTiles)
-                    if (entry.Value.IsExpired(tick)) tilesToRemove.Add(entry.Key);
-                foreach (var expired in tilesToRemove) glowingTiles.Remove(expired);
-            }
-            if (!exists && glowingTiles.Count >= MaximumActiveTiles) { admissionCapHits++; return; }
             if (!exists) SeedFromFringe(x, y, tick, ref refreshed);
             if (exists && !existing.IsExpired(tick))
             {
@@ -404,7 +395,6 @@ namespace SariaMod.TileGlow
                         new Vector2(key.x * 16f + 8f, key.y * 16f + 8f)) / FrostProximityRadius, 0f, 1f);
                     NearbyFrost = Math.Max(NearbyFrost, current.W * proximity);
                 }
-                if (visibleTiles.Count >= MaximumVisibleTiles) { visibleCapHits++; continue; }
                 int index = visibleTiles.Count;
                 Tile terrain = Main.tile[key.x, key.y];
                 int materialShape = IsTerrainSurface(key.x, key.y, 0)
@@ -444,18 +434,18 @@ namespace SariaMod.TileGlow
             if (tick >= nextDiagnosticTick)
             {
                 nextDiagnosticTick = tick + 300;
-                if (glowingTiles.Count > 0 || WallActiveCount > 0 || admissionCapHits > 0)
+                if (glowingTiles.Count > 0 || WallActiveCount > 0)
                     SariaDebug.LogSilent("IceTileFog", $"active={glowingTiles.Count}, visible={visibleTiles.Count}, "
-                        + $"activeCapHits={admissionCapHits}, visibleCapHits={visibleCapHits}, depthChecks={geometryChecks}, "
+                        + $"depthChecks={geometryChecks}, "
                         + $"maxDepthAge={lastMaxGeometryAge}, edgeLights={edgeLights.Count}, shimmers={shimmerSpawns}, "
                         + $"nativeTints={NativeTintCount}, materialDraws={FrostMaterialDrawCount}, oldDust={frostAccentSpawns}, snow2={oldSnowSpawns}, cold4={oldColdSpawns}, "
                         + $"snowfall={tileSnowSpawns}, snowNoAir={snowNoAir}, snowRejected={snowRejected}, "
                         + $"fringe={fringeCount}, walls={WallActiveCount}/{WallVisibleCount}, fogDraws={FogDrawCount}, "
                         + $"pressureFades={pressureTileFades}/{pressureWallFades}, "
-                        + $"targets={TargetActiveTiles}/{TargetActiveWalls}, caps={MaximumActiveTiles}/{MaximumActiveWalls}.");
+                        + $"targets={TargetActiveTiles}/{TargetActiveWalls}.");
                 pressureTileFades = pressureWallFades = 0;
                 FogDrawCount = 0;
-                admissionCapHits = visibleCapHits = geometryChecks = shimmerSpawns = frostAccentSpawns = 0;
+                geometryChecks = shimmerSpawns = frostAccentSpawns = 0;
                 oldSnowSpawns = oldColdSpawns = tileSnowSpawns = snowNoAir = snowRejected = 0;
                 NativeTintCount = 0;
                 FrostMaterialDrawCount = 0;
@@ -607,7 +597,6 @@ namespace SariaMod.TileGlow
             NearbyFrost = 0f;
             lastVisualTick = int.MinValue;
             lastServerFrostTick = int.MinValue;
-            lastAdmissionCleanupTick = int.MinValue;
             nextShimmerTick = nextFrostAccentTick = nextDiagnosticTick = 0;
             ClearTileParticles();
             ClearFringe();
@@ -615,7 +604,7 @@ namespace SariaMod.TileGlow
             ClearWallGlows();
             ClearCapacityPressure();
             ClearBreathSources();
-            admissionCapHits = visibleCapHits = geometryChecks = shimmerSpawns = frostAccentSpawns = 0;
+            geometryChecks = shimmerSpawns = frostAccentSpawns = 0;
             lastGeometryChecks = lastMaxGeometryAge = 0;
             NativeTintCount = 0;
             FrostMaterialDrawCount = 0;

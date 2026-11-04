@@ -265,15 +265,15 @@ internal static class TileThermalInteractionRuntimeTests
     {
         Reset(TileID.Stone, NetmodeID.Server);
         Tile target = Main.tile[100, 100]; target.WallType = 0;
-        int capacity = (int)FrostManager.GetField("MaximumActiveTiles", All).GetRawConstantValue();
-        for (int i = 0; i < capacity; i++)
+        int former = (int)FrostManager.GetField("FormerMaximumActiveTiles", All).GetRawConstantValue();
+        for (int i = 0; i < former; i++)
             Frost[(i % 128, i / 128)] = new TileGlowData(1000, 1500, 0f, 64f);
         ApplyHeat();
-        Assert(Damaging() && !Frost.Contains((100, 100)), "saturated cache fixture has fresh damaging heat outside frost entries");
+        Assert(Damaging() && !Frost.Contains((100, 100)), "full cache fixture has fresh damaging heat outside frost entries");
         ApplyCold();
-        Assert(!Damaging() && !Heat.Contains((100, 100)) && !Frost.Contains((100, 100))
-            && Frost.Count == capacity && Walls.Count == 0,
-            "cosmetic foreground capacity cannot prevent cooling heat or overflow the cache");
+        Assert(!Damaging() && !Heat.Contains((100, 100)) && Frost.Contains((100, 100))
+            && Frost.Count == former + 1 && Walls.Count == 0,
+            "past the former foreground cap, frost still cools heat and is still admitted");
     }
 
     private static float[] SampleState()

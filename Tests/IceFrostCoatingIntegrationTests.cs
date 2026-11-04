@@ -119,13 +119,14 @@ internal static class IceFrostCoatingIntegrationTests
                     $"shape fixture {i}: material={shape}, excluded objects get no source");
             }
             Reset();
-            int cap = (int)Manager.GetField("MaximumVisibleTiles", Hidden).GetRawConstantValue();
-            Assert(cap == 2048, "material uses the existing 2048-entry visible budget");
-            for (int i = 0; i <= cap; i++) { int x = 90 + i % 64, y = 90 + i / 64; Put(x, y, TileID.Stone, 5); Apply(x, y); }
+            int former = (int)Manager.GetField("FormerMaximumVisibleTiles", Hidden).GetRawConstantValue();
+            Assert(former == 2048, "the former 2048-entry visible budget is kept as a note");
+            for (int i = 0; i <= former; i++) { int x = 90 + i % 64, y = 90 + i / 64; Put(x, y, TileID.Stone, 5); Apply(x, y); }
             Sample(manager, 6060);
-            Assert(TileGlowManager.GetGlowingTileCount() == cap + 1 && Visible.Count == cap
-                && Visible.Cast<object>().All(t => Field<int>(t, "MaterialShape") == 5 && Field<Rectangle>(t, "MaterialSource").Width == 16),
-                "overflowing eligible terrain keeps the material cache bounded");
+            var direct = Visible.Cast<object>().Where(t => !Field<bool>(t, "Fringe")).ToList();
+            Assert(TileGlowManager.GetGlowingTileCount() == former + 1 && direct.Count == former + 1
+                && direct.All(t => Field<int>(t, "MaterialShape") == 5 && Field<Rectangle>(t, "MaterialSource").Width == 16),
+                "eligible terrain past the former visible budget is still drawn");
             foreach (Action clear in new Action[] { TileGlowManager.ClearAllGlows, manager.OnWorldLoad, manager.OnWorldUnload })
             {
                 clear(); Assert(Visible.Count == 0 && TileGlowManager.GetGlowingTileCount() == 0, clear.Method.Name + " clears material and active state");

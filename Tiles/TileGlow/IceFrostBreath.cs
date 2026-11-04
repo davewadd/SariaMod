@@ -18,12 +18,12 @@ namespace SariaMod.TileGlow
 
         // Reuse the vignette's six-tick visual samples, including entries beyond
         // the drawing cap. Integer-linked bins avoid per-bin list allocations.
-        private static readonly List<BreathSource> breathSources = new(MaximumActiveTiles);
+        private static readonly List<BreathSource> breathSources = new(FormerMaximumActiveTiles);
         private static readonly Dictionary<(int x, int y), int> breathBins = new();
 
         private static void CacheBreathSource(int x, int y, float strength)
         {
-            if (strength <= 0f || breathSources.Count >= MaximumActiveTiles) return;
+            if (strength <= 0f) return;
             Vector2 position = new(x * 16f + 8f, y * 16f + 8f);
             var bin = ((int)(position.X / BreathBinSize), (int)(position.Y / BreathBinSize));
             int next = breathBins.TryGetValue(bin, out int head) ? head : -1;

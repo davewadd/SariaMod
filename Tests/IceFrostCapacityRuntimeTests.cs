@@ -159,11 +159,13 @@ internal static class IceFrostCapacityRuntimeTests
     private static void Contract()
     {
         scenario = "contract";
-        Assert(Constant(Manager, "MaximumActiveTiles") == 8192 && Constant(Manager, "MaximumActiveWalls") == 6144
+        Assert(Constant(Manager, "FormerMaximumActiveTiles") == 8192 && Constant(Manager, "FormerMaximumActiveWalls") == 6144
             && Constant(Manager, "TargetActiveTiles") == 3584 && Constant(Manager, "TargetActiveWalls") == 1792,
-            "foreground and wall hard caps and soft targets have the requested independent values");
-        Assert(Constant(Manager, "MaximumVisibleTiles") == 2048 && Constant(Manager, "MaximumVisibleWalls") == 1024,
-            "visible budgets are unchanged");
+            "the former hard caps stay as notes and the soft targets keep their independent values");
+        Assert(Constant(Manager, "FormerMaximumVisibleTiles") == 2048 && Constant(Manager, "FormerMaximumVisibleWalls") == 1024
+            && Manager.GetField("MaximumActiveTiles", Hidden) == null && Manager.GetField("MaximumVisibleTiles", Hidden) == null
+            && Manager.GetField("MaximumActiveWalls", Hidden) == null && Manager.GetField("MaximumVisibleWalls", Hidden) == null,
+            "the former visible budgets stay as notes and no hard cap constant remains");
         Assert(Fading != null && Fading.IsAssembly && Fading.FieldType == typeof(bool)
             && FadeStart != null && FadeStart.IsAssembly && FadeStart.FieldType == typeof(int)
             && BeginFade != null && Constant(typeof(TileGlowData), "PressureFadeTicks") == 120
@@ -444,10 +446,12 @@ internal static class IceFrostCapacityRuntimeTests
             Assert(expected.Count == 1961 && admitted, $"actual burst {bursts.Count} admits all 1961 eligible foreground and wall cells");
         }
         Sample(1026);
+        int drawn = 0;
+        foreach (object entry in (IList)Manager.GetProperty("VisibleTiles", Hidden).GetValue(null))
+            if (!Field<bool>(entry, "Fringe")) drawn++;
         Assert(Count(false) == 8018 && Count(true) == 5970 && Retiring(false) == 0 && Retiring(true) == 0
-            && ((IList)Manager.GetProperty("VisibleTiles", Hidden).GetValue(null)).Count == 2048
-            && (int)Manager.GetProperty("WallVisibleCount", Hidden).GetValue(null) == 1024,
-            "both full old caps have room for two new radius-400 bursts while visible budgets stay fixed");
+            && drawn == 8018 && (int)Manager.GetProperty("WallVisibleCount", Hidden).GetValue(null) == 5970,
+            "two radius-400 bursts on top of the former caps are all kept and, in view, all drawn");
         Sample(1146);
         Assert(Count(false) == 8018 && Count(true) == 5970 && Retiring(false) == 4434 && Retiring(true) == 4178,
             "burst excess starts independent gradual retirements after the fresh grace period");

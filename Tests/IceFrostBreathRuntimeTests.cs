@@ -81,7 +81,7 @@ internal static class IceFrostBreathRuntimeTests
         }
         Assert(matches, "buckets and linked entries match brute-force circular proximity across thousands of positions");
         for (int i = 0; i < 8500; i++) Cache(100, 100, 1f);
-        Assert(Sources == 8192, "cached sources never exceed the active foreground cap");
+        Assert(Sources == 8506, "cached sources keep every visible tile past the former 8192 active cap");
         for (int i = 0; i < 100; i++) Near(center);
         long allocated = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 10000; i++) Near(center);
@@ -134,8 +134,8 @@ internal static class IceFrostBreathRuntimeTests
         for (int i = 0; i < 2048; i++) Put(20 + i % 64, 20 + i / 64);
         Put(200, 200); Main.LocalPlayer.Center = Point(200, 200); Sample(1012);
         IDictionary indices = (IDictionary)Manager.GetField("visibleTileIndices", All).GetValue(null);
-        Assert(!indices.Contains((200, 200)) && Sources == 2049 && Nearby > 0f && Near(Point(200, 200))
-            && Breath(Main.LocalPlayer), "drawing-cap tail still enables breath wherever it enables the vignette");
+        Assert(indices.Contains((200, 200)) && Sources == 2049 && Nearby > 0f && Near(Point(200, 200))
+            && Breath(Main.LocalPlayer), "a tile past the former drawing cap is drawn and enables breath wherever it enables the vignette");
         MethodInfo refs = typeof(IceFrostProducerRuntimeTests).GetMethod("References", All);
         List<MethodBase> Calls(MethodInfo method) => (List<MethodBase>)refs.Invoke(null, new object[] { method, 1000000 });
         var playerCalls = Calls(typeof(FairyPlayerMiscEffects).GetMethod("MiscEffects", All));

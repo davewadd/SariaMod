@@ -112,7 +112,6 @@ internal static class IceFrostTransitionRuntimeTests
         float[] values = { 0.6f, 0.3f, 0.7f, 0.1f, 0.5f, 0.2f, 0.8f, 0.4f, 0.9f };
         Assert(values.Select((v, i) => At(contract, i % 3, i / 3) == v).All(v => v), "public Grid.At maps LRTopBottom edges and TLTRBLBR corners");
         VerifyCacheReentry();
-        VerifyCapReentry();
         Settle(); var old = Cache(); Put(101, 100); Apply(101, 100); Sample(6120); var admitted = Cache();
         Assert(Get<Vector4>(admitted[(101, 100)], "Current").W == 0 && Same(Get<object>(old[(100, 100)], "CurrentMaterial"), Get<object>(admitted[(100, 100)], "CurrentMaterial")), "zero-strength neighbor admission preserves existing material coverage");
         Put(100, 101); Apply(100, 101, 16); Put(101, 101); Apply(101, 101, 32); Sample(6120); old = Cache();
@@ -154,34 +153,8 @@ internal static class IceFrostTransitionRuntimeTests
         Console.WriteLine($"Diagnostic: viewport re-entry previous edge={Display(returned[(100, 100)], 2, 1, 0):F6}, adjacent previous={Display(returned[(101, 100)], 0, 1, 0):F6}.");
         Verify(returned, 6192, culled);
     }
-    private static void VerifyCapReentry()
-    {
-        int width = Main.screenWidth, height = Main.screenHeight; Vector2 position = Main.screenPosition;
-        var fillers = Enumerable.Range(0, 2047).Select(i => (x: 10 + i % 64, y: 10 + i / 64)).ToArray();
-        try
-        {
-            Reset(); Main.screenPosition = Vector2.Zero; Main.screenWidth = Main.screenHeight = 4096;
-            Put(100, 100); Apply(100, 100); Put(101, 100); Apply(101, 100);
-            foreach (var p in fillers) { Put(p.x, p.y); Tile tile = Main.tile[p.x, p.y]; tile.IsHalfBlock = true; Apply(p.x, p.y); }
-            for (int tick = 6000; tick <= 6120; tick += 6) Sample(tick);
-            var snapshot = Tiles.ToArray(); Tiles.Clear();
-            foreach (var entry in snapshot.Where(e => e.Key != (100, 100))) Tiles.Add(entry.Key, entry.Value);
-            Tiles.Add((100, 100), snapshot.Single(e => e.Key == (100, 100)).Value);
-            Sample(6126); var culled = Cache();
-            Assert(culled.Count == 2048 && !culled.ContainsKey((100, 100)) && culled.ContainsKey((101, 100)), "visible cap omits one previously displayed cell but keeps its neighbor");
-            snapshot = Tiles.ToArray(); Tiles.Clear();
-            Tiles.Add((100, 100), snapshot.Single(e => e.Key == (100, 100)).Value);
-            foreach (var entry in snapshot.Where(e => e.Key != (100, 100))) Tiles.Add(entry.Key, entry.Value);
-            Sample(6132); var returned = Cache().Where(e => e.Key == (100, 100) || e.Key == (101, 100)).ToDictionary(e => e.Key, e => e.Value);
-            Console.WriteLine($"Diagnostic: cap re-entry previous edge={Display(returned[(100, 100)], 2, 1, 0):F6}, adjacent previous={Display(returned[(101, 100)], 0, 1, 0):F6}.");
-            Verify(returned, 6132, culled);
-        }
-        finally
-        {
-            foreach (var p in fillers) { Tile tile = Main.tile[p.x, p.y]; tile.ClearEverything(); }
-            Reset(); Main.screenWidth = width; Main.screenHeight = height; Main.screenPosition = position;
-        }
-    }
+    // The visible cap re-entry check went with the cap (2026-11-04): the
+    // viewport re-entry above covers a cell leaving and returning to the cache.
     private static void Fixture(Action test)
     {
         passed = 0;

@@ -150,7 +150,8 @@ namespace SariaMod.TileGlow
             Rectangle area = Bounds(staging.Value);
             foreach (var entry in entries)
                 if (!area.Contains(entry.X, entry.Y)) rejected = true;
-            if (stagedFrost.Count + entries.Length > TileGlowManager.MaximumActiveTiles + TileGlowManager.MaximumActiveWalls) rejected = true;
+            // A section holds at most one frost tile and one frost wall per cell.
+            if (stagedFrost.Count + entries.Length > 2 * SectionWidth * SectionHeight) rejected = true;
             if (!rejected) stagedFrost.AddRange(entries);
             return true;
         }

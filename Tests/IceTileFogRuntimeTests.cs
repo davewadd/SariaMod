@@ -155,7 +155,8 @@ internal static class IceTileFogRuntimeTests
     private static void BudgetsAndLifecycle()
     {
         Reset();
-        // A dense patch of nonsolid, eligible objects exercises both caps.
+        // A dense patch of nonsolid, eligible objects, past the former hard caps
+        // (8192 active, 2048 visible), exercises the soft target.
         for (int x = 20; x < 120; x++)
         for (int y = 20; y < 120; y++)
         {
@@ -163,16 +164,16 @@ internal static class IceTileFogRuntimeTests
             Tile tile = Main.tile[x, y]; tile.TileType = TileID.Tables;
             TileGlowManager.ApplyGlowToTile(x, y, 0, 128);
         }
-        Assert(Tiles.Count == 8192, "active capacity remains exactly 8192 under excess applications");
+        Assert(Tiles.Count == 10000, "every application past the former active cap is admitted");
         Tick(1020); TileGlowManager.ApplyGlowToTile(20, 20, 0, 128);
-        Assert(Tiles[(20, 20)].StartTick == 1020, "existing entries can recharge at the admission cap");
+        Assert(Tiles[(20, 20)].StartTick == 1020, "existing entries can recharge");
         Main.screenPosition = Vector2.Zero;
         Main.screenWidth = Main.screenHeight = 4096;
         var manager = new TileGlowManager();
         Tick(1030); Update.Invoke(manager, null);
-        Assert(Visible.Count == 2048 && ((IList)Manager.GetField("edgeLights", Hidden).GetValue(null)).Count <= 64,
-            "visible samples and cached edge lights obey independent hard caps");
-        Assert(Value("lastGeometryChecks") == 8192, "geometry refresh processes the tail even after the visible cap");
+        Assert(Visible.Count == 10000 && ((IList)Manager.GetField("edgeLights", Hidden).GetValue(null)).Count <= 64,
+            "every active tile in view is drawn and cached edge lights keep their own cap");
+        Assert(Value("lastGeometryChecks") == 10000, "geometry refresh processes every visible tile");
         Tick(1036); Update.Invoke(manager, null);
         Assert(Value("lastGeometryChecks") == 0, "unchanged terrain reuses the thirty-tick geometry cache");
         int beforeTick = Value("lastVisualTick");
@@ -186,7 +187,7 @@ internal static class IceTileFogRuntimeTests
         FieldInfo pressure = typeof(TileGlowData).GetField("PressureFading", Hidden);
         int retiring = 0;
         foreach (TileGlowData data in Tiles.Values) if ((bool)pressure.GetValue(data)) retiring++;
-        Assert(Tiles.Count == 8192 && retiring == 8192 - 3584
+        Assert(Tiles.Count == 10000 && retiring == 10000 - 3584
             && !(bool)pressure.GetValue(Tiles[(20, 20)]) && Tiles[(20, 20)].StartTick == 1020,
             "pressure schedules exactly the excess without removing entries or selecting the recently refreshed tile");
         long allocations = GC.GetAllocatedBytesForCurrentThread();
@@ -194,12 +195,14 @@ internal static class IceTileFogRuntimeTests
         for (int i = 0; i < 60; i++) { Tick(1126 + i * 6); Update.Invoke(manager, null); }
         timer.Stop();
         allocations = GC.GetAllocatedBytesForCurrentThread() - allocations;
-        Console.WriteLine($"Diagnostic: 8192 admitted, {retiring} pressure retirements, {Tiles.Count} active / {Visible.Count} visible after 60 cached updates: {timer.Elapsed.TotalMilliseconds:F2}ms, allocated={allocations}B (includes reflection/tick fixture).");
+        Console.WriteLine($"Diagnostic: 10000 admitted, {retiring} pressure retirements, {Tiles.Count} active / {Visible.Count} visible after 60 cached updates: {timer.Elapsed.TotalMilliseconds:F2}ms, allocated={allocations}B (includes reflection/tick fixture).");
         Assert(allocations < 65536, "heavy cached updates do not allocate per active tile");
         retiring = 0;
         foreach (TileGlowData data in Tiles.Values) if ((bool)pressure.GetValue(data)) retiring++;
-        Assert(Tiles.Count == 3584 && retiring == 0 && Visible.Count == 2048 && Tiles.ContainsKey((20, 20)),
-            "completed pressure tails leave exactly the soft target and preserve the recharged tile and visible cap");
+        int drawn = 0;
+        foreach (object entry in Visible) if (!(bool)entry.GetType().GetField("Fringe", Hidden).GetValue(entry)) drawn++;
+        Assert(Tiles.Count == 3584 && retiring == 0 && drawn == 3584 && Tiles.ContainsKey((20, 20)),
+            "completed pressure tails leave exactly the soft target, all of it drawn, and preserve the recharged tile");
         Main.screenPosition = new Vector2(20000, 20000);
         Tick(1486); Update.Invoke(manager, null);
         Assert(Visible.Count == 0 && Tiles.Count == 3584 && Value("lastGeometryChecks") == 0,
@@ -273,7 +276,7 @@ internal static class IceTileFogRuntimeTests
             Tile tile = Main.tile[x, y]; tile.TileType = TileID.Tables;
             TileGlowManager.ApplyGlowToTile(x, y, 0, 128);
         }
-        Assert(Tiles.Count == 8192, "admission reclamation regression begins at the exact foreground hard cap");
+        Assert(Tiles.Count == 10000, "the regression fixture holds every applied tile, past the former hard cap");
         Main.screenPosition = Vector2.Zero;
         Main.screenWidth = Main.screenHeight = 4096;
         Main.myPlayer = 0;
@@ -286,12 +289,13 @@ internal static class IceTileFogRuntimeTests
         Tick(2501); Solid(120, 120);
         TileGlowManager.ApplyGlowToTile(120, 120, 0, 64);
         bool admitted = Tiles.ContainsKey((120, 120));
-        Console.WriteLine($"Diagnostic: review regressions, recharge sample continuous={continuous}, saturated nearby={nearby:F3}, expired-cap admission={admitted}.");
+        Update.Invoke(manager, null);
+        Console.WriteLine($"Diagnostic: review regressions, recharge sample continuous={continuous}, saturated nearby={nearby:F3}, admission past expired entries={admitted}.");
         Assert(continuous, "recharge between cached samples preserves the displayed boundary value");
-        Assert(hasVignette, "player-adjacent frost contributes to vignette beyond visible draw capacity");
-        Assert(admitted, "expired full-cap entries cannot reject a fresh one-shot application");
-        Assert(Tiles.Count == 2 && Tiles.ContainsKey((20, 20)) && Value("lastAdmissionCleanupTick") == 2501,
-            "admission reclamation preserves the live tile and records its once-per-tick cleanup");
+        Assert(hasVignette, "player-adjacent frost contributes to the vignette");
+        Assert(admitted, "expired entries cannot reject a fresh one-shot application");
+        Assert(Tiles.Count == 2 && Tiles.ContainsKey((20, 20)) && Tiles.ContainsKey((120, 120)),
+            "the next update removes the expired entries and keeps the live tiles");
         TileGlowManager.ClearAllGlows();
     }
 
