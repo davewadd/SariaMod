@@ -29,7 +29,11 @@ namespace SariaMod.Performance
             PerformanceCategory.FrostVignetteDraw,
         };
         private static readonly PerformanceCategory[] PsychicUpdate = { PerformanceCategory.PsychicTileUpdate };
-        private static readonly PerformanceCategory[] PsychicDraw = { PerformanceCategory.PsychicTileDraw };
+        private static readonly PerformanceCategory[] PsychicDraw =
+        {
+            PerformanceCategory.PsychicTileDraw,
+            PerformanceCategory.PsychicSpriteCoating,
+        };
 
         internal static void FillUpdate(long[] ticks, int[] calls)
         {

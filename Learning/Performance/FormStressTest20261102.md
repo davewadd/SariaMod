@@ -195,6 +195,32 @@ the unfinished Testing Staff rework (the held item fixture now carries the staff
 rework needs); the tile path runs with `SARIA_THERMAL_TILE_ONLY=1`. `IceGore3RuntimeHarness` stops at
 the Derpy Rod check from the same rework after its frost checks pass.
 
+## Follow-up: psychic tiles reach what fire and ice reach, 2026-11-04
+
+With DEBUG on, the psychic tiles now coat everything that is not terrain surface: platforms, furniture,
+doors, trees, grass, vines and walls. They use the same sprite coating path as fire and ice
+(`IceObjectSpriteRenderer`, a third tag in `Effects/IceObjectFrost.fx`), at heat's strengths (.76 on
+objects, .58 on walls). DEBUG off is the old terrain only psychic, so the two can be compared.
+
+The number to hold is the psychic only stretch of `performance-samples-20261104-140338-274-SP-29572.csv`
+(14:07:33 to 14:07:48, 24 barriers, DEBUG on, before this change): 60.0 fps, frame p95 17.05 ms, psychic
+draw 0.58 ms, psychic update 0.11 ms, whole game draw 6.2 ms, whole game update 2.5 ms, GPU 24%.
+
+Offline costs, not yet played in game:
+- Per tile hooks in the 12,528 tile rebuild: 2.4 to 3.2 ms with coats across runs against 2.5 ms
+  without, which is run to run noise. The coat reuses the lookup PreDraw already made for that tile.
+- Walls in a 10,000 cell pass with 5,024 coats: about 1 ms more to queue them. Drawing 8,000 costs 1.41 ms
+  as plain tile batch quads against 2.05 ms through SpriteBatch, with no pixel different on a real GPU.
+  The pass runs every 4th frame, so a screen that is half walls should add about 0.5 ms per frame on
+  average and about 2 ms on the wall rebuild frame. Those are the numbers to check in the recording.
+- `Psychic sprite coating` holds the pushes, the wall mask and the wall coats, and counts toward
+  the psychic draw total. Object coats flush with the game's own sprites, so they stay in
+  `Thermal sprite flush`.
+
+Lesson: FNA does not apply a custom effect on an empty SpriteBatch End, and TileBatch.Begin ends its
+batch empty. To draw a TileBatch through a custom effect, Begin with a null effect and apply the pass
+right after Begin.
+
 ## Next recording
 
 Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and

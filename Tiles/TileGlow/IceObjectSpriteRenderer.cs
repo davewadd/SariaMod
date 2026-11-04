@@ -25,6 +25,10 @@ namespace SariaMod.TileGlow
         private const BindingFlags Methods = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
         internal const int MaximumCoatingsPerFlush = 4096;
         internal const int MaximumWallCoatingsPerFlush = 1024;
+        // A barrier covers far more walls than a frost or heat patch. Psychic wall
+        // coats have their own bound, about a full 1080p screen of wall cells,
+        // and do not use the frost and heat allowances.
+        internal const int MaximumPsychicWallCoatings = 12288;
         private readonly List<(MethodInfo Target, Delegate Handler)> hooks = new();
         private static Func<SpriteBatch, BlendState> getBlendState;
         private static Func<SpriteBatch, SpriteSortMode> getSortMode;
@@ -54,8 +58,13 @@ namespace SariaMod.TileGlow
             public float Rotation, Depth;
             public Vector2 Origin;
             public SpriteEffects Effects;
-            public bool Heat;
+            public bool Heat, Psychic;
         }
+        private static int psychicPendingWalls, psychicSprites;
+        private static bool psychicWallPassChecked, psychicWallPassValid;
+        private static SpriteBatch psychicWallPassNative;
+        private static BatchState psychicWallPassState;
+        private static TileBatch psychicWallQuads;
         private static int coatedSprites, heatSprites, wallSprites, supportedFlushes, unsupportedSprites, negativeFlushes, capHits, nextDiagnosticTick;
         private static int wallPasses, wallCells, wallMatches, nativeWallCommands;
         private static int matchedWallCommands, queuedWallCoats, wallEndCalls, wallEndPending, wallAfterEndPending;
@@ -78,6 +87,7 @@ namespace SariaMod.TileGlow
             public bool IsWall;
             public float Opacity;
             public float HeatOpacity;
+            public float PsychicOpacity;
         }
         [ThreadStatic] private static Context context;
 
@@ -175,13 +185,15 @@ namespace SariaMod.TileGlow
         // as much as the lookup, so DEBUG counts lookups instead of timing them.
         private static int reusedX = int.MinValue, reusedY;
         private static uint reusedTick;
-        private static float reusedOpacity, reusedHeatOpacity;
+        private static float reusedOpacity, reusedHeatOpacity, reusedPsychicOpacity;
 
         private static Context At(SpriteBatch batch, int x, int y)
         {
-            if (!TileGlowManager.HasRetainedTileVisuals && !TileHeatManager.HasRetainedArtwork)
+            bool fast = global::SariaMod.Diagnostics.PsychicPelletFastMode.Enabled;
+            if (!TileGlowManager.HasRetainedTileVisuals && !TileHeatManager.HasRetainedArtwork
+                && !(fast && PsychicFieldTileVisuals.HasRetainedVisuals))
                 return new Context { Batch = batch };
-            if (global::SariaMod.Diagnostics.PsychicPelletFastMode.Enabled)
+            if (fast)
                 return ReusedAt(batch, x, y);
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating);
             return Lookup(batch, x, y);
@@ -190,11 +202,28 @@ namespace SariaMod.TileGlow
         private static Context ReusedAt(SpriteBatch batch, int x, int y)
         {
             if (x == reusedX && y == reusedY && Main.GameUpdateCount == reusedTick)
-                return new Context { Batch = batch, Opacity = reusedOpacity, HeatOpacity = reusedHeatOpacity };
-            Context fresh = Lookup(batch, x, y);
+                return new Context { Batch = batch, Opacity = reusedOpacity, HeatOpacity = reusedHeatOpacity, PsychicOpacity = reusedPsychicOpacity };
+            Context fresh = FastLookup(batch, x, y);
             reusedX = x; reusedY = y; reusedTick = Main.GameUpdateCount;
-            reusedOpacity = fresh.Opacity; reusedHeatOpacity = fresh.HeatOpacity;
+            reusedOpacity = fresh.Opacity; reusedHeatOpacity = fresh.HeatOpacity; reusedPsychicOpacity = fresh.PsychicOpacity;
             return fresh;
+        }
+
+        // Lookup, skipping whichever effects have nothing on screen, plus the
+        // psychic coat on anything that is not terrain surface.
+        private static Context FastLookup(SpriteBatch batch, int x, int y)
+        {
+            PerformanceProfiler.IncrementCounter(PerformanceCounter.ThermalTileLookups);
+            float opacity = 0f, heatOpacity = 0f;
+            if (TileGlowManager.HasRetainedTileVisuals) TileGlowManager.TryGetObjectFrost(x, y, out opacity);
+            if (TileHeatManager.HasRetainedArtwork) TileHeatManager.TryGetObjectHeat(x, y, out heatOpacity);
+            if (opacity > 0f || heatOpacity > 0f)
+            {
+                float psychic = PsychicFieldTileVisuals.ThermalOpacity(x, y);
+                opacity *= psychic; heatOpacity *= psychic;
+            }
+            return new Context { Batch = batch, Opacity = opacity, HeatOpacity = heatOpacity,
+                PsychicOpacity = PsychicFieldTileVisuals.ObjectOpacityAt(x, y) };
         }
 
         private static Context Lookup(SpriteBatch batch, int x, int y)
@@ -258,6 +287,9 @@ namespace SariaMod.TileGlow
         {
             if (context.QueryCoordinates && !context.IsWall)
             {
+                // Trees, grass, vines and other native special draws.
+                context.PsychicOpacity = global::SariaMod.Diagnostics.PsychicPelletFastMode.Enabled
+                    ? PsychicFieldTileVisuals.ObjectOpacityAt(x, y) : 0f;
                 if (!TileGlowManager.HasRetainedTileVisuals && !TileHeatManager.HasRetainedArtwork)
                 { context.Opacity = context.HeatOpacity = 0f; return; }
                 using var measurement = PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating);
@@ -273,17 +305,21 @@ namespace SariaMod.TileGlow
 
         private static Context WallAt(SpriteBatch batch, int x, int y)
         {
+            // The coverage mask only exists with DEBUG on (PrepareWallCoverage).
+            float psychicOpacity = PsychicFieldTileVisuals.WallOpacityAt(x, y);
             if (!TileGlowManager.HasRetainedWallVisuals && !TileHeatManager.HasRetainedArtwork)
-                return new Context { Batch = batch, IsWall = true };
+                return new Context { Batch = batch, IsWall = true, PsychicOpacity = psychicOpacity };
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating);
             TileGlowManager.TryGetWallFrost(x, y, out float opacity);
             TileHeatManager.TryGetWallHeat(x, y, out float heatOpacity);
-            return new Context { Batch = batch, Opacity = opacity, HeatOpacity = heatOpacity, IsWall = true };
+            return new Context { Batch = batch, Opacity = opacity, HeatOpacity = heatOpacity, IsWall = true, PsychicOpacity = psychicOpacity };
         }
 
         private static void NativeWalls(Action<WallDrawing> orig, WallDrawing self)
         {
             wallPasses++;
+            psychicWallPassChecked = false;
+            PsychicFieldTileVisuals.PrepareWallCoverage();
             Context previous = context;
             context = new Context { Batch = Main.spriteBatch, QueryCoordinates = true, IsWall = true };
             try { orig(self); }
@@ -301,8 +337,9 @@ namespace SariaMod.TileGlow
                 // lighting call was inlined or another lighting path is used.
                 previous.Opacity = context.Opacity;
                 previous.HeatOpacity = context.HeatOpacity;
+                previous.PsychicOpacity = context.PsychicOpacity;
                 wallCells++;
-                if (previous.Opacity > 1f / 255f || previous.HeatOpacity > 1f / 255f) wallMatches++;
+                if (previous.Opacity > 1f / 255f || previous.HeatOpacity > 1f / 255f || previous.PsychicOpacity > 1f / 255f) wallMatches++;
             }
             try { return orig(x, y, type, batch); }
             finally { context = previous; }
@@ -324,8 +361,10 @@ namespace SariaMod.TileGlow
             orig(self, texture, destination, source, colors, rotation, origin, effects, depth);
             if (context.IsWall && self == Main.tileBatch) nativeWallCommands++;
             if (!context.IsWall || self != Main.tileBatch || context.Batch != Main.spriteBatch
-                || context.Batch == null || (context.Opacity <= 1f / 255f && context.HeatOpacity <= 1f / 255f)
-                || shader == null) return;
+                || context.Batch == null || shader == null) return;
+            if (context.PsychicOpacity > 1f / 255f)
+                QueuePsychicWall(self, texture, destination, source, colors, rotation, origin, effects, depth);
+            if (context.Opacity <= 1f / 255f && context.HeatOpacity <= 1f / 255f) return;
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating);
             matchedWallCommands++;
             SpriteBatch native = getTileBatchSpriteBatch(self);
@@ -349,7 +388,8 @@ namespace SariaMod.TileGlow
                 float opacity = material == 0 ? context.Opacity : context.HeatOpacity;
                 if (opacity <= 1f / 255f) continue;
                 if (state.Count + state.NativeWallCount >= MaximumCoatingsPerFlush
-                    || state.WallCount >= MaximumWallCoatingsPerFlush || pendingWalls.Count >= MaximumWallCoatingsPerFlush)
+                    || state.WallCount >= MaximumWallCoatingsPerFlush
+                    || pendingWalls.Count - psychicPendingWalls >= MaximumWallCoatingsPerFlush)
                 { CountCoatingCapSkip(); return; }
                 Color coating = Color.White * (opacity * Visibility(Color.White * visibility));
                 if (coating == Color.Transparent) continue;
@@ -370,6 +410,47 @@ namespace SariaMod.TileGlow
             }
         }
 
+        // The wall pass holds one native batch state from Begin to End, so a
+        // whole screen of psychic walls checks it once instead of once per wall.
+        // A pass with no usable state coats nothing, like the frost and heat guard.
+        private static void QueuePsychicWall(TileBatch self, Texture2D texture, Vector4 destination, Rectangle? source,
+            VertexColors colors, float rotation, Vector2 origin, SpriteEffects effects, float depth)
+        {
+            if (!psychicWallPassChecked)
+            {
+                psychicWallPassChecked = true;
+                psychicWallPassNative = getTileBatchSpriteBatch(self);
+                psychicWallPassState = batches.GetValue(context.Batch, static _ => new BatchState());
+                psychicWallPassValid = getTransform(psychicWallPassNative) == getTransform(context.Batch)
+                    && getBlendState(psychicWallPassNative) == BlendState.AlphaBlend
+                    && getDepthState(psychicWallPassNative) == DepthStencilState.None && getEffect(psychicWallPassNative) == null
+                    && getSortMode(psychicWallPassNative) == SpriteSortMode.Deferred
+                    && getSortMode(context.Batch) == SpriteSortMode.Deferred && getBlendState(context.Batch) == BlendState.AlphaBlend
+                    && getDepthState(context.Batch) == DepthStencilState.None && getEffect(context.Batch) == null
+                    && IceObjectFrostMath.Native2D(getTransform(psychicWallPassNative));
+            }
+            if (!psychicWallPassValid || !(depth >= 0f && depth <= 1f) || psychicWallPassState.NegativeOriginal)
+            { unsupportedSprites++; return; }
+            Rectangle frame = source ?? new Rectangle(0, 0, texture.Width, texture.Height);
+            if (frame.Width == 0 || frame.Height == 0 || destination.Z == 0 || destination.W == 0) return;
+            if (psychicPendingWalls >= MaximumPsychicWallCoatings) { CountCoatingCapSkip(); return; }
+            float visibility = Math.Max(Math.Max(Visibility(colors.TopLeftColor), Visibility(colors.TopRightColor)),
+                Math.Max(Visibility(colors.BottomLeftColor), Visibility(colors.BottomRightColor)));
+            Color coating = Color.White * (context.PsychicOpacity * visibility);
+            if (coating == Color.Transparent) return;
+            if (pendingWalls.Count == 0)
+            {
+                wallOwner = context.Batch;
+                wallTransform = getTransform(psychicWallPassNative);
+                wallSampler = getSamplerState(psychicWallPassNative);
+                wallRasterizer = getRasterizerState(psychicWallPassNative);
+            }
+            pendingWalls.Add(new WallCommand { Texture = texture, Destination = destination, Source = frame,
+                Color = coating, Rotation = rotation, Origin = origin, Effects = effects, Depth = depth, Psychic = true });
+            psychicPendingWalls++;
+            queuedWallCoats++;
+        }
+
         private static void WallEnd(Action<TileBatch> orig, TileBatch self)
         {
             if (self != Main.tileBatch) { orig(self); return; }
@@ -388,18 +469,23 @@ namespace SariaMod.TileGlow
         {
             pendingWalls.Clear(); wallOwner = null;
             wallSampler = null; wallRasterizer = null;
+            psychicPendingWalls = 0; psychicWallPassChecked = false;
+            psychicWallPassNative = null; psychicWallPassState = null;
         }
 
         private static void DrawPendingWalls()
         {
             using var measurement = pendingWalls.Count > 0
-                ? PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteFlush) : default;
+                ? PerformanceProfiler.Measure(psychicPendingWalls == pendingWalls.Count
+                    ? PerformanceCategory.PsychicSpriteCoating : PerformanceCategory.ThermalSpriteFlush) : default;
             try
             {
                 if (pendingWalls.Count == 0 || shader == null || wallOwner == null
                     || batches.TryGetValue(wallOwner, out BatchState ownerState) && ownerState.NegativeOriginal) return;
                 // Native wall pieces have finished on the current target. Main's
                 // queued outlines have NOT drawn yet. Coat once in between them.
+                int quads = psychicPendingWalls > 0 ? DrawPsychicWallQuads() : 0;
+                if (quads == pendingWalls.Count) return;
                 wallBatch ??= new SpriteBatch(wallOwner.GraphicsDevice);
                 wallBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, wallSampler,
                     DepthStencilState.None, wallRasterizer, shader, wallTransform);
@@ -408,11 +494,14 @@ namespace SariaMod.TileGlow
                     ConfigureShader(wallBatch);
                     foreach (WallCommand command in pendingWalls)
                     {
+                        if (quads > 0 && IsPsychicWallQuad(command)) continue;
                         Vector4 d = command.Destination;
                         wallBatch.Draw(command.Texture, new Vector2(d.X, d.Y), command.Source, command.Color,
                             command.Rotation, command.Origin, new Vector2(d.Z / command.Source.Width, d.W / command.Source.Height),
-                            command.Effects, command.Heat ? EncodeHeatDepth(command.Depth) : IceObjectFrostMath.EncodeDepth(command.Depth));
+                            command.Effects, command.Psychic ? EncodePsychicDepth(command.Depth)
+                                : command.Heat ? EncodeHeatDepth(command.Depth) : IceObjectFrostMath.EncodeDepth(command.Depth));
                         wallSprites++; coatedSprites++;
+                        if (command.Psychic) { psychicSprites++; CountPsychicCoat(true); continue; }
                         if (command.Heat) heatSprites++;
                         CountThermalCoat(command.Heat, true);
                     }
@@ -424,6 +513,43 @@ namespace SariaMod.TileGlow
                 }
             }
             finally { ClearPendingWalls(); }
+        }
+
+        private static bool IsPsychicWallQuad(in WallCommand command) => command.Psychic && command.Rotation == 0f
+            && command.Origin == Vector2.Zero && command.Effects == SpriteEffects.None;
+
+        // A screen of plain wall quads costs a third as much written straight into
+        // a tile batch (the path the terrain material uses) as through SpriteBatch.
+        // Rotated or flipped walls stay on the SpriteBatch path. Returns the count drawn.
+        private static int DrawPsychicWallQuads()
+        {
+            if (!TileMaterialBatch.CanDrawTagged) return 0;
+            psychicWallQuads ??= new TileBatch(wallOwner.GraphicsDevice);
+            Viewport view = wallOwner.GraphicsDevice.Viewport;
+            shader.Parameters["MatrixTransform"].SetValue(IceObjectFrostMath.Projection(wallTransform, view.Width, view.Height));
+            psychicWallQuads.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, wallSampler,
+                DepthStencilState.None, wallRasterizer, null, wallTransform);
+            // TileBatch draws with whatever pass is applied once Begin has set the states.
+            shader.CurrentTechnique.Passes[0].Apply();
+            int drawn = 0;
+            try
+            {
+                foreach (WallCommand command in pendingWalls)
+                {
+                    if (!IsPsychicWallQuad(command)) continue;
+                    TileMaterialBatch.DrawTagged(psychicWallQuads, command.Texture, command.Destination, command.Source,
+                        command.Color, EncodePsychicDepth(command.Depth));
+                    drawn++;
+                    wallSprites++; coatedSprites++; psychicSprites++;
+                    CountPsychicCoat(true);
+                }
+            }
+            finally
+            {
+                psychicWallQuads.End();
+                if (PerformanceProfiler.Enabled) PerformanceProfiler.IncrementCounter(PerformanceCounter.ThermalCoatingFlushes);
+            }
+            return drawn;
         }
 
         private static Color Light(Func<int, int, Color> orig, int x, int y)
@@ -454,9 +580,10 @@ namespace SariaMod.TileGlow
                     batches.GetValue(self, static _ => new BatchState()).NegativeOriginal = true;
                 return;
             }
-            if (context.Batch != self || (context.Opacity <= 1f / 255f && context.HeatOpacity <= 1f / 255f)
+            if (context.Batch != self || (context.Opacity <= 1f / 255f && context.HeatOpacity <= 1f / 255f && context.PsychicOpacity <= 1f / 255f)
                 || color == Color.Transparent || sw == 0 || sh == 0) return;
-            using var measurement = PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating);
+            using var measurement = PerformanceProfiler.Measure(context.Opacity <= 1f / 255f && context.HeatOpacity <= 1f / 255f
+                ? PerformanceCategory.PsychicSpriteCoating : PerformanceCategory.ThermalSpriteCoating);
             BatchState state = batches.GetValue(self, static _ => new BatchState());
             if (state.NegativeOriginal || !(depth >= 0 && depth <= 1)
                 || getSortMode(self) != SpriteSortMode.Deferred || getBlendState(self) != BlendState.AlphaBlend
@@ -467,23 +594,25 @@ namespace SariaMod.TileGlow
                 return;
             }
             float visibility = Math.Max(Math.Max(color.A, color.R), Math.Max(color.G, color.B)) / 255f;
-            for (int material = 0; material < 2; material++)
+            for (int material = 0; material < 3; material++)
             {
-                float opacity = material == 0 ? context.Opacity : context.HeatOpacity;
+                float opacity = material == 0 ? context.Opacity : material == 1 ? context.HeatOpacity : context.PsychicOpacity;
                 if (opacity <= 1f / 255f) continue;
                 if (state.Count + state.NativeWallCount >= MaximumCoatingsPerFlush
                     && !TryContinueForegroundCoating(self, state))
                 { CountCoatingCapSkip(); return; }
-                if (context.IsWall && state.WallCount >= MaximumWallCoatingsPerFlush)
+                if (context.IsWall && material != 2 && state.WallCount >= MaximumWallCoatingsPerFlush)
                 { CountCoatingCapSkip(); return; }
                 Color coating = Color.White * (opacity * visibility);
                 if (coating == Color.Transparent) continue;
-                float taggedDepth = material == 0 ? IceObjectFrostMath.EncodeDepth(depth) : EncodeHeatDepth(depth);
+                float taggedDepth = material == 0 ? IceObjectFrostMath.EncodeDepth(depth)
+                    : material == 1 ? EncodeHeatDepth(depth) : EncodePsychicDepth(depth);
                 orig(self, texture, sx, sy, sw, sh, dx, dy, dw, dh, coating, ox, oy, sin, cos, taggedDepth, effects);
                 state.Count++;
                 if (context.IsWall) { state.WallCount++; wallSprites++; }
-                if (material == 1) heatSprites++;
                 coatedSprites++;
+                if (material == 2) { psychicSprites++; CountPsychicCoat(context.IsWall); continue; }
+                if (material == 1) heatSprites++;
                 CountThermalCoat(material == 1, context.IsWall);
             }
         }
@@ -505,6 +634,8 @@ namespace SariaMod.TileGlow
             flushBatch(self);
             if (state.Count + state.NativeWallCount >= MaximumCoatingsPerFlush) return false;
             bool hasHeat = context.HeatOpacity > 1f / 255f;
+            // A psychic only continuation is not a thermal rollover.
+            if (!hasHeat && context.Opacity <= 1f / 255f) return true;
             if (hasHeat) foregroundHeatRollovers++;
             else foregroundFrostRollovers++;
             if (PerformanceProfiler.Enabled)
@@ -527,9 +658,17 @@ namespace SariaMod.TileGlow
             if (wall) PerformanceProfiler.IncrementCounter(PerformanceCounter.ThermalWallCoats);
         }
 
-        // The existing frost tag occupies [-1,0) and -2. Heat owns [-4,-3].
-        // Only depth-disabled, affine 2D batches are eligible for either tag.
+        private static void CountPsychicCoat(bool wall)
+        {
+            if (PerformanceProfiler.Enabled)
+                PerformanceProfiler.IncrementCounter(wall ? PerformanceCounter.PsychicWallCoats : PerformanceCounter.PsychicObjectCoats);
+        }
+
+        // The existing frost tag occupies [-1,0) and -2. Heat owns [-4,-3] and
+        // psychic [-6,-5]. Only depth-disabled, affine 2D batches are eligible
+        // for any tag.
         internal static float EncodeHeatDepth(float depth) => -3f - depth;
+        internal static float EncodePsychicDepth(float depth) => -5f - depth;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void ConfigureShader(SpriteBatch self)
@@ -590,8 +729,8 @@ namespace SariaMod.TileGlow
             if (Main.dedServ || tick < nextDiagnosticTick) return;
             nextDiagnosticTick = tick + 300;
             if (coatedSprites + unsupportedSprites + capHits + wallMatches > 0 || TileGlowManager.WallVisibleCount > 0)
-                SariaDebug.LogSilent("IceObjectFrost", $"sprites={coatedSprites}, heat={heatSprites}, walls={wallSprites}, flushes={supportedFlushes}, skipped={unsupportedSprites}, negativeBatches={negativeFlushes}, capHits={capHits}, heatRollovers={foregroundHeatRollovers}, frostRollovers={foregroundFrostRollovers}, wallPasses={wallPasses}, wallCells={wallCells}, wallMatches={wallMatches}, nativeWallCommands={nativeWallCommands}, matchedCommands={matchedWallCommands}, queuedCoats={queuedWallCoats}, wallEnds={wallEndCalls}, endPending={wallEndPending}, afterEndPending={wallAfterEndPending}, ownerRecoveries={ownerWallRecoveries}, ownerDrops={ownerWallDrops}.");
-            coatedSprites = heatSprites = wallSprites = supportedFlushes = unsupportedSprites = negativeFlushes = capHits = 0;
+                SariaDebug.LogSilent("IceObjectFrost", $"sprites={coatedSprites}, heat={heatSprites}, psychic={psychicSprites}, walls={wallSprites}, flushes={supportedFlushes}, skipped={unsupportedSprites}, negativeBatches={negativeFlushes}, capHits={capHits}, heatRollovers={foregroundHeatRollovers}, frostRollovers={foregroundFrostRollovers}, wallPasses={wallPasses}, wallCells={wallCells}, wallMatches={wallMatches}, nativeWallCommands={nativeWallCommands}, matchedCommands={matchedWallCommands}, queuedCoats={queuedWallCoats}, wallEnds={wallEndCalls}, endPending={wallEndPending}, afterEndPending={wallAfterEndPending}, ownerRecoveries={ownerWallRecoveries}, ownerDrops={ownerWallDrops}.");
+            coatedSprites = heatSprites = psychicSprites = wallSprites = supportedFlushes = unsupportedSprites = negativeFlushes = capHits = 0;
             foregroundHeatRollovers = foregroundFrostRollovers = 0;
             wallPasses = wallCells = wallMatches = nativeWallCommands = 0;
             matchedWallCommands = queuedWallCoats = wallEndCalls = wallEndPending = wallAfterEndPending = ownerWallRecoveries = ownerWallDrops = 0;
@@ -603,7 +742,7 @@ namespace SariaMod.TileGlow
 
         private static void ResetDiagnostics()
         {
-            coatedSprites = heatSprites = wallSprites = supportedFlushes = unsupportedSprites = negativeFlushes = capHits = nextDiagnosticTick = 0;
+            coatedSprites = heatSprites = psychicSprites = wallSprites = supportedFlushes = unsupportedSprites = negativeFlushes = capHits = nextDiagnosticTick = 0;
             foregroundHeatRollovers = foregroundFrostRollovers = 0;
             wallPasses = wallCells = wallMatches = nativeWallCommands = 0;
             matchedWallCommands = queuedWallCoats = wallEndCalls = wallEndPending = wallAfterEndPending = ownerWallRecoveries = ownerWallDrops = 0;
@@ -628,6 +767,9 @@ namespace SariaMod.TileGlow
             SpriteBatch owned = wallBatch;
             wallBatch = null;
             if (owned != null) Main.QueueMainThreadAction(owned.Dispose);
+            TileBatch ownedQuads = psychicWallQuads;
+            psychicWallQuads = null;
+            if (ownedQuads != null) Main.QueueMainThreadAction(ownedQuads.Dispose);
             ResetDiagnostics();
         }
     }

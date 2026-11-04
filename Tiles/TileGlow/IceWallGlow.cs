@@ -35,7 +35,7 @@ namespace SariaMod.TileGlow
         internal static int WallVisibleCount => visibleWallGlows.Count;
         internal static bool HasRetainedWallVisuals => visibleWallGlows.Count != 0;
 
-        private static bool EligibleWall(int x, int y, out ushort wallType)
+        internal static bool EligibleWall(int x, int y, out ushort wallType)
         {
             wallType = 0;
             if (!InWorld(x, y)) return false;

@@ -61,6 +61,7 @@ internal static partial class PsychicFieldRuntimeTests
             for (int i = 0; i < 24; i++) { Step(); update(); }
             Check(Math.Abs(strength(250, 200) - 1) < .001f, "turning the psychic tiles back on restores the tint");
             Call(typeof(PsychicFieldProjectile), field, "InstallTest", Activator.CreateInstance(settingsType));
+            PsychicSpriteRules(update, field, Settings);
             Check(TileGlowManager.GetGlowingTileCount() == frostBefore && (heat?.Count ?? 0) == heatBefore,
                 "pink sampling never creates or changes thermal tiles");
             Tile probe = GameMain.tile[250, 200]; probe.IsActuated = true;
@@ -123,6 +124,91 @@ internal static partial class PsychicFieldRuntimeTests
         {
             clear(); Reset(); GameMain.tile = tilemap; GameMain.GameViewMatrix = view;
             GameMain.maxTilesX = width; GameMain.maxTilesY = height; GameMain.dedServ = dedicated;
+        }
+    }
+
+    // With DEBUG on the psychic tiles coat what fire and ice coat: everything
+    // that is not terrain surface, the native special draws, and the walls.
+    private static void PsychicSpriteRules(Action update, PsychicFieldProjectile field, Func<byte, object> settings)
+    {
+        Type type = typeof(PsychicFieldTileVisuals), renderer = typeof(IceObjectSpriteRenderer);
+        Type mode = type.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
+        void Debug(bool on) { if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != on) mode.GetMethod("Toggle", All).Invoke(null, null); }
+        float Object(int x, int y) => (float)Call(type, null, "ObjectOpacityAt", x, y);
+        float Wall(int x, int y) => (float)Call(type, null, "WallOpacityAt", x, y);
+        void PrepareWalls() => Call(type, null, "PrepareWallCoverage");
+        var contextField = renderer.GetField("context", All);
+        Type contextType = contextField.FieldType;
+        float At(int x, int y) { Call(renderer, null, "ForgetReusedTile"); return Get<float>(Call(renderer, null, "At", null, x, y), "PsychicOpacity"); }
+        void PlaceTile(int x, int y, ushort tileType) { Tile tile = GameMain.tile[x, y]; tile.ClearEverything(); tile.HasTile = true; tile.TileType = tileType; }
+        void WallCell(int x, int y) { Tile tile = GameMain.tile[x, y]; tile.WallType = WallID.Stone; }
+        bool platformSolid = GameMain.tileSolid[TileID.Platforms], platformTop = GameMain.tileSolidTop[TileID.Platforms],
+            platformFrame = GameMain.tileFrameImportant[TileID.Platforms];
+        try
+        {
+            Debug(true);
+            GameMain.tileSolid[TileID.Platforms] = GameMain.tileSolidTop[TileID.Platforms] = GameMain.tileFrameImportant[TileID.Platforms] = true;
+            PlaceTile(250, 195, TileID.Torches); PlaceTile(251, 195, TileID.Platforms); PlaceTile(252, 195, TileID.Trees);
+            for (int i = 0; i < 24; i++) { Step(); update(); }
+            const float objectStrength = .76f, wallStrength = .58f;
+            Check(Math.Abs(Object(250, 195) - objectStrength) < .001f, "a psychic barrier coats an object tile at heat's object strength");
+            Check(Math.Abs(Object(251, 195) - objectStrength) < .001f, "a psychic barrier coats platforms");
+            Check(Math.Abs(Object(252, 195) - objectStrength) < .001f, "a psychic barrier coats tree tiles");
+            Check(Object(250, 200) == 0f, "terrain surface keeps its own material and gets no second coat");
+            Check(Object(250, 190) == 0f, "air gets no coat");
+            PlaceTile(330, 195, TileID.Torches);
+            for (int i = 0; i < 12; i++) { Step(); update(); }
+            Check(Object(330, 195) == 0f, "an object outside the barrier gets no coat");
+            Check(Math.Abs(At(250, 195) - objectStrength) < .001f && At(250, 200) == 0f,
+                "the native tile draw carries the psychic coat for objects only");
+            object query = Activator.CreateInstance(contextType);
+            contextType.GetField("QueryCoordinates", All).SetValue(query, true);
+            object savedContext = contextField.GetValue(null);
+            contextField.SetValue(null, query);
+            Call(renderer, null, "Query", 252, 195);
+            Check(Math.Abs(Get<float>(contextField.GetValue(null), "PsychicOpacity") - objectStrength) < .001f,
+                "native special draws such as trees, grass and vines carry the psychic coat");
+            Call(renderer, null, "Query", 250, 190);
+            Check(Get<float>(contextField.GetValue(null), "PsychicOpacity") == 0f, "the next special draw outside the coat clears it");
+            contextField.SetValue(null, savedContext);
+            WallCell(255, 190); WallCell(250, 205); WallCell(310, 190);
+            PrepareWalls();
+            Check(Math.Abs(Wall(255, 190) - wallStrength) < .001f, "a wall behind nothing is coated at heat's wall strength");
+            Check(Wall(250, 205) == 0f, "a wall hidden behind solid terrain is not coated");
+            Check(Wall(310, 190) == 0f, "a wall outside the barrier is not coated");
+            Check(Wall(256, 190) == 0f, "a cell without a wall is not coated");
+            Check(Math.Abs(Get<float>(Call(renderer, null, "WallAt", null, 255, 190), "PsychicOpacity") - wallStrength) < .001f,
+                "the native wall draw carries the psychic coat");
+            Call(typeof(PsychicFieldProjectile), field, "InstallTest", settings(1));
+            for (int i = 0; i < 12; i++) { Step(); update(); }
+            PrepareWalls();
+            Check(Object(250, 195) == 0f && Wall(255, 190) == 0f, "with the psychic box off a barrier coats no objects or walls");
+            Call(typeof(PsychicFieldProjectile), field, "InstallTest", settings(4));
+            for (int i = 0; i < 24; i++) { Step(); update(); }
+            PrepareWalls();
+            Check(Math.Abs(Object(250, 195) - objectStrength) < .001f && Math.Abs(Wall(255, 190) - wallStrength) < .001f,
+                "turning the psychic box back on restores both coats");
+            Debug(false);
+            Check(At(250, 195) == 0f, "with DEBUG off the native tile draw has no psychic coat");
+            contextField.SetValue(null, query);
+            Call(renderer, null, "Query", 252, 195);
+            Check(Get<float>(contextField.GetValue(null), "PsychicOpacity") == 0f, "with DEBUG off special draws have no psychic coat");
+            contextField.SetValue(null, savedContext);
+            PrepareWalls();
+            Check(Get<float>(Call(renderer, null, "WallAt", null, 255, 190), "PsychicOpacity") == 0f, "with DEBUG off walls have no psychic coat");
+            Debug(true);
+        }
+        finally
+        {
+            Debug(saved);
+            GameMain.tileSolid[TileID.Platforms] = platformSolid; GameMain.tileSolidTop[TileID.Platforms] = platformTop;
+            GameMain.tileFrameImportant[TileID.Platforms] = platformFrame;
+            foreach (var (x, y) in new[] { (250, 195), (251, 195), (252, 195), (330, 195), (255, 190), (310, 190) }) GameMain.tile[x, y].ClearEverything();
+            Tile restored = GameMain.tile[250, 205]; restored.WallType = 0;
+            Call(typeof(PsychicFieldProjectile), field, "InstallTest",
+                Activator.CreateInstance(Authority.Assembly.GetType("SariaMod.Netcode.PsychicFieldTestSettings", true)));
+            Call(type, null, "PrepareWallCoverage");
         }
     }
 

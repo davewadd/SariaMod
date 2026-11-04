@@ -42,6 +42,9 @@ namespace SariaMod.Diagnostics
     //    coverage grids as the dictionary path;
     //  - the visible frost tiles are indexed by a dense grid for the per tile
     //    lookups inside Terraria's tile redraw (TileGlowManager.cs).
+    // Psychic tile rules, 2026-11-04: the psychic tiles also coat what fire and
+    // ice reach, platforms, objects, trees, grass, vines and walls
+    // (Tiles/TileGlow/PsychicFieldTileVisuals.Sprites.cs). Off, it is terrain only.
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

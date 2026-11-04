@@ -47,6 +47,16 @@ namespace SariaMod.Items.Strange
             return false;
         }
 
+        // Only the filled gaps, for a caller that already knows the point is
+        // outside every barrier's circle.
+        internal static bool ContainsFilledGap(Vector2 point)
+        {
+            EnsureFieldClusterCache();
+            for (int cluster = 1; cluster <= clusterCount; cluster++)
+                if (gaps[cluster]?.Contains(point) == true) return true;
+            return false;
+        }
+
         internal static void AppendGapTileBounds(List<Rectangle> bounds)
         {
             EnsureFieldClusterCache();

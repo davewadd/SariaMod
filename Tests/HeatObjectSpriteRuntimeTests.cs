@@ -71,6 +71,62 @@ internal static class HeatObjectSpriteRuntimeTests
         commands.Clear(); nativeWalls = 0; Defaults(batch);
     }
 
+    // The psychic material on the shared coating path: its own depth tag, its
+    // own wall allowance, and no change to what frost and heat receive.
+    private static void PsychicCoatRules(SpriteBatch batch, Action submit, Action nativeWall, object[] args, IList pending)
+    {
+        void Psychic(float frost, float heat, float psychic, bool wall = false)
+        {
+            Context(batch, frost, heat, wall);
+            FieldInfo field = Renderer.GetField("context", Hidden);
+            object value = field.GetValue(null);
+            Set(value, "PsychicOpacity", psychic);
+            field.SetValue(null, value);
+        }
+        var encode = Renderer.GetMethod("EncodePsychicDepth", Hidden).CreateDelegate<Func<float, float>>();
+        foreach (float depth in new[] { 0f, float.Epsilon, .0001f, .4f, .6f, 1f })
+            Check(encode(depth) <= -5f && encode(depth) >= -6f && Math.Abs((-encode(depth) - 5f) - depth) < .000001f,
+                "psychic depth decodes inside native range, clear of the frost and heat tags: " + depth);
+        args[11] = new Color(100, 80, 60, 201);
+        Reset(batch); Psychic(0f, 0f, .76f); submit();
+        Check(commands.Count == 2 && commands[0].Color == (Color)args[11] && commands[1].Geometry[12] == encode(.4f)
+            && commands[1].Color == Color.White * (.76f * (201f / 255f)),
+            "psychic adds one coating with its own tag and the native command's visibility");
+        bool shape = ReferenceEquals(commands[0].Texture, commands[1].Texture);
+        for (int i = 0; i < commands[0].Geometry.Length; i++)
+            if (i != 12) shape &= commands[0].Geometry[i] == commands[1].Geometry[i];
+        Check(shape, "the psychic coat keeps the native source, destination, rotation, origin and flips");
+        Reset(batch); Psychic(.6f, .7f, .76f); submit();
+        Check(commands.Count == 4 && commands[1].Geometry[12] == -.4f && commands[2].Geometry[12] == -3.4f && commands[3].Geometry[12] == encode(.4f),
+            "fire, ice and psychic on one sprite each get their own coat");
+        Reset(batch); Psychic(0f, 0f, 0f); submit();
+        Check(commands.Count == 1, "no psychic strength adds nothing");
+        args[11] = Color.White;
+        Reset(batch); Psychic(0f, 0f, .58f, true); nativeWall();
+        Check(nativeWalls == 1 && pending.Count == 1 && (bool)Get(pending[0], "Psychic") && !(bool)Get(pending[0], "Heat")
+            && (Vector4)Get(pending[0], "Destination") == new Vector4(21.25f, 37.75f, 32f, 48f)
+            && (Rectangle)Get(pending[0], "Source") == new Rectangle(16, 24, 16, 24)
+            && (float)Get(pending[0], "Depth") == .4f,
+            "a native wall queues one psychic coat with the wall's exact geometry");
+        Reset(batch); Psychic(0f, 0f, .58f, true);
+        for (int i = 0; i < 2000; i++) nativeWall();
+        Check(pending.Count == 2000 && (int)Get(State(batch), "WallCount") == 0 && (int)Get(State(batch), "NativeWallCount") == 0,
+            "psychic walls pass the 1024 frost and heat wall limit and use none of their allowance");
+        Psychic(.6f, 0f, 0f, true); nativeWall();
+        Check(pending.Count == 2001 && (int)Get(State(batch), "WallCount") == 1,
+            "frost still queues after 2000 psychic walls");
+        int cap = (int)Renderer.GetField("MaximumPsychicWallCoatings", Hidden).GetRawConstantValue();
+        Reset(batch); Psychic(0f, 0f, .58f, true);
+        Renderer.GetField("psychicPendingWalls", Hidden).SetValue(null, cap); nativeWall();
+        Check(pending.Count == 0, "psychic walls keep their own upper bound");
+        Reset(batch);
+        Set(batch, "blendState", BlendState.Additive); Psychic(0f, 0f, .58f, true); nativeWall();
+        Check(pending.Count == 0, "an unsupported wall pass coats nothing");
+        Reset(batch); Psychic(0f, 0f, .58f, true); nativeWall();
+        Check(pending.Count == 1, "the next wall pass checks the batch state again");
+        Reset(batch);
+    }
+
     public static void Run()
     {
         passed = 0;
@@ -155,6 +211,7 @@ internal static class HeatObjectSpriteRuntimeTests
             Reset(batch); Context(batch, .6f, .7f, true); Set(State(batch), "Count", 4095); NativeWall();
             Check(nativeWalls == 1 && pending.Count == 1 && (int)Get(State(batch), "NativeWallCount") == 1,
                 "native wall materials reserve from the same foreground coating allowance");
+            PsychicCoatRules(batch, Submit, NativeWall, args, pending);
             Console.WriteLine($"Completed {passed} heat sprite/wall submission and shared-budget checks (GPU drawing not exercised).");
         }
         finally

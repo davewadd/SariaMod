@@ -207,6 +207,7 @@ namespace SariaMod.Performance
         IceTileDraw,
         PsychicTileUpdateTotal,
         PsychicTileDrawTotal,
+        PsychicSpriteCoating,
         Count
     }
 
@@ -300,6 +301,8 @@ namespace SariaMod.Performance
         ThermalTileLookups,
         TerrainTiles9Slice,
         TerrainTiles4Slice,
+        PsychicObjectCoats,
+        PsychicWallCoats,
         SariaFollowing,
         SariaFollowTrailDots,
         SariaFollowPathNodes,

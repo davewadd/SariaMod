@@ -83,6 +83,10 @@ internal static partial class PsychicFieldRuntimeTests
             {
                 TileUndergroundVisualRules(device, target, content); return;
             }
+            if (Environment.GetEnvironmentVariable("SARIA_COAT_GPU_ONLY") == "1")
+            {
+                PsychicCoatGpuRules(device, target, content); return;
+            }
             if (Environment.GetEnvironmentVariable("SARIA_TILE_GPU_ONLY") == "1")
             {
                 TileMaterialGpuRules(device, target, content); return;

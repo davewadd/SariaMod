@@ -11,7 +11,7 @@ namespace SariaMod.TileGlow
 {
     public sealed class TileMaterialBatch : ModSystem
     {
-        private delegate void QueueQuad(TileBatch batch, Texture2D texture, Vector4 destination, Rectangle source, VertexColors colors);
+        private delegate void QueueQuad(TileBatch batch, Texture2D texture, Vector4 destination, Rectangle source, VertexColors colors, float z);
         private static QueueQuad queue;
         private static bool initialized;
 
@@ -26,6 +26,7 @@ namespace SariaMod.TileGlow
                 var destination = Expression.Parameter(typeof(Vector4));
                 var source = Expression.Parameter(typeof(Rectangle));
                 var colors = Expression.Parameter(typeof(VertexColors));
+                var z = Expression.Parameter(typeof(float));
                 var groups = Expression.Field(batch, "_batchDrawGroups");
                 var current = Expression.Property(groups, "Item", Expression.Field(batch, "_lastBatchDrawGroupIndex"));
                 if (current.Type.IsValueType) return;
@@ -38,8 +39,8 @@ namespace SariaMod.TileGlow
                     Expression.Call(batch, update, texture),
                     Expression.Assign(group, current),
                     Expression.Call(fill, Expression.Field(group, "VertexArray"), Expression.Multiply(count, Expression.Constant(4)),
-                        texture, destination, source, colors),
-                    Expression.PostIncrementAssign(count), Expression.Empty()), batch, texture, destination, source, colors).Compile();
+                        texture, destination, source, colors, z),
+                    Expression.PostIncrementAssign(count), Expression.Empty()), batch, texture, destination, source, colors, z).Compile();
             }
             catch (ArgumentException) { queue = null; }
             catch (MemberAccessException) { queue = null; }
@@ -49,11 +50,18 @@ namespace SariaMod.TileGlow
         {
             Initialize();
             if (queue == null) { batch.Draw(texture, destination, source, colors); return; }
-            queue(batch, texture, destination, source, colors);
+            queue(batch, texture, destination, source, colors, 0f);
         }
 
+        internal static bool CanDrawTagged { get { Initialize(); return queue != null; } }
+
+        // One color quad with a shader tag in its depth. Check CanDrawTagged first:
+        // the native fallback has no way to carry the tag.
+        internal static void DrawTagged(TileBatch batch, Texture2D texture, Vector4 destination, Rectangle source, Color color, float tag)
+            => queue(batch, texture, destination, source, new VertexColors(color), tag);
+
         private static void FillQuad(VertexPositionColorTexture[] vertices, int index, Texture2D texture,
-            Vector4 destination, Rectangle source, VertexColors colors)
+            Vector4 destination, Rectangle source, VertexColors colors, float z)
         {
             // Same corner order and float divisions as native TileBatch.QueueSprite.
             // Native UpdateCurrentBatchDraw still owns texture groups and capacity.
@@ -61,10 +69,10 @@ namespace SariaMod.TileGlow
             float right = ((float)source.X + source.Width) / texture.Width;
             float bottom = ((float)source.Y + source.Height) / texture.Height;
             float x = destination.X, y = destination.Y, farX = x + destination.Z, farY = y + destination.W;
-            vertices[index] = new VertexPositionColorTexture(new Vector3(x, y, 0), colors.TopLeftColor, new Vector2(left, top));
-            vertices[index + 1] = new VertexPositionColorTexture(new Vector3(farX, y, 0), colors.TopRightColor, new Vector2(right, top));
-            vertices[index + 2] = new VertexPositionColorTexture(new Vector3(x, farY, 0), colors.BottomLeftColor, new Vector2(left, bottom));
-            vertices[index + 3] = new VertexPositionColorTexture(new Vector3(farX, farY, 0), colors.BottomRightColor, new Vector2(right, bottom));
+            vertices[index] = new VertexPositionColorTexture(new Vector3(x, y, z), colors.TopLeftColor, new Vector2(left, top));
+            vertices[index + 1] = new VertexPositionColorTexture(new Vector3(farX, y, z), colors.TopRightColor, new Vector2(right, top));
+            vertices[index + 2] = new VertexPositionColorTexture(new Vector3(x, farY, z), colors.BottomLeftColor, new Vector2(left, bottom));
+            vertices[index + 3] = new VertexPositionColorTexture(new Vector3(farX, farY, z), colors.BottomRightColor, new Vector2(right, bottom));
         }
 
         public override void Unload() { queue = null; initialized = false; }

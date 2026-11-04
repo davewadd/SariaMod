@@ -21,9 +21,12 @@ SpriteOutput FrostVertex(SpriteInput input)
 {
     SpriteOutput output;
     // Original depths are 0..1, frost retains its existing -depth/-2 tags,
-    // and heat occupies -3-depth. Restore depth before native projection.
-    output.Frost = input.Position.z <= -3.0 ? 2.0 : (input.Position.z < 0.0 ? 1.0 : 0.0);
-    if (output.Frost > 1.5)
+    // heat occupies -3-depth and psychic -5-depth. Restore depth before native
+    // projection.
+    output.Frost = input.Position.z <= -4.5 ? 3.0 : (input.Position.z <= -3.0 ? 2.0 : (input.Position.z < 0.0 ? 1.0 : 0.0));
+    if (output.Frost > 2.5)
+        input.Position.z = -input.Position.z - 5.0;
+    else if (output.Frost > 1.5)
         input.Position.z = -input.Position.z - 3.0;
     else if (output.Frost > 0.0)
         input.Position.z = input.Position.z == -2.0 ? 0.0 : -input.Position.z;
@@ -67,6 +70,14 @@ float4 FrostPixel(SpriteOutput input) : COLOR0
         float3 hot = lerp(crimson, float3(0.99, 0.32 + 0.12 * heatRelief, 0.025), ember);
         float coverage = lerp(0.58 + grain * 0.14, 0.84, ember);
         float3 emission = max(source.rgb - source.a, 0.0) * float3(1.0, 0.32, 0.08);
+        [branch] if (input.Frost > 2.5)
+        {
+            // The psychic tile surface is the molten material through this same
+            // color map, scaled by 0.78 (PsychicFieldTileVisuals.Pink, DrawMaterial).
+            float3 pink = saturate(float3(hot.r, hot.g * 0.45 + hot.r * 0.22, hot.b + hot.r * 0.66));
+            float3 pinkEmission = saturate(float3(emission.r, emission.g * 0.45 + emission.r * 0.22, emission.b + emission.r * 0.66));
+            return float4(pink * source.a * coverage + pinkEmission, source.a * coverage) * 0.78 * input.Color;
+        }
         return float4(hot * source.a * coverage + emission, source.a * coverage) * input.Color;
     }
     float facet = (frac((p.x + p.y * 2.0) / 16.0) < 0.0625)

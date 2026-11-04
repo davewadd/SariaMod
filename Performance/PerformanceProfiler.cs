@@ -262,6 +262,7 @@ namespace SariaMod.Performance
             "Ice tile effect draw",
             "Psychic tile effect update",
             "Psychic tile effect draw",
+            "Psychic sprite and wall coating",
         };
 
         private static readonly string[] CounterNames =
@@ -354,6 +355,8 @@ namespace SariaMod.Performance
             "Thermal tile lookups/s",
             "Terrain tiles drawn in 9 pieces/s",
             "Terrain tiles drawn in 4 pieces/s",
+            "Psychic object coats/s",
+            "Psychic wall coats/s",
             "Sarias following",
             "Follow trail dots",
             "Follow path nodes",
@@ -1389,6 +1392,8 @@ namespace SariaMod.Performance
                 || counter == PerformanceCounter.ThermalTileLookups
                 || counter == PerformanceCounter.TerrainTiles9Slice
                 || counter == PerformanceCounter.TerrainTiles4Slice
+                || counter == PerformanceCounter.PsychicObjectCoats
+                || counter == PerformanceCounter.PsychicWallCoats
                 || counter == PerformanceCounter.SariaPathSearches
                 || counter == PerformanceCounter.SariaPathFailures
                 || counter == PerformanceCounter.SariaPathExpandedNodes
@@ -1789,7 +1794,8 @@ namespace SariaMod.Performance
                 PerformanceCategory.PsychicFieldEnemyDraw,
                 PerformanceCategory.FireTileDraw,
                 PerformanceCategory.IceTileDraw,
-                PerformanceCategory.PsychicTileDrawTotal);
+                PerformanceCategory.PsychicTileDrawTotal,
+                PerformanceCategory.PsychicSpriteCoating);
 
             for (int category = 0; category < domains.Length; category++)
             {

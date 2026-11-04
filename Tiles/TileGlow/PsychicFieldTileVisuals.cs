@@ -122,6 +122,7 @@ namespace SariaMod.TileGlow
         private static void Clear()
         {
             surfaceCacheValid = false;
+            wallMaskWidth = 0;
             foreach (var phase in samples) phase.Clear();
             foreach (var phase in drawing) phase.Clear();
             materialCells.Clear();
@@ -138,10 +139,7 @@ namespace SariaMod.TileGlow
             // A Testing Staff barrier with its psychic tiles turned off tints
             // nothing. Gaps are only filled while every barrier tints, since the
             // gap geometry is shared with the barriers' own field clusters.
-            bool allTint = true;
-            for (int i = fields.Count - 1; i >= 0; i--)
-                if (fields[i].ModProjectile is PsychicFieldProjectile untinted && !untinted.AppliesPsychicTiles)
-                { fields.RemoveAt(i); allTint = false; }
+            bool allTint = KeepTintingFields(fields);
             if (fields.Count == 0) { if (active) Clear(); return; }
             active = true;
             using var measurement = PsychicReserveDiagnostics.MeasureTileUpdate();
