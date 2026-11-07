@@ -68,22 +68,26 @@ namespace SariaMod.TileGlow
         internal static float SampleHeatVisual(int x, int y) => MathHelper.Lerp(
             HeatSample(heatVisualPrevious, x, y), HeatSample(heatVisualCurrent, x, y), HeatVisualBlend);
 
+        // The broad artwork tint, or the object's or wall's own heat coat where
+        // that is stronger (HeatObjectCoats.cs, DEBUG only).
         internal static bool TryGetObjectHeat(int x, int y, out float opacity)
         {
             opacity = 0f;
-            if ((heatArtworkCurrent.Count | heatArtworkPrevious.Count) == 0 || !CanDrawHeatAt(x, y)) return false;
+            if (!HasHeatCoats || !CanDrawHeatAt(x, y)) return false;
             Tile tile = Main.tile[x, y];
             if (!tile.HasTile || tile.IsActuated || IsHeatMaterialTile(tile)) return false;
-            opacity = SampleLayerHeatArtwork(x, y, false) * 0.76f;
+            float artwork = HasRetainedArtwork ? SampleLayerHeatArtwork(x, y, false) * 0.76f : 0f;
+            opacity = Math.Max(artwork, ObjectHeatCoat(x, y));
             return opacity > 1f / 255f;
         }
 
         internal static bool TryGetWallHeat(int x, int y, out float opacity)
         {
             opacity = 0f;
-            if ((heatArtworkCurrent.Count | heatArtworkPrevious.Count) == 0 || !CanDrawHeatAt(x, y) || Main.tile[x, y].WallType == 0) return false;
+            if (!HasHeatCoats || !CanDrawHeatAt(x, y) || Main.tile[x, y].WallType == 0) return false;
             // Background art remains subordinate to the hotter foreground.
-            opacity = SampleLayerHeatArtwork(x, y, true) * 0.58f;
+            float artwork = HasRetainedArtwork ? SampleLayerHeatArtwork(x, y, true) * 0.58f : 0f;
+            opacity = Math.Max(artwork, WallHeatCoat(x, y));
             return opacity > 1f / 255f;
         }
 

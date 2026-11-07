@@ -372,6 +372,7 @@ namespace SariaMod.TileGlow
             using (PerformanceProfiler.Measure(PerformanceCategory.TileHeatScreenUpdate))
                 UpdateLocalScreenHeatEffect();
             UpdateHeatVisualField();
+            PruneHeatCoats();
         }
 
         private static bool IsTileExposedToAir(int x, int y)
@@ -1251,6 +1252,7 @@ namespace SariaMod.TileGlow
             int tileRadius = (int)(radius / 16f) + 1;
 
             int currentTick = (int)Main.GameUpdateCount;
+            bool coats = CoatsObjectsAndWalls;
 
             for (int x = centerTileX - tileRadius; x <= centerTileX + tileRadius; x++)
             {
@@ -1260,7 +1262,8 @@ namespace SariaMod.TileGlow
                         continue;
 
                     Tile tile = Main.tile[x, y];
-                    if (!IsHeatSurfaceTile(tile))
+                    bool surface = IsHeatSurfaceTile(tile);
+                    if (!surface && !coats)
                         continue;
 
                     float tileWorldX = x * 16f + 8f;
@@ -1271,7 +1274,8 @@ namespace SariaMod.TileGlow
 
                     var key = (x, y);
 
-                    ApplyHeatDataUpdate(key, currentTick, duration, distance, radius, owner, damage);
+                    if (surface) ApplyHeatDataUpdate(key, currentTick, duration, distance, radius, owner, damage);
+                    if (coats) CoatObjectAndWall(x, y, tile, currentTick, duration, distance, radius);
                 }
             }
         }
@@ -3181,6 +3185,7 @@ namespace SariaMod.TileGlow
 
         public static void ClearAllHeat()
         {
+            ClearHeatCoats();
             ClearMoltenPalette();
             preparedMoltenCells.Clear(); moltenDrawPrepared = false;
             ClearHeatArtworkHistory();

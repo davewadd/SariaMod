@@ -199,7 +199,7 @@ namespace SariaMod.TileGlow
         // for the same tile in a row, so the second and third reuse the first.
         private static Context At(SpriteBatch batch, int x, int y)
         {
-            if (!TileGlowManager.HasRetainedTileVisuals && !TileHeatManager.HasRetainedArtwork
+            if (!TileGlowManager.HasRetainedTileVisuals && !TileHeatManager.HasHeatCoats
                 && !PsychicFieldTileVisuals.HasRetainedVisuals)
                 return new Context { Batch = batch };
             return ReusedAt(batch, x, y);
@@ -222,7 +222,7 @@ namespace SariaMod.TileGlow
             PerformanceProfiler.IncrementCounter(PerformanceCounter.ThermalTileLookups);
             float opacity = 0f, heatOpacity = 0f;
             if (TileGlowManager.HasRetainedTileVisuals) TileGlowManager.TryGetObjectFrost(x, y, out opacity);
-            if (TileHeatManager.HasRetainedArtwork) TileHeatManager.TryGetObjectHeat(x, y, out heatOpacity);
+            if (TileHeatManager.HasHeatCoats) TileHeatManager.TryGetObjectHeat(x, y, out heatOpacity);
             if (opacity > 0f || heatOpacity > 0f)
             {
                 float psychic = PsychicFieldTileVisuals.ThermalOpacity(x, y);
@@ -282,7 +282,7 @@ namespace SariaMod.TileGlow
             {
                 // Trees, grass, vines and other native special draws.
                 context.PsychicOpacity = PsychicFieldTileVisuals.ObjectOpacityAt(x, y);
-                if (!TileGlowManager.HasRetainedTileVisuals && !TileHeatManager.HasRetainedArtwork)
+                if (!TileGlowManager.HasRetainedTileVisuals && !TileHeatManager.HasHeatCoats)
                 { context.Opacity = context.HeatOpacity = 0f; return; }
                 using var measurement = PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating);
                 TileGlowManager.TryGetObjectFrost(x, y, out context.Opacity);
@@ -299,7 +299,7 @@ namespace SariaMod.TileGlow
         {
             // The coverage mask is filled once per wall pass (PrepareWallCoverage).
             float psychicOpacity = PsychicFieldTileVisuals.WallOpacityAt(x, y);
-            if (!TileGlowManager.HasRetainedWallVisuals && !TileHeatManager.HasRetainedArtwork)
+            if (!TileGlowManager.HasRetainedWallVisuals && !TileHeatManager.HasHeatCoats)
                 return new Context { Batch = batch, IsWall = true, PsychicOpacity = psychicOpacity };
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating);
             TileGlowManager.TryGetWallFrost(x, y, out float opacity);

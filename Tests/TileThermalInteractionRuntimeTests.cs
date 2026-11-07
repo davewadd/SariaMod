@@ -553,6 +553,21 @@ internal static class TileThermalInteractionRuntimeTests
             var before = Cost(false); var after = Cost(true);
             Console.WriteLine($"Heat update with {heated} tiles, moving at 1920x1080: original average {before.average:F2} ms, 95% {before.high:F2}, worst {before.worst:F2}; DEBUG average {after.average:F2} ms, 95% {after.high:F2}, worst {after.worst:F2}");
             Assert(after.average < before.average && after.worst < before.worst, $"the DEBUG passes cost less than the originals with {heated} heated tiles");
+
+            // Past the cell limit the field keeps the tiles around the player, not
+            // the top rows of the view (the user, 2026-11-07: as the view widened,
+            // "the red heated cloudy part moves to further tiles").
+            var shown = Floats("heatVisualCurrent");
+            int centerX = (int)(Main.screenPosition.X + 960f) / 16, centerY = (int)(Main.screenPosition.Y + 540f) / 16;
+            bool nearCenter = false, topCorner = false;
+            for (int dx = -2; dx <= 2; dx++)
+            for (int dy = -2; dy <= 2; dy++) nearCenter |= shown.GetValueOrDefault((centerX + dx, centerY + dy)) > 0f;
+            for (int dx = 0; dx < 4; dx++)
+            for (int dy = 0; dy < 4; dy++) topCorner |= shown.ContainsKey(((int)Main.screenPosition.X / 16 + dx, (int)Main.screenPosition.Y / 16 + dy));
+            Assert(shown.Count >= 4000 && nearCenter && !topCorner,
+                $"with the cell limit reached, the glow keeps the player's surroundings and leaves the view's far corner ({shown.Count} cells)");
+
+            CheckFrostCost(Debug, View);
         }
         finally
         {
@@ -566,6 +581,102 @@ internal static class TileThermalInteractionRuntimeTests
     }
 
     private const int HeatCollisionOverhangForTest = 20;
+
+    // Frost over the same ground the heat cost used (400x300, stone below row 30
+    // with caves, walls in the caves): the display rebuild every 6 ticks and the
+    // history pass every 12, the two ice spikes of the 2026-11-07 recording.
+    private static void CheckFrostCost(Action<bool> debug, Action<int, int> view)
+    {
+        MethodInfo rebuild = FrostManager.GetMethod("UpdateGlowingTiles", All);
+        MethodInfo staged = FrostManager.GetMethod("UpdateGlowingTilesStaged", All);
+        MethodInfo history = FrostManager.GetMethod("UpdateAuthoritativeArtworkFrost", All);
+        var manager = new TileGlowManager();
+        view(1920, 1080);
+        for (int x = 0; x < 400; x++)
+        for (int y = 30; y < 300; y++)
+            if (!Main.tile[x, y].HasTile) { Tile cave = Main.tile[x, y]; cave.WallType = WallID.Stone; }
+        int frosted = 0, walls = 0;
+        void Freeze(bool on)
+        {
+            debug(on);
+            TileGlowManager.ClearAllGlows(); Heat.Clear();
+            Main.screenPosition = new Vector2(1400f, 900f);
+            Tick(30000);
+            for (int x = 10; x < 390; x++)
+            for (int y = 30; y < 200; y++)
+                TileGlowManager.ApplyGlowToTile(x, y, Math.Abs(x - 200) * 2f, 1200f, 100000);
+            frosted = Frost.Count; walls = Walls.Count;
+        }
+        // The original rebuilds every 6 ticks; DEBUG does a step every tick.
+        void Update(bool on, int tick)
+        {
+            Tick(tick);
+            if (on) staged.Invoke(manager, new object[] { tick });
+            else if ((tick - 30000) % 6 == 0) rebuild.Invoke(manager, null);
+        }
+        (double worstTick, double averageTick, double historyWorst) Cost(bool on)
+        {
+            Freeze(on);
+            double sum = 0, worst = 0, historyWorst = 0;
+            for (int tick = 30000; tick < 30180; tick++)
+            {
+                Main.screenPosition.X += 4f;
+                long started = Stopwatch.GetTimestamp();
+                Update(on, tick);
+                double ms = (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency;
+                if (tick > 30011) { sum += ms; worst = Math.Max(worst, ms); }
+                if (tick % 12 != 0) continue;
+                started = Stopwatch.GetTimestamp();
+                history.Invoke(null, null);
+                historyWorst = Math.Max(historyWorst, (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency);
+            }
+            return (worst, sum / 168, historyWorst);
+        }
+        // The picture each side shows after the same cycles, camera at rest.
+        // The DEBUG steps publish the cycles begun at ticks 30000 (built at once), 30001
+        // and 30007, so the original is rebuilt at those same ticks.
+        Dictionary<(int, int), float[]> Picture(bool on)
+        {
+            Freeze(on);
+            if (on) for (int tick = 30000; tick <= 30012; tick++) { Tick(tick); staged.Invoke(manager, new object[] { tick }); }
+            else foreach (int tick in new[] { 30000, 30001, 30007 }) { Tick(tick); rebuild.Invoke(manager, null); }
+            var result = new Dictionary<(int, int), float[]>();
+            foreach (var tile in (System.Collections.IEnumerable)FrostManager.GetProperty("VisibleTiles", All).GetValue(null))
+            {
+                Vector4 current = Field<Vector4>(tile, "Current");
+                object material = Field<object>(tile, "CurrentMaterial");
+                result[(Field<int>(tile, "X"), Field<int>(tile, "Y"))] = new[] { current.W, Field<float>(material, "Center") };
+            }
+            return result;
+        }
+        try
+        {
+            var before = Cost(false); var after = Cost(true);
+            Console.WriteLine($"Frost with {frosted} tiles and {walls} walls at 1920x1080, camera moving: worst tick original {before.worstTick:F2} ms "
+                + $"(average {before.averageTick:F2}), DEBUG {after.worstTick:F2} (average {after.averageTick:F2}); history pass worst original "
+                + $"{before.historyWorst:F2} ms, DEBUG {after.historyWorst:F2}");
+            Assert(frosted > 20000 && after.historyWorst < before.historyWorst && after.worstTick < before.worstTick,
+                "the DEBUG frost passes have a lower worst tick than the originals");
+            Main.screenPosition = new Vector2(1400f, 900f);
+            var original = Picture(false);
+            var built = Picture(true);
+            int missing = 0; double worstDifference = 0;
+            foreach (var pair in original)
+            {
+                if (!built.TryGetValue(pair.Key, out float[] values)) { missing++; continue; }
+                worstDifference = Math.Max(worstDifference, Math.Max(Math.Abs(values[0] - pair.Value[0]), Math.Abs(values[1] - pair.Value[1])));
+            }
+            Console.WriteLine($"Frost picture after three cycles: original {original.Count} tiles, DEBUG {built.Count}, missing {missing}, worst difference {worstDifference:F5}");
+            Assert(original.Count > 3000 && missing == 0 && worstDifference < 1e-4,
+                "the frost picture built over six ticks is the one the original builds in one");
+        }
+        finally
+        {
+            TileGlowManager.ClearAllGlows();
+            for (int x = 0; x < 400; x++)
+            for (int y = 30; y < 300; y++) { Tile tile = Main.tile[x, y]; tile.WallType = 0; }
+        }
+    }
 
     private static float[] SampleState()
     {

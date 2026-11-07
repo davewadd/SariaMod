@@ -78,7 +78,11 @@ namespace SariaMod.TileGlow
         // The last published walk, kept for HeatGlowAt while the next one fills.
         private static HeatWalkCell[] heatShownCells = Array.Empty<HeatWalkCell>();
         private static Rectangle heatShownArea;
-        private static Rectangle heatWalkArea, heatWalkInner, heatWalkRisingArea;
+        private static Rectangle heatWalkArea, heatWalkRisingArea;
+        // The view's center tile when the walk began. The display field, the
+        // artwork seeds and the hazard sources fill outward from it.
+        private static Point heatWalkCenter;
+        private static readonly Action<int, int> publishHeatCell = PublishHeatCell, copyHeatSeed = CopyHeatArtworkSeedAt;
         private static int heatWalkGroup = -1, heatWalkStart, heatWalkPublishTick, heatWalkLastTick = int.MinValue;
 
         private static readonly List<HeatHazardFogSource> pendingHeatHazardSources = new(MaximumHeatHazardFogSources);
@@ -172,11 +176,8 @@ namespace SariaMod.TileGlow
         {
             HeatVisualTileBounds(HeatVisualMarginDebug, out int minX, out int minY, out int maxX, out int maxY);
             heatWalkArea = new Rectangle(minX, minY, Math.Max(0, maxX - minX + 1), Math.Max(0, maxY - minY + 1));
-            HeatVisualTileBounds(HeatVisualMargin, out int innerMinX, out int innerMinY, out int innerMaxX, out int innerMaxY);
-            innerMinX = Math.Max(innerMinX, minX); innerMaxX = Math.Min(innerMaxX, maxX);
-            innerMinY = Math.Max(innerMinY, minY); innerMaxY = Math.Min(innerMaxY, maxY);
-            heatWalkInner = new Rectangle(innerMinX, innerMinY, Math.Max(0, innerMaxX - innerMinX + 1), Math.Max(0, innerMaxY - innerMinY + 1));
             HeatVisualTileBounds(0f, out int screenMinX, out int screenMinY, out int screenMaxX, out int screenMaxY);
+            heatWalkCenter = new Point((screenMinX + screenMaxX) / 2, (screenMinY + screenMaxY) / 2);
             heatWalkRisingArea = jump ? Rectangle.Empty
                 : new Rectangle(screenMinX, screenMinY, screenMaxX - screenMinX + 1, screenMaxY - screenMinY + 1);
             heatWalkStart = tick; heatWalkPublishTick = publishTick; heatWalkGroup = 0;
@@ -307,21 +308,11 @@ namespace SariaMod.TileGlow
             BeginHeatVisualBuild(area.Left, area.Top, area.Right - 1, area.Bottom - 1);
             try
             {
-                // The screen's cells first, so when a limit is reached it is the
-                // margin that goes without.
-                Rectangle inner = heatWalkInner;
-                for (int y = inner.Top; y < inner.Bottom; y++)
-                for (int x = inner.Left; x < inner.Right; x++)
-                    PublishHeatCell(x, y);
-                for (int y = area.Top; y < area.Bottom; y++)
-                {
-                    bool innerRow = inner.Width > 0 && y >= inner.Top && y < inner.Bottom;
-                    for (int x = area.Left; x < area.Right; x++)
-                    {
-                        if (innerRow && x == inner.Left) { x = inner.Right - 1; continue; }
-                        PublishHeatCell(x, y);
-                    }
-                }
+                // Outward from the player, so when a limit is reached it is the
+                // furthest cells that go without, whatever the zoom. Filling
+                // from the top row down, the band moved to tiles away from the
+                // player as the view widened (the user, 2026-11-07).
+                ForEachRing(area, heatWalkCenter, publishHeatCell);
                 if (allLayers)
                 {
                     BeginHeatArtworkStamp();
@@ -338,6 +329,32 @@ namespace SariaMod.TileGlow
             heatShownArea = area;
             PerformanceProfiler.SetCounter(PerformanceCounter.HeatVisualCells, heatVisualCurrent.Count);
             LogHeatVisualSample(tick);
+        }
+
+        // Every cell of the area once, in square rings out from the center.
+        private static void ForEachRing(Rectangle area, Point center, Action<int, int> visit)
+        {
+            if (area.Width <= 0 || area.Height <= 0) return;
+            int cx = Math.Clamp(center.X, area.Left, area.Right - 1), cy = Math.Clamp(center.Y, area.Top, area.Bottom - 1);
+            int reach = Math.Max(Math.Max(cx - area.Left, area.Right - 1 - cx), Math.Max(cy - area.Top, area.Bottom - 1 - cy));
+            for (int r = 0; r <= reach; r++)
+            {
+                int top = cy - r, bottom = cy + r;
+                int left = Math.Max(cx - r, area.Left), right = Math.Min(cx + r, area.Right - 1);
+                bool hasTop = top >= area.Top, hasBottom = r > 0 && bottom < area.Bottom;
+                for (int x = left; x <= right; x++)
+                {
+                    if (hasTop) visit(x, top);
+                    if (hasBottom) visit(x, bottom);
+                }
+                int first = Math.Max(top + 1, area.Top), last = Math.Min(bottom - 1, area.Bottom - 1);
+                bool hasLeft = cx - r >= area.Left, hasRight = r > 0 && cx + r < area.Right;
+                for (int y = first; y <= last; y++)
+                {
+                    if (hasLeft) visit(cx - r, y);
+                    if (hasRight) visit(cx + r, y);
+                }
+            }
         }
 
         private static void PrepareHeatSeeds(Rectangle area)
@@ -429,19 +446,14 @@ namespace SariaMod.TileGlow
             AddLiveBeamArtwork(left, top, right, bottom);
             RestoreHeatArtworkHistory(left, top, right, bottom);
             heatArtworkBuildActive = false;
-            // The screen's seeds first, as the walk does, for the same reason.
+            // Outward from the player, as the walk does, for the same reason.
             heatStampCount = 0;
-            int innerLeft = heatWalkInner.Left / 2 - heatSeedLeft, innerRight = (heatWalkInner.Right - 1) / 2 - heatSeedLeft;
-            int innerTop = heatWalkInner.Top / 2 - heatSeedTop, innerBottom = (heatWalkInner.Bottom - 1) / 2 - heatSeedTop;
-            for (int row = Math.Max(0, innerTop); row <= innerBottom && row < heatSeedHeight; row++)
-            for (int column = Math.Max(0, innerLeft); column <= innerRight && column < heatSeedWidth; column++)
-                CopyHeatArtworkSeed(column, row);
-            for (int row = 0; row < heatSeedHeight; row++)
-            for (int column = 0; column < heatSeedWidth; column++)
-                if (row < innerTop || row > innerBottom || column < innerLeft || column > innerRight)
-                    CopyHeatArtworkSeed(column, row);
+            ForEachRing(new Rectangle(heatSeedLeft, heatSeedTop, heatSeedWidth, heatSeedHeight),
+                new Point(heatWalkCenter.X / 2, heatWalkCenter.Y / 2), copyHeatSeed);
             heatStampNext = 0;
         }
+
+        private static void CopyHeatArtworkSeedAt(int x, int y) => CopyHeatArtworkSeed(x - heatSeedLeft, y - heatSeedTop);
 
         private static void CopyHeatArtworkSeed(int column, int row)
         {
@@ -517,7 +529,7 @@ namespace SariaMod.TileGlow
                 heatSurfaceGroups[group].Clear();
             }
             heatRouteWidth = heatRouteHeight = heatSeedWidth = heatSeedHeight = heatSweepKeyCount = heatStampCount = 0;
-            heatWalkArea = heatWalkInner = heatWalkRisingArea = heatShownArea = Rectangle.Empty;
+            heatWalkArea = heatWalkRisingArea = heatShownArea = Rectangle.Empty;
             pendingHeatHazardSources.Clear(); heatArtworkTransfers.Clear();
             heatWalkGroup = heatStampNext = -1;
             heatArtworkTick = heatBandTick = lastHeatSweepTick = heatWalkLastTick = int.MinValue;

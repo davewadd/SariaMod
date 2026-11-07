@@ -56,6 +56,20 @@ namespace SariaMod.TileGlow
             ThermalArtworkSync.MarkFrostDirty(x, y, wall);
         }
 
+        // The four neighbors a frosted tile's fringe reaches, each with its own mask.
+        private static void RememberFrostFringe(int sourceX, int sourceY, TileGlowData source)
+        {
+            for (int side = 0; side < 4; side++)
+            {
+                int x = sourceX + (side == 0 ? -1 : side == 1 ? 1 : 0);
+                int y = sourceY + (side == 2 ? -1 : side == 3 ? 1 : 0);
+                if (!EligibleTile(x, y) || glowingTiles.ContainsKey((x, y))) continue;
+                TileGlowData copy = source;
+                copy.VisualHeatSuppression = 0f;
+                RememberArtworkFrost(x, y, false, ref copy);
+            }
+        }
+
         private static void ExpireArtworkFrost(int tick)
         {
             if (tick < nextArtworkFrostCleanup) return;
@@ -207,27 +221,26 @@ namespace SariaMod.TileGlow
             if (Main.netMode == NetmodeID.MultiplayerClient) return;
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.FrostVisualCache);
             ExpireArtworkFrost(ThermalArtworkClock.Now);
-            foreach (var entry in glowingTiles)
+            // DEBUG (the user, 2026-11-07): tiles and walls are remembered when frost
+            // reaches them (RefreshTileGlow, RefreshWallGlow), and so is their fringe
+            // (RememberFrostFringe), so this no longer walks every frosted tile and its
+            // four neighbors every 12 ticks, a 12 to 15 ms tick at 15,000 frosted tiles.
+            if (!Diagnostics.PsychicPelletFastMode.Enabled)
             {
-                TileGlowData data = entry.Value;
-                RememberArtworkFrost(entry.Key.x, entry.Key.y, false, ref data);
-            }
-            foreach (var entry in wallGlows)
-            {
-                TileGlowData data = entry.Value.Glow;
-                RememberArtworkFrost(entry.Key.x, entry.Key.y, true, ref data);
-            }
-            // Register the same one-tile fringe even when no camera sees it.
-            // It keeps its own mask, separate from both source and background.
-            foreach (var source in glowingTiles)
-            for (int side = 0; side < 4; side++)
-            {
-                int x = source.Key.x + (side == 0 ? -1 : side == 1 ? 1 : 0);
-                int y = source.Key.y + (side == 2 ? -1 : side == 3 ? 1 : 0);
-                if (!EligibleTile(x, y) || glowingTiles.ContainsKey((x, y))) continue;
-                TileGlowData copy = source.Value;
-                copy.VisualHeatSuppression = 0f;
-                RememberArtworkFrost(x, y, false, ref copy);
+                foreach (var entry in glowingTiles)
+                {
+                    TileGlowData data = entry.Value;
+                    RememberArtworkFrost(entry.Key.x, entry.Key.y, false, ref data);
+                }
+                foreach (var entry in wallGlows)
+                {
+                    TileGlowData data = entry.Value.Glow;
+                    RememberArtworkFrost(entry.Key.x, entry.Key.y, true, ref data);
+                }
+                // Register the same one-tile fringe even when no camera sees it.
+                // It keeps its own mask, separate from both source and background.
+                foreach (var source in glowingTiles)
+                    RememberFrostFringe(source.Key.x, source.Key.y, source.Value);
             }
             // Keep frost ownership, expiry and off-camera fringe registration
             // above even with no heat. Only the interaction work can be skipped.

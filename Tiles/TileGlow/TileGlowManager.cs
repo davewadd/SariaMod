@@ -26,10 +26,10 @@ namespace SariaMod.TileGlow
         internal const float MaximumApplicationRadius = 1024f;
         private static readonly Dictionary<(int x, int y), TileGlowData> glowingTiles = new();
         private static readonly List<(int x, int y)> tilesToRemove = new(FormerMaximumActiveTiles);
-        private static readonly List<FrostDrawTile> visibleTiles = new(FormerMaximumVisibleTiles);
-        private static readonly Dictionary<(int x, int y), int> visibleTileIndices = new(FormerMaximumVisibleTiles);
-        private static readonly List<int> edgeLights = new(MaximumEdgeLights);
-        private static readonly List<int> shimmerTiles = new(FormerMaximumVisibleTiles);
+        private static List<FrostDrawTile> visibleTiles = new(FormerMaximumVisibleTiles);
+        private static Dictionary<(int x, int y), int> visibleTileIndices = new(FormerMaximumVisibleTiles);
+        private static List<int> edgeLights = new(MaximumEdgeLights);
+        private static List<int> shimmerTiles = new(FormerMaximumVisibleTiles);
         private static int lastVisualTick = int.MinValue;
         private static int nextShimmerTick;
         private static int nextFrostAccentTick;
@@ -74,6 +74,7 @@ namespace SariaMod.TileGlow
         // coordinate outside the grid is in neither. Too large a span (the
         // limit below) keeps the dictionary.
         private const int MaximumVisibleGridCells = 65536;
+        private const int OffViewSlices = 5;
         private static int[] visibleGrid = Array.Empty<int>();
         private static int visibleGridLeft, visibleGridTop, visibleGridWidth, visibleGridHeight;
 
@@ -153,7 +154,8 @@ namespace SariaMod.TileGlow
             if (Main.dedServ || Main.gameMenu)
                 return;
             int tick = (int)Main.GameUpdateCount;
-            if (lastVisualTick == int.MinValue || tick - lastVisualTick >= VisualUpdateInterval)
+            if (Diagnostics.PsychicPelletFastMode.Enabled) UpdateGlowingTilesStaged(tick);
+            else if (lastVisualTick == int.MinValue || tick - lastVisualTick >= VisualUpdateInterval)
                 UpdateGlowingTiles();
 
             // Terraria's light map is transient, so resubmit these few cached edge
@@ -318,6 +320,10 @@ namespace SariaMod.TileGlow
             }
             RememberArtworkFrost(x, y, false, ref refreshed);
             glowingTiles[key] = refreshed;
+            // DEBUG: the fringe is remembered here instead of by a 12 tick pass over
+            // every frosted tile (UpdateAuthoritativeArtworkFrost).
+            if (Diagnostics.PsychicPelletFastMode.Enabled && Main.netMode != Terraria.ID.NetmodeID.MultiplayerClient)
+                RememberFrostFringe(x, y, refreshed);
         }
 
         internal static void GetViewBounds(int margin, out int minX, out int minY, out int maxX, out int maxY)
@@ -351,10 +357,37 @@ namespace SariaMod.TileGlow
             ClearBreathSources();
             lastMaxGeometryAge = 0;
             GetViewBounds(128, out int minX, out int minY, out int maxX, out int maxY);
+            // DEBUG builds the picture over six ticks instead (IceFrostStaging.cs);
+            // this one tick rebuild runs only with DEBUG off in game.
+            bool fast = Diagnostics.PsychicPelletFastMode.Enabled;
+            CollectFrost(tick, new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1), 0, 1, -1);
+            foreach (var key in tilesToRemove) glowingTiles.Remove(key);
+            ApplyTileCapacityPressure(tick);
+            CacheFringe(tick, previousSampleTick);
+            // DEBUG: the dense index is ready before the material frames, which
+            // read it for their nine neighbors instead of the dictionary.
+            if (fast) RebuildVisibleGrid();
+            CacheMaterialFrames(previousSampleTick, tick);
+            UpdateWallGlows();
+            CacheFogSources(previousSampleTick);
+            if (!fast) RebuildVisibleGrid();
+            FinishFrostRebuild(tick);
+        }
+
+        // Moves the frost in view to tick and lists it for drawing: every tile in
+        // view whose row falls in rowGroup of rowGroups. Out of view, only its
+        // lifetime and terrain are checked: all of it with offViewSlice -1, else
+        // the fifth that matches offViewSlice, and none in a later row group.
+        private static void CollectFrost(int tick, Rectangle view, int rowGroup, int rowGroups, int offViewSlice)
+        {
+            int minX = view.Left, minY = view.Top, maxX = view.Right - 1, maxY = view.Bottom - 1;
             Player player = Main.LocalPlayer;
             foreach (var entry in glowingTiles)
             {
                 var key = entry.Key;
+                bool inView = key.x >= minX && key.y >= minY && key.x <= maxX && key.y <= maxY;
+                if (inView ? key.y % rowGroups != rowGroup
+                    : offViewSlice >= 0 && (rowGroup != 0 || (key.x * 7 + key.y) % OffViewSlices != offViewSlice)) continue;
                 TileGlowData data = entry.Value;
                 if (data.IsExpired(tick))
                 {
@@ -364,7 +397,7 @@ namespace SariaMod.TileGlow
                 // A late-join snapshot can precede distant vanilla tile sections.
                 if (!IsFrostSectionLoaded(key.x, key.y)) continue;
                 if (!EligibleTile(key.x, key.y)) { tilesToRemove.Add(key); continue; }
-                if (key.x < minX || key.y < minY || key.x > maxX || key.y > maxY)
+                if (!inView)
                     continue;
                 if (tick >= data.NextDepthTick)
                 {
@@ -416,13 +449,10 @@ namespace SariaMod.TileGlow
                         edgeLights.Add(index);
                 }
             }
-            foreach (var key in tilesToRemove) glowingTiles.Remove(key);
-            ApplyTileCapacityPressure(tick);
-            CacheFringe(tick, previousSampleTick);
-            CacheMaterialFrames(previousSampleTick);
-            UpdateWallGlows();
-            CacheFogSources(previousSampleTick);
-            RebuildVisibleGrid();
+        }
+
+        private static void FinishFrostRebuild(int tick)
+        {
             geometryChecks += lastGeometryChecks;
             if (PerformanceProfiler.Enabled)
             {
@@ -454,18 +484,19 @@ namespace SariaMod.TileGlow
 
         private static float MaterialOpacityAt(int x, int y)
         {
-            if (!visibleTileIndices.TryGetValue((x, y), out int index)) return 0f;
+            int index;
+            if (Diagnostics.PsychicPelletFastMode.Enabled) { if (!TryVisibleIndex(x, y, out index)) return 0f; }
+            else if (!visibleTileIndices.TryGetValue((x, y), out index)) return 0f;
             FrostDrawTile tile = visibleTiles[index];
             return tile.MaterialShape < 0 ? 0f : IceFrostMaterial.Opacity(tile.Current.W, tile.CurrentCrest);
         }
 
-        private static void CacheMaterialFrames(int previousSampleTick)
+        private static void CacheMaterialFrames(int previousSampleTick, int tick)
         {
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.FrostMaterialCache);
             // Shared edge/corner opacity targets are identical on both sides.
             // Preserve the previous DISPLAYED grid across membership and recharge,
             // rather than recomputing it from a newer neighbor simulation state.
-            int tick = (int)Main.GameUpdateCount;
             for (int i = 0; i < visibleTiles.Count; i++)
             {
                 FrostDrawTile tile = visibleTiles[i];
@@ -586,6 +617,7 @@ namespace SariaMod.TileGlow
 
         public static void ClearAllGlows()
         {
+            ResetFrostStaging();
             ClearArtworkFrost();
             glowingTiles.Clear();
             tilesToRemove.Clear();

@@ -16,12 +16,16 @@ namespace SariaMod.TileGlow
             ThermalSectionSync.MarkAffected(rows);
             if (heatedTiles == null) return;
             int tick = (int)Main.GameUpdateCount;
+            bool coats = CoatsObjectsAndWalls;
             for (int y = rows.Top; y < rows.Bottom; y++)
             for (int x = rows.Left; x < rows.Right; x++)
             {
-                if (!IsHeatSurfaceTile(Main.tile[x, y])) continue;
+                Tile tile = Main.tile[x, y];
+                bool surface = IsHeatSurfaceTile(tile);
+                if (!surface && !coats) continue;
                 float distance = Vector2.Distance(center, new Vector2(x * 16f + 8f, y * 16f + 8f));
-                ApplyHeatDataUpdate((x, y), tick, duration, distance, radius, owner, damage);
+                if (surface) ApplyHeatDataUpdate((x, y), tick, duration, distance, radius, owner, damage);
+                if (coats) CoatObjectAndWall(x, y, tile, tick, duration, distance, radius);
             }
         }
     }

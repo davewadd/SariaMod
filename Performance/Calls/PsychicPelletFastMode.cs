@@ -34,7 +34,15 @@ namespace SariaMod.Diagnostics
     //    (PsychicFieldTileVisuals.cs, IceTileLighting.cs, HeatMoltenTerrain.cs,
     //    IceTileSpriteRenderer.cs, IceObjectSpriteRenderer.cs);
     //  - the fire draw covers only what the zoomed view shows, and zooming in
-    //    keeps its cached image instead of redrawing it (HeatMoltenTerrain*.cs).
+    //    keeps its cached image instead of redrawing it (HeatMoltenTerrain*.cs);
+    //  - the heat glow, hazard bands and artwork tint fill outward from the
+    //    player, so their limits cut the far edges at any zoom instead of the
+    //    rows nearest the player (HeatVisualSweep.cs);
+    //  - heat coats trees, crates and other objects and the walls in its radius
+    //    the way frost does (Tiles/TileGlow/HeatObjectCoats.cs);
+    //  - frost records its history when it lands instead of in a 12 tick pass
+    //    over every frosted tile, and its picture is built over six ticks
+    //    (IceArtworkHeatInteraction.cs, Tiles/TileGlow/IceFrostStaging.cs).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;
