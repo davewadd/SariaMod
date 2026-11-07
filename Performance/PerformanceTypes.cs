@@ -398,6 +398,12 @@ namespace SariaMod.Performance
         // tick by the strike budget, per second (Performance/Calls/PsychicPelletSwarmDiagnostics.cs).
         SwarmStrikes,
         SwarmStrikesHeld,
+        // The camera on every frame (the user, 2026-11-07: "add the camera zoom size to
+        // the performance at all times"): zoom in thousandths (1000 is 100%) and how
+        // many tiles the view shows across and down at that zoom.
+        CameraZoomPermille,
+        CameraViewTilesWide,
+        CameraViewTilesHigh,
         Count
     }
 

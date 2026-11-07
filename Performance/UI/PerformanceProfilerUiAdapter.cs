@@ -88,6 +88,9 @@ namespace SariaMod.Performance.UI
         private static readonly PerformanceCounter[] DisplayCounterOrder =
         {
             PerformanceCounter.PsychicDebugMode,
+            PerformanceCounter.CameraZoomPermille,
+            PerformanceCounter.CameraViewTilesWide,
+            PerformanceCounter.CameraViewTilesHigh,
             PerformanceCounter.ActiveSarias,
             PerformanceCounter.OtherProjectiles,
             PerformanceCounter.PsychicFieldsActive,
@@ -487,6 +490,9 @@ namespace SariaMod.Performance.UI
                 PerformanceCounter.LocatorPelletFieldSearches => "Field searches",
                 PerformanceCounter.LocatorVisiblePellets => "Visible pellets",
                 PerformanceCounter.PsychicDebugMode => "DEBUG mode (1 ON, 0 OFF)",
+                PerformanceCounter.CameraZoomPermille => "Camera zoom (1000 is 100%)",
+                PerformanceCounter.CameraViewTilesWide => "Tiles in view across",
+                PerformanceCounter.CameraViewTilesHigh => "Tiles in view down",
                 PerformanceCounter.FieldPelletSpawnAttempts => "Field pellet spawn attempts",
                 PerformanceCounter.PsychicReserveActive => "Barrier reserve visuals",
                 PerformanceCounter.PsychicReserveVisible => "Visible reserve trails",

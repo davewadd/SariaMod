@@ -445,6 +445,9 @@ namespace SariaMod.Performance
             "Swarm pellets",
             "Swarm strikes",
             "Swarm strikes held to a later tick",
+            "Camera zoom (1000 is 100%)",
+            "Tiles in view across",
+            "Tiles in view down",
         };
 
         private static bool _initialized;
@@ -997,6 +1000,7 @@ namespace SariaMod.Performance
                 PsychicDebug = global::SariaMod.Diagnostics.PsychicPelletFastMode.Enabled
             };
             SetCounter(PerformanceCounter.PsychicDebugMode, sample.PsychicDebug ? 1L : 0L);
+            PerformanceCameraDiagnostics.Record();
             int frameIndex = _frameHead;
             FrameHistory[frameIndex] = frameMilliseconds;
             FrameSamples[frameIndex] = sample;
