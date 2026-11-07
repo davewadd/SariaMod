@@ -383,6 +383,26 @@ coats step aside, fire and ice lean 35% toward the psychic pink, scaled by the p
 redraw reads psychic strength from the dense grid; the fire draw covers only the zoomed view and zooming in
 keeps its cached image. None of this has been played yet.
 
+## Follow-up the same day: the band drifting with zoom, heat on objects, ice spikes
+
+David: the red cloudy band near the player moved to tiles further away as the view widened; heat did not
+reach trees and crates the way ice does, nor walls; the cave recording's slowdowns were not all fixed.
+
+- The band holds 2,048 hot surface tiles, the glow 4,096 cells and the tint 4,096 cells. Both paths filled
+  them from the top row of the view down, so at 100% zoom the limit was spent above the player. DEBUG now
+  fills all three in square rings out from the view's center. Offline at 59,200 tiles the glow keeps the
+  player's surroundings and drops the view's far corner instead.
+- Heat now coats every object and wall in its radius like frost does (visual only, never part of the
+  gameplay heat): `Tiles/TileGlow/HeatObjectCoats.cs`. Psychic already coated objects and walls; what cut
+  them was the shared coat limit lifted earlier.
+- Ice in the recording: frost display rebuild 21 to 24 ms every 6 ticks, the frost history pass 12 to 15 ms
+  every 12. Offline with 23,833 frosted tiles and 5,400 walls, camera moving: worst frost tick 16.75 ms to
+  5.69 ms (the picture is built over six ticks and matches the original exactly), history pass worst
+  10.0 ms to nothing (tiles and their fringe are remembered when frost lands).
+
+Still open: the 2,048 / 8,192 / 4,096 limits themselves; the frost soft targets (3,584 tiles, 1,792 walls)
+keep fading the oldest frost when an area holds more than that.
+
 ## Next recording
 
 Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and
