@@ -16,7 +16,7 @@ namespace SariaMod.TileGlow
         private struct PreparedMoltenCell
         {
             internal int X, Y, Shape;
-            internal float PsychicOpacity;
+            internal float PsychicOpacity, PinkTurn;
             internal IceFrostMaterial.Grid Grid;
             internal Texture2D Texture;
             internal Rectangle Frame;
@@ -43,14 +43,21 @@ namespace SariaMod.TileGlow
             if (moltenDrawPrepared) return new MoltenDrawScope(false);
             preparedMoltenCells.Clear(); moltenGridFilled = false;
             int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
+            // DEBUG: only what the zoomed view can show, past it by the cached
+            // image's border, and fire keeps its strength under psychic with a
+            // slight pink turn instead of fading (PsychicFieldTileVisuals.ThermalPink).
+            bool fast = PsychicFieldTileVisuals.ThermalTakesOver;
+            int viewLeft = int.MinValue, viewTop = int.MinValue, viewRight = int.MaxValue, viewBottom = int.MaxValue;
+            if (fast) TileGlowManager.GetViewBounds(MoltenImageMargin + 16, out viewLeft, out viewTop, out viewRight, out viewBottom);
             try
             {
                 float blend = HeatVisualBlend;
                 foreach (HeatMaterialCell cell in HeatMaterialCells)
                 {
-                    if (!CanDrawMoltenTerrainCell(cell.X, cell.Y)) continue;
+                    if (cell.X < viewLeft || cell.X > viewRight || cell.Y < viewTop || cell.Y > viewBottom
+                        || !CanDrawMoltenTerrainCell(cell.X, cell.Y)) continue;
                     IceFrostMaterial.Grid grid = IceFrostMaterial.Grid.Lerp(cell.Previous, cell.Current, blend);
-                    float psychic = PsychicFieldTileVisuals.ThermalOpacity(cell.X, cell.Y);
+                    float psychic = fast ? 1f : PsychicFieldTileVisuals.ThermalOpacity(cell.X, cell.Y);
                     bool visible = false;
                     for (int y = 0; y < 3; y++)
                     for (int x = 0; x < 3; x++) visible |= grid.At(x, y) * psychic > 1f / 255f;
@@ -59,6 +66,7 @@ namespace SariaMod.TileGlow
                     if (!TryGetMoltenTerrainTexture(tile, cell.X, cell.Y, out Texture2D texture, out Rectangle frame)) texture = null;
                     preparedMoltenCells.Add(new PreparedMoltenCell { X = cell.X, Y = cell.Y,
                         Shape = tile.IsHalfBlock ? 5 : (int)tile.Slope, PsychicOpacity = psychic,
+                        PinkTurn = fast ? PsychicFieldTileVisuals.ThermalPink(cell.X, cell.Y) : 0f,
                         Grid = grid, Texture = texture, Frame = frame });
                     left = Math.Min(left, cell.X); right = Math.Max(right, cell.X);
                     top = Math.Min(top, cell.Y); bottom = Math.Max(bottom, cell.Y);
@@ -277,6 +285,8 @@ namespace SariaMod.TileGlow
                         : vertexGrid ? MoltenTerrainGridVertex(coverage, cell.X * 2 + x, cell.Y * 2 + y, tick)
                         : MoltenTerrainVertex(coverage, cell.X * 16 + x * 8, cell.Y * 16 + y * 8, tick, colorEpoch);
                 }
+                if (cell.PinkTurn > 0f)
+                    for (int i = 0; i < 9; i++) vertexColors[i] = PsychicFieldTileVisuals.PinkTurn(vertexColors[i], cell.PinkTurn);
                 int shape = cell.Shape;
                 ReadOnlySpan<Rectangle> runs = MoltenTerrainRuns(shape);
                 Texture2D texture;

@@ -55,6 +55,14 @@ namespace SariaMod.TileGlow
         private static bool MoltenCacheAllowed => Main.GameViewMatrix != null
             && Main.GameViewMatrix.Zoom.X >= 1f && Main.GameViewMatrix.Zoom.Y >= 1f;
 
+        // The image is drawn in unzoomed screen pixels, so zooming changes only
+        // how much of it shows. DEBUG draws only what the zoomed view shows
+        // (PrepareMoltenDraw), so zooming in keeps it and zooming out redraws it.
+        // Without DEBUG any zoom change redraws it, as before.
+        private static bool MoltenZoomCovered => PsychicFieldTileVisuals.ThermalTakesOver
+            ? Main.GameViewMatrix.Zoom.X >= moltenZoom.X && Main.GameViewMatrix.Zoom.Y >= moltenZoom.Y
+            : Main.GameViewMatrix.Zoom == moltenZoom;
+
         private static bool MoltenImageUsable => moltenCache != null && !moltenCache.IsDisposed && !moltenCache.IsContentLost
             && moltenCache.Width == Math.Max(1, Main.screenWidth) + MoltenImageMargin * 2
             && moltenCache.Height == Math.Max(1, Main.screenHeight) + MoltenImageMargin * 2;
@@ -71,7 +79,7 @@ namespace SariaMod.TileGlow
             { moltenCacheValid = false; return; }
             Vector2 travel = Main.screenPosition - moltenScreen;
             bool stale = !moltenCacheValid || !MoltenImageUsable
-                || Main.GameViewMatrix.Zoom != moltenZoom
+                || !MoltenZoomCovered
                 || Math.Abs(travel.X) > MoltenRefreshDistance || Math.Abs(travel.Y) > MoltenRefreshDistance;
             if (!MoltenCacheRefreshDue(stale, moltenDrawFrame, moltenLastSolidRebuild)) return;
             RenderMoltenCache();
@@ -132,7 +140,7 @@ namespace SariaMod.TileGlow
             if (!moltenCacheValid) return false;
             Vector2 travel = Main.screenPosition - moltenScreen;
             if (!MoltenCacheAllowed || !MoltenImageUsable
-                || Main.GameViewMatrix.Zoom != moltenZoom
+                || !MoltenZoomCovered
                 || Math.Abs(travel.X) > MoltenImageMargin || Math.Abs(travel.Y) > MoltenImageMargin)
             {
                 moltenCacheValid = false;

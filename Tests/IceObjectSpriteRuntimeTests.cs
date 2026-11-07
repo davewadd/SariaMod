@@ -144,7 +144,18 @@ internal static class IceObjectSpriteRuntimeTests
         flushEffect = null;
     }
 
+    // These checks cover the coat limits of the original path. DEBUG lifts them
+    // (HeatCoatingRuntimeTests.CheckCoatEverything covers that side).
     public static void Run()
+    {
+        Type mode = typeof(IceObjectSpriteRenderer).Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool debug = (bool)mode.GetProperty("Enabled", Hidden).GetValue(null);
+        if (debug) mode.GetMethod("Toggle", Hidden).Invoke(null, null);
+        try { RunOriginal(); }
+        finally { if (debug) mode.GetMethod("Toggle", Hidden).Invoke(null, null); }
+    }
+
+    private static void RunOriginal()
     {
         passed = 0;
         beforeRecordPush = null;

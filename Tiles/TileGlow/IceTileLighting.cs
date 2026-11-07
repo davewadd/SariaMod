@@ -119,12 +119,16 @@ namespace SariaMod.TileGlow
 
         private static void ApplyTint(int i, int j, ref TileDrawInfo drawData)
         {
-            float psychic = PsychicFieldTileVisuals.StrengthAt(i, j);
+            // DEBUG: the dense copy of the psychic strengths, and frost or heat take
+            // over a psychic tile, keeping only a slight pink (PsychicFieldTileVisuals).
+            bool takeover = PsychicFieldTileVisuals.ThermalTakesOver;
+            float psychic = takeover ? PsychicFieldTileVisuals.FastStrengthAt(i, j) : PsychicFieldTileVisuals.StrengthAt(i, j);
             Color native = drawData.tileLight;
             bool routed = false;
             if (TileGlowManager.HasRetainedTileVisuals && TileGlowManager.TryGetDrawSample(i, j, out Vector4 visual, out float crest))
             {
-                drawData.tileLight = FrostLight(drawData.tileLight, visual * (1f - psychic * .6f), crest);
+                drawData.tileLight = FrostLight(drawData.tileLight, takeover ? visual : visual * (1f - psychic * .6f), crest);
+                if (takeover) psychic *= PsychicFieldTileVisuals.ThermalPinkTurn;
                 TileGlowManager.NativeTintCount++;
                 if (PerformanceProfiler.Enabled)
                     PerformanceProfiler.IncrementCounter(PerformanceCounter.FrostNativeTints);
@@ -137,6 +141,7 @@ namespace SariaMod.TileGlow
                     routed = true;
                 }
             }
+            else if (takeover && heatRouted) psychic *= PsychicFieldTileVisuals.ThermalPinkTurn;
             if (psychic > 0f)
             {
                 tintedX = i; tintedY = j;

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Items.Strange;
@@ -377,8 +378,60 @@ internal static partial class PsychicFieldRuntimeTests
             }
             Check(same, "the dense strength array gives every cell the same coverage grid as nine dictionary lookups");
             Console.WriteLine($"Psychic tile preparation, twelve fields zoom0.3: {denseMs:F3}ms per prepare, cells={count}");
+            ThermalTakeoverRules(type, prepare, cells, strength);
         }
         finally { cells.Clear(); }
+    }
+
+    // DEBUG (PsychicFieldTileVisuals.ThermalTakeover): where fire shows, the psychic
+    // surface steps aside and the fire turns slightly pink instead. The dense
+    // strength copy the tile redraw reads gives StrengthAt's values.
+    private static void ThermalTakeoverRules(Type type, MethodInfo prepare, IList cells, Func<int, int, float> strength)
+    {
+        Type mode = type.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
+        if (!saved) mode.GetMethod("Toggle", All).Invoke(null, null);
+        Type heat = typeof(TileHeatManager);
+        FieldInfo shownArea = heat.GetField("heatShownArea", All), shownCells = heat.GetField("heatShownCells", All);
+        object oldArea = shownArea.GetValue(null), oldCells = shownCells.GetValue(null);
+        try
+        {
+            prepare.Invoke(null, new object[] { 16 });
+            var fast = (Func<int, int, float>)type.GetMethod("FastStrengthAt", All).CreateDelegate(typeof(Func<int, int, float>));
+            bool same = true;
+            int hotX = 0, hotY = 0;
+            foreach (object cell in cells)
+            {
+                int x = Get<int>(cell, "X"), y = Get<int>(cell, "Y");
+                same &= fast(x, y) == strength(x, y);
+                if (strength(x, y) > .5f) { hotX = x; hotY = y; }
+            }
+            Check(same && hotX != 0, "the tile redraw's dense psychic strengths equal StrengthAt");
+            // Fire on one strong psychic tile.
+            Array walk = Array.CreateInstance(shownCells.FieldType.GetElementType(), 1);
+            object hot = walk.GetValue(0);
+            hot.GetType().GetField("Strength", All).SetValue(hot, 1f);
+            walk.SetValue(hot, 0);
+            shownCells.SetValue(null, walk); shownArea.SetValue(null, new Rectangle(hotX, hotY, 1, 1));
+            prepare.Invoke(null, new object[] { 16 });
+            bool skipped = true, neighbor = false;
+            foreach (object cell in cells)
+            {
+                int x = Get<int>(cell, "X"), y = Get<int>(cell, "Y");
+                skipped &= x != hotX || y != hotY;
+                neighbor |= Math.Abs(x - hotX) + Math.Abs(y - hotY) == 1;
+            }
+            float pink = (float)type.GetMethod("ThermalPink", All).Invoke(null, new object[] { hotX, hotY });
+            Check(skipped && neighbor && Math.Abs(pink - strength(hotX, hotY) * .35f) < 1e-6f,
+                "fire takes over a psychic tile, which keeps its neighbors, and the fire turns pink by the psychic strength");
+            Color turned = (Color)type.GetMethod("PinkTurn", All).Invoke(null, new object[] { new Color(200, 40, 10, 255), .35f });
+            Check(turned.R == 200 && turned.B > 10 && turned.B < 100, $"the pink turn is slight ({turned})");
+        }
+        finally
+        {
+            shownArea.SetValue(null, oldArea); shownCells.SetValue(null, oldCells);
+            if (!saved) mode.GetMethod("Toggle", All).Invoke(null, null);
+        }
     }
 
     private delegate bool ThermalLookup(int x, int y, out float opacity);

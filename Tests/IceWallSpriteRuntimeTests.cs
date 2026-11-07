@@ -301,7 +301,19 @@ internal static class IceWallSpriteRuntimeTests
         Assert(coat.Color == Color.White * (opacity * visibility), label + " uses cached wall opacity and original visibility");
     }
 
+    // These checks cover the original wall coat path. DEBUG sends frost and heat
+    // wall coats through the tile batch quads, which need a real graphics device
+    // (HeatCoatingRuntimeTests.CheckCoatEverything covers the DEBUG limits).
     public static void Run()
+    {
+        Type mode = typeof(IceObjectSpriteRenderer).Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool debug = (bool)mode.GetProperty("Enabled", Hidden).GetValue(null);
+        if (debug) mode.GetMethod("Toggle", Hidden).Invoke(null, null);
+        try { RunOriginal(); }
+        finally { if (debug) mode.GetMethod("Toggle", Hidden).Invoke(null, null); }
+    }
+
+    private static void RunOriginal()
     {
         passed = 0;
         var renderer = new IceObjectSpriteRenderer();

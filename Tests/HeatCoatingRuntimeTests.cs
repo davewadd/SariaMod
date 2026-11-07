@@ -59,6 +59,9 @@ internal static class HeatCoatingRuntimeLoader
         TileGlowManager.ClearAllGlows();
         typeof(MonoModHooks).GetMethod("Initialize", all).Invoke(null, null);
         Console.WriteLine("Compiled mod: " + typeof(TileHeatManager).Assembly.ManifestModule.ModuleVersionId);
+        // These suites cover the original coat paths; the DEBUG side has its own check.
+        Type mode = typeof(TileHeatManager).Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        if ((bool)mode.GetProperty("Enabled", all).GetValue(null)) mode.GetMethod("Toggle", all).Invoke(null, null);
         HeatCoatingRuntimeTests.Run(baselineColdCutoff);
         if (baselineColdCutoff) return;
         IceObjectFrostMathRuntimeTests.Run();
@@ -106,12 +109,20 @@ internal static class HeatCoatingRuntimeTests
         table.GetType().GetMethod("Add").Invoke(table, new[] { (object)batch, state });
         return state;
     }
-    private static void SetContext(SpriteBatch batch, float frost, float heat, bool wall = false)
+    private static void SetContext(SpriteBatch batch, float frost, float heat, bool wall = false, float psychic = 0f)
     {
         object context = Activator.CreateInstance(Renderer.GetNestedType("Context", All));
         Set(context, "Batch", batch); Set(context, "Opacity", frost);
         Set(context, "HeatOpacity", heat); Set(context, "IsWall", wall);
+        Set(context, "PsychicOpacity", psychic);
         SetStatic("context", context);
+    }
+    private static bool Debug(bool on)
+    {
+        Type mode = Renderer.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool was = (bool)mode.GetProperty("Enabled", All).GetValue(null);
+        if (was != on) mode.GetMethod("Toggle", All).Invoke(null, null);
+        return was;
     }
     private static void RecordPush(SpriteBatch self, Texture2D texture, float sx, float sy, float sw, float sh,
         float dx, float dy, float dw, float dh, Color color, float ox, float oy, float sin, float cos, float depth, byte effects)
@@ -142,9 +153,9 @@ internal static class HeatCoatingRuntimeTests
     }
 
     private static void Submit(MethodInfo push, Delegate original, SpriteBatch batch, Texture2D texture,
-        int index, float frost, float heat, bool expectCoats = true, bool wall = false, Color? nativeColor = null)
+        int index, float frost, float heat, bool expectCoats = true, bool wall = false, Color? nativeColor = null, float psychic = 0f)
     {
-        SetContext(batch, frost, heat, wall);
+        SetContext(batch, frost, heat, wall, psychic);
         Color color = nativeColor ?? new Color(100 + index % 140, 80, 60, 101 + index % 150);
         float depth = index % 7 == 0 ? 0f : 0.4f;
         float[] geometry = { .125f, .25f, .5f, .375f, 31.25f + index, 47.75f + index % 13,
@@ -163,6 +174,13 @@ internal static class HeatCoatingRuntimeTests
             {
                 float[] tagged = (float[])geometry.Clone(); tagged[12] = -3f - depth;
                 Color coat = Color.White * (heat * visibility);
+                if (coat != Color.Transparent) expected.Add(new Command(texture, coat, tagged));
+            }
+            // DEBUG leaves the psychic coat off where frost or heat coats the sprite.
+            if (psychic > 1f / 255f && frost <= 1f / 255f && heat <= 1f / 255f)
+            {
+                float[] tagged = (float[])geometry.Clone(); tagged[12] = -5f - depth;
+                Color coat = Color.White * (psychic * visibility);
                 if (coat != Color.Transparent) expected.Add(new Command(texture, coat, tagged));
             }
         }
@@ -197,6 +215,8 @@ internal static class HeatCoatingRuntimeTests
         MethodInfo configure = Renderer.GetMethod("ConfigureShader", All);
         Action<SpriteBatch> recordFlush = RecordFlush, configureWithoutGpu = ConfigureWithoutGpu;
         HookEndpointManager.Add(flush, recordFlush); HookEndpointManager.Add(configure, configureWithoutGpu);
+        // The checks below cover the original coat limits; CheckCoatEverything turns DEBUG on.
+        bool debug = Debug(false);
         try
         {
             GameMain.dedServ = false; GameMain.spriteBatch = batch;
@@ -249,11 +269,13 @@ internal static class HeatCoatingRuntimeTests
 
             CheckGuards(push, original, batch, texture, effect);
             CheckFlushFailure(push, original, batch, texture, effect);
+            CheckCoatEverything(push, original, batch, texture);
             CheckWorldReload(renderer);
             Console.WriteLine($"Completed {checks} heat coating rollover, geometry, guard and lifecycle checks (GPU submission mocked).");
         }
         finally
         {
+            Debug(debug);
             throwOnFlush = false;
             renderer.Unload(); HookEndpointManager.Remove(configure, configureWithoutGpu); HookEndpointManager.Remove(flush, recordFlush);
             GameMain.spriteBatch = oldBatch; GameMain.tileBatch = oldTileBatch; GameMain.dedServ = oldServer;
@@ -393,6 +415,34 @@ internal static class HeatCoatingRuntimeTests
         actual.Clear(); expected.Clear();
         Submit(push, original, batch, texture, 1, 0f, .7f);
         CheckCommands("first submission after a throwing flush");
+    }
+
+    // DEBUG (IceObjectSpriteRenderer.CoatEverything): no coat limit per pass, so
+    // nothing cuts the coats off partway across the screen, and a sprite frost or
+    // heat coats gets no psychic coat on top.
+    private static void CheckCoatEverything(MethodInfo push, Delegate original, SpriteBatch batch, Texture2D texture)
+    {
+        Debug(true);
+        try
+        {
+            Reset(batch);
+            for (int i = 0; i < 9001; i++) Submit(push, original, batch, texture, i, 0f, .7f);
+            CheckCommands("DEBUG: 9,001 heated commands");
+            Check(flushBoundaries.Count == 0 && (int)Get(State(batch), "Count") == 9001 && (int)Static("capHits") == 0,
+                "DEBUG: every heated sprite is coated with no limit and no forced flush");
+            Reset(batch); Set(State(batch), "Count", 4096); Set(State(batch), "WallCount", 1024);
+            Submit(push, original, batch, texture, 0, .6f, 0f, true, true);
+            CheckCommands("DEBUG: wall past the original limits");
+            Check(flushBoundaries.Count == 0 && (int)Static("capHits") == 0, "DEBUG: a wall past 1,024 coats is still coated");
+            Reset(batch);
+            Submit(push, original, batch, texture, 0, 0f, .7f, psychic: .8f);
+            Submit(push, original, batch, texture, 1, .6f, 0f, psychic: .8f);
+            Submit(push, original, batch, texture, 2, 0f, 0f, psychic: .8f);
+            CheckCommands("DEBUG: psychic beside frost and heat");
+            Check(actual.Count(command => command.Geometry[12] <= -5f) == 1,
+                "DEBUG: frost and heat take over a psychic sprite, which keeps its psychic coat only where neither is");
+        }
+        finally { Debug(false); }
     }
 
     private static void CheckWorldReload(IceObjectSpriteRenderer renderer)

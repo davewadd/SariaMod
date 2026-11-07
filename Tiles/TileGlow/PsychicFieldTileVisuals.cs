@@ -98,6 +98,44 @@ namespace SariaMod.TileGlow
             return strength > 0 && TileGlowManager.EligibleTile(x, y) && CurrentCoverage(sample) ? strength : 0f;
         }
         internal static float ThermalOpacity(int x, int y) => 1f - StrengthAt(x, y) * .6f;
+
+        // DEBUG (the user, 2026-11-07): "the fire or ice effects will just take over
+        // with the slight pinkish turn if the area is also psychic rather than actually
+        // also showing the psychic effect too". Fire and ice keep their full strength
+        // and lean this far toward pink; the psychic surface steps aside where they show.
+        internal const float ThermalPinkTurn = .35f;
+        private static readonly Color FrostPink = new(255, 175, 230);
+        internal static bool ThermalTakesOver => PsychicPelletFastMode.Enabled;
+
+        // 0 with no fire or ice on the tile, 1 once either is a quarter strong.
+        internal static float ThermalTakeover(int x, int y)
+        {
+            float heat = TileHeatManager.HeatGlowAt(x, y);
+            float frost = TileGlowManager.TryGetDrawSample(x, y, out Vector4 visual, out _) ? visual.W : 0f;
+            return Math.Clamp(Math.Max(heat, frost) * 4f, 0f, 1f);
+        }
+
+        // How far a fire color turns pink here.
+        internal static float ThermalPink(int x, int y) => FastStrengthAt(x, y) * ThermalPinkTurn;
+
+        internal static Color PinkTurn(Color color, float amount) => amount <= 0f ? color : Color.Lerp(color, Pink(color), amount);
+
+        // The frost material's tint: dimmed under psychic before, slightly pink in DEBUG.
+        internal static Color FrostTint(int x, int y) => ThermalTakesOver
+            ? Color.Lerp(Color.White, FrostPink, FastStrengthAt(x, y) * ThermalPinkTurn * 1.4f)
+            : TileMaterialColorMath.Scale(Color.White, ThermalOpacity(x, y));
+
+        // StrengthAt read from the dense grid the last prepare filled, when it is
+        // fresh and covers the tile. The tile redraw asks this for every tile.
+        internal static float FastStrengthAt(int x, int y)
+        {
+            if (!active) return 0f;
+            int gx = x - strengthLeft, gy = y - strengthTop;
+            if (Main.GameUpdateCount - strengthGridTick <= 2 && (uint)gx < (uint)strengthWidth && (uint)gy < (uint)strengthHeight)
+                return strengthGrid[gy * strengthWidth + gx];
+            return StrengthAt(x, y);
+        }
+
         internal static Color Pink(Color molten)
             => TileMaterialColorMath.Pack(molten.R, (byte)Math.Min(255, molten.G * .45f + molten.R * .22f),
                 (byte)Math.Min(255, molten.B + molten.R * .66f), molten.A);
@@ -230,9 +268,11 @@ namespace SariaMod.TileGlow
         // reads 0, which is what StrengthAt returns for it.
         private static float[] strengthGrid = Array.Empty<float>();
         private static int strengthLeft, strengthTop, strengthWidth, strengthHeight;
+        private static ulong strengthGridTick = ulong.MaxValue;
 
         private static void FillStrengthGrid(int left, int top, int right, int bottom)
         {
+            strengthGridTick = Main.GameUpdateCount;
             // One tile of border so the neighbors of edge cells are covered.
             strengthLeft = left - 1; strengthTop = top - 1;
             strengthWidth = right - left + 3; strengthHeight = bottom - top + 3;
@@ -285,10 +325,15 @@ namespace SariaMod.TileGlow
                 Tile tile = Main.tile[sample.X, sample.Y];
                 if (!Main.tileSolid[tile.TileType] || Main.tileSolidTop[tile.TileType]
                     || Main.tileFrameImportant[tile.TileType] || TileID.Sets.NotReallySolid[tile.TileType]) continue;
+                float keep = ThermalTakesOver ? 1f - ThermalTakeover(sample.X, sample.Y) : 1f;
+                if (keep <= 0f) continue;
                 if (!TileHeatManager.TryGetMoltenTerrainTexture(tile, sample.X, sample.Y, out Texture2D texture, out Rectangle frame)) texture = null;
+                IceFrostMaterial.Grid coverage = MaterialGridFromStrengths(sample.X, sample.Y);
+                if (keep < 1f) coverage = new IceFrostMaterial.Grid { Center = coverage.Center * keep,
+                    Edges = coverage.Edges * keep, Corners = coverage.Corners * keep };
                 materialCells.Add(new MaterialCell { X = sample.X, Y = sample.Y,
                     Shape = tile.IsHalfBlock ? 5 : (int)tile.Slope,
-                    Coverage = MaterialGridFromStrengths(sample.X, sample.Y),
+                    Coverage = coverage,
                     Texture = texture, Frame = frame });
             }
         }

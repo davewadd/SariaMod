@@ -75,6 +75,9 @@ namespace SariaMod.TileGlow
         private static readonly List<HeatLightEntry>[] heatLightGroups = CreateHeatWalkGroups<HeatLightEntry>();
         private static readonly List<HeatSurfaceEntry>[] heatSurfaceGroups = CreateHeatWalkGroups<HeatSurfaceEntry>();
         private static HeatWalkCell[] heatWalkCells = Array.Empty<HeatWalkCell>();
+        // The last published walk, kept for HeatGlowAt while the next one fills.
+        private static HeatWalkCell[] heatShownCells = Array.Empty<HeatWalkCell>();
+        private static Rectangle heatShownArea;
         private static Rectangle heatWalkArea, heatWalkInner, heatWalkRisingArea;
         private static int heatWalkGroup = -1, heatWalkStart, heatWalkPublishTick, heatWalkLastTick = int.MinValue;
 
@@ -103,6 +106,17 @@ namespace SariaMod.TileGlow
         private static float SlowHeatBlend(int builtTick) => !Diagnostics.PsychicPelletFastMode.Enabled || builtTick == int.MinValue
             ? HeatVisualBlend
             : MathHelper.Clamp(((int)Main.GameUpdateCount - builtTick) / (float)HeatSlowRefreshTicks, 0f, 1f);
+
+        // How strongly the tile's own heat shows (0 to 1) in the last published walk,
+        // 0 with DEBUG off. Psychic tiles step aside for it (PsychicFieldTileVisuals).
+        internal static float HeatGlowAt(int x, int y)
+        {
+            Rectangle area = heatShownArea;
+            if (area.Width == 0 || !Diagnostics.PsychicPelletFastMode.Enabled) return 0f;
+            uint column = unchecked((uint)(x - area.Left)), row = unchecked((uint)(y - area.Top));
+            if (column >= (uint)area.Width || row >= (uint)area.Height) return 0f;
+            return heatShownCells[(int)row * area.Width + (int)column].Strength;
+        }
 
         // True for a heated tile the last walk saw. Buried tiles draw as one lit
         // piece, surface tiles as four. Terraria would draw both as nine once the
@@ -320,6 +334,8 @@ namespace SariaMod.TileGlow
             finally { FinishHeatVisualBuild(); }
             if (allLayers) RefreshHeatBandsFast(tick);
             CacheHeatMaterialCells();
+            (heatShownCells, heatWalkCells) = (heatWalkCells, heatShownCells);
+            heatShownArea = area;
             PerformanceProfiler.SetCounter(PerformanceCounter.HeatVisualCells, heatVisualCurrent.Count);
             LogHeatVisualSample(tick);
         }
@@ -501,7 +517,7 @@ namespace SariaMod.TileGlow
                 heatSurfaceGroups[group].Clear();
             }
             heatRouteWidth = heatRouteHeight = heatSeedWidth = heatSeedHeight = heatSweepKeyCount = heatStampCount = 0;
-            heatWalkArea = heatWalkInner = heatWalkRisingArea = Rectangle.Empty;
+            heatWalkArea = heatWalkInner = heatWalkRisingArea = heatShownArea = Rectangle.Empty;
             pendingHeatHazardSources.Clear(); heatArtworkTransfers.Clear();
             heatWalkGroup = heatStampNext = -1;
             heatArtworkTick = heatBandTick = lastHeatSweepTick = heatWalkLastTick = int.MinValue;

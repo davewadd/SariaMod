@@ -109,7 +109,7 @@ namespace SariaMod.TileGlow
                     IceFrostMaterial.Grid grid = IceFrostMaterial.Grid.Lerp(tile.PreviousMaterial, tile.CurrentMaterial, blend);
                     if (grid.Center <= 1f / 255f) continue;
                     Vector2 position = new Vector2(tile.X * 16f, tile.Y * 16f) - Main.screenPosition;
-                    Color tint = TileMaterialColorMath.Scale(Color.White, PsychicFieldTileVisuals.ThermalOpacity(tile.X, tile.Y));
+                    Color tint = PsychicFieldTileVisuals.FrostTint(tile.X, tile.Y);
                     for (int y = 0; y < 2; y++)
                     for (int x = 0; x < 2; x++)
                     {

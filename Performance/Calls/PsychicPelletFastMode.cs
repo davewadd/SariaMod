@@ -25,6 +25,16 @@ namespace SariaMod.Diagnostics
     //    surface and 1 when buried, instead of 9 (Tiles/TileGlow/IceTileLighting.cs);
     //  - the heat tint on the map is one image refreshed every 8 ticks instead
     //    of a quad per heated tile per frame (UI/SariaMapAreas.cs).
+    // And since 2026-11-07:
+    //  - every visible wall and object gets its frost or heat coat, with no limit
+    //    per draw pass, and frost and heat wall coats go through the cheaper tile
+    //    batch quads (Tiles/TileGlow/IceObjectSpriteRenderer.cs);
+    //  - fire and ice take over psychic: the psychic surface, tint and coats step
+    //    aside where they show, and fire and ice turn slightly pink instead
+    //    (PsychicFieldTileVisuals.cs, IceTileLighting.cs, HeatMoltenTerrain.cs,
+    //    IceTileSpriteRenderer.cs, IceObjectSpriteRenderer.cs);
+    //  - the fire draw covers only what the zoomed view shows, and zooming in
+    //    keeps its cached image instead of redrawing it (HeatMoltenTerrain*.cs).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

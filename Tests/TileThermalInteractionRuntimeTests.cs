@@ -379,6 +379,8 @@ internal static class TileThermalInteractionRuntimeTests
             var field = new Dictionary<(int, int), float>[2][]; var intensity = new Dictionary<(int, int), float>[2][];
             var reveal = new Dictionary<(int, int), float>[2][]; var sources = new Dictionary<(int, int), float>[2];
             var lightMaps = new Dictionary<Vector2, Vector3>[2]; var particles = new double[2];
+            var coats = new Dictionary<(int, int), float>[2];
+            MethodInfo layerArtwork = HeatManager.GetMethod("SampleLayerHeatArtwork", All);
             Rectangle area = default;
             for (int run = 0; run < 2; run++)
             {
@@ -404,8 +406,18 @@ internal static class TileThermalInteractionRuntimeTests
                     if (mark < 0) continue;
                     field[run][mark] = Floats("heatVisualCurrent");
                     intensity[run][mark] = States("Intensity"); reveal[run][mark] = States("Reveal");
+                    if (mark != 1) continue;
+                    // What object and wall sprites are coated with (TryGetObjectHeat).
+                    coats[run] = new Dictionary<(int, int), float>();
+                    for (int x = area.Left; x < area.Right; x++)
+                    for (int y = area.Top; y < area.Bottom; y++)
+                        coats[run][(x, y)] = (float)layerArtwork.Invoke(null, new object[] { x, y, false });
                 }
             }
+            double worstCoat = Worst(coats[0], coats[1], area);
+            float strongest = 0f; foreach (float value in coats[0].Values) strongest = Math.Max(strongest, value);
+            Console.WriteLine($"Heat DEBUG vs original, sprite coat strength while steady: strongest {strongest:F3}, worst difference {worstCoat:F4}");
+            Assert(strongest > 0.3f && worstCoat <= 0.04, "object and wall sprites get the same heat coat");
             string[] names = { "rising", "steady", "fading", "expired" };
             double[] limits = { 0.08, 0.03, 0.08, 0.03 };
             for (int mark = 0; mark < marks.Length; mark++)
