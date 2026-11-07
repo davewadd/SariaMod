@@ -355,6 +355,34 @@ What looks or behaves differently and may need tying down:
 - When the 4,096 field cell limit is reached, later tiles stop spreading glow at all, instead of brightening
   cells along the cut off edge. The limit itself is unchanged and a fully heated screen still reaches it.
 
+## The 2026-11-07 recording: zoom, coats and psychic mixes
+
+`performance-samples-20261107-150638-001-SP-66272.csv`, 1712x900 window, DEBUG on the whole time. Fire alone at
+50,000 tiles held 60 fps (16.9 ms frames). The drops:
+
+| Stretch | fps | What cost it |
+|---|---|---|
+| Fire 50k, zoom 100% | 59.9 | fire draw 4.0, tile redraw 3.5 |
+| Fire, zooming to about 145% | 52.6 | fire draw 8.8: every zoom change redrew the cached fire image, and it still drew the whole unzoomed screen |
+| Fire with psychic | 50.8 | tile redraw 5.6 (psychic strength looked up per tile), psychic surface 2.1 on top of the fire |
+| Ice, zoom 100% | 59.2 | frost cache 2.9, artwork history 1.2 |
+
+What David saw, and why:
+- Cold walls cut off at a line that moved with the zoom: frost and heat wall coats stopped after 1,024 per
+  draw pass (13,000 to 15,000 skipped per second at 100%), and Terraria draws walls one column at a time,
+  so the cut was a column whose place depended on how many frosted walls each column showed.
+- With psychic on, sprites lost heat coats: psychic coats shared the same 4,096 per pass room (8,948 skipped
+  per second in the fire and psychic stretch).
+- The coat values themselves match the original offline (within 0.03 at steady heat).
+- Zoom was already recorded, but only under the psychic name `PsychicFieldZoomPermille`.
+
+Changed (all behind DEBUG except the counters): `CameraZoomPermille`, `CameraViewTilesWide` and
+`CameraViewTilesHigh` are recorded every frame and shown in PERF; no coat limit per pass, with frost and heat
+wall coats drawn as tile batch quads; fire and ice take over psychic tiles (the psychic surface, tint and
+coats step aside, fire and ice lean 35% toward the psychic pink, scaled by the psychic strength); the tile
+redraw reads psychic strength from the dense grid; the fire draw covers only the zoomed view and zooming in
+keeps its cached image. None of this has been played yet.
+
 ## Next recording
 
 Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and
