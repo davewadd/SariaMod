@@ -20,9 +20,6 @@ namespace SariaMod.TileGlow
             internal IceFrostMaterial.Grid Grid;
             internal Texture2D Texture;
             internal Rectangle Frame;
-            // DEBUG (HeatMoltenTerrain.Native.cs): the fire draw also draws the tile itself, in this light.
-            internal bool Native;
-            internal Color Light;
         }
         private static readonly List<PreparedMoltenCell> preparedMoltenCells = new(4096);
         private static bool moltenDrawPrepared;
@@ -52,12 +49,7 @@ namespace SariaMod.TileGlow
             bool fast = PsychicFieldTileVisuals.ThermalTakesOver;
             int viewLeft = int.MinValue, viewTop = int.MinValue, viewRight = int.MaxValue, viewBottom = int.MaxValue;
             if (fast) TileGlowManager.GetViewBounds(MoltenImageMargin + 16, out viewLeft, out viewTop, out viewRight, out viewBottom);
-            // DEBUG: plain buried tiles are drawn here instead of by Terraria, and
-            // whatever its tile image last skipped is drawn whatever the button says now.
-            bool nativeNow = fast && Diagnostics.ThermalRework.Debug && !Main.drawToScreen, honorSkip = fast && HasMoltenSkip;
-            bool natives = nativeNow || honorSkip;
-            if (natives) BeginMoltenNativeMask(viewLeft, viewTop, viewRight, viewBottom);
-            else { moltenNativeArea = Rectangle.Empty; moltenNativeCount = moltenLeftoverCount = 0; }
+
             try
             {
                 float blend = HeatVisualBlend;
@@ -70,26 +62,16 @@ namespace SariaMod.TileGlow
                     bool visible = false;
                     for (int y = 0; y < 3; y++)
                     for (int x = 0; x < 3; x++) visible |= grid.At(x, y) * psychic > 1f / 255f;
-                    bool native = natives && cell.Native && (nativeNow || InMoltenSkip(cell.X, cell.Y));
-                    if (!visible && !native) continue;
+                    if (!visible) continue;
                     Tile tile = Main.tile[cell.X, cell.Y];
                     if (!TryGetMoltenTerrainTexture(tile, cell.X, cell.Y, out Texture2D texture, out Rectangle frame)) texture = null;
-                    // The tile may have changed since the cells were cached.
-                    native = native && texture != null && IsMoltenNativeTile(tile, cell.X, cell.Y);
-                    if (!visible && !native) continue;
-                    float pinkTurn = fast ? PsychicFieldTileVisuals.ThermalPink(cell.X, cell.Y) : 0f;
-                    native = native && MarkMoltenNative(cell.X, cell.Y);
                     preparedMoltenCells.Add(new PreparedMoltenCell { X = cell.X, Y = cell.Y,
                         Shape = tile.IsHalfBlock ? 5 : (int)tile.Slope, PsychicOpacity = psychic,
-                        PinkTurn = pinkTurn,
-                        Grid = grid, Texture = texture, Frame = frame,
-                        Native = native, Light = native ? MoltenNativeLight(cell.X, cell.Y, pinkTurn) : default });
+                        PinkTurn = fast ? PsychicFieldTileVisuals.ThermalPink(cell.X, cell.Y) : 0f,
+                        Grid = grid, Texture = texture, Frame = frame });
                     left = Math.Min(left, cell.X); right = Math.Max(right, cell.X);
                     top = Math.Min(top, cell.Y); bottom = Math.Max(bottom, cell.Y);
                 }
-                if (honorSkip) PrepareSkippedMoltenTiles();
-                if (natives && PerformanceProfiler.Enabled)
-                    PerformanceProfiler.SetCounter(PerformanceCounter.HeatTilesDrawnInImage, moltenNativeCount);
                 preparedMoltenLeft = left; preparedMoltenTop = top; preparedMoltenRight = right; preparedMoltenBottom = bottom;
                 moltenDrawPrepared = true;
                 return new MoltenDrawScope(true);
@@ -296,8 +278,7 @@ namespace SariaMod.TileGlow
             foreach (ref readonly PreparedMoltenCell cell in CollectionsMarshal.AsSpan(preparedMoltenCells))
             {
                 if (nativeRelief && cell.Texture == null) continue;
-                // A tile drawn only for itself (PrepareSkippedMoltenTiles) has no glow.
-                if (cell.Native && cell.Grid.Center <= 0f && cell.Grid.Edges == Vector4.Zero && cell.Grid.Corners == Vector4.Zero) continue;
+
                 IceFrostMaterial.Grid grid = cell.Grid;
                 for (int y = 0; y < 3; y++)
                 for (int x = 0; x < 3; x++)

@@ -301,6 +301,8 @@ namespace SariaMod.TileGlow
         {
             FadeUnvisitedHeatStates(tick);
             if (heatWalkDense) { PublishHeatWalkDense(tick, allLayers); return; }
+            // The glow grid no longer matches what is published.
+            heatGlowTick = int.MinValue;
             (heatVisualPrevious, heatVisualCurrent) = (heatVisualCurrent, heatVisualPrevious);
             heatVisualCurrent.Clear(); heatMaterialCells.Clear();
             heatVisualTick = tick;

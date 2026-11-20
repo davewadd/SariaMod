@@ -10,33 +10,31 @@ namespace SariaMod.TileGlow
 {
     // DEBUG (the user, 2026-11-19: the tile effects "need to be progressed further
     // with optimizations"). With a cave heated, the heat lights make Terraria draw
-    // every tile in view on each of its tile redraws: about 10,000 tiles and 19 ms
-    // on every fourth frame in the 2026-11-19 recording, against about 1,200 tiles
-    // in the same cave unheated. The fire image already draws each of those tiles'
-    // own texture for the glow, so a plain, deeply buried heated tile is now drawn
-    // there instead: its texture times its light, exactly what Terraria draws for
-    // a one piece tile, and Terraria is told to skip it.
+    // every tile in view on each of its tile redraws: about 10,000 tiles and 12 ms
+    // on every fourth frame in the 2026-11-20 recording, against about 1,200 tiles
+    // in the same cave unheated. A plain, deeply buried heated tile is drawn by the
+    // graphics card instead (HeatMoltenTerrain.Gpu.cs): its texture times the light
+    // at its four corners, and Terraria is told to skip it.
     //
-    // The two must never disagree, or a tile is drawn by neither. So:
+    // The two must never disagree, or a tile is drawn by neither. So the tiles to
+    // skip and the quads drawn in their place are made together, when Terraria
+    // starts its redraw, and both stay as they are until its next redraw:
     //  - only tiles this file knows Terraria draws in the plain way are taken:
-    //    whole, unpainted natural ground with nothing shiny, glowing or animated,
-    //    buried at least two tiles deep (no liquid or open edge beside them);
-    //  - what Terraria's tile image skipped at its last redraw is remembered, and
-    //    every later fire draw draws at least those tiles until the next redraw;
-    //  - Terraria only skips tiles a fire draw prepared within the last two frames.
+    //    whole, unpainted natural ground with nothing shiny, glowing or
+    //    animated, no liquid, buried at least two tiles deep;
+    //  - the quads are drawn on every frame right after Terraria's solid tiles,
+    //    whatever the DEBUG button says, for as long as that redraw's skips stand.
     public partial class TileHeatManager
     {
         private static bool[] moltenNativeTypes;
-        // The tiles the last prepared fire draw draws itself, and the ones
-        // Terraria's tile image left out at its last redraw.
-        private static byte[] moltenNativeMask = Array.Empty<byte>(), moltenSkipMask = Array.Empty<byte>();
-        private static Rectangle moltenNativeArea, moltenSkipArea;
-        private static ulong moltenNativeFrame;
-        // Tiles taken for the next redraw to skip, and tiles only drawn because
-        // the last redraw skipped them (marked 2: never handed on to the next).
-        private static int moltenNativeCount, moltenLeftoverCount;
-        private static bool MoltenNativesPrepared => moltenNativeCount + moltenLeftoverCount > 0;
+        private static byte[] moltenSkipMask = Array.Empty<byte>();
+        private static Rectangle moltenSkipArea;
+        private static int moltenNativeCount;
         private static bool moltenSolidRebuild;
+        private static DynamicVertexBuffer heatGpuNativeBuffer;
+        private static HeatGpuVertex[] heatGpuNativeVertices = Array.Empty<HeatGpuVertex>();
+        private static readonly System.Collections.Generic.List<HeatGpuGroup> heatGpuNativeGroups = new();
+        private static readonly System.Collections.Generic.Dictionary<Texture2D, System.Collections.Generic.List<HeatGpuVertex>> heatGpuNativeByTexture = new();
 
         internal static bool HasMoltenSkip => moltenSkipArea.Width != 0;
 
@@ -66,10 +64,11 @@ namespace SariaMod.TileGlow
             return types;
         }
 
-        // Whether this material cell is one the fire draw can stand in for.
+        // Whether this material cell is one the graphics card can stand in for.
         private static bool IsMoltenNativeTile(Tile tile, int x, int y)
-            => !tile.IsHalfBlock && (int)tile.Slope == 0 && tile.TileColor == 0 && IsMoltenNativeType(tile.TileType)
-                && HeatRouteDepth(x, y) >= 2;
+            => tile.HasTile && !tile.IsActuated && !tile.IsHalfBlock && (int)tile.Slope == 0 && tile.TileColor == 0
+                && tile.LiquidAmount == 0
+                && IsMoltenNativeType(tile.TileType) && HeatRouteDepth(x, y) >= 2;
 
         // Burial depth of a heated tile the last walk saw, or -1.
         private static int HeatRouteDepth(int x, int y)
@@ -89,50 +88,10 @@ namespace SariaMod.TileGlow
             return column < (uint)area.Width && row < (uint)area.Height && moltenSkipMask[(int)row * area.Width + (int)column] != 0;
         }
 
-        // Terraria is about to redraw its solid tile image.
-        private static void BeginMoltenSolidRebuild()
+        // What Terraria tints a one piece tile with: the light at its corners, and
+        // under psychic the tint IceTileLighting gives a heated tile.
+        private static Color MoltenNativeLight(Color light, float pinkTurn)
         {
-            moltenSolidRebuild = false;
-            if (!Diagnostics.ThermalRework.Debug || Main.drawToScreen || moltenNativeCount == 0
-                || moltenDrawFrame - moltenNativeFrame > 2 || moltenNativeArea.Width == 0)
-            {
-                moltenSkipArea = Rectangle.Empty;
-                return;
-            }
-            int cells = moltenNativeArea.Width * moltenNativeArea.Height;
-            if (moltenSkipMask.Length < cells) moltenSkipMask = new byte[cells];
-            for (int i = 0; i < cells; i++) moltenSkipMask[i] = (byte)(moltenNativeMask[i] == 1 ? 1 : 0);
-            moltenSkipArea = moltenNativeArea;
-            moltenSolidRebuild = true;
-        }
-
-        private static void EndMoltenSolidRebuild() => moltenSolidRebuild = false;
-
-        private static void BeginMoltenNativeMask(int left, int top, int right, int bottom)
-        {
-            int width = Math.Max(0, right - left + 1), height = Math.Max(0, bottom - top + 1), cells = width * height;
-            if (moltenNativeMask.Length < cells) moltenNativeMask = new byte[cells];
-            else Array.Clear(moltenNativeMask, 0, cells);
-            moltenNativeArea = new Rectangle(left, top, width, height);
-            moltenNativeFrame = moltenDrawFrame;
-            moltenNativeCount = moltenLeftoverCount = 0;
-        }
-
-        private static bool MarkMoltenNative(int x, int y)
-        {
-            Rectangle area = moltenNativeArea;
-            uint column = unchecked((uint)(x - area.Left)), row = unchecked((uint)(y - area.Top));
-            if (column >= (uint)area.Width || row >= (uint)area.Height) return false;
-            moltenNativeMask[(int)row * area.Width + (int)column] = 1;
-            moltenNativeCount++;
-            return true;
-        }
-
-        // What Terraria tints a one piece tile with: its light, and under psychic
-        // the tint IceTileLighting gives a heated tile.
-        private static Color MoltenNativeLight(int x, int y, float pinkTurn)
-        {
-            Color light = Lighting.GetColor(x, y);
             if (pinkTurn > 0f)
             {
                 Vector3 original = light.ToVector3();
@@ -142,43 +101,105 @@ namespace SariaMod.TileGlow
             return light;
         }
 
-        // Tiles Terraria's tile image skipped that this prepare did not otherwise
-        // take: heat that has just gone, for the few frames until the next redraw.
-        private static void PrepareSkippedMoltenTiles()
+        // Terraria is about to redraw its solid tile image: the tiles it will skip
+        // and the quads drawn in their place, made together.
+        private static void BeginMoltenSolidRebuild()
         {
-            Rectangle skipped = moltenSkipArea, area = moltenNativeArea;
-            int left = Math.Max(skipped.Left, area.Left), right = Math.Min(skipped.Right, area.Right);
-            int top = Math.Max(skipped.Top, area.Top), bottom = Math.Min(skipped.Bottom, area.Bottom);
-            for (int y = top; y < bottom; y++)
-            for (int x = left; x < right; x++)
+            moltenSolidRebuild = false;
+            moltenSkipArea = Rectangle.Empty;
+            moltenNativeCount = 0;
+            if (!Diagnostics.ThermalRework.Debug || Main.drawToScreen || !HeatGpuGlowActive || heatMaterialCells.Count == 0)
             {
-                if (moltenSkipMask[(y - skipped.Top) * skipped.Width + x - skipped.Left] == 0
-                    || moltenNativeMask[(y - area.Top) * area.Width + x - area.Left] != 0) continue;
-                Tile tile = Main.tile[x, y];
-                if (!IsHeatMaterialTile(tile) || tile.IsHalfBlock || (int)tile.Slope != 0
-                    || !TryGetMoltenTerrainTexture(tile, x, y, out Texture2D texture, out Rectangle frame)) continue;
-                preparedMoltenCells.Add(new PreparedMoltenCell { X = x, Y = y, PsychicOpacity = 1f, Texture = texture, Frame = frame,
-                    Native = true, Light = MoltenNativeLight(x, y, 0f) });
-                moltenNativeMask[(y - area.Top) * area.Width + x - area.Left] = 2;
-                moltenLeftoverCount++;
+                PerformanceProfiler.SetCounter(PerformanceCounter.HeatTilesDrawnInImage, 0);
+                return;
             }
+            Rectangle area = heatGlowCurrentArea;
+            int cells = area.Width * area.Height;
+            if (moltenSkipMask.Length < cells) moltenSkipMask = new byte[cells];
+            else Array.Clear(moltenSkipMask, 0, cells);
+            foreach (var list in heatGpuNativeByTexture.Values) list.Clear();
+            bool pink = PsychicFieldTileVisuals.ThermalTakesOver;
+            int count = 0;
+            foreach (HeatMaterialCell cell in heatMaterialCells)
+            {
+                if (!cell.Native || !area.Contains(cell.X, cell.Y)) continue;
+                Tile tile = Main.tile[cell.X, cell.Y];
+                if (!IsMoltenNativeTile(tile, cell.X, cell.Y) || !CanDrawHeatAt(cell.X, cell.Y)
+                    || !TryGetMoltenTerrainTexture(tile, cell.X, cell.Y, out Texture2D texture, out Rectangle frame)) continue;
+                if (!heatGpuNativeByTexture.TryGetValue(texture, out var list))
+                    heatGpuNativeByTexture[texture] = list = new System.Collections.Generic.List<HeatGpuVertex>(4096);
+                Lighting.GetCornerColors(cell.X, cell.Y, out VertexColors light, 1f);
+                float turn = pink ? PsychicFieldTileVisuals.ThermalPink(cell.X, cell.Y) : 0f;
+                AddHeatNativeQuad(list, cell.X, cell.Y, frame, texture, light, turn);
+                moltenSkipMask[(cell.Y - area.Top) * area.Width + cell.X - area.Left] = 1;
+                count++;
+            }
+            if (count == 0)
+            {
+                PerformanceProfiler.SetCounter(PerformanceCounter.HeatTilesDrawnInImage, 0);
+                return;
+            }
+            int vertices = count * 4;
+            if (heatGpuNativeVertices.Length < vertices) heatGpuNativeVertices = new HeatGpuVertex[Math.Max(vertices, heatGpuNativeVertices.Length * 2)];
+            heatGpuNativeGroups.Clear();
+            int at = 0;
+            foreach (var pair in heatGpuNativeByTexture)
+            {
+                if (pair.Value.Count == 0) continue;
+                pair.Value.CopyTo(heatGpuNativeVertices, at);
+                heatGpuNativeGroups.Add(new HeatGpuGroup { Texture = pair.Key, FirstQuad = at / 4, Quads = pair.Value.Count / 4 });
+                at += pair.Value.Count;
+            }
+            UploadHeatGpuVertices(HeatGpuDevice, ref heatGpuNativeBuffer, heatGpuNativeVertices, at);
+            moltenNativeCount = count;
+            moltenSkipArea = area;
+            moltenSolidRebuild = true;
+            PerformanceProfiler.SetCounter(PerformanceCounter.HeatTilesDrawnInImage, count);
         }
 
-        // The prepared buried tiles themselves, before the glow goes over them.
-        private static void DrawMoltenNativePass(TileBatch batch, Vector2 origin)
+        private static void AddHeatNativeQuad(System.Collections.Generic.List<HeatGpuVertex> list, int x, int y, Rectangle frame,
+            Texture2D texture, VertexColors light, float turn)
         {
-            foreach (ref readonly PreparedMoltenCell cell in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(preparedMoltenCells))
+            float left = frame.X / (float)texture.Width, top = frame.Y / (float)texture.Height;
+            float right = (frame.X + 16) / (float)texture.Width, bottom = (frame.Y + 16) / (float)texture.Height;
+            float worldX = x * 16, worldY = y * 16;
+            list.Add(new HeatGpuVertex { Position = new Vector2(worldX, worldY), Color = MoltenNativeLight(light.TopLeftColor, turn), TextureCoordinate = new Vector2(left, top) });
+            list.Add(new HeatGpuVertex { Position = new Vector2(worldX + 16, worldY), Color = MoltenNativeLight(light.TopRightColor, turn), TextureCoordinate = new Vector2(right, top) });
+            list.Add(new HeatGpuVertex { Position = new Vector2(worldX, worldY + 16), Color = MoltenNativeLight(light.BottomLeftColor, turn), TextureCoordinate = new Vector2(left, bottom) });
+            list.Add(new HeatGpuVertex { Position = new Vector2(worldX + 16, worldY + 16), Color = MoltenNativeLight(light.BottomRightColor, turn), TextureCoordinate = new Vector2(right, bottom) });
+        }
+
+        private static void EndMoltenSolidRebuild() => moltenSolidRebuild = false;
+
+        // Right after Terraria draws its solid tiles: the tiles its last redraw skipped.
+        private static void DrawHeatGpuNatives()
+        {
+            if (!HasMoltenSkip || moltenNativeCount == 0 || heatGpuEffect == null || heatGpuNativeBuffer == null) return;
+            GraphicsDevice device = HeatGpuDevice;
+            // A lost buffer is filled again from the copy the redraw made.
+            if (heatGpuNativeBuffer.IsContentLost)
+                heatGpuNativeBuffer.SetData(heatGpuNativeVertices, 0, moltenNativeCount * 4, SetDataOptions.Discard);
+            EnsureHeatGpuShared(device);
+            using var measurement = PerformanceProfiler.Measure(PerformanceCategory.HeatTerrainDraw);
+            heatGpuEffect.Parameters["MatrixTransform"].SetValue(HeatGpuTransform(device));
+            device.BlendState = BlendState.AlphaBlend;
+            device.DepthStencilState = DepthStencilState.None;
+            device.RasterizerState = RasterizerState.CullNone;
+            device.SetVertexBuffer(heatGpuNativeBuffer);
+            device.Indices = heatGpuIndices;
+            heatGpuEffect.CurrentTechnique.Passes["Native"].Apply();
+            foreach (HeatGpuGroup group in heatGpuNativeGroups)
             {
-                if (!cell.Native) continue;
-                TileMaterialBatch.Draw(batch, cell.Texture, new Vector4(cell.X * 16 - origin.X, cell.Y * 16 - origin.Y, 16, 16),
-                    cell.Frame, new VertexColors(cell.Light, cell.Light, cell.Light, cell.Light));
+                device.Textures[0] = group.Texture; device.SamplerStates[0] = SamplerState.PointClamp;
+                DrawHeatGpuQuads(device, group.FirstQuad, group.Quads);
             }
+            device.SetVertexBuffer(null);
         }
 
         private static void ClearMoltenNative()
         {
-            moltenNativeArea = moltenSkipArea = Rectangle.Empty;
-            moltenNativeCount = moltenLeftoverCount = 0;
+            moltenSkipArea = Rectangle.Empty;
+            moltenNativeCount = 0;
             moltenSolidRebuild = false;
             PerformanceProfiler.SetCounter(PerformanceCounter.HeatTilesDrawnInImage, 0);
         }

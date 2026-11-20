@@ -78,7 +78,13 @@ float4 FrostPixel(SpriteOutput input) : COLOR0
             float3 pinkEmission = saturate(float3(emission.r, emission.g * 0.45 + emission.r * 0.22, emission.b + emission.r * 0.66));
             return float4(pink * source.a * coverage + pinkEmission, source.a * coverage) * 0.78 * input.Color;
         }
-        return float4(hot * source.a * coverage + emission, source.a * coverage) * input.Color;
+        // A heat coat is white times its strength. DEBUG (2026-11-20): one under
+        // psychic carries its pink turn as blue below alpha (IceObjectSpriteRenderer.ThermalCoat),
+        // so it needs no second, psychic coat. At no turn this is the same as before.
+        float turn = saturate(1.0 - input.Color.b / max(input.Color.a, 0.001));
+        float4 heat = float4(hot * source.a * coverage + emission, source.a * coverage);
+        heat.rgb = lerp(heat.rgb, saturate(float3(heat.r, heat.g * 0.45 + heat.r * 0.22, heat.b + heat.r * 0.66)), turn);
+        return heat * input.Color.a;
     }
     float facet = (frac((p.x + p.y * 2.0) / 16.0) < 0.0625)
         * (frac((floor(p.x / 8.0) + floor(p.y / 8.0)) / 2.0) < 0.5);

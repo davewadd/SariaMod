@@ -109,15 +109,16 @@ internal static class HeatCoatingRuntimeTests
         table.GetType().GetMethod("Add").Invoke(table, new[] { (object)batch, state });
         return state;
     }
-    private static void SetContext(SpriteBatch batch, float frost, float heat, bool wall = false, float psychic = 0f)
+    private static void SetContext(SpriteBatch batch, float frost, float heat, bool wall = false, float psychic = 0f, float pink = 0f)
     {
         object context = Activator.CreateInstance(Renderer.GetNestedType("Context", All));
         Set(context, "Batch", batch); Set(context, "Opacity", frost);
         Set(context, "HeatOpacity", heat); Set(context, "IsWall", wall);
-        Set(context, "PsychicOpacity", psychic);
+        Set(context, "PsychicOpacity", psychic); Set(context, "Pink", pink);
         SetStatic("context", context);
     }
-    private static bool pinkOverThermal;
+    private static Color ThermalCoat(bool heat, float strength, float pink)
+        => (Color)Renderer.GetMethod("ThermalCoat", All).Invoke(null, new object[] { heat, strength, pink });
     private static bool Button(bool on)
     {
         Type mode = Renderer.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
@@ -161,9 +162,10 @@ internal static class HeatCoatingRuntimeTests
     }
 
     private static void Submit(MethodInfo push, Delegate original, SpriteBatch batch, Texture2D texture,
-        int index, float frost, float heat, bool expectCoats = true, bool wall = false, Color? nativeColor = null, float psychic = 0f)
+        int index, float frost, float heat, bool expectCoats = true, bool wall = false, Color? nativeColor = null, float psychic = 0f,
+        float pink = 0f)
     {
-        SetContext(batch, frost, heat, wall, psychic);
+        SetContext(batch, frost, heat, wall, psychic, pink);
         Color color = nativeColor ?? new Color(100 + index % 140, 80, 60, 101 + index % 150);
         float depth = index % 7 == 0 ? 0f : 0.4f;
         float[] geometry = { .125f, .25f, .5f, .375f, 31.25f + index, 47.75f + index % 13,
@@ -175,18 +177,17 @@ internal static class HeatCoatingRuntimeTests
             if (frost > 1f / 255f)
             {
                 float[] tagged = (float[])geometry.Clone(); tagged[12] = depth == 0f ? -2f : -depth;
-                Color coat = Color.White * (frost * visibility);
+                Color coat = ThermalCoat(false, frost * visibility, pink);
                 if (coat != Color.Transparent) expected.Add(new Command(texture, coat, tagged));
             }
             if (heat > 1f / 255f)
             {
                 float[] tagged = (float[])geometry.Clone(); tagged[12] = -3f - depth;
-                Color coat = Color.White * (heat * visibility);
+                Color coat = ThermalCoat(true, heat * visibility, pink);
                 if (coat != Color.Transparent) expected.Add(new Command(texture, coat, tagged));
             }
-            // The rework leaves the psychic coat off where frost or heat coats the
-            // sprite; the DEBUG button (2026-11-19) keeps a faint one there.
-            if (psychic > 1f / 255f && (pinkOverThermal || frost <= 1f / 255f && heat <= 1f / 255f))
+            // The rework leaves the psychic coat off where frost or heat coats the sprite.
+            if (psychic > 1f / 255f && frost <= 1f / 255f && heat <= 1f / 255f)
             {
                 float[] tagged = (float[])geometry.Clone(); tagged[12] = -5f - depth;
                 Color coat = Color.White * (psychic * visibility);
@@ -452,21 +453,29 @@ internal static class HeatCoatingRuntimeTests
             Check(actual.Count(command => command.Geometry[12] <= -5f) == 1,
                 "DEBUG: frost and heat take over a psychic sprite, which keeps its psychic coat only where neither is");
 
-            // The DEBUG button (2026-11-19): the frost or heat coat stays whole and a
-            // faint psychic coat goes over it, instead of a dimmed coat and none.
-            Button(true); pinkOverThermal = true;
+            // The DEBUG button: the frost or heat coat stays whole and carries the
+            // slight pink itself (2026-11-20), instead of a dimmed coat and no pink,
+            // or a second, psychic coat over it.
+            Button(true);
+            object[] mix = { 5, 5, .6f, .7f, .8f, 0f };
+            Renderer.GetMethod("MixCoats", All).Invoke(null, mix);
+            float pink = (float)mix[5];
+            Check((float)mix[2] == .6f && (float)mix[3] == .7f && (float)mix[4] == 0f && Math.Abs(pink - .8f * .35f) < 1e-6f,
+                "DEBUG button: frost and heat keep their strength under psychic, which becomes their pink turn and no coat of its own");
             Reset(batch);
-            Submit(push, original, batch, texture, 0, 0f, .7f, psychic: .28f);
-            Submit(push, original, batch, texture, 1, .6f, 0f, psychic: .28f);
+            Submit(push, original, batch, texture, 0, 0f, .7f, pink: pink);
+            Submit(push, original, batch, texture, 1, .6f, 0f, pink: pink);
             Submit(push, original, batch, texture, 2, 0f, 0f, psychic: .8f);
             CheckCommands("DEBUG button: psychic over frost and heat");
-            Check(actual.Count(command => command.Geometry[12] <= -5f) == 3, "DEBUG button: a sprite frost or heat coats also gets its psychic coat");
-            object[] mix = { 5, 5, .6f, .7f, .8f };
-            Renderer.GetMethod("MixCoats", All).Invoke(null, mix);
-            Check((float)mix[2] == .6f && (float)mix[3] == .7f && Math.Abs((float)mix[4] - .8f * .35f) < 1e-6f,
-                "DEBUG button: frost and heat coats keep their strength under psychic, whose coat is cut to the pink turn");
+            Check(actual.Count(command => command.Geometry[12] <= -5f) == 1, "DEBUG button: only the sprite neither frost nor heat coats gets a psychic coat");
+            Color heatCoat = ThermalCoat(true, .7f, pink), frostCoat = ThermalCoat(false, .6f, pink);
+            Check(heatCoat.R == heatCoat.A && heatCoat.G == heatCoat.A && Math.Abs(1f - heatCoat.B / (float)heatCoat.A - pink) < .01f
+                && ThermalCoat(true, .7f, 0f) == Color.White * .7f,
+                "DEBUG button: a heat coat carries its pink turn as blue below alpha, and is plain white without one");
+            Check(frostCoat.A == (Color.White * .6f).A && frostCoat.G < frostCoat.R && frostCoat.B < frostCoat.R,
+                "DEBUG button: a frost coat is tinted pink");
         }
-        finally { pinkOverThermal = false; Button(buttonWas); Debug(false); }
+        finally { Button(buttonWas); Debug(false); }
     }
 
     private static void CheckWorldReload(IceObjectSpriteRenderer renderer)

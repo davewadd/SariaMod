@@ -442,6 +442,41 @@ Done:
 Not changed: the hazard band limits (2,048 sources, 8,192 nodes) and the artwork tint limit (4,096 coarse
 cells), which fill outward from the player; the frost soft targets.
 
+## 2026-11-20: why the 11-19 button work did not help, and the fire glow on the graphics card
+
+Recording `performance-samples-20261120-153532-536-SP-21604.csv` (fire only, 20k to 43k heated tiles, 1712x900,
+zoom 100%). David: "this didnt seem to improve it at all besides the visuals maybe". Single frame readings:
+
+| | DEBUG on | DEBUG off |
+|---|---|---|
+| fps | 51 to 53 | 57 to 59 |
+| Fire image redraw (every other frame) | 11 to 13 ms (15,000 glow cells) | 5 to 6 ms (4,096 cell limit) |
+| Terraria tile redraw (every 4th frame) | 7 to 8 ms | 12 to 13 ms |
+| Terraria wall redraw (every 4th frame) | 5 to 7 ms | 5 to 7 ms |
+
+The full screen glow gave the CPU three to four times the cells to color, which cost more than the buried
+tile skip saved. Lesson: a visual that grows with screen area cannot stay on the CPU path that colors every
+cell every other frame.
+
+On the button now:
+
+- The fire glow is drawn by the graphics card (`Tiles/TileGlow/HeatMoltenTerrain.Gpu.cs`,
+  `Effects/HeatMoltenTerrain.fx`). Per heat publish the heat becomes a texture (one texel per 8 px, previous
+  and current) and the tiles become quads in a vertex buffer; per frame the shader blends and colors each
+  pixel from a palette texture filled from the C# palette functions. On a real device
+  (`Tests/HeatGpuGlowGpuHarness.csproj`, RTX 2060, 8,248 cells, 1920x1080): mean difference 0.4 of 255 from
+  the CPU glow, worst 12; CPU cost per frame 6.0 ms to 0.55 ms including the rebuild every 8th frame.
+  Works at any zoom.
+- The buried tiles Terraria skips are quads drawn by the same shader after Terraria's solid tiles, with the
+  light at each corner. Skips and quads are made together when Terraria starts its redraw, so they cannot
+  disagree. Device check: pixel exact against SpriteBatch.
+- Psychic over a heat or frost coated object or wall: one coat carrying the pink instead of a second,
+  psychic coat (the recording had 22k to 30k psychic wall coats a second from psychic leftovers under fire).
+  A heat coat's pink is read by `IceObjectFrost.fx` from blue below alpha; plain coats draw exactly as before.
+
+Known difference: a mined heated tile keeps its glow until the next heat publish (up to 8 ticks).
+Still open: Terraria's wall redraw (5 to 7 ms every 4th frame), the hazard band draw (about 1 ms a frame).
+
 ## Next recording
 
 Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and

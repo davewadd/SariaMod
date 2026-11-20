@@ -1,0 +1,362 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Loader;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using MonoMod.RuntimeDetour;
+using ReLogic.Content;
+using SariaMod.TileGlow;
+using Terraria;
+using Terraria.GameContent;
+using Terraria.Graphics;
+using Terraria.ID;
+using GameMain = Terraria.Main;
+
+// The heat glow drawn by the graphics card (Tiles/TileGlow/HeatMoltenTerrain.Gpu.cs)
+// against the CPU glow it replaces, on a real device: the same heated cave drawn
+// both ways, compared pixel by pixel, and the buried tiles drawn in Terraria's
+// place compared with Terraria's own way of drawing them.
+internal static class HeatGpuGlowGpuTests
+{
+    private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+    private const string Output = "Performance/Temporary/Reports/HeatGpuGlow";
+    private const int Width = 1920, Height = 1080;
+    private static readonly Type Heat = typeof(TileHeatManager);
+    private delegate void CornerColors(int x, int y, out VertexColors colors, float scale);
+
+    public static int Main()
+    {
+        string install = @"C:\Program Files (x86)\Steam\steamapps\common\tModLoader";
+        string native = Path.Combine(install, "Libraries", "Native", "Windows");
+        Environment.SetEnvironmentVariable("PATH", native + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"));
+        Environment.SetEnvironmentVariable("FNA3D_FORCE_DRIVER", "D3D11");
+        Environment.SetEnvironmentVariable("SDL_AUDIODRIVER", "dummy");
+        string[] libraries = Directory.GetFiles(Path.Combine(install, "Libraries"), "*.dll", SearchOption.AllDirectories)
+            .Where(path => !path.Contains("runtimes") && !path.Contains("Native")).ToArray();
+        AssemblyLoadContext.Default.Resolving += (context, name) =>
+        {
+            string path = name.Name == "tModLoader" ? Path.Combine(install, "tModLoader.dll")
+                : libraries.FirstOrDefault(file => Path.GetFileNameWithoutExtension(file) == name.Name);
+            return path == null ? null : context.LoadFromAssemblyPath(path);
+        };
+        try { Run(native); return 0; }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+    }
+
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException("FAIL: " + message);
+        Console.WriteLine("PASS: " + message);
+    }
+
+    private static object Call(string name, params object[] args) => Heat.GetMethod(name, All).Invoke(null, args);
+    private static void SetField(string name, object value) => Heat.GetField(name, All).SetValue(null, value);
+    private static T GetField<T>(string name) => (T)Heat.GetField(name, All).GetValue(null);
+    private static void UseGpu(Effect effect, GraphicsDevice device) => Call("UseHeatGpuEffect", effect, device);
+    private static void SetTick(uint tick) => typeof(GameMain).GetField("_gameUpdateCount", All).SetValue(null, tick);
+
+    private static Asset<Texture2D> Asset(Texture2D texture)
+    {
+        var asset = (Asset<Texture2D>)Activator.CreateInstance(typeof(Asset<Texture2D>), All, null, new object[] { "test" }, null);
+        foreach (FieldInfo field in asset.GetType().GetFields(All))
+        {
+            if (field.IsStatic) continue;
+            if (field.FieldType == typeof(Texture2D)) field.SetValue(asset, texture);
+            if (field.FieldType.IsEnum && Enum.GetNames(field.FieldType).Contains("Loaded")) field.SetValue(asset, Enum.Parse(field.FieldType, "Loaded"));
+        }
+        return asset;
+    }
+
+    // A cave floor 40 tiles deep under open air, with a ledge and a pillar, slopes
+    // and half tiles on the surfaces: as HeatTerrainDrawBenchmark builds it.
+    private static void BuildWorld()
+    {
+        GameMain.maxTilesX = 420; GameMain.maxTilesY = 300;
+        GameMain.tile = (Tilemap)Activator.CreateInstance(typeof(Tilemap), All, null, new object[] { (ushort)420, (ushort)300 }, null);
+        GameMain.netMode = NetmodeID.SinglePlayer; GameMain.sectionManager = null;
+        GameMain.dedServ = false; GameMain.gameMenu = false;
+        foreach (int type in new[] { (int)TileID.Stone, TileID.Dirt })
+        {
+            GameMain.tileSolid[type] = true; GameMain.tileSolidTop[type] = GameMain.tileFrameImportant[type] = false;
+            GameMain.tileFrame[type] = 0; GameMain.tileBlockLight[type] = true;
+        }
+        var random = new Random(4401);
+        for (int x = 10; x < 410; x++)
+        for (int y = 0; y < 300; y++)
+        {
+            bool ground = y >= 150 && !(x % 37 < 3 && y < 156);
+            bool pillar = x >= 200 && x < 206 && y >= 110;
+            bool ledge = y >= 125 && y < 129 && x >= 120 && x < 180;
+            if (!ground && !pillar && !ledge) continue;
+            Tile tile = GameMain.tile[x, y];
+            tile.HasTile = true; tile.TileType = (ushort)(y % 9 < 6 ? TileID.Stone : TileID.Dirt);
+            tile.TileFrameX = (short)(18 * random.Next(12)); tile.TileFrameY = (short)(18 * random.Next(11));
+            if (y == 150 || y == 125)
+            {
+                if (x % 7 == 0) tile.Slope = (SlopeType)(1 + x / 7 % 4);
+                else if (x % 11 == 0) tile.IsHalfBlock = true;
+            }
+        }
+    }
+
+    private static int SolidAbove(int x, int y)
+    {
+        int depth = 0;
+        while (depth < 3 && y - depth - 1 >= 0 && GameMain.tile[x, y - depth - 1].HasTile) depth++;
+        return depth;
+    }
+
+    // One walk's worth of heat over the area: the surface glows, buried tiles less,
+    // as HeatVisualStrength fades them, and the route records each tile's depth.
+    private static void Walk(Rectangle area, float phase, uint tick, int previousTick)
+    {
+        SetTick(tick);
+        SetField("heatWalkArea", area);
+        Call("BeginHeatGlow", area.Width * area.Height);
+        var route = new byte[area.Width * area.Height];
+        for (int y = area.Top; y < area.Bottom; y++)
+        for (int x = area.Left; x < area.Right; x++)
+        {
+            if (!GameMain.tile[x, y].HasTile || y < 105) continue;
+            int depth = SolidAbove(x, y);
+            route[(y - area.Top) * area.Width + x - area.Left] = (byte)(depth + 1);
+            float wave = 0.35f + 0.55f * (0.5f + 0.5f * MathF.Sin(x * 0.09f + y * 0.05f + phase));
+            float strength = wave * (depth >= 2 ? 0.28f : depth == 1 ? 0.62f : 1f);
+            Call("StampHeatGlow", x, y, strength);
+        }
+        SetField("heatRouteMask", route); SetField("heatRouteLeft", area.Left); SetField("heatRouteTop", area.Top);
+        SetField("heatRouteWidth", area.Width); SetField("heatRouteHeight", area.Height);
+        Call("PublishHeatGlow", (int)tick, previousTick);
+        SetField("heatVisualTick", (int)tick);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Run(string native)
+    {
+        Directory.CreateDirectory(Output);
+        NativeLibrary.SetDllImportResolver(typeof(Game).Assembly, (name, assembly, search) =>
+        {
+            string path = Path.Combine(native, Path.GetFileNameWithoutExtension(name) + ".dll");
+            return File.Exists(path) ? NativeLibrary.Load(path) : IntPtr.Zero;
+        });
+        typeof(Terraria.Program).GetProperty("SavePath").SetValue(null, Path.GetFullPath(Output));
+        typeof(Terraria.Program).GetProperty("SavePathShared").SetValue(null, Path.GetFullPath(Output));
+        Console.WriteLine("Compiled mod: " + Heat.Assembly.ManifestModule.ModuleVersionId);
+        using var game = new Game();
+        using var manager = new GraphicsDeviceManager(game) { PreferredBackBufferWidth = Width, PreferredBackBufferHeight = Height };
+        ((IGraphicsDeviceManager)manager).CreateDevice();
+        GraphicsDevice device = manager.GraphicsDevice;
+        using var target = new RenderTarget2D(device, Width, Height, false, SurfaceFormat.Color, DepthFormat.None);
+        using var content = new Microsoft.Xna.Framework.Content.ContentManager(game.Services,
+            @"C:\Program Files (x86)\Steam\steamapps\common\Terraria\Content");
+        Texture2D pixel = content.Load<Texture2D>("Images/MagicPixel");
+        Texture2D stone = content.Load<Texture2D>("Images/Tiles_1"), dirt = content.Load<Texture2D>("Images/Tiles_0");
+        TextureAssets.MagicPixel = Asset(pixel);
+        TextureAssets.Tile[TileID.Stone] = Asset(stone); TextureAssets.Tile[TileID.Dirt] = Asset(dirt);
+        using var effect = new Effect(device, File.ReadAllBytes("Effects/HeatMoltenTerrain.fxb"));
+        using var spriteBatch = new SpriteBatch(device);
+        var tileBatch = new TileBatch(device);
+        GameMain.spriteBatch = spriteBatch; GameMain.tileBatch = tileBatch;
+        BuildWorld();
+        GameMain.screenWidth = Width; GameMain.screenHeight = Height;
+        GameMain.screenPosition = new Vector2(70 * 16, 112 * 16);
+        GameMain.GameViewMatrix = new SpriteViewMatrix(device);
+        GameMain.GameViewMatrix.SetViewportOverride(new Viewport(0, 0, Width, Height));
+        GameMain.drawToScreen = false;
+        device.SetRenderTarget(target);
+        Check((bool)Heat.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true).GetProperty("Debug", All).GetValue(null),
+            "the rework and the DEBUG button are on");
+
+        var area = new Rectangle(70 - 20, 112 - 20, Width / 16 + 40, Height / 16 + 40);
+        Walk(area, 1.3f, 50000, int.MinValue);
+        Walk(area, 0f, 50008, 50000);
+        int cells = ((ICollection)GetField<object>("heatMaterialCells")).Count;
+        Console.WriteLine($"Heated material cells: {cells}");
+        Check(cells > 5000, "a full screen of heated cave");
+
+        var renderer = new HeatEnvironmentRenderer();
+        var cpu = new Color[Width * Height];
+        var gpu = new Color[Width * Height];
+        var background = new Color(60, 60, 70);
+        void Render(bool onGpu, Color[] into)
+        {
+            UseGpu(onGpu ? effect : null, device);
+            device.SetRenderTarget(target);
+            device.Clear(background);
+            renderer.PostDrawTiles();
+            device.SetRenderTarget(null);
+            target.GetData(into);
+        }
+
+        // Three moments between publishes: the start, partway and nearly the next one.
+        foreach (uint offset in new uint[] { 0, 3, 7 })
+        {
+            SetTick(50008 + offset);
+            Render(false, cpu);
+            Render(true, gpu);
+            long sum = 0; int glowing = 0, far = 0, missing = 0, extra = 0, worst = 0;
+            for (int i = 0; i < cpu.Length; i++)
+            {
+                Color a = cpu[i], b = gpu[i];
+                bool aGlows = a != background, bGlows = b != background;
+                if (!aGlows && !bGlows) continue;
+                glowing++;
+                int diff = Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
+                sum += diff; worst = Math.Max(worst, diff);
+                if (diff > 24) far++;
+                if (aGlows && !bGlows && Lum(a, background) > 6) missing++;
+                if (bGlows && !aGlows && Lum(b, background) > 6) extra++;
+            }
+            double mean = sum / (double)Math.Max(1, glowing);
+            Console.WriteLine($"Tick +{offset}: {glowing} glowing pixels, mean difference {mean:F2} of 255, worst {worst}, "
+                + $"over 24: {far * 100.0 / glowing:F2}%, glow only on the CPU: {missing}, only on the card: {extra}");
+            Check(glowing > 500000 && mean < 4 && far < glowing / 50 && missing < glowing / 200 && extra < glowing / 200,
+                $"tick +{offset}: the card draws the CPU glow, the same within a few shades");
+            if (offset == 3) { Save("cpu.png", cpu); Save("gpu.png", gpu); SaveDifference(cpu, gpu); }
+        }
+
+        // The cost to the CPU per frame, over 64 frames with a publish every 8.
+        double Cost(bool onGpu)
+        {
+            UseGpu(onGpu ? effect : null, device);
+            device.SetRenderTarget(target);
+            for (int frame = 0; frame < 16; frame++) { SetTick(50008 + (uint)(frame % 8)); renderer.PostDrawTiles(); }
+            var watch = Stopwatch.StartNew();
+            for (int frame = 0; frame < 64; frame++)
+            {
+                SetTick(50008 + (uint)(frame % 8));
+                if (onGpu && frame % 8 == 0) SetField("heatGpuBuiltTick", int.MinValue);
+                renderer.PostDrawTiles();
+            }
+            double ms = watch.Elapsed.TotalMilliseconds / 64;
+            device.SetRenderTarget(null);
+            target.GetData(gpu);
+            return ms;
+        }
+        double cpuCost = Cost(false), gpuCost = Cost(true);
+        Console.WriteLine($"Heat glow cost to the CPU per frame, {cells} cells at {Width}x{Height}: CPU glow {cpuCost:F2} ms, "
+            + $"graphics card glow {gpuCost:F2} ms (with its rebuild every 8th frame)");
+        Check(gpuCost < cpuCost / 3, "the graphics card glow costs the CPU a third or less");
+
+        CheckNatives(device, target, effect, spriteBatch, background);
+        UseGpu(null, null);
+        CheckHeatCoatPink(device, target, spriteBatch, stone);
+    }
+
+    // A heat coat under psychic carries its pink as blue below alpha
+    // (IceObjectSpriteRenderer.ThermalCoat); the coat shader turns it pink.
+    private static void CheckHeatCoatPink(GraphicsDevice device, RenderTarget2D target, SpriteBatch batch, Texture2D stone)
+    {
+        using var shader = new Effect(device, File.ReadAllBytes("Effects/IceObjectFrost.fxb"));
+        Type math = Heat.Assembly.GetType("SariaMod.TileGlow.IceObjectFrostMath", true);
+        shader.Parameters["MatrixTransform"].SetValue((Matrix)math.GetMethod("Projection", All).Invoke(null, new object[] { Matrix.Identity, target.Width, target.Height }));
+        var coat = Heat.Assembly.GetType("SariaMod.TileGlow.IceObjectSpriteRenderer", true).GetMethod("ThermalCoat", All);
+        Color Coat(float pink) => (Color)coat.Invoke(null, new object[] { true, .8f, pink });
+        var pixels = new Color[target.Width * target.Height];
+        device.SetRenderTarget(target); device.Clear(Color.Black);
+        batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, DepthStencilState.None, RasterizerState.CullNone, shader, Matrix.Identity);
+        var frame = new Rectangle(18, 18, 16, 16);
+        batch.Draw(stone, new Vector2(100, 100), frame, Color.White * .8f, 0f, Vector2.Zero, 8f, SpriteEffects.None, -3.4f);
+        batch.Draw(stone, new Vector2(300, 100), frame, Coat(0f), 0f, Vector2.Zero, 8f, SpriteEffects.None, -3.4f);
+        batch.Draw(stone, new Vector2(500, 100), frame, Coat(.3f), 0f, Vector2.Zero, 8f, SpriteEffects.None, -3.4f);
+        batch.End();
+        device.SetRenderTarget(null); target.GetData(pixels);
+        Vector3 Block(int x)
+        {
+            Vector3 sum = Vector3.Zero;
+            for (int y = 100; y < 228; y++) for (int px = x; px < x + 128; px++) { Color c = pixels[y * target.Width + px]; sum += new Vector3(c.R, c.G, c.B); }
+            return sum / (128 * 128);
+        }
+        Vector3 white = Block(100), plain = Block(300), pink = Block(500);
+        Console.WriteLine($"Heat coat on stone: before {white}, plain {plain}, pink turn .3 {pink}");
+        Check(white == plain, "a heat coat with no pink draws exactly as before");
+        Check(Math.Abs(pink.X - plain.X) < 2 && pink.Z > plain.Z + 15 && pink.Y > plain.Y, "a heat coat under psychic turns pink in the shader");
+    }
+
+    private static int Lum(Color a, Color b) => Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+
+    // Buried tiles: what Terraria skips is exactly what is drawn in its place, and
+    // drawn as Terraria draws a one piece tile in that light.
+    private static void CheckNatives(GraphicsDevice device, RenderTarget2D target, Effect effect, SpriteBatch batch, Color background)
+    {
+        var light = new Color(200, 120, 90);
+        using var lightFixture = new Hook(typeof(Lighting).GetMethod("GetCornerColors", All),
+            (CornerColors)((int x, int y, out VertexColors colors, float scale) => colors = new VertexColors(light)));
+        UseGpu(effect, device);
+        Call("BeginMoltenSolidRebuild");
+        var skips = (Func<int, int, bool>)Delegate.CreateDelegate(typeof(Func<int, int, bool>), Heat.GetMethod("SkipsNativeTile", All));
+        Rectangle area = GetField<Rectangle>("heatWalkArea");
+        var skipped = new List<Point>();
+        for (int y = area.Top; y < area.Bottom; y++)
+        for (int x = area.Left; x < area.Right; x++)
+            if (skips(x, y)) skipped.Add(new Point(x, y));
+        int count = GetField<int>("moltenNativeCount");
+        bool buriedOnly = skipped.All(p => SolidAbove(p.X, p.Y) >= 2 && !GameMain.tile[p.X, p.Y].IsHalfBlock && GameMain.tile[p.X, p.Y].Slope == SlopeType.Solid);
+        Console.WriteLine($"Buried heated tiles Terraria skips and the card draws: {count}");
+        Check(count > 2000 && skipped.Count == count && buriedOnly, "Terraria skips exactly the buried plain tiles the card draws");
+        Call("EndMoltenSolidRebuild");
+        Check(!skips(skipped[0].X, skipped[0].Y), "nothing is skipped outside Terraria's redraw");
+
+        var drawn = new Color[target.Width * target.Height];
+        var reference = new Color[target.Width * target.Height];
+        device.SetRenderTarget(target); device.Clear(background);
+        Call("DrawHeatGpuNatives");
+        device.SetRenderTarget(null); target.GetData(drawn);
+        device.SetRenderTarget(target); device.Clear(background);
+        batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, DepthStencilState.None,
+            RasterizerState.CullNone, null, GameMain.GameViewMatrix.TransformationMatrix);
+        foreach (Point p in skipped)
+        {
+            Tile tile = GameMain.tile[p.X, p.Y];
+            batch.Draw(TextureAssets.Tile[tile.TileType].Value, new Vector2(p.X * 16, p.Y * 16) - GameMain.screenPosition,
+                new Rectangle(tile.TileFrameX, tile.TileFrameY, 16, 16), light);
+        }
+        batch.End();
+        device.SetRenderTarget(null); target.GetData(reference);
+        int worst = 0, covered = 0;
+        for (int i = 0; i < drawn.Length; i++)
+        {
+            int diff = Math.Max(Math.Abs(drawn[i].R - reference[i].R), Math.Max(Math.Abs(drawn[i].G - reference[i].G), Math.Abs(drawn[i].B - reference[i].B)));
+            worst = Math.Max(worst, diff);
+            if (reference[i] != background) covered++;
+        }
+        Console.WriteLine($"Buried tiles drawn by the card against SpriteBatch: {covered} pixels, worst difference {worst}");
+        Check(covered > 100000 && worst <= 2, "the card draws a buried tile exactly as a one piece tile in its light");
+
+        Type button = Heat.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        button.GetMethod("Toggle", All).Invoke(null, null);
+        Call("BeginMoltenSolidRebuild"); Call("EndMoltenSolidRebuild");
+        bool offSkips = (bool)Heat.GetProperty("HasMoltenSkip", All).GetValue(null);
+        button.GetMethod("Toggle", All).Invoke(null, null);
+        Check(!offSkips, "with the DEBUG button off Terraria's next redraw skips nothing");
+        ((IList)GetField<object>("heatMaterialCells")).Clear();
+        Call("BeginMoltenSolidRebuild"); Call("EndMoltenSolidRebuild");
+        Check(!(bool)Heat.GetProperty("HasMoltenSkip", All).GetValue(null), "with the heat gone Terraria's next redraw skips nothing");
+    }
+
+    private static void Save(string name, Color[] pixels)
+    {
+        using var texture = new Texture2D(GameMain.spriteBatch.GraphicsDevice, Width, Height);
+        texture.SetData(pixels);
+        using var stream = File.Create(Path.Combine(Output, name));
+        texture.SaveAsPng(stream, Width, Height);
+    }
+
+    private static void SaveDifference(Color[] a, Color[] b)
+    {
+        var diff = new Color[a.Length];
+        for (int i = 0; i < a.Length; i++)
+        {
+            int d = Math.Min(255, 8 * Math.Max(Math.Abs(a[i].R - b[i].R), Math.Max(Math.Abs(a[i].G - b[i].G), Math.Abs(a[i].B - b[i].B))));
+            diff[i] = new Color(d, d, d);
+        }
+        Save("difference-x8.png", diff);
+    }
+}
