@@ -404,6 +404,9 @@ namespace SariaMod.Performance
         CameraZoomPermille,
         CameraViewTilesWide,
         CameraViewTilesHigh,
+        // Buried heated tiles the fire image draws in place of Terraria's tile
+        // redraw (Tiles/TileGlow/HeatMoltenTerrain.Native.cs, DEBUG on). A gauge.
+        HeatTilesDrawnInImage,
         Count
     }
 

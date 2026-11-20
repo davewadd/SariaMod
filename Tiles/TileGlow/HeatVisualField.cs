@@ -36,6 +36,8 @@ namespace SariaMod.TileGlow
         {
             internal int X, Y, Shape;
             internal IceFrostMaterial.Grid Previous, Current;
+            // DEBUG: a plain buried heated tile the fire draw can draw itself (HeatMoltenTerrain.Native.cs).
+            internal bool Native;
         }
 
         internal static IReadOnlyList<HeatMaterialCell> HeatMaterialCells => heatMaterialCells;

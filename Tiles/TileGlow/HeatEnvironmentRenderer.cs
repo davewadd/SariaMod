@@ -49,7 +49,7 @@ namespace SariaMod.TileGlow
     {
         public override void PostDrawTiles()
         {
-            if (Main.dedServ || Main.gameMenu || TileHeatManager.HeatMaterialCells.Count == 0) return;
+            if (Main.dedServ || Main.gameMenu || TileHeatManager.HeatMaterialCells.Count == 0 && !TileHeatManager.HasMoltenSkip) return;
             TileBatch batch = Main.tileBatch;
             if (batch == null) return;
             // The cached image is composited when it is usable (HeatMoltenTerrain.Cache.cs).

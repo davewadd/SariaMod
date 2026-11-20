@@ -127,6 +127,7 @@ internal static class HeatVisualRebuildPerformanceRuntimeTests
     {
         if (value is float number) { output.Append(BitConverter.SingleToInt32Bits(number)).Append(','); return; }
         if (value is int integer) { output.Append(integer).Append(','); return; }
+        if (value is bool flag) { output.Append(flag ? 1 : 0).Append(','); return; }
         if (value == null) { output.Append("null,"); return; }
         foreach (FieldInfo field in value.GetType().GetFields(All).Where(f => !f.IsStatic).OrderBy(f => f.Name, StringComparer.Ordinal))
             Append(output, field.GetValue(value));

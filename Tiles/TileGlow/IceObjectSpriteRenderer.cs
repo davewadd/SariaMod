@@ -258,6 +258,8 @@ namespace SariaMod.TileGlow
 
         private static bool Pre(Func<int, int, int, SpriteBatch, bool> orig, int x, int y, int type, SpriteBatch batch)
         {
+            // DEBUG: the fire image draws this buried heated tile (HeatMoltenTerrain.Native.cs).
+            if (TileHeatManager.SkipsNativeTile(x, y)) return false;
             Context previous = context;
             context = At(batch, x, y);
             try { return orig(x, y, type, batch); }
@@ -266,6 +268,7 @@ namespace SariaMod.TileGlow
 
         private static void Post(Action<int, int, int, SpriteBatch> orig, int x, int y, int type, SpriteBatch batch)
         {
+            if (TileHeatManager.SkipsNativeTile(x, y)) { orig(x, y, type, batch); return; }
             Context previous = context;
             context = At(batch, x, y);
             ForgetReusedTile();

@@ -448,6 +448,7 @@ namespace SariaMod.Performance
             "Camera zoom (1000 is 100%)",
             "Tiles in view across",
             "Tiles in view down",
+            "Heated tiles drawn in the fire image",
         };
 
         private static bool _initialized;

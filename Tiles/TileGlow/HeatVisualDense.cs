@@ -129,7 +129,7 @@ namespace SariaMod.TileGlow
                     }
                     if (!shows || !CanDrawHeatAt(x, y)) continue;
                     heatMaterialCells.Add(new HeatMaterialCell { X = x, Y = y, Shape = tile.IsHalfBlock ? 5 : (int)tile.Slope,
-                        Previous = previous, Current = current });
+                        Previous = previous, Current = current, Native = IsMoltenNativeTile(tile, x, y) });
                 }
             }
             heatGlowCells = glowing;

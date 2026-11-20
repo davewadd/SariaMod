@@ -13,8 +13,14 @@ namespace SariaMod.Diagnostics
     //    a dimmed coat and no psychic coat (Tiles/TileGlow/IceObjectSpriteRenderer.cs);
     //  - the heat glow covers everything the walk reaches, a fully zoomed out
     //    screen included, instead of 4,096 cells (Tiles/TileGlow/HeatVisualSweep.cs);
-    //  - further cost cuts listed in Learning/Performance/FormStressTest20261102.md
-    //    under 2026-11-19.
+    //  - a smoothly lit full tile is one quad instead of four in the fire, psychic
+    //    and frost surfaces (TileMaterialDraw.TryDrawSmooth), the fire's pink turn
+    //    is done in whole numbers, and the psychic surface is not rendered when
+    //    fire or ice has taken every psychic tile in view;
+    //  - where heat meets frost, a twelfth of the frost records is checked per
+    //    tick instead of all of them every twelfth (IceArtworkHeatInteraction.cs);
+    //  - plain heated tiles buried two deep or more are drawn by the fire image
+    //    instead of by Terraria's tile redraw (HeatMoltenTerrain.Native.cs).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

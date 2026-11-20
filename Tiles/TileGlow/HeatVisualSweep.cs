@@ -571,6 +571,7 @@ namespace SariaMod.TileGlow
             pendingHeatHazardSources.Clear(); heatArtworkTransfers.Clear();
             heatWalkGroup = heatStampNext = -1;
             ClearHeatGlow();
+            ClearMoltenNative();
             heatArtworkTick = heatBandTick = lastHeatSweepTick = heatWalkLastTick = int.MinValue;
         }
     }

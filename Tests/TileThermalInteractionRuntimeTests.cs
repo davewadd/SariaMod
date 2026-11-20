@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using Microsoft.Xna.Framework;
 using SariaMod.TileGlow;
@@ -627,6 +628,92 @@ internal static class TileThermalInteractionRuntimeTests
             Console.WriteLine($"Heat full screen glow with {heated} tiles, moving at 1920x1080: DEBUG button average {widest.average:F2} ms, 95% {widest.high:F2}, worst {widest.worst:F2} (4,096 cell limit: average {after.average:F2}, worst {after.worst:F2})");
             Assert(widest.worst < before.worst, "the full screen glow still costs less than the original passes");
 
+            // The DEBUG button: buried heated tiles drawn by the fire image instead of
+            // by Terraria (HeatMoltenTerrain.Native.cs). Whatever Terraria skips, the
+            // fire draw must draw, on every later prepare, until Terraria redraws.
+            {
+                var fakeTexture = (Microsoft.Xna.Framework.Graphics.Texture2D)System.Runtime.CompilerServices.RuntimeHelpers
+                    .GetUninitializedObject(typeof(Microsoft.Xna.Framework.Graphics.Texture2D));
+                GC.SuppressFinalize(fakeTexture);
+                using var textureFixture = new MonoMod.RuntimeDetour.Hook(HeatManager.GetMethod("TryGetMoltenTerrainTexture", All),
+                    (TextureLookup)((Tile tile, int x, int y, out Microsoft.Xna.Framework.Graphics.Texture2D texture, out Rectangle frame) =>
+                    { texture = fakeTexture; frame = new Rectangle(0, 0, 16, 16); return true; }));
+                using var colorFixture = new MonoMod.RuntimeDetour.Hook(typeof(Lighting).GetMethod("GetColor", new[] { typeof(int), typeof(int) }),
+                    (Func<int, int, Color>)((x, y) => new Color(40, 20, 10)));
+                MethodInfo prepare = HeatManager.GetMethod("PrepareMoltenDraw", All);
+                MethodInfo beginRebuild = HeatManager.GetMethod("BeginMoltenSolidRebuild", All), endRebuild = HeatManager.GetMethod("EndMoltenSolidRebuild", All);
+                var skips = (Func<int, int, bool>)Delegate.CreateDelegate(typeof(Func<int, int, bool>), HeatManager.GetMethod("SkipsNativeTile", All));
+                var skipped = (Func<int, int, bool>)Delegate.CreateDelegate(typeof(Func<int, int, bool>), HeatManager.GetMethod("InMoltenSkip", All));
+                var depthAt = (Func<int, int, int>)Delegate.CreateDelegate(typeof(Func<int, int, int>), HeatManager.GetMethod("HeatRouteDepth", All));
+                FieldInfo drawFrame = HeatManager.GetField("moltenDrawFrame", All);
+                IList preparedCells = (IList)HeatManager.GetField("preparedMoltenCells", All).GetValue(null);
+                HashSet<(int, int)> Natives()
+                {
+                    var scope = (IDisposable)prepare.Invoke(null, null);
+                    var result = new HashSet<(int, int)>();
+                    foreach (object cell in preparedCells)
+                        if (Field<bool>(cell, "Native")) result.Add((Field<int>(cell, "X"), Field<int>(cell, "Y")));
+                    scope.Dispose();
+                    return result;
+                }
+                // Stone as the game has it: it blocks light. The table of plain
+                // tile kinds is built on first use, so it is rebuilt around this.
+                bool stoneBlocksLight = Main.tileBlockLight[TileID.Stone];
+                Main.tileBlockLight[TileID.Stone] = true;
+                HeatManager.GetField("moltenNativeTypes", All).SetValue(null, null);
+                using var typeFixture = new Restore(() =>
+                {
+                    Main.tileBlockLight[TileID.Stone] = stoneBlocksLight;
+                    HeatManager.GetField("moltenNativeTypes", All).SetValue(null, null);
+                });
+                View(1920, 1080); Button(true);
+                Main.screenPosition = new Vector2(1400f, 900f);
+                Begin(true, 10, 390, 30, 200, 70000, (x, y) => 3000);
+                for (int tick = 70001; tick <= 70040; tick++) Step(tick);
+                var taken = Natives();
+                bool allBuried = true;
+                foreach (var cell in taken) allBuried &= depthAt(cell.Item1, cell.Item2) >= 2 && Main.tile[cell.Item1, cell.Item2].TileType == TileID.Stone;
+                int inView = 0;
+                for (int x = 1400 / 16; x <= (1400 + 1920) / 16; x++)
+                for (int y = 900 / 16; y <= (900 + 1080) / 16; y++) if (Main.tile[x, y].HasTile) inView++;
+                Console.WriteLine($"Buried heated tiles the fire image draws itself at 1920x1080: {taken.Count} of {inView} solid tiles in view");
+                Assert(taken.Count > inView / 3 && allBuried, "the fire draw takes only plain heated tiles buried two deep or more");
+                beginRebuild.Invoke(null, null);
+                bool skipsAll = true; foreach (var cell in taken) skipsAll &= skips(cell.Item1, cell.Item2);
+                int surfaceX = 0, surfaceY = 0;
+                for (int x = 100; x < 200 && surfaceX == 0; x++)
+                for (int y = 60; y < 120; y++) if (depthAt(x, y) == 0) { surfaceX = x; surfaceY = y; break; }
+                Assert(skipsAll && surfaceX != 0 && !skips(surfaceX, surfaceY), "Terraria's redraw skips exactly the tiles the fire draw took");
+                endRebuild.Invoke(null, null);
+                Assert(!skips(taken.First().Item1, taken.First().Item2), "nothing is skipped outside that redraw");
+                // The heat goes: every skipped tile in view is still drawn by each later prepare.
+                Heat.Clear();
+                bool covered = true;
+                foreach (int tick in new[] { 70041, 70049, 70057, 70300 })
+                {
+                    for (int at = (int)Main.GameUpdateCount + 1; at <= tick; at++) Step(at);
+                    var now = Natives();
+                    foreach (var cell in taken) covered &= !skipped(cell.Item1, cell.Item2) || now.Contains(cell);
+                }
+                Assert(covered, "tiles Terraria skipped stay drawn by the fire draw after their heat is gone, until its next redraw");
+                // That next redraw, with the heat gone, skips nothing: leftovers are not handed on.
+                beginRebuild.Invoke(null, null); endRebuild.Invoke(null, null);
+                Assert(!(bool)HeatManager.GetProperty("HasMoltenSkip", All).GetValue(null) && Natives().Count == 0,
+                    "once the heat is gone Terraria's next redraw draws every tile itself again");
+                Begin(true, 10, 390, 30, 200, 70400, (x, y) => 3000);
+                for (int tick = 70401; tick <= 70440; tick++) Step(tick);
+                Natives(); beginRebuild.Invoke(null, null); endRebuild.Invoke(null, null);
+                // A prepare more than two frames old is not trusted for skipping.
+                drawFrame.SetValue(null, (ulong)drawFrame.GetValue(null) + 5UL);
+                beginRebuild.Invoke(null, null); endRebuild.Invoke(null, null);
+                Assert(!(bool)HeatManager.GetProperty("HasMoltenSkip", All).GetValue(null), "a prepare more than two frames old is not used to skip tiles");
+                // The button off: nothing new is taken.
+                Begin(true, 10, 390, 30, 200, 71000, (x, y) => 3000);
+                for (int tick = 71001; tick <= 71040; tick++) Step(tick);
+                int withButton = Natives().Count;
+                Button(false);
+                Assert(withButton > 0 && Natives().Count == 0, "with the DEBUG button off the fire draw takes no tiles");
+            }
             CheckFrostCost(Debug, View);
             CheckInteractionCost(Button);
         }
@@ -643,6 +730,13 @@ internal static class TileThermalInteractionRuntimeTests
     }
 
     private const int HeatCollisionOverhangForTest = 20;
+    private sealed class Restore : IDisposable
+    {
+        private readonly Action action;
+        internal Restore(Action action) { this.action = action; }
+        public void Dispose() => action();
+    }
+    private delegate bool TextureLookup(Tile tile, int x, int y, out Microsoft.Xna.Framework.Graphics.Texture2D texture, out Rectangle frame);
 
     // Fire over frosted ground (the same 400x300 cave map): the pass that marks
     // frost artwork where heat has been, all at once every 12 ticks before and a
