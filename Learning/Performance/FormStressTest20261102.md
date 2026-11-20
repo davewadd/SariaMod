@@ -403,6 +403,45 @@ reach trees and crates the way ice does, nor walls; the cave recording's slowdow
 Still open: the 2,048 / 8,192 / 4,096 limits themselves; the frost soft targets (3,584 tiles, 1,792 walls)
 keep fading the oldest frost when an area holds more than that.
 
+## 2026-11-19: the rework leaves the DEBUG button; new work goes on it
+
+Recording `performance-samples-20261119-184618-430-SP-13332.csv` (1920x1024 view, 120 by 64 tiles, zoom 100%,
+cave, area tool). Averages per frame:
+
+| Mix | fps | Update | Draw | Largest parts |
+|---|---|---|---|---|
+| Fire, 34k tiles | 60 | 4.1 | 12.3 | Terraria's tile redraw 4.7 (about 19 ms on every fourth frame), fire draw 3.1 |
+| Fire and psychic, 41k | 57 | 4.5 | 15.5 | tile redraw 4.2, fire draw 4.6, psychic 0.8 for a surface it no longer shows |
+| Fire and ice | 49 | 7.3 | 16.2 | heat and frost check 2.5 (25 to 30 ms every 12th tick), frost picture 3.2 |
+| Fire, ice and psychic | 44 | 8.2 | 18.1 | tile redraw 7.3, frost picture 3.8, heat and frost check 2.0 |
+| The same with DEBUG off | 22 | 21.4 | 39.4 | |
+
+David also saw: psychic clearing the heat coat off crates and trees, and heated tiles at the screen edges
+with no glow (the 4,096 cell limit covers about a third of that view).
+
+Done:
+
+1. Everything on the button up to 2026-11-07 always runs now (`Performance/Calls/ThermalRework.cs`). The
+   original passes remain only for the regression harnesses, which turn the rework off to check them.
+2. On the button (`ThermalRework.Debug`):
+   - Sprites: a heat or frost coat stays at full strength under psychic with a faint psychic coat over it.
+     Before, the coat was cut to 40% and the psychic coat left off.
+   - Glow: kept in a grid over the walked area with no cell limit (`HeatVisualDense.cs`). Offline at 59,200
+     tiles and 1920x1080: 3,726 heated tiles in view had no glow, now none; update 1.89 to 2.01 ms.
+   - Draw: a smoothly lit full tile is one quad instead of four (fire, psychic, frost); pink turn in whole
+     numbers; psychic surface not rendered when fire or ice has every psychic tile in view.
+   - Heat and frost check: a twelfth of the frost records per tick. Worst tick 12.5 to 1.9 ms offline, same
+     end marks.
+   - Tile redraw: plain heated tiles buried two deep or more are drawn by a second fire image, right after
+     Terraria's solid tiles, and Terraria skips them (`HeatMoltenTerrain.Native.cs`). Offline, 7,464 of the
+     7,668 solid tiles around a full view are taken. The fire draw keeps drawing anything the last redraw
+     skipped, so a tile is never drawn by neither; a check covers heat ending, a stale prepare and the
+     button going off. The in game saving is not measured yet: expected most of the 4.7 ms.
+     `Heated tiles drawn in the fire image` is the new counter.
+
+Not changed: the hazard band limits (2,048 sources, 8,192 nodes) and the artwork tint limit (4,096 coarse
+cells), which fill outward from the player; the frost soft targets.
+
 ## Next recording
 
 Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and
