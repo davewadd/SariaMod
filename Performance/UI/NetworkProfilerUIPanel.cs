@@ -90,10 +90,9 @@ namespace SariaMod.Diagnostics
             {
                 Main.LocalPlayer.mouseInterface = true;
                 Main.hoverItemName =
-                    "Psychic aggressive mode (pellets, barriers): " + (useNewRenderer ? "ON" : "OFF") + "\n"
-                    + "Left-click: switch the aggressive dense-scene fixes on or off.\n"
-                    + "Right-click: packet inspector.\n"
-                    + "StatLower NEW FX is permanent and uses the cached Saria silhouette.";
+                    "DEBUG: " + (useNewRenderer ? "ON" : "OFF") + "\n"
+                    + "Left-click: switch the new tile effect fixes on or off.\n"
+                    + "Right-click: packet inspector.";
             }
         }
 
