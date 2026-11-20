@@ -34,7 +34,23 @@ namespace SariaMod.TileGlow
         // with the zoom, because Terraria draws walls one column at a time. Where frost
         // or heat coats a sprite, the psychic coat is left off (they take over), so
         // psychic no longer uses up the thermal coats' room either.
-        private static bool CoatEverything => Diagnostics.PsychicPelletFastMode.Enabled;
+        private static bool CoatEverything => Diagnostics.ThermalRework.Enabled;
+        // DEBUG (the user, 2026-11-19): a crate, tree or other object that heat or
+        // frost coats lost that coat under psychic: the coat was dimmed to 40% and
+        // the psychic coat left off, so it looked put out. The heat or frost coat
+        // now stays at full strength and a faint psychic coat over it gives the
+        // slight pink turn the terrain gets.
+        private static bool PinkOverThermal => Diagnostics.ThermalRework.Debug;
+
+        // The psychic coat's strength on a sprite that frost or heat also coats,
+        // and those two unchanged, or the earlier dimming with DEBUG off.
+        private static void MixCoats(int x, int y, ref float frost, ref float heat, ref float psychic)
+        {
+            if (frost <= 0f && heat <= 0f) return;
+            if (PinkOverThermal) { psychic *= PsychicFieldTileVisuals.ThermalPinkTurn; return; }
+            float dim = PsychicFieldTileVisuals.ThermalOpacity(x, y);
+            frost *= dim; heat *= dim;
+        }
         private static int CoatingsPerFlush => CoatEverything ? int.MaxValue : MaximumCoatingsPerFlush;
         private static int WallCoatingsPerFlush => CoatEverything ? int.MaxValue : MaximumWallCoatingsPerFlush;
         private readonly List<(MethodInfo Target, Delegate Handler)> hooks = new();
@@ -223,13 +239,10 @@ namespace SariaMod.TileGlow
             float opacity = 0f, heatOpacity = 0f;
             if (TileGlowManager.HasRetainedTileVisuals) TileGlowManager.TryGetObjectFrost(x, y, out opacity);
             if (TileHeatManager.HasHeatCoats) TileHeatManager.TryGetObjectHeat(x, y, out heatOpacity);
-            if (opacity > 0f || heatOpacity > 0f)
-            {
-                float psychic = PsychicFieldTileVisuals.ThermalOpacity(x, y);
-                opacity *= psychic; heatOpacity *= psychic;
-            }
+            float psychicOpacity = PsychicFieldTileVisuals.ObjectOpacityAt(x, y);
+            MixCoats(x, y, ref opacity, ref heatOpacity, ref psychicOpacity);
             return new Context { Batch = batch, Opacity = opacity, HeatOpacity = heatOpacity,
-                PsychicOpacity = PsychicFieldTileVisuals.ObjectOpacityAt(x, y) };
+                PsychicOpacity = psychicOpacity };
         }
 
         private static void ForgetReusedTile() => reusedX = int.MinValue;
@@ -287,11 +300,7 @@ namespace SariaMod.TileGlow
                 using var measurement = PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating);
                 TileGlowManager.TryGetObjectFrost(x, y, out context.Opacity);
                 TileHeatManager.TryGetObjectHeat(x, y, out context.HeatOpacity);
-                if (context.Opacity > 0f || context.HeatOpacity > 0f)
-                {
-                    float psychic = PsychicFieldTileVisuals.ThermalOpacity(x, y);
-                    context.Opacity *= psychic; context.HeatOpacity *= psychic;
-                }
+                MixCoats(x, y, ref context.Opacity, ref context.HeatOpacity, ref context.PsychicOpacity);
             }
         }
 
@@ -304,6 +313,7 @@ namespace SariaMod.TileGlow
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating);
             TileGlowManager.TryGetWallFrost(x, y, out float opacity);
             TileHeatManager.TryGetWallHeat(x, y, out float heatOpacity);
+            if (PinkOverThermal && (opacity > 0f || heatOpacity > 0f)) psychicOpacity *= PsychicFieldTileVisuals.ThermalPinkTurn;
             return new Context { Batch = batch, Opacity = opacity, HeatOpacity = heatOpacity, IsWall = true, PsychicOpacity = psychicOpacity };
         }
 
@@ -355,7 +365,7 @@ namespace SariaMod.TileGlow
             if (!context.IsWall || self != Main.tileBatch || context.Batch != Main.spriteBatch
                 || context.Batch == null || shader == null) return;
             bool thermal = context.Opacity > 1f / 255f || context.HeatOpacity > 1f / 255f;
-            if (context.PsychicOpacity > 1f / 255f && !(thermal && CoatEverything))
+            if (context.PsychicOpacity > 1f / 255f && !(thermal && CoatEverything && !PinkOverThermal))
                 QueuePsychicWall(self, texture, destination, source, colors, rotation, origin, effects, depth);
             if (!thermal) return;
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating);
@@ -598,7 +608,7 @@ namespace SariaMod.TileGlow
             for (int material = 0; material < 3; material++)
             {
                 float opacity = material == 0 ? context.Opacity : material == 1 ? context.HeatOpacity : context.PsychicOpacity;
-                if (opacity <= 1f / 255f || material == 2 && thermal && CoatEverything) continue;
+                if (opacity <= 1f / 255f || material == 2 && thermal && CoatEverything && !PinkOverThermal) continue;
                 if (state.Count + state.NativeWallCount >= CoatingsPerFlush
                     && !TryContinueForegroundCoating(self, state))
                 { CountCoatingCapSkip(); return; }

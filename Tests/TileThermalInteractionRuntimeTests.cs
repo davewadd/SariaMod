@@ -282,7 +282,7 @@ internal static class TileThermalInteractionRuntimeTests
     // against the originals on the same heated ground with the camera over it.
     private static void CheckFastUpdatePasses()
     {
-        Type mode = HeatManager.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        Type mode = HeatManager.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
         bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
         void Debug(bool on) { if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != on) mode.GetMethod("Toggle", All).Invoke(null, null); }
         MethodInfo updateTiles = HeatManager.GetMethod("UpdateHeatedTiles", All);
@@ -702,7 +702,7 @@ internal sealed class TileThermalFixtureState : IDisposable
     {
         // These fixtures test the original heat passes. CheckFastUpdatePasses
         // turns DEBUG on where it compares the two.
-        Type debugMode = typeof(TileGlowManager).Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        Type debugMode = typeof(TileGlowManager).Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
         if ((bool)debugMode.GetProperty("Enabled", All).GetValue(null))
         {
             MethodInfo toggle = debugMode.GetMethod("Toggle", All);

@@ -154,7 +154,7 @@ namespace SariaMod.TileGlow
             if (Main.dedServ || Main.gameMenu)
                 return;
             int tick = (int)Main.GameUpdateCount;
-            if (Diagnostics.PsychicPelletFastMode.Enabled) UpdateGlowingTilesStaged(tick);
+            if (Diagnostics.ThermalRework.Enabled) UpdateGlowingTilesStaged(tick);
             else if (lastVisualTick == int.MinValue || tick - lastVisualTick >= VisualUpdateInterval)
                 UpdateGlowingTiles();
 
@@ -322,7 +322,7 @@ namespace SariaMod.TileGlow
             glowingTiles[key] = refreshed;
             // DEBUG: the fringe is remembered here instead of by a 12 tick pass over
             // every frosted tile (UpdateAuthoritativeArtworkFrost).
-            if (Diagnostics.PsychicPelletFastMode.Enabled && Main.netMode != Terraria.ID.NetmodeID.MultiplayerClient)
+            if (Diagnostics.ThermalRework.Enabled && Main.netMode != Terraria.ID.NetmodeID.MultiplayerClient)
                 RememberFrostFringe(x, y, refreshed);
         }
 
@@ -359,7 +359,7 @@ namespace SariaMod.TileGlow
             GetViewBounds(128, out int minX, out int minY, out int maxX, out int maxY);
             // DEBUG builds the picture over six ticks instead (IceFrostStaging.cs);
             // this one tick rebuild runs only with DEBUG off in game.
-            bool fast = Diagnostics.PsychicPelletFastMode.Enabled;
+            bool fast = Diagnostics.ThermalRework.Enabled;
             CollectFrost(tick, new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1), 0, 1, -1);
             foreach (var key in tilesToRemove) glowingTiles.Remove(key);
             ApplyTileCapacityPressure(tick);
@@ -485,7 +485,7 @@ namespace SariaMod.TileGlow
         private static float MaterialOpacityAt(int x, int y)
         {
             int index;
-            if (Diagnostics.PsychicPelletFastMode.Enabled) { if (!TryVisibleIndex(x, y, out index)) return 0f; }
+            if (Diagnostics.ThermalRework.Enabled) { if (!TryVisibleIndex(x, y, out index)) return 0f; }
             else if (!visibleTileIndices.TryGetValue((x, y), out index)) return 0f;
             FrostDrawTile tile = visibleTiles[index];
             return tile.MaterialShape < 0 ? 0f : IceFrostMaterial.Opacity(tile.Current.W, tile.CurrentCrest);

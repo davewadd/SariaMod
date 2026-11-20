@@ -107,7 +107,7 @@ namespace SariaMod.TileGlow
         internal static float HeatArtworkBlend => SlowHeatBlend(heatArtworkTick);
         internal static float HeatBandBlend => SlowHeatBlend(heatBandTick);
 
-        private static float SlowHeatBlend(int builtTick) => !Diagnostics.PsychicPelletFastMode.Enabled || builtTick == int.MinValue
+        private static float SlowHeatBlend(int builtTick) => !Diagnostics.ThermalRework.Enabled || builtTick == int.MinValue
             ? HeatVisualBlend
             : MathHelper.Clamp(((int)Main.GameUpdateCount - builtTick) / (float)HeatSlowRefreshTicks, 0f, 1f);
 
@@ -116,7 +116,7 @@ namespace SariaMod.TileGlow
         internal static float HeatGlowAt(int x, int y)
         {
             Rectangle area = heatShownArea;
-            if (area.Width == 0 || !Diagnostics.PsychicPelletFastMode.Enabled) return 0f;
+            if (area.Width == 0 || !Diagnostics.ThermalRework.Enabled) return 0f;
             uint column = unchecked((uint)(x - area.Left)), row = unchecked((uint)(y - area.Top));
             if (column >= (uint)area.Width || row >= (uint)area.Height) return 0f;
             return heatShownCells[(int)row * area.Width + (int)column].Strength;
@@ -128,7 +128,7 @@ namespace SariaMod.TileGlow
         internal static bool TryGetHeatRoute(int x, int y, out bool buried)
         {
             buried = false;
-            if (heatRouteWidth == 0 || !Diagnostics.PsychicPelletFastMode.Enabled) return false;
+            if (heatRouteWidth == 0 || !Diagnostics.ThermalRework.Enabled) return false;
             uint column = unchecked((uint)(x - heatRouteLeft)), row = unchecked((uint)(y - heatRouteTop));
             if (column >= (uint)heatRouteWidth || row >= (uint)heatRouteHeight) return false;
             byte route = heatRouteMask[(int)row * heatRouteWidth + (int)column];

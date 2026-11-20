@@ -105,7 +105,7 @@ namespace SariaMod.TileGlow
         // and lean this far toward pink; the psychic surface steps aside where they show.
         internal const float ThermalPinkTurn = .35f;
         private static readonly Color FrostPink = new(255, 175, 230);
-        internal static bool ThermalTakesOver => PsychicPelletFastMode.Enabled;
+        internal static bool ThermalTakesOver => ThermalRework.Enabled;
 
         // 0 with no fire or ice on the tile, 1 once either is a quarter strong.
         internal static float ThermalTakeover(int x, int y)

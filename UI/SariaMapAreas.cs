@@ -82,7 +82,7 @@ namespace SariaMod.UI
             float right = mapPosition.X + (bounds.Right - mapOffset.X) / mapScale + 1f;
             float top = mapPosition.Y + (bounds.Top - mapOffset.Y) / mapScale - 1f;
             float bottom = mapPosition.Y + (bounds.Bottom - mapOffset.Y) / mapScale + 1f;
-            if (PsychicPelletFastMode.Enabled && TryDrawHeatImage(heat, mapPosition, mapOffset, mapScale, bounds, left, top, right, bottom, tick))
+            if (ThermalRework.Enabled && TryDrawHeatImage(heat, mapPosition, mapOffset, mapScale, bounds, left, top, right, bottom, tick))
                 return;
             foreach (KeyValuePair<(int x, int y), TileHeatData> pair in heat)
             {

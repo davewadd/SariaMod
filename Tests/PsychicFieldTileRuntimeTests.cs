@@ -388,7 +388,7 @@ internal static partial class PsychicFieldRuntimeTests
     // strength copy the tile redraw reads gives StrengthAt's values.
     private static void ThermalTakeoverRules(Type type, MethodInfo prepare, IList cells, Func<int, int, float> strength)
     {
-        Type mode = type.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        Type mode = type.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
         bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
         if (!saved) mode.GetMethod("Toggle", All).Invoke(null, null);
         Type heat = typeof(TileHeatManager);

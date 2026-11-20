@@ -225,7 +225,7 @@ namespace SariaMod.TileGlow
             // reaches them (RefreshTileGlow, RefreshWallGlow), and so is their fringe
             // (RememberFrostFringe), so this no longer walks every frosted tile and its
             // four neighbors every 12 ticks, a 12 to 15 ms tick at 15,000 frosted tiles.
-            if (!Diagnostics.PsychicPelletFastMode.Enabled)
+            if (!Diagnostics.ThermalRework.Enabled)
             {
                 foreach (var entry in glowingTiles)
                 {

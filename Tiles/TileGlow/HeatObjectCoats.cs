@@ -27,7 +27,7 @@ namespace SariaMod.TileGlow
         private static int lastHeatCoatPruneTick = int.MinValue;
 
         internal static bool HasHeatCoats => HasRetainedArtwork || heatedObjects.Count != 0 || heatedWalls.Count != 0;
-        private static bool CoatsObjectsAndWalls => !Main.dedServ && Diagnostics.PsychicPelletFastMode.Enabled;
+        private static bool CoatsObjectsAndWalls => !Main.dedServ && Diagnostics.ThermalRework.Enabled;
 
         private static bool IsHeatObjectTile(Tile tile) => tile.HasTile && !tile.IsActuated && tile.LiquidAmount == 0
             && !IsHeatSurfaceTile(tile) && !IsDoorHeatSurfaceTile(tile) && !IsHeatMaterialTile(tile);

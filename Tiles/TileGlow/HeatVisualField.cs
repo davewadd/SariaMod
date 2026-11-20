@@ -144,7 +144,7 @@ namespace SariaMod.TileGlow
         {
             if (Main.dedServ || Main.gameMenu || visualHeatStates == null || optimizedHeatChunks == null)
             { ClearHeatVisualField(); return; }
-            if (Diagnostics.PsychicPelletFastMode.Enabled)
+            if (Diagnostics.ThermalRework.Enabled)
             {
                 UpdateHeatVisualFieldFast();
                 return;

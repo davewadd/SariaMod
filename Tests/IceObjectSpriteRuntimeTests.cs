@@ -148,7 +148,7 @@ internal static class IceObjectSpriteRuntimeTests
     // (HeatCoatingRuntimeTests.CheckCoatEverything covers that side).
     public static void Run()
     {
-        Type mode = typeof(IceObjectSpriteRenderer).Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        Type mode = typeof(IceObjectSpriteRenderer).Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
         bool debug = (bool)mode.GetProperty("Enabled", Hidden).GetValue(null);
         if (debug) mode.GetMethod("Toggle", Hidden).Invoke(null, null);
         try { RunOriginal(); }

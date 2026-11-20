@@ -60,7 +60,7 @@ internal static class HeatCoatingRuntimeLoader
         typeof(MonoModHooks).GetMethod("Initialize", all).Invoke(null, null);
         Console.WriteLine("Compiled mod: " + typeof(TileHeatManager).Assembly.ManifestModule.ModuleVersionId);
         // These suites cover the original coat paths; the DEBUG side has its own check.
-        Type mode = typeof(TileHeatManager).Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        Type mode = typeof(TileHeatManager).Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
         if ((bool)mode.GetProperty("Enabled", all).GetValue(null)) mode.GetMethod("Toggle", all).Invoke(null, null);
         HeatCoatingRuntimeTests.Run(baselineColdCutoff);
         if (baselineColdCutoff) return;
@@ -119,7 +119,7 @@ internal static class HeatCoatingRuntimeTests
     }
     private static bool Debug(bool on)
     {
-        Type mode = Renderer.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        Type mode = Renderer.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
         bool was = (bool)mode.GetProperty("Enabled", All).GetValue(null);
         if (was != on) mode.GetMethod("Toggle", All).Invoke(null, null);
         return was;

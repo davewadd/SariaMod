@@ -1811,7 +1811,7 @@ namespace SariaMod.TileGlow
                 owner,
                 damage);
 
-            if (Diagnostics.PsychicPelletFastMode.Enabled)
+            if (Diagnostics.ThermalRework.Enabled)
                 NoteHeatFieldApplication(key.x, key.y, incoming, currentTick);
             TileGlowManager.WarmByHeat(key.x, key.y, GetHeatIntensity(incoming, currentTick));
 
@@ -1875,7 +1875,7 @@ namespace SariaMod.TileGlow
 
         private void UpdateHeatedTiles()
         {
-            if (Diagnostics.PsychicPelletFastMode.Enabled)
+            if (Diagnostics.ThermalRework.Enabled)
             {
                 UpdateHeatedTilesFast();
                 return;
@@ -1992,7 +1992,7 @@ namespace SariaMod.TileGlow
             if (Main.dedServ || visualHeatStates == null || visualStatesToRemove == null || visualStateKeys == null)
                 return;
             // DEBUG moves the states when the display field is rebuilt (HeatVisualSweep.cs).
-            if (Diagnostics.PsychicPelletFastMode.Enabled)
+            if (Diagnostics.ThermalRework.Enabled)
                 return;
 
             int currentTick = (int)Main.GameUpdateCount;
@@ -2074,7 +2074,7 @@ namespace SariaMod.TileGlow
                 return;
 
             // DEBUG keeps the bounds in the sweep and at each application (HeatTileSweep.cs).
-            bool sweptBounds = Diagnostics.PsychicPelletFastMode.Enabled;
+            bool sweptBounds = Diagnostics.ThermalRework.Enabled;
             if (!sweptBounds)
             {
                 Array.Clear(heatFieldOwnerNeeded, 0, heatFieldOwnerNeeded.Length);
