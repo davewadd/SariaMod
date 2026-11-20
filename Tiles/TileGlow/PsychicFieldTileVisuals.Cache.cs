@@ -55,6 +55,7 @@ namespace SariaMod.TileGlow
             lastSolidTileRebuild = drawFrame;
         }
 
+        private static bool surfaceEmpty;
         private static bool SurfaceCacheAllowed => Main.GameViewMatrix != null && Main.GameViewMatrix.Zoom.X >= 1f && Main.GameViewMatrix.Zoom.Y >= 1f;
 
         private static bool SurfaceImageUsable => surfaceCache != null && !surfaceCache.IsDisposed && !surfaceCache.IsContentLost
@@ -92,6 +93,15 @@ namespace SariaMod.TileGlow
             // Whole-pixel origin keeps the image aligned to the tile grid.
             surfaceOrigin = new Vector2((float)Math.Floor(Main.screenPosition.X) - SurfaceImageMargin,
                 (float)Math.Floor(Main.screenPosition.Y) - SurfaceImageMargin);
+            // DEBUG (2026-11-19): with nothing to draw (fire or ice has taken every
+            // psychic tile in view) the image is left alone and not composited.
+            surfaceEmpty = false;
+            bool prepared = ThermalRework.Debug;
+            if (prepared)
+            {
+                PrepareMaterial(SurfaceSampleMargin);
+                if (materialCells.Count == 0) { surfaceEmpty = surfaceCacheValid = true; surfaceQuads = 0; return; }
+            }
             RenderTargetBinding[] previous = device.GetRenderTargets();
             TileBatch batch = Main.tileBatch;
             quads = 0;
@@ -99,7 +109,7 @@ namespace SariaMod.TileGlow
             {
                 device.SetRenderTarget(surfaceCache);
                 device.Clear(Color.Transparent);
-                PrepareMaterial(SurfaceSampleMargin);
+                if (!prepared) PrepareMaterial(SurfaceSampleMargin);
                 batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp,
                     DepthStencilState.None, RasterizerState.CullNone, null, Matrix.Identity);
                 try { DrawMaterial(batch, false, surfaceOrigin); DrawMaterial(batch, true, surfaceOrigin); }
@@ -126,6 +136,7 @@ namespace SariaMod.TileGlow
                 surfaceCacheValid = false;
                 return false;
             }
+            if (surfaceEmpty) { PsychicReserveDiagnostics.RecordTileQuads(0); return true; }
             SpriteBatch batch = Main.spriteBatch;
             batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp,
                 DepthStencilState.None, RasterizerState.CullNone, null, Main.GameViewMatrix.TransformationMatrix);

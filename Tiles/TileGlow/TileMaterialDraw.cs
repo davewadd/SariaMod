@@ -22,6 +22,29 @@ namespace SariaMod.TileGlow
         internal static bool HasColor(in VertexColors colors) => (colors.TopLeftColor.PackedValue
             | colors.TopRightColor.PackedValue | colors.BottomLeftColor.PackedValue | colors.BottomRightColor.PackedValue) != 0;
 
+        // DEBUG (2026-11-19): a full tile whose nine colors are within 2 of 255 of
+        // what its four corners blend to is drawn as one quad with those corners,
+        // instead of four. Most of a smooth glow is; its edges keep the four quads.
+        internal static bool TryDrawSmooth(TileBatch batch, Texture2D texture, Vector2 position,
+            Rectangle frame, int shape, ReadOnlySpan<Color> colors, out int submitted)
+        {
+            submitted = 0;
+            if (shape != 0) return false;
+            Color tl = colors[0], tr = colors[2], bl = colors[6], br = colors[8];
+            if (!Between(colors[1], tl, tr) || !Between(colors[7], bl, br) || !Between(colors[3], tl, bl)
+                || !Between(colors[5], tr, br) || !Between(colors[4], tl, br) || !Between(colors[4], tr, bl)) return false;
+            var tint = new VertexColors(tl, tr, br, bl);
+            if (!HasColor(in tint)) return true;
+            TileMaterialBatch.Draw(batch, texture, new Vector4(position.X, position.Y, 16, 16), frame, tint);
+            submitted = 1;
+            return true;
+        }
+
+        // Whether middle is within 2 of halfway between the two ends, in every channel.
+        private static bool Between(Color middle, Color a, Color b)
+            => Math.Abs(middle.R * 2 - a.R - b.R) <= 4 && Math.Abs(middle.G * 2 - a.G - b.G) <= 4
+                && Math.Abs(middle.B * 2 - a.B - b.B) <= 4 && Math.Abs(middle.A * 2 - a.A - b.A) <= 4;
+
         internal static bool TryDrawUniform(TileBatch batch, Texture2D texture, Vector2 position,
             Rectangle frame, int shape, bool nativeFrame, ReadOnlySpan<Color> colors, out int submitted)
         {

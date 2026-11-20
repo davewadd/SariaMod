@@ -117,6 +117,14 @@ internal static class HeatCoatingRuntimeTests
         Set(context, "PsychicOpacity", psychic);
         SetStatic("context", context);
     }
+    private static bool pinkOverThermal;
+    private static bool Button(bool on)
+    {
+        Type mode = Renderer.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool was = (bool)mode.GetProperty("Enabled", All).GetValue(null);
+        if (was != on) mode.GetMethod("Toggle", All).Invoke(null, null);
+        return was;
+    }
     private static bool Debug(bool on)
     {
         Type mode = Renderer.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
@@ -176,8 +184,9 @@ internal static class HeatCoatingRuntimeTests
                 Color coat = Color.White * (heat * visibility);
                 if (coat != Color.Transparent) expected.Add(new Command(texture, coat, tagged));
             }
-            // DEBUG leaves the psychic coat off where frost or heat coats the sprite.
-            if (psychic > 1f / 255f && frost <= 1f / 255f && heat <= 1f / 255f)
+            // The rework leaves the psychic coat off where frost or heat coats the
+            // sprite; the DEBUG button (2026-11-19) keeps a faint one there.
+            if (psychic > 1f / 255f && (pinkOverThermal || frost <= 1f / 255f && heat <= 1f / 255f))
             {
                 float[] tagged = (float[])geometry.Clone(); tagged[12] = -5f - depth;
                 Color coat = Color.White * (psychic * visibility);
@@ -423,6 +432,7 @@ internal static class HeatCoatingRuntimeTests
     private static void CheckCoatEverything(MethodInfo push, Delegate original, SpriteBatch batch, Texture2D texture)
     {
         Debug(true);
+        bool buttonWas = Button(false);
         try
         {
             Reset(batch);
@@ -441,8 +451,22 @@ internal static class HeatCoatingRuntimeTests
             CheckCommands("DEBUG: psychic beside frost and heat");
             Check(actual.Count(command => command.Geometry[12] <= -5f) == 1,
                 "DEBUG: frost and heat take over a psychic sprite, which keeps its psychic coat only where neither is");
+
+            // The DEBUG button (2026-11-19): the frost or heat coat stays whole and a
+            // faint psychic coat goes over it, instead of a dimmed coat and none.
+            Button(true); pinkOverThermal = true;
+            Reset(batch);
+            Submit(push, original, batch, texture, 0, 0f, .7f, psychic: .28f);
+            Submit(push, original, batch, texture, 1, .6f, 0f, psychic: .28f);
+            Submit(push, original, batch, texture, 2, 0f, 0f, psychic: .8f);
+            CheckCommands("DEBUG button: psychic over frost and heat");
+            Check(actual.Count(command => command.Geometry[12] <= -5f) == 3, "DEBUG button: a sprite frost or heat coats also gets its psychic coat");
+            object[] mix = { 5, 5, .6f, .7f, .8f };
+            Renderer.GetMethod("MixCoats", All).Invoke(null, mix);
+            Check((float)mix[2] == .6f && (float)mix[3] == .7f && Math.Abs((float)mix[4] - .8f * .35f) < 1e-6f,
+                "DEBUG button: frost and heat coats keep their strength under psychic, whose coat is cut to the pink turn");
         }
-        finally { Debug(false); }
+        finally { pinkOverThermal = false; Button(buttonWas); Debug(false); }
     }
 
     private static void CheckWorldReload(IceObjectSpriteRenderer renderer)

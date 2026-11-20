@@ -285,6 +285,12 @@ internal static class TileThermalInteractionRuntimeTests
         Type mode = HeatManager.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
         bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
         void Debug(bool on) { if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != on) mode.GetMethod("Toggle", All).Invoke(null, null); }
+        // "Debug" above is the rework that is now always on (ThermalRework). The
+        // DEBUG button itself is off for those comparisons and on for the ones after.
+        Type buttonType = HeatManager.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool savedButton = (bool)buttonType.GetProperty("Enabled", All).GetValue(null);
+        void Button(bool on) { if ((bool)buttonType.GetProperty("Enabled", All).GetValue(null) != on) buttonType.GetMethod("Toggle", All).Invoke(null, null); }
+        Button(false);
         MethodInfo updateTiles = HeatManager.GetMethod("UpdateHeatedTiles", All);
         MethodInfo updateField = HeatManager.GetMethod("UpdateHeatVisualField", All);
         MethodInfo clearField = HeatManager.GetMethod("ClearHeatVisualField", All);
@@ -567,10 +573,66 @@ internal static class TileThermalInteractionRuntimeTests
             Assert(shown.Count >= 4000 && nearCenter && !topCorner,
                 $"with the cell limit reached, the glow keeps the player's surroundings and leaves the view's far corner ({shown.Count} cells)");
 
+            // The DEBUG button (2026-11-19): the glow kept in a grid with no cell limit.
+            Dictionary<(int, int), float> Cells()
+            {
+                var result = new Dictionary<(int, int), float>();
+                foreach (object cell in (IEnumerable)HeatManager.GetProperty("HeatMaterialCells", All).GetValue(null))
+                    result[(Field<int>(cell, "X"), Field<int>(cell, "Y"))] = Field<float>(Field<object>(cell, "Current"), "Center");
+                return result;
+            }
+            // Where the old limit is not reached, the grid gives the same glow.
+            View(480, 320); Main.screenPosition = new Vector2(1200f, 800f);
+            var small = new Dictionary<(int, int), float>[2];
+            for (int side = 0; side < 2; side++)
+            {
+                Button(side == 1);
+                Begin(true, 80, 110, 50, 75, 40000, (x, y) => 400);
+                for (int tick = 40001; tick <= 40129; tick++) Step(tick);
+                small[side] = Cells();
+            }
+            Button(false);
+            double worstCell = 0; int glowingCells = 0;
+            foreach (var pair in small[0])
+            {
+                if (pair.Value > 0f) glowingCells++;
+                worstCell = Math.Max(worstCell, Math.Abs(pair.Value - small[1].GetValueOrDefault(pair.Key)));
+            }
+            foreach (var pair in small[1])
+                if (!small[0].ContainsKey(pair.Key)) worstCell = Math.Max(worstCell, pair.Value);
+            Console.WriteLine($"Heat glow grid vs dictionary, small field: {glowingCells} glowing cells, worst difference {worstCell:F6}");
+            Assert(glowingCells > 300 && worstCell < 1e-5, "under the old cell limit, the glow grid gives the same glow as before");
+
+            // A full screen of heated cave: every heated solid tile in view glows.
+            View(1920, 1080);
+            int Unlit(bool button)
+            {
+                Button(button);
+                Main.screenPosition = new Vector2(1400f, 900f);
+                Begin(true, 10, 390, 30, 200, 50000, (x, y) => 3000);
+                for (int tick = 50001; tick <= 50040; tick++) Step(tick);
+                var cells = Cells();
+                int unlit = 0;
+                for (int x = 1400 / 16 + 1; x < (1400 + 1920) / 16; x++)
+                for (int y = 900 / 16 + 1; y < (900 + 1080) / 16; y++)
+                    if (Heat.Contains((x, y)) && cells.GetValueOrDefault((x, y)) <= 0f) unlit++;
+                return unlit;
+            }
+            int unlitBefore = Unlit(false), unlitAfter = Unlit(true);
+            Console.WriteLine($"Heated tiles in a full 1920x1080 view with no glow: {unlitBefore} before, {unlitAfter} with the DEBUG button");
+            Assert(unlitBefore > 1000 && unlitAfter == 0, "with the DEBUG button every heated tile in a full screen view glows");
+            Button(true);
+            var widest = Cost(true);
+            Button(false);
+            Console.WriteLine($"Heat full screen glow with {heated} tiles, moving at 1920x1080: DEBUG button average {widest.average:F2} ms, 95% {widest.high:F2}, worst {widest.worst:F2} (4,096 cell limit: average {after.average:F2}, worst {after.worst:F2})");
+            Assert(widest.worst < before.worst, "the full screen glow still costs less than the original passes");
+
             CheckFrostCost(Debug, View);
+            CheckInteractionCost(Button);
         }
         finally
         {
+            Button(savedButton);
             Debug(saved);
             HeatManager.GetMethod("ClearOptimizedTileHeatWorldState", All).Invoke(null, null);
             Heat.Clear(); HeatVisuals.Clear(); clearField.Invoke(null, null);
@@ -581,6 +643,57 @@ internal static class TileThermalInteractionRuntimeTests
     }
 
     private const int HeatCollisionOverhangForTest = 20;
+
+    // Fire over frosted ground (the same 400x300 cave map): the pass that marks
+    // frost artwork where heat has been, all at once every 12 ticks before and a
+    // twelfth per tick with the DEBUG button.
+    private static void CheckInteractionCost(Action<bool> button)
+    {
+        MethodInfo update = HeatManager.GetMethod("UpdateAuthoritativeArtwork", All);
+        IDictionary history = (IDictionary)FrostManager.GetField("artworkFrostHistory", All).GetValue(null);
+        (double worst, double average, Dictionary<(int, int, bool), float> marks) Pass(bool on)
+        {
+            button(on);
+            TileGlowManager.ClearAllGlows(); Heat.Clear();
+            HeatManager.GetMethod("ClearAuthoritativeArtwork", All).Invoke(null, null);
+            Tick(60000);
+            for (int x = 100; x < 300; x++)
+            for (int y = 30; y < 130; y++)
+                TileGlowManager.ApplyGlowToTile(x, y, Math.Abs(x - 200) * 2f, 1200f, 100000);
+            Tick(60010);
+            for (int x = 150; x < 250; x++)
+            for (int y = 30; y < 130; y++)
+                if (Main.tile[x, y].HasTile) TileHeatManager.ApplyHeatToTile(x, y, 10f, 100f, 100000);
+            double sum = 0, worst = 0;
+            for (int tick = 60011; tick < 60011 + 600; tick++)
+            {
+                Tick(tick);
+                long started = Stopwatch.GetTimestamp();
+                update.Invoke(null, new object[] { false });
+                double ms = (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency;
+                sum += ms; worst = Math.Max(worst, ms);
+            }
+            var marks = new Dictionary<(int, int, bool), float>();
+            foreach (DictionaryEntry entry in history)
+                marks[((int, int, bool))entry.Key] = Field<float>(entry.Value, "Suppression");
+            return (worst, sum / 600, marks);
+        }
+        try
+        {
+            var before = Pass(false); var after = Pass(true);
+            int marked = 0, differ = 0;
+            foreach (var pair in before.marks)
+            {
+                if (pair.Value > 0f) marked++;
+                if (Math.Abs(pair.Value - after.marks.GetValueOrDefault(pair.Key, -1f)) > 0.15f) differ++;
+            }
+            Console.WriteLine($"Interaction pass, fire over {before.marks.Count} frost records ({marked} marked by heat): worst tick before {before.worst:F2} ms "
+                + $"(average {before.average:F2}), DEBUG button {after.worst:F2} (average {after.average:F2}); records that end differently: {differ}");
+            Assert(marked > 1000 && differ <= marked / 50 && after.worst < before.worst,
+                "heat marks the same frost records a twelfth at a time, with a lower worst tick");
+        }
+        finally { button(false); TileGlowManager.ClearAllGlows(); Heat.Clear(); }
+    }
 
     // Frost over the same ground the heat cost used (400x300, stone below row 30
     // with caves, walls in the caves): the display rebuild every 6 ticks and the

@@ -56,6 +56,17 @@ namespace SariaMod.TileGlow
                         (Main.maxTilesX - 1) / 2, (Main.maxTilesY - 1) / 2);
                 }
             }
+            // DEBUG (2026-11-19): where heat and frost meet, a twelfth of the frost
+            // records is checked every tick instead of all of them every twelfth
+            // tick, which was a 25 to 30 ms tick with fire and ice both on.
+            if (Diagnostics.ThermalRework.Debug)
+            {
+                TileGlowManager.UpdateAuthoritativeArtworkFrostSlice(tick);
+                if (tick < nextArtworkSuppressionTick) return;
+                nextArtworkSuppressionTick = tick + ArtworkSuppressionSlices;
+                if (synchronize) ThermalArtworkSync.FlushDeltas();
+                return;
+            }
             if (tick < nextArtworkSuppressionTick) return;
             nextArtworkSuppressionTick = tick + 12;
             TileGlowManager.UpdateAuthoritativeArtworkFrost();
@@ -77,8 +88,17 @@ namespace SariaMod.TileGlow
             artworkTerrainProbes = 0;
         }
 
-        internal static void BeginArtworkSuppression(IEnumerable<FrostArtworkSnapshotEntry> cold)
+        internal const int ArtworkSuppressionSlices = 12;
+        private static readonly int[] artworkSliceCursors = new int[ArtworkSuppressionSlices];
+
+        // slice: -1 for every record at once, or which twelfth these records are,
+        // which then gets a twelfth of the terrain allowance and its own turn order.
+        internal static void BeginArtworkSuppression(IEnumerable<FrostArtworkSnapshotEntry> cold, int slice = -1)
         {
+            int allowance = slice < 0 ? MaximumArtworkSuppressionNodes / 4
+                : Math.Max(1, MaximumArtworkSuppressionNodes / 4 / ArtworkSuppressionSlices);
+            ref int cursor = ref artworkSuppressionCursor;
+            if (slice >= 0) cursor = ref artworkSliceCursors[slice];
             ClearArtworkSuppressionCache();
             foreach (var entry in cold)
             {
@@ -100,14 +120,14 @@ namespace SariaMod.TileGlow
             }
             if (heatedTiles == null || heatedTiles.Count == 0) return;
             int index = 0, count = artworkFrostGroups.Count;
-            artworkSuppressionCursor %= count;
+            cursor %= count;
             // Cold support, not the uncapped gameplay heat map, bounds this
             // work. Rotate through large fields; already applied suppression
             // persists while later slices are processed.
             foreach (var group in artworkFrostGroups)
             {
-                int offset = (index++ - artworkSuppressionCursor + count) % count;
-                if (offset >= MaximumArtworkSuppressionNodes / 4) continue;
+                int offset = (index++ - cursor + count) % count;
+                if (offset >= allowance) continue;
                 // A target must see all four bilinear neighbors in one slice.
                 artworkTerrainSupport.Add(group); artworkTerrainSupport.Add((group.x + 1, group.y));
                 artworkTerrainSupport.Add((group.x, group.y + 1)); artworkTerrainSupport.Add((group.x + 1, group.y + 1));
@@ -128,7 +148,7 @@ namespace SariaMod.TileGlow
                 }
                 authoritativeArtwork[key] = paired;
             }
-            artworkSuppressionCursor = (artworkSuppressionCursor + Math.Min(count, MaximumArtworkSuppressionNodes / 4)) % count;
+            cursor = (cursor + Math.Min(count, allowance)) % count;
         }
 
         private static ArtworkExposure TerrainArtworkSeed(int coarseX, int coarseY, int now)
@@ -162,6 +182,7 @@ namespace SariaMod.TileGlow
         {
             nextArtworkAuthorityTick = nextArtworkSuppressionTick = 0;
             artworkSuppressionCursor = 0;
+            Array.Clear(artworkSliceCursors, 0, artworkSliceCursors.Length);
             ClearArtworkSuppressionCache();
             recordingAuthoritativeArtwork = false;
         }

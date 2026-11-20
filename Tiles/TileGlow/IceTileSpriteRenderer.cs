@@ -77,6 +77,15 @@ namespace SariaMod.TileGlow
             return true;
         }
 
+        private static bool Smooth(in IceFrostMaterial.Grid grid)
+        {
+            const float limit = 4f / 255f;
+            float tl = grid.At(0, 0), tr = grid.At(2, 0), bl = grid.At(0, 2), br = grid.At(2, 2), center = grid.At(1, 1) * 2f;
+            return Math.Abs(grid.At(1, 0) * 2f - tl - tr) <= limit && Math.Abs(grid.At(1, 2) * 2f - bl - br) <= limit
+                && Math.Abs(grid.At(0, 1) * 2f - tl - bl) <= limit && Math.Abs(grid.At(2, 1) * 2f - tr - br) <= limit
+                && Math.Abs(center - tl - br) <= limit && Math.Abs(center - tr - bl) <= limit;
+        }
+
         private void DrawFrostMaterial(IReadOnlyList<TileGlowManager.FrostDrawTile> tiles)
         {
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.FrostMaterialDraw);
@@ -94,6 +103,7 @@ namespace SariaMod.TileGlow
             }
 
             float blend = TileGlowManager.VisualFrameBlend;
+            bool cheaper = Diagnostics.ThermalRework.Debug;
             TileBatch batch = Main.tileBatch;
             // Point filtering keeps transparent slope/half-block pixels empty.
             // Normal premultiplied alpha changes already-bright terrain too.
@@ -110,6 +120,21 @@ namespace SariaMod.TileGlow
                     if (grid.Center <= 1f / 255f) continue;
                     Vector2 position = new Vector2(tile.X * 16f, tile.Y * 16f) - Main.screenPosition;
                     Color tint = PsychicFieldTileVisuals.FrostTint(tile.X, tile.Y);
+                    // DEBUG (2026-11-19): a full tile whose frost is within 2 of 255 of
+                    // what its corners blend to is one quad instead of four.
+                    if (cheaper && tile.MaterialShape == 0 && Smooth(in grid))
+                    {
+                        var whole = new VertexColors(TileMaterialColorMath.Scale(tint, grid.At(0, 0)), TileMaterialColorMath.Scale(tint, grid.At(2, 0)),
+                            TileMaterialColorMath.Scale(tint, grid.At(2, 2)), TileMaterialColorMath.Scale(tint, grid.At(0, 2)));
+                        if (TileMaterialDraw.HasColor(in whole))
+                        {
+                            TileMaterialBatch.Draw(batch, frostTexture, new Vector4(position.X, position.Y, 16, 16),
+                                new Rectangle(tile.MaterialSource.X, tile.MaterialSource.Y, 16, 16), whole);
+                            TileGlowManager.FrostMaterialDrawCount++;
+                            submitted++;
+                        }
+                        continue;
+                    }
                     for (int y = 0; y < 2; y++)
                     for (int x = 0; x < 2; x++)
                     {

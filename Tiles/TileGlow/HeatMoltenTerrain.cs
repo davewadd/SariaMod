@@ -262,6 +262,8 @@ namespace SariaMod.TileGlow
             using var prepared = PrepareMoltenDraw();
             Span<Color> vertexColors = stackalloc Color[9];
             int tick = (int)Main.GameUpdateCount;
+            // DEBUG (2026-11-19): one quad for a smoothly lit tile, and the pink turn in whole numbers.
+            bool cheaper = Diagnostics.ThermalRework.Debug;
             // Each cell spans vertices X*2..X*2+2 in 8-pixel units. The relief
             // pass reads back what the foundation pass stored for these cells.
             bool vertexGrid = nativeRelief ? moltenGridFilled : preparedMoltenCells.Count != 0
@@ -286,7 +288,14 @@ namespace SariaMod.TileGlow
                         : MoltenTerrainVertex(coverage, cell.X * 16 + x * 8, cell.Y * 16 + y * 8, tick, colorEpoch);
                 }
                 if (cell.PinkTurn > 0f)
-                    for (int i = 0; i < 9; i++) vertexColors[i] = PsychicFieldTileVisuals.PinkTurn(vertexColors[i], cell.PinkTurn);
+                {
+                    if (cheaper)
+                    {
+                        int turn = (int)(cell.PinkTurn * 256f);
+                        for (int i = 0; i < 9; i++) vertexColors[i] = PsychicFieldTileVisuals.PinkTurnFast(vertexColors[i], turn);
+                    }
+                    else for (int i = 0; i < 9; i++) vertexColors[i] = PsychicFieldTileVisuals.PinkTurn(vertexColors[i], cell.PinkTurn);
+                }
                 int shape = cell.Shape;
                 ReadOnlySpan<Rectangle> runs = MoltenTerrainRuns(shape);
                 Texture2D texture;
@@ -298,6 +307,8 @@ namespace SariaMod.TileGlow
                 else { texture = pixel; frame = new Rectangle(0, 0, 1, 1); }
                 Vector2 position = new Vector2(cell.X * 16, cell.Y * 16) - origin;
                 if (TileMaterialDraw.TryDrawUniform(batch, texture, position, frame, shape, nativeRelief, vertexColors, out int merged))
+                { submitted += merged; continue; }
+                if (cheaper && TileMaterialDraw.TryDrawSmooth(batch, texture, position, frame, shape, vertexColors, out merged))
                 { submitted += merged; continue; }
                 ReadOnlySpan<VertexColors> cached = MoltenTerrainRunsAnchored(shape)
                     ? ReadOnlySpan<VertexColors>.Empty : TileMaterialColors.ForRuns(shape, vertexColors);

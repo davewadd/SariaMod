@@ -132,7 +132,7 @@ namespace SariaMod.TileGlow
             uint column = unchecked((uint)(x - heatRouteLeft)), row = unchecked((uint)(y - heatRouteTop));
             if (column >= (uint)heatRouteWidth || row >= (uint)heatRouteHeight) return false;
             byte route = heatRouteMask[(int)row * heatRouteWidth + (int)column];
-            buried = route == 2;
+            buried = route >= 2;
             return route != 0;
         }
 
@@ -186,6 +186,8 @@ namespace SariaMod.TileGlow
             else Array.Clear(heatWalkCells, 0, cells);
             if (heatRouteBack.Length < cells) heatRouteBack = new byte[cells];
             else Array.Clear(heatRouteBack, 0, cells);
+            heatWalkDense = Diagnostics.ThermalRework.Debug;
+            if (heatWalkDense) BeginHeatGlow(cells);
         }
 
         private static void WalkHeatRows(int group, int tick)
@@ -225,7 +227,8 @@ namespace SariaMod.TileGlow
             }
             int depth = state.Depth;
             int index = (y - heatWalkArea.Top) * heatWalkArea.Width + x - heatWalkArea.Left;
-            heatRouteBack[index] = (byte)(depth == 0 ? 1 : 2);
+            // 1 at the surface, then one more per tile of burial, up to 4.
+            heatRouteBack[index] = (byte)(Math.Min(depth, 3) + 1);
             CollectHeatLight(x, y, data, target, depth, group, tick);
             ref HeatWalkCell cell = ref heatWalkCells[index];
             cell.Stamp = data.ArtworkStamp;
@@ -235,6 +238,7 @@ namespace SariaMod.TileGlow
                 float fade = Math.Clamp((target - HeatDamageIntensityThreshold) / 0.12f, 0f, 1f);
                 cell.Hazard = target * fade * fade * (3f - 2f * fade) * Math.Clamp(state.Reveal, 0f, 1f);
             }
+            if (heatWalkDense) StampHeatGlow(x, y, cell.Strength);
         }
 
         // As far as the original per tick lerp would have moved it in that many
@@ -296,6 +300,7 @@ namespace SariaMod.TileGlow
         private static void PublishHeatWalk(int tick, bool allLayers)
         {
             FadeUnvisitedHeatStates(tick);
+            if (heatWalkDense) { PublishHeatWalkDense(tick, allLayers); return; }
             (heatVisualPrevious, heatVisualCurrent) = (heatVisualCurrent, heatVisualPrevious);
             heatVisualCurrent.Clear(); heatMaterialCells.Clear();
             heatVisualTick = tick;
@@ -328,6 +333,36 @@ namespace SariaMod.TileGlow
             (heatShownCells, heatWalkCells) = (heatWalkCells, heatShownCells);
             heatShownArea = area;
             PerformanceProfiler.SetCounter(PerformanceCounter.HeatVisualCells, heatVisualCurrent.Count);
+            LogHeatVisualSample(tick);
+        }
+
+        // DEBUG: the same publish with the glow in a grid (HeatVisualDense.cs).
+        private static void PublishHeatWalkDense(int tick, bool allLayers)
+        {
+            int previousPublishTick = heatVisualTick;
+            heatVisualCurrent.Clear(); heatVisualPrevious.Clear();
+            heatVisualTick = tick;
+            heatVisualCamera = new Point((int)Main.screenPosition.X / 16, (int)Main.screenPosition.Y / 16);
+            Rectangle area = heatVisualBuilt = heatWalkArea;
+            (heatRouteMask, heatRouteBack) = (heatRouteBack, heatRouteMask);
+            heatRouteLeft = area.Left; heatRouteTop = area.Top; heatRouteWidth = area.Width; heatRouteHeight = area.Height;
+            PrepareHeatSeeds(area);
+            pendingHeatHazardSources.Clear();
+            // The hazard sources and artwork seeds still have limits, so they
+            // still fill outward from the player.
+            ForEachRing(area, heatWalkCenter, publishHeatCell);
+            if (allLayers)
+            {
+                BeginHeatArtworkStamp();
+                while (heatStampNext >= 0) StampHeatArtworkSeeds(tick);
+            }
+            foreach (HeatArtworkTransfer transfer in heatArtworkTransfers)
+                RaiseHeatGlow(transfer.X, transfer.Y, transfer.Value);
+            if (allLayers) RefreshHeatBandsFast(tick);
+            PublishHeatGlow(tick, previousPublishTick);
+            (heatShownCells, heatWalkCells) = (heatWalkCells, heatShownCells);
+            heatShownArea = area;
+            PerformanceProfiler.SetCounter(PerformanceCounter.HeatVisualCells, heatGlowCells);
             LogHeatVisualSample(tick);
         }
 
@@ -386,6 +421,8 @@ namespace SariaMod.TileGlow
             int seed = (y / 2 - heatSeedTop) * heatSeedWidth + x / 2 - heatSeedLeft;
             heatSeedStrengths[seed] = Math.Max(heatSeedStrengths[seed], strength);
             heatSeedExposures[seed].Add(strength, cell.Stamp, 0, false);
+            // DEBUG: the glow was spread as each tile was walked.
+            if (heatWalkDense) return;
             // Once the cell limit is reached a later tile could only brighten a
             // cell it overlaps along that edge, so the spreading stops here.
             if (heatVisualBuildActive && heatVisualBuildCount >= MaximumHeatVisualCells) return;
@@ -424,6 +461,7 @@ namespace SariaMod.TileGlow
                 ref HeatWalkCell cell = ref heatWalkCells[(y - area.Top) * area.Width + x - area.Left];
                 cell.Strength = HeatVisualStrength(state, state.Depth, x, y);
                 cell.Stamp = int.MinValue;
+                if (heatWalkDense) StampHeatGlow(x, y, cell.Strength);
             }
             for (int i = 0; i < visualStatesToRemove.Count; i++)
                 if (visualHeatStates.Remove(visualStatesToRemove[i]))
@@ -532,6 +570,7 @@ namespace SariaMod.TileGlow
             heatWalkArea = heatWalkRisingArea = heatShownArea = Rectangle.Empty;
             pendingHeatHazardSources.Clear(); heatArtworkTransfers.Clear();
             heatWalkGroup = heatStampNext = -1;
+            ClearHeatGlow();
             heatArtworkTick = heatBandTick = lastHeatSweepTick = heatWalkLastTick = int.MinValue;
         }
     }

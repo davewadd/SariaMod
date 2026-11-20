@@ -120,6 +120,14 @@ namespace SariaMod.TileGlow
 
         internal static Color PinkTurn(Color color, float amount) => amount <= 0f ? color : Color.Lerp(color, Pink(color), amount);
 
+        // DEBUG: PinkTurn in whole numbers; amount is out of 256.
+        internal static Color PinkTurnFast(Color color, int amount)
+        {
+            int r = color.R, g = color.G, b = color.B;
+            int pinkG = Math.Min(255, (g * 115 + r * 56) >> 8), pinkB = Math.Min(255, b + (r * 169 >> 8));
+            return TileMaterialColorMath.Pack(color.R, (byte)(g + ((pinkG - g) * amount >> 8)), (byte)(b + ((pinkB - b) * amount >> 8)), color.A);
+        }
+
         // The frost material's tint: dimmed under psychic before, slightly pink in DEBUG.
         internal static Color FrostTint(int x, int y) => ThermalTakesOver
             ? Color.Lerp(Color.White, FrostPink, FastStrengthAt(x, y) * ThermalPinkTurn * 1.4f)
@@ -315,13 +323,16 @@ namespace SariaMod.TileGlow
             materialCells.Clear();
             TileGlowManager.GetViewBounds(viewMargin, out int left, out int top, out int right, out int bottom);
             FillStrengthGrid(left, top, right, bottom);
+            bool cheaper = ThermalRework.Debug;
             foreach (var phase in drawing)
             foreach (Sample sample in phase)
             {
                 if (sample.X < left || sample.Y < top || sample.X > right || sample.Y > bottom
-                    || !Loaded(sample.X, sample.Y) || !TileGlowManager.EligibleTile(sample.X, sample.Y)) continue;
-                float strength = Blend(sample) * .8f;
-                if (strength <= 1f / 255 || !CurrentCoverage(sample)) continue;
+                    || !Loaded(sample.X, sample.Y) || !cheaper && !TileGlowManager.EligibleTile(sample.X, sample.Y)) continue;
+                // DEBUG: the grid just filled already holds this sample's blend,
+                // 0 when it is not eligible or covered.
+                if (cheaper ? GridStrength(sample.X, sample.Y) * .8f <= 1f / 255
+                    : Blend(sample) * .8f <= 1f / 255 || !CurrentCoverage(sample)) continue;
                 Tile tile = Main.tile[sample.X, sample.Y];
                 if (!Main.tileSolid[tile.TileType] || Main.tileSolidTop[tile.TileType]
                     || Main.tileFrameImportant[tile.TileType] || TileID.Sets.NotReallySolid[tile.TileType]) continue;
@@ -358,6 +369,9 @@ namespace SariaMod.TileGlow
                         : TileHeatManager.MoltenTerrainVertex(coverage.At(x, y), cell.X * 16 + x * 8, cell.Y * 16 + y * 8, tick, colorEpoch)), .78f);
                 Vector2 position = new Vector2(cell.X * 16, cell.Y * 16) - origin;
                 if (TileMaterialDraw.TryDrawUniform(batch, texture, position, frame, cell.Shape, relief, colors, out int merged))
+                { quads += merged; continue; }
+                // DEBUG (2026-11-19): one quad for a smoothly lit tile.
+                if (ThermalRework.Debug && TileMaterialDraw.TryDrawSmooth(batch, texture, position, frame, cell.Shape, colors, out merged))
                 { quads += merged; continue; }
                 ReadOnlySpan<Rectangle> runs = TileHeatManager.MoltenTerrainRuns(cell.Shape);
                 ReadOnlySpan<VertexColors> cached = TileMaterialColors.ForRuns(cell.Shape, colors);

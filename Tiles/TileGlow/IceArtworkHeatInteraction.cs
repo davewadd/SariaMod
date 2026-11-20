@@ -216,6 +216,47 @@ namespace SariaMod.TileGlow
             }
         }
 
+        // DEBUG: one twelfth of UpdateAuthoritativeArtworkFrost's heat and frost
+        // check. Records are grouped by the coarse cell their artwork is read from,
+        // so the four nodes a record blends between are always in its slice. A
+        // record heat has already fully marked needs nothing more and is left out.
+        internal static void UpdateAuthoritativeArtworkFrostSlice(int tick)
+        {
+            if (Main.netMode == NetmodeID.MultiplayerClient) return;
+            using var measurement = PerformanceProfiler.Measure(PerformanceCategory.FrostVisualCache);
+            int now = ThermalArtworkClock.Now;
+            ExpireArtworkFrost(now);
+            artworkFrostSuppressionRecords.Clear();
+            if (!TileHeatManager.HasArtworkHeatSources)
+            {
+                TileHeatManager.ClearArtworkSuppressionCache();
+                return;
+            }
+            int slices = TileHeatManager.ArtworkSuppressionSlices;
+            int slice = (int)((uint)tick % (uint)slices);
+            foreach (var entry in artworkFrostHistory)
+            {
+                ArtworkFrostState state = entry.Value;
+                if (state.Suppression >= 1f || now > state.Expiry) continue;
+                // floor((n + 0.5) / 2 - 0.5), the coarse cell BeginArtworkSuppression reads from.
+                int groupX = entry.Key.x - 1 >> 1, groupY = entry.Key.y - 1 >> 1;
+                if ((int)((uint)(groupX * 7 + groupY * 13) % (uint)slices) != slice) continue;
+                artworkFrostSuppressionRecords.Add(new FrostArtworkSnapshotEntry(entry.Key.x, entry.Key.y, entry.Key.wall,
+                    state.Tick, state.Expiry, state.Suppression));
+            }
+            if (artworkFrostSuppressionRecords.Count == 0)
+            {
+                TileHeatManager.ClearArtworkSuppressionCache();
+                return;
+            }
+            TileHeatManager.BeginArtworkSuppression(artworkFrostSuppressionRecords, slice);
+            foreach (var entry in artworkFrostSuppressionRecords)
+            {
+                float value = TileHeatManager.AuthoritativeArtworkAt(entry.X, entry.Y, entry.Tick);
+                ApplyArtworkHeat(entry.X, entry.Y, entry.Wall ? 0f : value, entry.Wall ? value : 0f);
+            }
+        }
+
         internal static void UpdateAuthoritativeArtworkFrost()
         {
             if (Main.netMode == NetmodeID.MultiplayerClient) return;
