@@ -153,24 +153,33 @@ namespace SariaMod.TileGlow
                 BeginHeatWalk(tick, tick, jump);
                 for (int group = 0; group < HeatWalkGroups; group++) WalkHeatRows(group, tick);
                 PublishHeatWalk(tick, first || jump);
-                heatWalkGroup = -1; heatWalkLastTick = tick;
+                heatWalkGroup = -1; heatWalkLastTick = tick; heatPublishWaits = 0;
                 return;
             }
             // Picked up again after DEBUG was off: what was half done is old.
-            if (tick - heatWalkLastTick != 1) { heatWalkGroup = -1; heatStampNext = -1; }
+            if (tick - heatWalkLastTick != 1) { heatWalkGroup = -1; heatStampNext = -1; heatPublishWaits = 0; }
             if (heatWalkGroup < 0) BeginHeatWalk(tick, tick + HeatWalkGroups - 1, false);
             heatWalkLastTick = tick;
-            WalkHeatRows(heatWalkGroup++, tick);
+            if (heatWalkGroup < HeatWalkGroups) WalkHeatRows(heatWalkGroup++, tick);
+            // DEBUG (2026-11-21): the publish, the artwork restart and the bands each wait
+            // up to two ticks for a draw that does not redraw Terraria's tiles or walls
+            // (TerrariaRedrawRhythm). The walk's 8 tick rhythm then keeps that place.
+            bool quiet = !Diagnostics.ThermalRework.Debug || !TerrariaRedrawRhythm.NextDrawIsBusy;
             if (heatWalkGroup == HeatWalkGroups)
             {
+                if (!quiet && heatPublishWaits < MaximumHeatPublishWaits) { heatPublishWaits++; return; }
+                heatPublishWaits = 0;
                 PublishHeatWalk(tick, false);
                 heatWalkGroup = -1;
                 return;
             }
             if (heatStampNext >= 0) StampHeatArtworkSeeds(tick);
-            else if (tick - heatArtworkTick >= HeatArtworkRestartTicks) BeginHeatArtworkStamp();
-            else if (tick - heatBandTick >= HeatSlowRefreshTicks) RefreshHeatBandsFast(tick);
+            else if (tick - heatArtworkTick >= HeatArtworkRestartTicks) { if (quiet || tick - heatArtworkTick >= HeatArtworkRestartTicks + MaximumHeatPublishWaits) BeginHeatArtworkStamp(); }
+            else if (tick - heatBandTick >= HeatSlowRefreshTicks) { if (quiet || tick - heatBandTick >= HeatSlowRefreshTicks + MaximumHeatPublishWaits) RefreshHeatBandsFast(tick); }
         }
+
+        private const int MaximumHeatPublishWaits = 2;
+        private static int heatPublishWaits;
 
         private static void BeginHeatWalk(int tick, int publishTick, bool jump)
         {

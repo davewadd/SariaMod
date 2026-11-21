@@ -244,12 +244,111 @@ internal static class HeatGpuGlowGpuTests
         Console.WriteLine($"Heat glow cost to the CPU per frame, {cells} cells at {Width}x{Height}: CPU glow {cpuCost:F2} ms, "
             + $"graphics card glow {gpuCost:F2} ms (with its rebuild every 8th frame)");
         Check(gpuCost < cpuCost / 3, "the graphics card glow costs the CPU a third or less");
+        CheckHeatGpuWaits(device, target, effect, renderer, area, background);
+        SetTick(50011);
+        UseGpu(effect, device); SaveZoomedIn("zoom-fire-gpu.png", device, target, renderer.PostDrawTiles);
+        UseGpu(null, device); SaveZoomedIn("zoom-fire-cpu.png", device, target, renderer.PostDrawTiles);
+        UseGpu(effect, device);
 
         CheckNatives(device, target, effect, spriteBatch, background);
         CheckPsychicSurface(device, target, effect, tileBatch, background);
         UseGpu(null, null);
         CheckHeatCoatPink(device, target, spriteBatch, stone);
         CheckFrostTerrain(device, target, background);
+        UseGpu(effect, device);
+        Walk(area, 1.3f, 50040, int.MinValue);
+        TimeHeatGpuBuild(device);
+    }
+
+    // DEBUG (2026-11-21): a publish that lands on a draw where Terraria redraws its
+    // tiles or walls waits up to two frames to be built, showing the last picture
+    // as it ended, then carries on from there. Also the build's cost, both ways.
+    private static void CheckHeatGpuWaits(GraphicsDevice device, RenderTarget2D target, Effect effect, HeatEnvironmentRenderer renderer, Rectangle area, Color background)
+    {
+        const ulong never = ulong.MaxValue;
+        Type rhythm = Heat.Assembly.GetType("SariaMod.TileGlow.TerrariaRedrawRhythm", true);
+        void Rhythm(ulong frame, ulong solid, ulong wall) => rhythm.GetMethod("SetForTest", All).Invoke(null, new object[] { frame, solid, wall });
+        Type button = Heat.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool Button() => (bool)button.GetProperty("Enabled", All).GetValue(null);
+        void SetButton(bool on) { if (Button() != on) button.GetMethod("Toggle", All).Invoke(null, null); }
+        var shown = new Color[Width * Height];
+        var expected = new Color[Width * Height];
+        void Render(Color[] into)
+        {
+            device.SetRenderTarget(target); device.Clear(background);
+            renderer.PostDrawTiles();
+            device.SetRenderTarget(null); target.GetData(into);
+        }
+        (double mean, int worst) Compare(Color[] a, Color[] b)
+        {
+            long sum = 0; int worst = 0, count = 0;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (a[i] == background && b[i] == background) continue;
+                int diff = Math.Max(Math.Abs(a[i].R - b[i].R), Math.Max(Math.Abs(a[i].G - b[i].G), Math.Abs(a[i].B - b[i].B)));
+                sum += diff; worst = Math.Max(worst, diff); count++;
+            }
+            return (sum / (double)Math.Max(1, count), worst);
+        }
+        bool saved = Button();
+        try
+        {
+            SetButton(true); UseGpu(effect, device);
+            Rhythm(0, never, never);
+            // The publish at 50008 built on time; at 50016 its blend has reached its end.
+            SetTick(50016); Render(expected);
+            // The next publish comes on a draw that redraws Terraria's solid tiles.
+            Walk(area, 2.1f, 50016, 50008);
+            Rhythm(10, 10, never); Render(shown);
+            var held = Compare(shown, expected);
+            Check(GetField<int>("heatGpuBuiltTick") == 50008 && held.worst == 0,
+                "DEBUG: a publish on Terraria's tile redraw frame is not built yet, and the last picture stays exactly as it ended");
+            Rhythm(11, 10, 11); SetTick(50017); Render(shown);
+            Check(GetField<int>("heatGpuBuiltTick") == 50008, "DEBUG: it waits through the wall redraw after it too");
+            Rhythm(12, 10, 11); SetTick(50018); Render(shown);
+            var carried = Compare(shown, expected);
+            Console.WriteLine($"Fire picture after waiting two frames against the last one at its end: mean difference {carried.mean:F2} of 255, worst {carried.worst}");
+            Check(GetField<int>("heatGpuBuiltTick") == 50016 && GetField<int>("heatGpuLag") == 2 && carried.mean < 1 && carried.worst <= 8,
+                "DEBUG: the next quiet draw builds it two ticks late, carrying on from where the last picture ended");
+            // Never more than two frames.
+            Walk(area, 2.6f, 50024, 50016);
+            Rhythm(20, 20, never); SetTick(50024); Render(shown);
+            Rhythm(21, 20, 21); SetTick(50025); Render(shown);
+            Rhythm(24, 24, 21); SetTick(50026); Render(shown);
+            Check(GetField<int>("heatGpuBuiltTick") == 50024, "DEBUG: after two frames of waiting it builds even on a busy draw");
+            // With the button off nothing waits.
+            SetButton(false);
+            Walk(area, 3.0f, 50032, 50024);
+            Rhythm(30, 30, never); SetTick(50032); Render(shown);
+            Check(GetField<int>("heatGpuBuiltTick") == 50032 && GetField<int>("heatGpuLag") == 0, "with the button off a publish is built on the draw it lands on");
+        }
+        finally
+        {
+            Rhythm(0, never, never);
+            SetButton(saved);
+            UseGpu(effect, device);
+        }
+    }
+
+    // The fire rebuild's two parts timed alone, the heat texture by 8 px corners and
+    // per tile (DEBUG). Last in the run: so many uploads back to back slow the driver
+    // for a while, which would show in the timings of the checks after it.
+    private static void TimeHeatGpuBuild(GraphicsDevice device)
+    {
+        MethodInfo corners = Heat.GetMethod("BuildHeatGpuCoverage", All), tiles = Heat.GetMethod("BuildHeatGpuTileCoverage", All);
+        MethodInfo quads = Heat.GetMethod("BuildHeatGpuGlow", All);
+        object[] args = { device };
+        double Time(MethodInfo build)
+        {
+            for (int i = 0; i < 5; i++) build.Invoke(null, args);
+            var watch = Stopwatch.StartNew();
+            for (int i = 0; i < 40; i++) build.Invoke(null, args);
+            return watch.Elapsed.TotalMilliseconds / 40;
+        }
+        double cornerMs = Time(corners), tileMs = Time(tiles), quadMs = Time(quads);
+        int cells = ((ICollection)GetField<object>("heatMaterialCells")).Count;
+        Console.WriteLine($"Fire rebuild for {cells} cells: heat texture {cornerMs:F2} ms by corners, {tileMs:F2} ms per tile; quads {quadMs:F2} ms");
+        Check(tileMs < cornerMs / 2, "DEBUG: the per tile heat texture costs half or less of the corner one");
     }
 
     // The psychic surface drawn by the graphics card (PsychicFieldTileVisuals.Gpu.cs,
@@ -342,6 +441,8 @@ internal static class HeatGpuGlowGpuTests
         Save("psychic-cpu.png", cpu); Save("psychic-gpu.png", gpu);
         Check(drawn && covered > 400000 && mean < 4 && far < covered / 50 && missing < covered / 200 && extra < covered / 200,
             "the card draws the CPU psychic surface, the same within a few shades");
+        SaveZoomedIn("zoom-psychic-gpu.png", device, target, () => { build.Invoke(null, new object[] { device }); Valid(); drawGpu.Invoke(null, null); });
+        SaveZoomedIn("zoom-psychic-cpu.png", device, target, Cpu);
 
         // The cost to the CPU per frame: the CPU drawing on every other frame (into
         // its cached image), against the quads rebuilt every other frame and drawn every frame.
@@ -434,6 +535,8 @@ internal static class HeatGpuGlowGpuTests
                     $"frost tick +{offset}: the card draws the CPU frost, the same within a shade or two");
                 if (offset == 3) { Save("frost-cpu.png", cpu); Save("frost-gpu.png", gpu); }
             }
+            SaveZoomedIn("zoom-frost-gpu.png", device, target, () => { SetButton(true); UseFrostGpu(true); draw.PostDrawTiles(); });
+            SaveZoomedIn("zoom-frost-cpu.png", device, target, () => { SetButton(false); UseFrostGpu(false); draw.PostDrawTiles(); });
 
             // The cost to the CPU per frame, over 60 frames with a new picture every 6.
             FieldInfo built = renderer.GetField("frostGpuBuiltVersion", All);
@@ -556,6 +659,38 @@ internal static class HeatGpuGlowGpuTests
         ((IList)GetField<object>("heatMaterialCells")).Clear();
         Call("BeginMoltenSolidRebuild"); Call("EndMoltenSolidRebuild");
         Check(!(bool)Heat.GetProperty("HasMoltenSkip", All).GetValue(null), "with the heat gone Terraria's next redraw skips nothing");
+    }
+
+    // Fully zoomed in (2x), as the user saw it: the terrain drawn the way Terraria
+    // draws its tile image, then the effect on top. Saved for a look, not compared.
+    private static void SaveZoomedIn(string name, GraphicsDevice device, RenderTarget2D target, Action overlay)
+    {
+        Vector2 zoom = GameMain.GameViewMatrix.Zoom;
+        GameMain.GameViewMatrix.Zoom = new Vector2(2f);
+        try
+        {
+            device.SetRenderTarget(target);
+            device.Clear(new Color(18, 16, 24));
+            var batch = GameMain.spriteBatch;
+            batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, DepthStencilState.None,
+                RasterizerState.CullNone, null, GameMain.GameViewMatrix.TransformationMatrix);
+            int left = (int)(GameMain.screenPosition.X / 16) - 1, top = (int)(GameMain.screenPosition.Y / 16) - 1;
+            for (int y = top; y < top + Height / 16 + 3; y++)
+            for (int x = left; x < left + Width / 16 + 3; x++)
+            {
+                Tile tile = GameMain.tile[x, y];
+                if (!tile.HasTile) continue;
+                batch.Draw(TextureAssets.Tile[tile.TileType].Value, new Vector2(x * 16, y * 16) - GameMain.screenPosition,
+                    new Rectangle(tile.TileFrameX, tile.TileFrameY, 16, 16), new Color(150, 140, 135));
+            }
+            batch.End();
+            overlay();
+            device.SetRenderTarget(null);
+            var pixels = new Color[Width * Height];
+            target.GetData(pixels);
+            Save(name, pixels);
+        }
+        finally { GameMain.GameViewMatrix.Zoom = zoom; }
     }
 
     private static void Save(string name, Color[] pixels)

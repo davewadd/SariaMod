@@ -57,6 +57,11 @@ namespace SariaMod.TileGlow
         private static int heatGpuFoundationQuads, heatGpuGlowQuads;
         private static readonly List<HeatGpuGroup> heatGpuReliefGroups = new();
         private static int heatGpuBuiltTick = int.MinValue;
+        // DEBUG: a rebuild waiting for a quiet frame, and how late the shown one was built.
+        private const int MaximumHeatGpuBuildWaits = 2;
+        private static int heatGpuBuildWaits, heatGpuStaleTick, heatGpuLag;
+        // Whether the coverage texture holds one texel per tile (DEBUG) or per 8 px corner.
+        private static bool heatGpuTileCoverage;
         // Relief quads gathered per texture while building, then laid out in groups.
         private static readonly Dictionary<Texture2D, List<HeatGpuVertex>> heatGpuReliefByTexture = new();
 
@@ -90,6 +95,7 @@ namespace SariaMod.TileGlow
         internal static void UseHeatGpuEffect(Effect effect, GraphicsDevice device)
         {
             heatGpuEffect = effect; heatGpuFailed = effect == null; heatGpuTestDevice = device; heatGpuBuiltTick = int.MinValue;
+            heatGpuBuildWaits = heatGpuLag = 0;
         }
 
         private static void EnsureHeatGpuShared(GraphicsDevice device)
@@ -154,6 +160,39 @@ namespace SariaMod.TileGlow
         {
             uint column = unchecked((uint)(x - area.Left)), row = unchecked((uint)(y - area.Top));
             return column < (uint)area.Width && row < (uint)area.Height ? field[(int)row * area.Width + (int)column] : 0f;
+        }
+
+        // DEBUG (2026-11-21): one texel per tile, 0.8 of its glow, with a border of
+        // nothing. The card's blend between tile centers gives exactly the corner
+        // values HeatGlowAnchor works out (0.8 of a tile at its center, 0.4 of the two
+        // tiles at an edge, 0.2 of the four at a corner), so the CPU copies one value
+        // per tile instead of working out four corner values from up to eight reads.
+        private static void BuildHeatGpuTileCoverage(GraphicsDevice device)
+        {
+            Rectangle area = heatGlowCurrentArea, before = heatGlowPreviousArea;
+            int width = area.Width + 2, height = area.Height + 2, texels = width * height;
+            if (heatGpuCoverageData.Length < texels) heatGpuCoverageData = new Color[texels];
+            Array.Fill(heatGpuCoverageData, new Color(0, 0, 0, 255), 0, texels);
+            Rectangle overlap = before.Width == 0 ? Rectangle.Empty : Rectangle.Intersect(area, before);
+            for (int y = area.Top; y < area.Bottom; y++)
+            {
+                int row = (y - area.Top + 1) * width + 1 - area.Left;
+                int current = (y - area.Top) * area.Width - area.Left;
+                for (int x = area.Left; x < area.Right; x++)
+                    heatGpuCoverageData[row + x].G = HeatCoverageByte(heatGlowCurrent[current + x] * .8f);
+                if (y < overlap.Top || y >= overlap.Bottom) continue;
+                int previous = (y - before.Top) * before.Width - before.Left;
+                for (int x = overlap.Left; x < overlap.Right; x++)
+                    heatGpuCoverageData[row + x].R = HeatCoverageByte(heatGlowPrevious[previous + x] * .8f);
+            }
+            if (heatGpuCoverage == null || heatGpuCoverage.IsDisposed || heatGpuCoverage.Width != width || heatGpuCoverage.Height != height)
+            {
+                heatGpuCoverage?.Dispose();
+                heatGpuCoverage = new Texture2D(device, width, height, false, SurfaceFormat.Color);
+            }
+            heatGpuCoverage.SetData(heatGpuCoverageData, 0, texels);
+            // Texel 0 is the border tile up and left of the area; this is its center.
+            heatGpuCoverageOrigin = new Vector2((area.Left - 1) * 16 + 8, (area.Top - 1) * 16 + 8);
         }
 
         private static void BuildHeatGpuCoverage(GraphicsDevice device)
@@ -280,11 +319,26 @@ namespace SariaMod.TileGlow
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.HeatTerrainDraw);
             GraphicsDevice device = HeatGpuDevice;
             EnsureHeatGpuShared(device);
-            if (heatGpuBuiltTick != heatGlowTick || heatGpuGlowBuffer == null || heatGpuGlowBuffer.IsContentLost
-                || heatGpuCoverage == null || heatGpuCoverage.IsDisposed)
+            bool lost = heatGpuGlowBuffer == null || heatGpuGlowBuffer.IsContentLost || heatGpuCoverage == null || heatGpuCoverage.IsDisposed;
+            bool stale = heatGpuBuiltTick != heatGlowTick;
+            // DEBUG (2026-11-21): a new publish waits up to two frames for a draw that does
+            // not redraw Terraria's tiles or walls (TerrariaRedrawRhythm). Until then the
+            // last one shows where it ended; afterwards its blend runs from the build, so
+            // the picture moves on exactly as it would have, a frame or two later.
+            bool waiting = stale && !lost && Diagnostics.ThermalRework.Debug
+                && heatGpuBuildWaits < MaximumHeatGpuBuildWaits && TerrariaRedrawRhythm.DrawIsBusy;
+            if (waiting)
+            {
+                if (heatGpuBuildWaits++ == 0) heatGpuStaleTick = (int)Main.GameUpdateCount;
+            }
+            else if (stale || lost)
             {
                 using var build = PerformanceProfiler.Measure(PerformanceCategory.HeatTerrainFoundation);
-                BuildHeatGpuCoverage(device);
+                if (stale) heatGpuLag = heatGpuBuildWaits > 0 ? (int)Main.GameUpdateCount - heatGpuStaleTick : 0;
+                heatGpuBuildWaits = 0;
+                heatGpuTileCoverage = Diagnostics.ThermalRework.Debug;
+                if (heatGpuTileCoverage) BuildHeatGpuTileCoverage(device);
+                else BuildHeatGpuCoverage(device);
                 BuildHeatGpuGlow(device);
                 heatGpuBuiltTick = heatGlowTick;
             }
@@ -293,7 +347,9 @@ namespace SariaMod.TileGlow
             effect.Parameters["MatrixTransform"].SetValue(HeatGpuTransform(device));
             effect.Parameters["CoverageOrigin"].SetValue(heatGpuCoverageOrigin);
             effect.Parameters["CoverageTexel"].SetValue(new Vector2(1f / heatGpuCoverage.Width, 1f / heatGpuCoverage.Height));
-            effect.Parameters["Blend"].SetValue(HeatVisualBlend);
+            effect.Parameters["CoverageStep"].SetValue(heatGpuTileCoverage ? 1f / 16f : 1f / 8f);
+            effect.Parameters["Blend"].SetValue(waiting ? 1f : heatVisualTick == int.MinValue ? 0f
+                : MathHelper.Clamp(((int)Main.GameUpdateCount - heatVisualTick - heatGpuLag) / (float)HeatVisualRefreshInterval, 0f, 1f));
             effect.Parameters["Tick"].SetValue((float)Main.GameUpdateCount);
             effect.Parameters["HighlightRed"].SetValue(MoltenHighlightRed.ToVector3());
             device.BlendState = BlendState.AlphaBlend;
@@ -355,6 +411,7 @@ namespace SariaMod.TileGlow
             DynamicVertexBuffer glow = heatGpuGlowBuffer, native = heatGpuNativeBuffer;
             heatGpuPalette = heatGpuCoverage = null; heatGpuIndices = null; heatGpuGlowBuffer = heatGpuNativeBuffer = null;
             heatGpuEffect = null; heatGpuBuiltTick = int.MinValue;
+            heatGpuBuildWaits = heatGpuLag = 0;
             heatGpuReliefByTexture.Clear(); heatGpuReliefGroups.Clear();
             Main.QueueMainThreadAction(() =>
             {

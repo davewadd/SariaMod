@@ -633,6 +633,43 @@ internal static class TileThermalInteractionRuntimeTests
             Console.WriteLine($"Heat full screen glow with {heated} tiles, moving at 1920x1080: second round average {widest.average:F2} ms, 95% {widest.high:F2}, worst {widest.worst:F2} (4,096 cell limit: average {after.average:F2}, worst {after.worst:F2})");
             Assert(widest.worst < before.worst, "the full screen glow still costs less than the original passes");
 
+            // DEBUG (2026-11-21): the walk's publish waits for an update whose draw does not
+            // redraw Terraria's tiles or walls (TerrariaRedrawRhythm), then keeps that place.
+            // One draw per tick here, solid tiles on draws 0, 4, 8... and walls on 1, 5, 9...
+            Type rhythm = HeatManager.Assembly.GetType("SariaMod.TileGlow.TerrariaRedrawRhythm", true);
+            void Rhythm(ulong frame, ulong solid, ulong wall) => rhythm.GetMethod("SetForTest", All).Invoke(null, new object[] { frame, solid, wall });
+            FieldInfo publishedTick = HeatManager.GetField("heatVisualTick", All);
+            List<int> Publishes(bool button)
+            {
+                Button(true); Fast(button);
+                Main.screenPosition = new Vector2(1400f, 900f);
+                Begin(true, 10, 390, 30, 200, 60000, (x, y) => 3000);
+                var ticks = new List<int>();
+                int seen = int.MinValue;
+                for (int tick = 60001; tick <= 60090; tick++)
+                {
+                    ulong drawn = (ulong)(tick - 60001);
+                    ulong solid = drawn - drawn % 4, wall = drawn % 4 >= 1 ? solid + 1 : drawn >= 3 ? solid - 3 : ulong.MaxValue;
+                    Rhythm(drawn, solid, wall);
+                    Step(tick);
+                    int now = (int)publishedTick.GetValue(null);
+                    if (now != seen) { ticks.Add(now); seen = now; }
+                }
+                Rhythm(0, ulong.MaxValue, ulong.MaxValue);
+                return ticks;
+            }
+            bool Busy(int tick) => (tick - 60000) % 4 <= 1;
+            List<int> waited = Publishes(true), plain = Publishes(false);
+            Console.WriteLine($"Heat publishes with the redraw rhythm, DEBUG: {string.Join(" ", waited)}; button off: {string.Join(" ", plain)}");
+            bool spaced = true, quiet = true;
+            for (int i = 2; i < waited.Count; i++) { spaced &= waited[i] - waited[i - 1] == 8; quiet &= !Busy(waited[i]); }
+            Assert(waited.Count >= 9 && !Busy(waited[1]) && quiet && spaced && waited[1] - waited[0] <= 10,
+                "DEBUG: the heat publish waits at most two ticks for a draw with no tile or wall redraw, then keeps an 8 tick rhythm there");
+            bool plainSpaced = true;
+            for (int i = 2; i < plain.Count; i++) plainSpaced &= plain[i] - plain[i - 1] == 8;
+            Assert(plain.Count >= 10 && plainSpaced && plain[1] - plain[0] == 8, "with the button off the heat publish keeps its plain 8 tick rhythm");
+            Fast(false);
+
             // The buried tiles the graphics card draws in Terraria's place are checked on a real device (HeatGpuGlowGpuTests.cs).
             CheckFrostCost(side => { Debug(side >= 1); Button(side == 2); Fast(side == 2); }, View);
             CheckInteractionCost(side => { Debug(true); Button(side >= 1); Fast(side == 2); });

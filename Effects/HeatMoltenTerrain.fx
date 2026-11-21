@@ -8,6 +8,7 @@
 float4x4 MatrixTransform;   // world pixels to clip space
 float2 CoverageOrigin;      // world pixel of coverage texel (0, 0)
 float2 CoverageTexel;       // 1 / coverage texture size
+float CoverageStep = 0.125; // texels per world pixel: 1/8 for one per 8 px corner, 1/16 for one per tile
 float Blend;                // previous to current heat, as HeatVisualBlend
 float Tick;
 float3 HighlightRed;
@@ -43,7 +44,7 @@ MoltenOutput MoltenVertex(MoltenInput input)
 
 float Coverage(float2 world)
 {
-    float2 uv = ((world - CoverageOrigin) * 0.125 + 0.5) * CoverageTexel;
+    float2 uv = ((world - CoverageOrigin) * CoverageStep + 0.5) * CoverageTexel;
     float2 heat = tex2D(CoverageSampler, uv).rg;
     return saturate(lerp(heat.r, heat.g, Blend));
 }

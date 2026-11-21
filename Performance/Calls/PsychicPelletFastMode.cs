@@ -30,6 +30,15 @@ namespace SariaMod.Diagnostics
     //    tiles become quads with their coverage at the corners, and the fire glow's
     //    shader colors them every frame, with no cached image
     //    (Tiles/TileGlow/PsychicFieldTileVisuals.Gpu.cs, Effects/HeatMoltenTerrain.fx).
+    // And since the second 2026-11-21 recording (the user: "identify where these extra
+    // hikes are coming from and lets go for some more major changes"):
+    //  - the fire's periodic work waits up to two frames for a draw where Terraria
+    //    redraws neither its tiles nor its walls: the heat publish, the artwork
+    //    restart and the bands (HeatVisualSweep.cs), and the graphics card rebuild,
+    //    whose blend then runs from the build (HeatMoltenTerrain.Gpu.cs,
+    //    TerrariaRedrawRhythm.cs);
+    //  - the fire's heat texture holds one value per tile and the card blends them,
+    //    instead of the CPU working out four corner values per tile.
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;
