@@ -515,7 +515,57 @@ Lessons:
 Not changed: Terraria's own tile and wall redraw, the tile effect area's frost application (0.9 ms a frame while
 it refreshes), the heat display walk (1.2 to 1.7 ms), the hazard band draw (about 1 ms), and the frost fringe step.
 
+## 2026-11-21, later: where the hitches came from
+
+Recording `performance-samples-20261121-085925-204-SP-28436.csv` with its spike log (fire and psychic, then fire,
+ice and psychic, DEBUG on with short stretches off). The three other logs of that morning were menus and pauses
+with no effects. Per second the game held 55 to 60 fps with DEBUG on in the full mix (50 to 55 off), so the
+hitches David saw were single frames: 742 of the 7,467 frames in the spike log took 24 ms or more.
+
+Terraria redraws its solid tiles when `Main.renderCount` reaches 3 (every fourth draw) and its walls on the next
+draw. Grouping every frame by what ran in it gave a fixed four frame rhythm (fire, ice and psychic, DEBUG on):
+
+| Draw | What runs | Frame |
+|---|---|---|
+| A, solid tile redraw | tile redraw 6.8 to 8.5 ms; on every other one also the fire publish (about 3 ms) and the fire's graphics card rebuild (about 4.8 ms) | 17 to 24 ms, 25 to 36 with the fire work |
+| B, wall redraw | wall redraw with coats 5 to 5.8 ms, psychic refresh 0.9 | 15 to 20 ms |
+| C | nothing large | 10 to 15 ms |
+| D | psychic refresh 0.9, frost picture step | 13 to 17 ms |
+
+The fire's 8 tick work landed on the solid tile redraw every single time in this session (850 of 850 rebuilds),
+and those frames were 604 of the 742 slow ones. The frost picture added 1.3 to 4 ms on every tick, redraw frames
+included (its fringe step is the heaviest: 1.9 ms offline at 23,833 tiles). Other hitches: Saria's own draw took
+7 to 10 ms in 256 frames, about every 15 frames during the fight, which is not tile effect work and was left
+alone; the burning player's flame mask build (6 to 10 ms, once); dust (16 ms, once); the interface (229 ms, once,
+a menu).
+
+On the button now (all keep the same pictures, a frame or two later at most):
+- `TerrariaRedrawRhythm` counts which draws carried a solid tile or wall redraw.
+- The heat publish, the artwork restart and the bands wait up to two ticks for an update whose draw has no
+  redraw, then keep their 8 tick rhythm there.
+- The fire's graphics card rebuild waits the same way; the last picture stays as it ended, and the new one's
+  blend runs from its build. On the card: the late picture differs from the last one by a mean of 0.01 of 255.
+- The fire's heat texture holds one value per tile (0.8 of it) and the card blends them, which gives exactly
+  the old corner values: 3.08 ms to 0.17 ms per rebuild at 8,248 cells, and the glow's cost per frame 0.52 to
+  0.20 ms with its rebuilds.
+- The frost picture's fringe, material and swap steps wait the same way; a picture takes 8 ticks instead of 6
+  and its blend spans what the last one took.
+- The psychic surface refreshes on the two frames of four with no redraw instead of every other frame.
+
+The lines David saw fully zoomed in were not in the overlays themselves: drawn at 2x on the card over real tile
+textures (`Performance/Temporary/Reports/HeatGpuGlow/zoom-*.png`) the fire, frost and psychic overlays show no
+seams. A likely source is the tiles under them: a tile the frost or psychic tint (or heat) brightens is drawn
+as 1 or 4 flatly lit pieces (`IceTileLighting.SlicedBlock`) instead of Terraria's 9, so neighbors step in
+brightness at tile edges. Not confirmed in game.
+
+Lessons:
+- Work on a period that is a multiple of Terraria's four frame redraw can lock onto the redraw frame for a whole
+  session. Group frames by what ran in them; averages hide it.
+- A harness that times many large uploads back to back slows the driver for the checks after it. Time those
+  last.
+
 ## Next recording
 
-Record the same mixes (fire and psychic, fire with ice and psychic, ice alone) with DEBUG on and then off. Then
-run `Performance/ProjectileCostReport.ps1` and check that the spike log covers the whole session.
+Record the same mixes (fire and psychic, fire with ice and psychic, ice alone) with DEBUG on and then off, and a
+moment fully zoomed in with each effect. Then group the spike log's frames by redraw (see above) to check that
+the solid tile redraw frames no longer carry the fire or frost work.

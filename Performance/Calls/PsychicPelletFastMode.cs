@@ -38,7 +38,11 @@ namespace SariaMod.Diagnostics
     //    whose blend then runs from the build (HeatMoltenTerrain.Gpu.cs,
     //    TerrariaRedrawRhythm.cs);
     //  - the fire's heat texture holds one value per tile and the card blends them,
-    //    instead of the CPU working out four corner values per tile.
+    //    instead of the CPU working out four corner values per tile;
+    //  - the frost picture's three heaviest steps wait the same way, so a picture
+    //    takes 8 ticks and its blend spans 8 (IceFrostStaging.cs, TileGlowManager.cs);
+    //  - the psychic surface refreshes on the two frames of four with no redraw
+    //    (PsychicFieldTileVisuals.Cache.cs).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;
