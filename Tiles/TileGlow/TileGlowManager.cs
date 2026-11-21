@@ -65,7 +65,7 @@ namespace SariaMod.TileGlow
         internal static int VisualVersion { get; private set; }
         internal static bool HasRetainedTileVisuals => visibleTileIndices.Count != 0;
         internal static float VisualFrameBlend => lastVisualTick == int.MinValue ? 0f
-            : MathHelper.Clamp(((int)Main.GameUpdateCount - lastVisualTick) / (float)VisualUpdateInterval, 0f, 1f);
+            : MathHelper.Clamp(((int)Main.GameUpdateCount - lastVisualTick) / (float)frostBlendSpan, 0f, 1f);
         internal static float NearbyFrost { get; private set; }
 
         // Native tile drawing only reads cached display samples. No geometry scans,
@@ -633,6 +633,7 @@ namespace SariaMod.TileGlow
             shimmerTiles.Clear();
             NearbyFrost = 0f;
             lastVisualTick = int.MinValue;
+            frostBlendSpan = VisualUpdateInterval;
             lastServerFrostTick = int.MinValue;
             nextShimmerTick = nextFrostAccentTick = nextDiagnosticTick = 0;
             ClearTileParticles();

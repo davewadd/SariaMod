@@ -860,6 +860,39 @@ internal static class TileThermalInteractionRuntimeTests
                 "the frost picture built over six ticks is the one the original builds in one");
             Assert(quick.Count == built.Count && quickMissing == 0 && quickWorst == 0,
                 "DEBUG: the frost picture is the same one, every material corner included");
+
+            // DEBUG (2026-11-21): the three heaviest steps wait for an update whose draw
+            // redraws neither tiles nor walls. One draw per tick here, solid tiles on draws
+            // 0, 4, 8... and walls on 1, 5, 9...
+            Type rhythm = FrostManager.Assembly.GetType("SariaMod.TileGlow.TerrariaRedrawRhythm", true);
+            void Rhythm(ulong frame, ulong solid, ulong wall) => rhythm.GetMethod("SetForTest", All).Invoke(null, new object[] { frame, solid, wall });
+            FieldInfo shownField = FrostManager.GetField("lastVisualTick", All), spanField = FrostManager.GetField("frostBlendSpan", All);
+            Freeze(2);
+            var shown = new List<int>();
+            int heavyOnBusy = 0, seenShown = int.MinValue;
+            try
+            {
+                for (int tick = 30000; tick < 30072; tick++)
+                {
+                    ulong drawn = (ulong)(tick - 30000);
+                    ulong solid = drawn - drawn % 4, wall = drawn % 4 >= 1 ? solid + 1 : drawn >= 3 ? solid - 3 : ulong.MaxValue;
+                    Rhythm(drawn, solid, wall);
+                    int stepBefore = (int)stepField.GetValue(null);
+                    Tick(tick); staged.Invoke(manager, new object[] { tick });
+                    int stepAfter = (int)stepField.GetValue(null);
+                    bool ran = stepAfter != stepBefore || stepBefore < 0;
+                    if (ran && stepBefore >= 3 && (drawn + 1) % 4 <= 1) heavyOnBusy++;
+                    int now = (int)shownField.GetValue(null);
+                    if (now != seenShown) { shown.Add(now); seenShown = now; }
+                }
+            }
+            finally { Rhythm(0, ulong.MaxValue, ulong.MaxValue); }
+            int span = (int)spanField.GetValue(null);
+            Console.WriteLine($"Frost pictures with the redraw rhythm: {string.Join(" ", shown)}; blend span {span}; heavy steps on a redraw draw: {heavyOnBusy}");
+            bool eight = shown.Count >= 6;
+            for (int i = 3; i < shown.Count; i++) eight &= shown[i] - shown[i - 1] == 8;
+            Assert(heavyOnBusy == 0 && eight && span == 8,
+                "DEBUG: the fringe, material and swap steps never run on a tile or wall redraw draw, a picture takes 8 ticks and the blend spans 8");
         }
         finally
         {

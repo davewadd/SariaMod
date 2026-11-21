@@ -74,7 +74,9 @@ namespace SariaMod.TileGlow
                 Vector2 moved = Main.screenPosition - surfaceScreen;
                 bool old = !psychicGpuValid || Main.GameViewMatrix.Zoom != surfaceZoom
                     || Math.Abs(moved.X) > SurfaceRefreshDistance || Math.Abs(moved.Y) > SurfaceRefreshDistance;
-                if (!old && (drawFrame - lastSolidTileRebuild) % 2 == 0) return;
+                // Still two refreshes in four frames, on offsets 2 and 3: offset 1 is the
+                // frame Terraria redraws its walls (2026-11-21 recording, 5 to 6 ms).
+                if (!old && (drawFrame - lastSolidTileRebuild) % 4 < 2) return;
                 if (TryRefreshPsychicGpu()) return;
             }
             psychicGpuValid = false;

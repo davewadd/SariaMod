@@ -69,10 +69,30 @@ namespace SariaMod.TileGlow
             {
                 if (frostStep >= 0) ClearStagedFrost();
                 frostStep = 0;
+                frostStepWaits = 0;
             }
             lastFrostStepTick = tick;
+            // DEBUG (the user, 2026-11-21: "identify where these extra hikes are coming
+            // from"): the fringe, the material frames and the swap with the walls and the
+            // mist, the three heaviest steps, wait up to two ticks for an update whose
+            // draw redraws neither Terraria's tiles nor its walls (TerrariaRedrawRhythm).
+            // The row steps never wait. In steady play a picture then takes 8 ticks, and
+            // the blend spans what the last one took (VisualFrameBlend).
+            if (Diagnostics.ThermalRework.Debug && frostStep >= FrostRowGroups && frostStepWaits < MaximumFrostStepWaits
+                && TerrariaRedrawRhythm.NextDrawIsBusy)
+            {
+                frostStepWaits++;
+                return;
+            }
+            frostStepWaits = 0;
             RunFrostStep(tick);
         }
+
+        private const int MaximumFrostStepWaits = 2;
+        private static int frostStepWaits;
+        // Ticks the blend between the last two pictures spans: 6, or with DEBUG what the
+        // last picture took, up to every heavy step waiting twice.
+        private static int frostBlendSpan = VisualUpdateInterval;
 
         private void RunFrostStep(int tick)
         {
@@ -116,6 +136,9 @@ namespace SariaMod.TileGlow
                 else if (publish)
                 {
                     int previousShown = lastVisualTick;
+                    frostBlendSpan = Diagnostics.ThermalRework.Debug && previousShown != int.MinValue
+                        ? Math.Clamp(tick - previousShown, VisualUpdateInterval, VisualUpdateInterval + 3 * MaximumFrostStepWaits)
+                        : VisualUpdateInterval;
                     lastVisualTick = tick;
                     lastFrostCycleTick = cycle;
                     UpdateWallGlows();
