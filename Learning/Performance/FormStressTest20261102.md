@@ -564,8 +564,32 @@ Lessons:
 - A harness that times many large uploads back to back slows the driver for the checks after it. Time those
   last.
 
+## 2026-11-21, afternoon: the tile redraw is what is left, and the button work kept
+
+Recording `performance-spikes-20261121-134337-995-SP-20564-part11` to `part18`. The session ran 34 minutes and
+wrote 18 spike parts; the recorder's 128 MB limit deleted its first 20 minutes, where fire met ice, while it was
+still recording. The session being written now keeps its files up to 512 MB and older sessions go first
+(`PerformanceTelemetryWriter.PruneKnownDiagnostics`).
+
+What survived (14:02 to 14:08 in play: a small fire of 550 to 640 heated tiles, three psychic fields, no frost,
+DEBUG on throughout):
+- None of the 2,250 fire rebuilds fell on a redraw frame; they now average 16.2 ms frames.
+- Frames where Terraria redraws its solid tiles average 23.2 ms against 14.5 to 15.4 for the others, with the tile
+  redraw itself at 9.3 ms. They are 1,221 of the 1,226 frames over 24 ms.
+
+The button work of 2026-11-21 is kept (`ThermalRework.Third`, always on; the harnesses turn it off to compare).
+
+What our hooks cost inside that redraw, measured offline:
+- A detour on FNA's `SpriteBatch.PushSprite` that only forwards costs 16.4 ns a sprite (SpriteBatch alone: 72),
+  and it runs for every sprite the game draws, every lit piece of every tile in a redraw included.
+- The three per tile detours (`TileLoader.PreDraw`, `DrawSingleTile`, `TileLoader.PostDraw`) cost 126 ns a tile
+  with no effect active (1.58 ms per 12,528 tile redraw) and 2.6 to 2.9 ms with effects.
+- The coat lookups themselves are cheap for plain ground: heat and psychic object coats skip terrain outright.
+Next: patch those call sites with one static check instead of detouring them.
+
+Fire meeting ice was not in the surviving part, so its in-game cost is still unmeasured.
+
 ## Next recording
 
-Record the same mixes (fire and psychic, fire with ice and psychic, ice alone) with DEBUG on and then off, and a
-moment fully zoomed in with each effect. Then group the spike log's frames by redraw (see above) to check that
-the solid tile redraw frames no longer carry the fire or frost work.
+Fire meeting ice for a minute or two, then fire with psychic and ice alone, with DEBUG on (the button now covers
+only work after this note). Group the spike log's frames by redraw as above.
