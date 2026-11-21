@@ -81,15 +81,158 @@ namespace SariaMod.TileGlow
             finally { recordingAuthoritativeArtwork = previous; }
         }
 
-        internal static void ClearArtworkSuppressionCache()
+        internal static void ClearArtworkSuppressionCache() => ClearArtworkSuppressionCache(false);
+
+        private static void ClearArtworkSuppressionCache(bool keepSeeds)
         {
-            authoritativeArtwork.Clear(); authoritativeArtworkSeeds.Clear(); artworkFrostSupport.Clear();
+            authoritativeArtwork.Clear(); artworkFrostSupport.Clear();
             artworkFrostGroups.Clear(); artworkTerrainSupport.Clear();
+            if (!keepSeeds) { authoritativeArtworkSeeds.Clear(); artworkSeedCycle = int.MinValue; denseSeedStamp++; }
+            denseArtworkReady = false;
             artworkTerrainProbes = 0;
         }
 
         internal const int ArtworkSuppressionSlices = 12;
         private static readonly int[] artworkSliceCursors = new int[ArtworkSuppressionSlices];
+
+        // DEBUG (the user, 2026-11-21: "the ice effect needs to be really optimized
+        // because right now it does not mix well with the other effects at all").
+        // With fire and ice both on, this check cost about 2 ms every tick in the
+        // 2026-11-20 recording: each twelfth of the frost records worked out the
+        // heated terrain around it again, about 2,000 coarse cells a tick, though
+        // the twelfths sit side by side and share most of those cells. The cells
+        // are now kept for the twelve ticks of a cycle, as the one pass every
+        // twelfth tick always had them, and the heat history is looked up by the
+        // cells the frost needs instead of read through whole.
+        private const int MaximumCycleArtworkSeeds = 32768;
+        private static int artworkSeedCycle = int.MinValue;
+
+        // Within the coarse area the cycle's frost covers (TileGlowManager sets it
+        // when it splits the frost records into their twelfths), the heat at each
+        // frost corner and the heated terrain are kept in arrays instead of
+        // dictionaries. A twelfth reaching past that area, from frost that landed
+        // during the cycle, takes the dictionary path for that tick.
+        private const int MaximumDenseArtworkCells = 131072, DenseArtworkMargin = 6;
+        private static Rectangle denseArtworkArea;
+        private static ArtworkExposure[] denseArtwork = Array.Empty<ArtworkExposure>(), denseArtworkSeeds = Array.Empty<ArtworkExposure>();
+        private static int[] denseSupportStamp = Array.Empty<int>(), denseGroupStamp = Array.Empty<int>(),
+            denseTerrainStamp = Array.Empty<int>(), denseSeedStamps = Array.Empty<int>();
+        private static readonly List<int> denseSupport = new(), denseGroups = new(), denseTerrain = new();
+        private static int denseStamp, denseSeedStamp = 1;
+        private static bool denseArtworkReady;
+
+        // Coarse cells, inclusive; empty bounds turn the arrays off.
+        internal static void SetArtworkCycleArea(int left, int top, int right, int bottom)
+        {
+            denseArtworkReady = false;
+            denseSeedStamp++;
+            long width = (long)right - left + 1 + DenseArtworkMargin * 2, height = (long)bottom - top + 1 + DenseArtworkMargin * 2;
+            if (right < left || bottom < top || width * height > MaximumDenseArtworkCells) { denseArtworkArea = Rectangle.Empty; return; }
+            denseArtworkArea = new Rectangle(left - DenseArtworkMargin, top - DenseArtworkMargin, (int)width, (int)height);
+            int cells = (int)(width * height);
+            if (denseArtwork.Length >= cells) return;
+            int size = Math.Max(cells, Math.Min(MaximumDenseArtworkCells, denseArtwork.Length * 2));
+            denseArtwork = new ArtworkExposure[size]; denseArtworkSeeds = new ArtworkExposure[size];
+            denseSupportStamp = new int[size]; denseGroupStamp = new int[size]; denseTerrainStamp = new int[size]; denseSeedStamps = new int[size];
+            denseStamp = 0; denseSeedStamp = 1;
+        }
+
+        private static ArtworkExposure DenseArtworkNode(int x, int y)
+        {
+            Rectangle area = denseArtworkArea;
+            int column = x - area.Left, row = y - area.Top;
+            if ((uint)column >= (uint)area.Width || (uint)row >= (uint)area.Height) return default;
+            int index = row * area.Width + column;
+            return denseSupportStamp[index] == denseStamp ? denseArtwork[index] : default;
+        }
+
+        // LayerArtworkAt over the arrays, the same arithmetic in the same order.
+        private static float DenseArtworkAt(int tileX, int tileY, int frostTick)
+        {
+            float px = (tileX + 0.5f) * 0.5f - 0.5f, py = (tileY + 0.5f) * 0.5f - 0.5f;
+            int x = (int)MathF.Floor(px), y = (int)MathF.Floor(py);
+            return MathHelper.Lerp(MathHelper.Lerp(DenseArtworkNode(x, y).After(frostTick),
+                DenseArtworkNode(x + 1, y).After(frostTick), px - x),
+                MathHelper.Lerp(DenseArtworkNode(x, y + 1).After(frostTick),
+                DenseArtworkNode(x + 1, y + 1).After(frostTick), px - x), py - y);
+        }
+
+        // BeginArtworkSuppression over the arrays. False, with nothing kept, when a
+        // record's corners or terrain reach fall outside the area.
+        private static bool TryBeginDenseArtworkSuppression(List<FrostArtworkSnapshotEntry> cold, int allowance, ref int cursor, int now)
+        {
+            Rectangle area = denseArtworkArea;
+            if (area.Width == 0 || cold.Count == 0) return false;
+            int width = area.Width;
+            foreach (var entry in cold)
+            {
+                int column = (entry.X - 1 >> 1) - area.Left, row = (entry.Y - 1 >> 1) - area.Top;
+                if (column < 5 || row < 5 || column + 6 > width || row + 6 > area.Height) return false;
+            }
+            if (++denseStamp == int.MaxValue) { Array.Clear(denseSupportStamp); Array.Clear(denseGroupStamp); Array.Clear(denseTerrainStamp); denseStamp = 1; }
+            int stamp = denseStamp;
+            denseSupport.Clear(); denseGroups.Clear(); denseTerrain.Clear();
+            foreach (var entry in cold)
+            {
+                int group = ((entry.Y - 1 >> 1) - area.Top) * width + (entry.X - 1 >> 1) - area.Left;
+                if (denseGroupStamp[group] != stamp) { denseGroupStamp[group] = stamp; denseGroups.Add(group); }
+                AddDenseSupport(group, stamp); AddDenseSupport(group + 1, stamp);
+                AddDenseSupport(group + width, stamp); AddDenseSupport(group + width + 1, stamp);
+            }
+            foreach (int index in denseSupport)
+            {
+                if (!heatArtworkHistory.TryGetValue((area.Left + index % width, area.Top + index / width), out ArtworkExposure paired)) continue;
+                paired.Strength *= ArtworkHistoryFade(now - paired.Tick);
+                paired.NewestStrength *= ArtworkHistoryFade(now - paired.NewestTick);
+                denseArtwork[index] = paired;
+            }
+            denseArtworkReady = true;
+            if (heatedTiles == null || heatedTiles.Count == 0) return true;
+            int count = denseGroups.Count;
+            cursor %= count;
+            for (int i = 0; i < count; i++)
+            {
+                int offset = (i - cursor + count) % count;
+                if (offset >= allowance) continue;
+                int group = denseGroups[i];
+                AddDenseTerrain(group, stamp); AddDenseTerrain(group + 1, stamp);
+                AddDenseTerrain(group + width, stamp); AddDenseTerrain(group + width + 1, stamp);
+            }
+            foreach (int index in denseTerrain)
+            {
+                ArtworkExposure paired = denseArtwork[index];
+                foreach (var sample in heatArtworkTerrainKernel)
+                {
+                    int seedIndex = index + sample.y * width + sample.x;
+                    ref ArtworkExposure seed = ref denseArtworkSeeds[seedIndex];
+                    if (denseSeedStamps[seedIndex] != denseSeedStamp)
+                    {
+                        seed = TerrainArtworkSeed(area.Left + seedIndex % width, area.Top + seedIndex / width, now);
+                        denseSeedStamps[seedIndex] = denseSeedStamp;
+                    }
+                    paired.Add(seed.Strength * sample.falloff, seed.Tick, now, false);
+                    paired.Add(seed.NewestStrength * sample.falloff, seed.NewestTick, now, false);
+                }
+                denseArtwork[index] = paired;
+            }
+            cursor = (cursor + Math.Min(count, allowance)) % count;
+            return true;
+        }
+
+        private static void AddDenseSupport(int index, int stamp)
+        {
+            if (denseSupportStamp[index] == stamp) return;
+            denseSupportStamp[index] = stamp;
+            denseArtwork[index] = default;
+            denseSupport.Add(index);
+        }
+
+        private static void AddDenseTerrain(int index, int stamp)
+        {
+            if (denseTerrainStamp[index] == stamp) return;
+            denseTerrainStamp[index] = stamp;
+            denseTerrain.Add(index);
+        }
 
         // slice: -1 for every record at once, or which twelfth these records are,
         // which then gets a twelfth of the terrain allowance and its own turn order.
@@ -99,7 +242,13 @@ namespace SariaMod.TileGlow
                 : Math.Max(1, MaximumArtworkSuppressionNodes / 4 / ArtworkSuppressionSlices);
             ref int cursor = ref artworkSuppressionCursor;
             if (slice >= 0) cursor = ref artworkSliceCursors[slice];
-            ClearArtworkSuppressionCache();
+            int now = ThermalArtworkClock.Now;
+            bool cycleSeeds = slice >= 0 && Diagnostics.ThermalRework.Debug;
+            int cycle = now >= 0 ? now / ArtworkSuppressionSlices : (now - ArtworkSuppressionSlices + 1) / ArtworkSuppressionSlices;
+            ClearArtworkSuppressionCache(cycleSeeds && cycle == artworkSeedCycle);
+            if (cycleSeeds) artworkSeedCycle = cycle;
+            if (cycleSeeds && cold is List<FrostArtworkSnapshotEntry> records
+                && TryBeginDenseArtworkSuppression(records, allowance, ref cursor, now)) return;
             foreach (var entry in cold)
             {
                 int x = (int)MathF.Floor((entry.X + 0.5f) * 0.5f - 0.5f);
@@ -109,8 +258,17 @@ namespace SariaMod.TileGlow
                 artworkFrostSupport.Add((x, y + 1)); artworkFrostSupport.Add((x + 1, y + 1));
             }
             if (artworkFrostSupport.Count == 0) return;
-            int now = ThermalArtworkClock.Now;
-            foreach (var entry in heatArtworkHistory)
+            if (cycleSeeds && artworkFrostSupport.Count < heatArtworkHistory.Count)
+            {
+                foreach (var key in artworkFrostSupport)
+                {
+                    if (!heatArtworkHistory.TryGetValue(key, out ArtworkExposure paired)) continue;
+                    paired.Strength *= ArtworkHistoryFade(now - paired.Tick);
+                    paired.NewestStrength *= ArtworkHistoryFade(now - paired.NewestTick);
+                    authoritativeArtwork[key] = paired;
+                }
+            }
+            else foreach (var entry in heatArtworkHistory)
             {
                 if (!artworkFrostSupport.Contains(entry.Key)) continue;
                 ArtworkExposure paired = entry.Value;
@@ -119,6 +277,7 @@ namespace SariaMod.TileGlow
                 authoritativeArtwork[entry.Key] = paired;
             }
             if (heatedTiles == null || heatedTiles.Count == 0) return;
+            int seedLimit = cycleSeeds ? MaximumCycleArtworkSeeds : MaximumHeatArtworkHistory;
             int index = 0, count = artworkFrostGroups.Count;
             cursor %= count;
             // Cold support, not the uncapped gameplay heat map, bounds this
@@ -141,7 +300,7 @@ namespace SariaMod.TileGlow
                     if (!authoritativeArtworkSeeds.TryGetValue(seedKey, out ArtworkExposure seed))
                     {
                         seed = TerrainArtworkSeed(seedKey.Item1, seedKey.Item2, now);
-                        if (authoritativeArtworkSeeds.Count < MaximumHeatArtworkHistory) authoritativeArtworkSeeds[seedKey] = seed;
+                        if (authoritativeArtworkSeeds.Count < seedLimit) authoritativeArtworkSeeds[seedKey] = seed;
                     }
                     paired.Add(seed.Strength * sample.falloff, seed.Tick, now, false);
                     paired.Add(seed.NewestStrength * sample.falloff, seed.NewestTick, now, false);
@@ -176,7 +335,7 @@ namespace SariaMod.TileGlow
         }
 
         internal static float AuthoritativeArtworkAt(int x, int y, int frostTick)
-            => LayerArtworkAt(authoritativeArtwork, x, y, frostTick);
+            => denseArtworkReady ? DenseArtworkAt(x, y, frostTick) : LayerArtworkAt(authoritativeArtwork, x, y, frostTick);
 
         private static void ClearAuthoritativeArtwork()
         {

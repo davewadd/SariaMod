@@ -292,6 +292,11 @@ internal static class TileThermalInteractionRuntimeTests
         bool savedButton = (bool)mode.GetProperty("SecondEnabled", All).GetValue(null);
         void Button(bool on) { if ((bool)mode.GetProperty("SecondEnabled", All).GetValue(null) != on) mode.GetMethod("ToggleSecond", All).Invoke(null, null); }
         Button(false);
+        // The DEBUG button itself (work after 2026-11-21) is off until the checks made for it.
+        Type fastType = HeatManager.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool savedFast = (bool)fastType.GetProperty("Enabled", All).GetValue(null);
+        void Fast(bool on) { if ((bool)fastType.GetProperty("Enabled", All).GetValue(null) != on) fastType.GetMethod("Toggle", All).Invoke(null, null); }
+        Fast(false);
         MethodInfo updateTiles = HeatManager.GetMethod("UpdateHeatedTiles", All);
         MethodInfo updateField = HeatManager.GetMethod("UpdateHeatVisualField", All);
         MethodInfo clearField = HeatManager.GetMethod("ClearHeatVisualField", All);
@@ -630,10 +635,11 @@ internal static class TileThermalInteractionRuntimeTests
 
             // The buried tiles the graphics card draws in Terraria's place are checked on a real device (HeatGpuGlowGpuTests.cs).
             CheckFrostCost(Debug, View);
-            CheckInteractionCost(Button);
+            CheckInteractionCost(side => { Button(side >= 1); Fast(side == 2); });
         }
         finally
         {
+            Fast(savedFast);
             Button(savedButton);
             Debug(saved);
             HeatManager.GetMethod("ClearOptimizedTileHeatWorldState", All).Invoke(null, null);
@@ -647,15 +653,17 @@ internal static class TileThermalInteractionRuntimeTests
     private const int HeatCollisionOverhangForTest = 20;
 
     // Fire over frosted ground (the same 400x300 cave map): the pass that marks
-    // frost artwork where heat has been, all at once every 12 ticks before and a
-    // twelfth per tick in the second round.
-    private static void CheckInteractionCost(Action<bool> button)
+    // frost artwork where heat has been, all at once every 12 ticks before, a
+    // twelfth per tick in the second round, and with the DEBUG button (2026-11-21)
+    // the records split into their twelfths once a cycle and the terrain heat
+    // kept in arrays for the twelve ticks of a cycle.
+    private static void CheckInteractionCost(Action<int> side)
     {
         MethodInfo update = HeatManager.GetMethod("UpdateAuthoritativeArtwork", All);
         IDictionary history = (IDictionary)FrostManager.GetField("artworkFrostHistory", All).GetValue(null);
-        (double worst, double average, Dictionary<(int, int, bool), float> marks) Pass(bool on)
+        (double worst, double average, Dictionary<(int, int, bool), float> marks) Pass(int on)
         {
-            button(on);
+            side(on);
             TileGlowManager.ClearAllGlows(); Heat.Clear();
             HeatManager.GetMethod("ClearAuthoritativeArtwork", All).Invoke(null, null);
             Tick(60000);
@@ -682,19 +690,23 @@ internal static class TileThermalInteractionRuntimeTests
         }
         try
         {
-            var before = Pass(false); var after = Pass(true);
-            int marked = 0, differ = 0;
+            var before = Pass(0); var after = Pass(1); var fast = Pass(2);
+            int marked = 0, differ = 0, fastDiffer = 0;
             foreach (var pair in before.marks)
             {
                 if (pair.Value > 0f) marked++;
                 if (Math.Abs(pair.Value - after.marks.GetValueOrDefault(pair.Key, -1f)) > 0.15f) differ++;
+                if (Math.Abs(pair.Value - fast.marks.GetValueOrDefault(pair.Key, -1f)) > 0.15f) fastDiffer++;
             }
             Console.WriteLine($"Interaction pass, fire over {before.marks.Count} frost records ({marked} marked by heat): worst tick before {before.worst:F2} ms "
-                + $"(average {before.average:F2}), second round {after.worst:F2} (average {after.average:F2}); records that end differently: {differ}");
+                + $"(average {before.average:F2}), second round {after.worst:F2} (average {after.average:F2}), DEBUG {fast.worst:F2} (average {fast.average:F2}); "
+                + $"records that end differently: {differ}, with DEBUG {fastDiffer}");
             Assert(marked > 1000 && differ <= marked / 50 && after.worst < before.worst,
                 "heat marks the same frost records a twelfth at a time, with a lower worst tick");
+            Assert(fastDiffer <= marked / 50 && fast.average < after.average * 0.6,
+                "DEBUG: the same frost records are marked, at well under the second round's cost per tick");
         }
-        finally { button(false); TileGlowManager.ClearAllGlows(); Heat.Clear(); }
+        finally { side(0); TileGlowManager.ClearAllGlows(); Heat.Clear(); }
     }
 
     // Frost over the same ground the heat cost used (400x300, stone below row 30

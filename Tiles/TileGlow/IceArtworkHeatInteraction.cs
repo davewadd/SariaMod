@@ -20,6 +20,42 @@ namespace SariaMod.TileGlow
         private static readonly List<FrostArtworkSnapshotEntry> artworkFrostSuppressionRecords = new();
         private static int nextArtworkFrostCleanup;
 
+        // DEBUG (2026-11-21): the records are split into their twelfths once a cycle,
+        // with the coarse area they cover for the heat side's arrays, instead of
+        // every record being read every tick to find one twelfth. A record that
+        // lands during the cycle joins its twelfth as it lands.
+        private static readonly List<(int x, int y, bool wall)>[] artworkSliceKeys = NewArtworkSliceKeys();
+        private static int artworkSliceCycle = int.MinValue;
+
+        private static List<(int x, int y, bool wall)>[] NewArtworkSliceKeys()
+        {
+            var lists = new List<(int x, int y, bool wall)>[TileHeatManager.ArtworkSuppressionSlices];
+            for (int i = 0; i < lists.Length; i++) lists[i] = new List<(int x, int y, bool wall)>();
+            return lists;
+        }
+
+        // The twelfth of the coarse cell the record's artwork is read from, as below.
+        private static int ArtworkSliceOf(int x, int y)
+            => (int)((uint)((x - 1 >> 1) * 7 + (y - 1 >> 1) * 13) % (uint)TileHeatManager.ArtworkSuppressionSlices);
+
+        private static void SplitArtworkFrost(int cycle)
+        {
+            artworkSliceCycle = cycle;
+            foreach (var list in artworkSliceKeys) list.Clear();
+            int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
+            foreach (var entry in artworkFrostHistory)
+            {
+                var key = entry.Key;
+                artworkSliceKeys[ArtworkSliceOf(key.x, key.y)].Add(key);
+                int groupX = key.x - 1 >> 1, groupY = key.y - 1 >> 1;
+                if (groupX < left) left = groupX;
+                if (groupX > right) right = groupX;
+                if (groupY < top) top = groupY;
+                if (groupY > bottom) bottom = groupY;
+            }
+            TileHeatManager.SetArtworkCycleArea(left, top, right, bottom);
+        }
+
         // True applications change ownership; same-application section snapshots
         // preserve the burn record. This metadata never enters thermal mechanics.
         private static void RememberArtworkFrost(int x, int y, bool wall, ref TileGlowData data, bool restoring = false)
@@ -53,6 +89,8 @@ namespace SariaMod.TileGlow
                     TileHeatManager.DefaultHeatDuration),
                 Suppression = data.VisualHeatSuppression
             };
+            if (!exists && artworkSliceCycle != int.MinValue && Diagnostics.ThermalRework.Debug)
+                artworkSliceKeys[ArtworkSliceOf(x, y)].Add(key);
             ThermalArtworkSync.MarkFrostDirty(x, y, wall);
         }
 
@@ -84,6 +122,8 @@ namespace SariaMod.TileGlow
         {
             artworkFrostHistory.Clear(); expiredArtworkFrost.Clear(); nextArtworkFrostCleanup = 0;
             artworkFrostSuppressionRecords.Clear();
+            foreach (var list in artworkSliceKeys) list.Clear();
+            artworkSliceCycle = int.MinValue;
         }
 
         internal static int GetArtworkFrostTick(int x, int y, bool wall)
@@ -234,7 +274,19 @@ namespace SariaMod.TileGlow
             }
             int slices = TileHeatManager.ArtworkSuppressionSlices;
             int slice = (int)((uint)tick % (uint)slices);
-            foreach (var entry in artworkFrostHistory)
+            if (Diagnostics.ThermalRework.Debug)
+            {
+                int cycle = tick >= 0 ? tick / slices : (tick - slices + 1) / slices;
+                if (cycle != artworkSliceCycle) SplitArtworkFrost(cycle);
+                foreach (var key in artworkSliceKeys[slice])
+                {
+                    if (!artworkFrostHistory.TryGetValue(key, out ArtworkFrostState state)
+                        || state.Suppression >= 1f || now > state.Expiry) continue;
+                    artworkFrostSuppressionRecords.Add(new FrostArtworkSnapshotEntry(key.x, key.y, key.wall,
+                        state.Tick, state.Expiry, state.Suppression));
+                }
+            }
+            else foreach (var entry in artworkFrostHistory)
             {
                 ArtworkFrostState state = entry.Value;
                 if (state.Suppression >= 1f || now > state.Expiry) continue;
@@ -250,9 +302,12 @@ namespace SariaMod.TileGlow
                 return;
             }
             TileHeatManager.BeginArtworkSuppression(artworkFrostSuppressionRecords, slice);
+            // DEBUG (2026-11-21): no heat here changes nothing, so it is not applied.
+            bool skipCold = Diagnostics.ThermalRework.Debug;
             foreach (var entry in artworkFrostSuppressionRecords)
             {
                 float value = TileHeatManager.AuthoritativeArtworkAt(entry.X, entry.Y, entry.Tick);
+                if (skipCold && value <= 0f) continue;
                 ApplyArtworkHeat(entry.X, entry.Y, entry.Wall ? 0f : value, entry.Wall ? value : 0f);
             }
         }

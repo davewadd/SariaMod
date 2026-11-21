@@ -8,7 +8,13 @@ namespace SariaMod.Diagnostics
     // user, after the 11-20 recording: "if they are [better] then lets keep
     // these"). See ThermalRework.cs, and Learning/Performance for the earlier
     // pellet, barrier and water work.
-    // The switch now covers (2026-11-21, all through ThermalRework.Debug): nothing yet.
+    // The switch now covers (2026-11-21, all through ThermalRework.Debug; the user:
+    // "the ice effect needs to be really optimized because right now it does not
+    // mix well with the other effects at all"):
+    //  - where heat meets frost, the frost records are split into their twelfths
+    //    once a cycle instead of all read every tick, and the heat around them is
+    //    kept in arrays for the cycle instead of worked out again every tick
+    //    (Tiles/TileGlow/IceArtworkHeatInteraction.cs, ThermalArtworkAuthority.cs).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;
