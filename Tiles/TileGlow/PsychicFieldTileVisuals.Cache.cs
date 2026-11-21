@@ -96,7 +96,7 @@ namespace SariaMod.TileGlow
             // DEBUG (2026-11-19): with nothing to draw (fire or ice has taken every
             // psychic tile in view) the image is left alone and not composited.
             surfaceEmpty = false;
-            bool prepared = ThermalRework.Debug;
+            bool prepared = ThermalRework.Second;
             if (prepared)
             {
                 PrepareMaterial(SurfaceSampleMargin);

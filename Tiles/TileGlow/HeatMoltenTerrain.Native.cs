@@ -108,7 +108,7 @@ namespace SariaMod.TileGlow
             moltenSolidRebuild = false;
             moltenSkipArea = Rectangle.Empty;
             moltenNativeCount = 0;
-            if (!Diagnostics.ThermalRework.Debug || Main.drawToScreen || !HeatGpuGlowActive || heatMaterialCells.Count == 0)
+            if (!Diagnostics.ThermalRework.Second || Main.drawToScreen || !HeatGpuGlowActive || heatMaterialCells.Count == 0)
             {
                 PerformanceProfiler.SetCounter(PerformanceCounter.HeatTilesDrawnInImage, 0);
                 return;

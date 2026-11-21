@@ -61,7 +61,7 @@ namespace SariaMod.TileGlow
         private static readonly Dictionary<Texture2D, List<HeatGpuVertex>> heatGpuReliefByTexture = new();
 
         // The glow is drawn here while the walk keeps the heat in its grid.
-        internal static bool HeatGpuGlowActive => Diagnostics.ThermalRework.Debug && heatGlowTick != int.MinValue
+        internal static bool HeatGpuGlowActive => Diagnostics.ThermalRework.Second && heatGlowTick != int.MinValue
             && heatGlowCurrentArea.Width > 0 && HeatGpuReady;
 
         private static bool HeatGpuReady

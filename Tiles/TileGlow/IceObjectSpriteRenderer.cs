@@ -41,7 +41,7 @@ namespace SariaMod.TileGlow
         // now stays at full strength with the slight pink turn the terrain gets.
         // 2026-11-20: the pink is carried by that one coat (ThermalCoat) instead of
         // a second, psychic coat over it, which doubled the coats under psychic.
-        private static bool PinkOverThermal => Diagnostics.ThermalRework.Debug;
+        private static bool PinkOverThermal => Diagnostics.ThermalRework.Second;
 
         // Frost and heat unchanged and the psychic turned into their pink, or the
         // earlier dimming with DEBUG off.

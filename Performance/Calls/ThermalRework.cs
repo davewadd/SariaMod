@@ -35,7 +35,32 @@ namespace SariaMod.Diagnostics
 
         internal static void Toggle() => Enabled = !Enabled;
 
-        // What the DEBUG button now switches: changes made after 2026-11-19.
-        internal static bool Debug => Enabled && PsychicPelletFastMode.Enabled;
+        // The second round, on the DEBUG button on 2026-11-19 and 11-20 and kept
+        // on 11-21 after the 11-20 recording (fire and psychic at about 40,000
+        // heated tiles: 50.5 fps with it, 44.7 without):
+        //  - the heat glow covers everything the walk reaches, a fully zoomed out
+        //    screen included, instead of 4,096 cells (HeatVisualSweep.cs,
+        //    HeatVisualDense.cs), and the graphics card draws it
+        //    (HeatMoltenTerrain.Gpu.cs, Effects/HeatMoltenTerrain.fx);
+        //  - plain heated tiles buried two deep or more are drawn by the graphics
+        //    card instead of by Terraria's tile redraw (HeatMoltenTerrain.Native.cs);
+        //  - a smoothly lit full tile is one quad instead of four in the fire,
+        //    psychic and frost surfaces (TileMaterialDraw.TryDrawSmooth), the fire's
+        //    pink turn is in whole numbers, and the psychic surface is not rendered
+        //    when fire or ice has taken every psychic tile in view;
+        //  - a sprite or wall that frost or heat coats keeps that coat at full
+        //    strength under psychic, the one coat carrying the pink turn
+        //    (IceObjectSpriteRenderer.cs, Effects/IceObjectFrost.fx);
+        //  - where heat meets frost, a twelfth of the frost records is checked per
+        //    tick instead of all of them every twelfth (ThermalArtworkAuthority.cs).
+        // Like Enabled, only the harnesses turn it off, to compare it with before.
+        internal static bool SecondEnabled { get; private set; } = true;
+
+        internal static void ToggleSecond() => SecondEnabled = !SecondEnabled;
+
+        internal static bool Second => Enabled && SecondEnabled;
+
+        // What the DEBUG button now switches: changes made after 2026-11-21.
+        internal static bool Debug => Second && PsychicPelletFastMode.Enabled;
     }
 }

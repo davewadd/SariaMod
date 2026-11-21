@@ -264,7 +264,7 @@ namespace SariaMod.TileGlow
             Span<Color> vertexColors = stackalloc Color[9];
             int tick = (int)Main.GameUpdateCount;
             // DEBUG (2026-11-19): one quad for a smoothly lit tile, and the pink turn in whole numbers.
-            bool cheaper = Diagnostics.ThermalRework.Debug;
+            bool cheaper = Diagnostics.ThermalRework.Second;
             // Each cell spans vertices X*2..X*2+2 in 8-pixel units. The relief
             // pass reads back what the foundation pass stored for these cells.
             bool vertexGrid = nativeRelief ? moltenGridFilled : preparedMoltenCells.Count != 0

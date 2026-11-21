@@ -186,7 +186,7 @@ namespace SariaMod.TileGlow
             else Array.Clear(heatWalkCells, 0, cells);
             if (heatRouteBack.Length < cells) heatRouteBack = new byte[cells];
             else Array.Clear(heatRouteBack, 0, cells);
-            heatWalkDense = Diagnostics.ThermalRework.Debug;
+            heatWalkDense = Diagnostics.ThermalRework.Second;
             if (heatWalkDense) BeginHeatGlow(cells);
         }
 

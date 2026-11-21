@@ -59,7 +59,7 @@ namespace SariaMod.TileGlow
             // DEBUG (2026-11-19): where heat and frost meet, a twelfth of the frost
             // records is checked every tick instead of all of them every twelfth
             // tick, which was a 25 to 30 ms tick with fire and ice both on.
-            if (Diagnostics.ThermalRework.Debug)
+            if (Diagnostics.ThermalRework.Second)
             {
                 TileGlowManager.UpdateAuthoritativeArtworkFrostSlice(tick);
                 if (tick < nextArtworkSuppressionTick) return;

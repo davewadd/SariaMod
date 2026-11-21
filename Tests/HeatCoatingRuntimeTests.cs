@@ -119,11 +119,13 @@ internal static class HeatCoatingRuntimeTests
     }
     private static Color ThermalCoat(bool heat, float strength, float pink)
         => (Color)Renderer.GetMethod("ThermalCoat", All).Invoke(null, new object[] { heat, strength, pink });
+    // The second round of the rework (the DEBUG button work of 2026-11-19 and
+    // 11-20, always on since 11-21).
     private static bool Button(bool on)
     {
-        Type mode = Renderer.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
-        bool was = (bool)mode.GetProperty("Enabled", All).GetValue(null);
-        if (was != on) mode.GetMethod("Toggle", All).Invoke(null, null);
+        Type mode = Renderer.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
+        bool was = (bool)mode.GetProperty("SecondEnabled", All).GetValue(null);
+        if (was != on) mode.GetMethod("ToggleSecond", All).Invoke(null, null);
         return was;
     }
     private static bool Debug(bool on)
@@ -453,7 +455,7 @@ internal static class HeatCoatingRuntimeTests
             Check(actual.Count(command => command.Geometry[12] <= -5f) == 1,
                 "DEBUG: frost and heat take over a psychic sprite, which keeps its psychic coat only where neither is");
 
-            // The DEBUG button: the frost or heat coat stays whole and carries the
+            // The second round: the frost or heat coat stays whole and carries the
             // slight pink itself (2026-11-20), instead of a dimmed coat and no pink,
             // or a second, psychic coat over it.
             Button(true);
@@ -461,19 +463,19 @@ internal static class HeatCoatingRuntimeTests
             Renderer.GetMethod("MixCoats", All).Invoke(null, mix);
             float pink = (float)mix[5];
             Check((float)mix[2] == .6f && (float)mix[3] == .7f && (float)mix[4] == 0f && Math.Abs(pink - .8f * .35f) < 1e-6f,
-                "DEBUG button: frost and heat keep their strength under psychic, which becomes their pink turn and no coat of its own");
+                "second round: frost and heat keep their strength under psychic, which becomes their pink turn and no coat of its own");
             Reset(batch);
             Submit(push, original, batch, texture, 0, 0f, .7f, pink: pink);
             Submit(push, original, batch, texture, 1, .6f, 0f, pink: pink);
             Submit(push, original, batch, texture, 2, 0f, 0f, psychic: .8f);
-            CheckCommands("DEBUG button: psychic over frost and heat");
-            Check(actual.Count(command => command.Geometry[12] <= -5f) == 1, "DEBUG button: only the sprite neither frost nor heat coats gets a psychic coat");
+            CheckCommands("second round: psychic over frost and heat");
+            Check(actual.Count(command => command.Geometry[12] <= -5f) == 1, "second round: only the sprite neither frost nor heat coats gets a psychic coat");
             Color heatCoat = ThermalCoat(true, .7f, pink), frostCoat = ThermalCoat(false, .6f, pink);
             Check(heatCoat.R == heatCoat.A && heatCoat.G == heatCoat.A && Math.Abs(1f - heatCoat.B / (float)heatCoat.A - pink) < .01f
                 && ThermalCoat(true, .7f, 0f) == Color.White * .7f,
-                "DEBUG button: a heat coat carries its pink turn as blue below alpha, and is plain white without one");
+                "second round: a heat coat carries its pink turn as blue below alpha, and is plain white without one");
             Check(frostCoat.A == (Color.White * .6f).A && frostCoat.G < frostCoat.R && frostCoat.B < frostCoat.R,
-                "DEBUG button: a frost coat is tinted pink");
+                "second round: a frost coat is tinted pink");
         }
         finally { Button(buttonWas); Debug(false); }
     }

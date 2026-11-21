@@ -171,8 +171,8 @@ internal static class HeatGpuGlowGpuTests
         GameMain.GameViewMatrix.SetViewportOverride(new Viewport(0, 0, Width, Height));
         GameMain.drawToScreen = false;
         device.SetRenderTarget(target);
-        Check((bool)Heat.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true).GetProperty("Debug", All).GetValue(null),
-            "the rework and the DEBUG button are on");
+        Check((bool)Heat.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true).GetProperty("Second", All).GetValue(null),
+            "both rounds of the rework are on");
 
         var area = new Rectangle(70 - 20, 112 - 20, Width / 16 + 40, Height / 16 + 40);
         Walk(area, 1.3f, 50000, int.MinValue);
@@ -330,12 +330,12 @@ internal static class HeatGpuGlowGpuTests
         Console.WriteLine($"Buried tiles drawn by the card against SpriteBatch: {covered} pixels, worst difference {worst}");
         Check(covered > 100000 && worst <= 2, "the card draws a buried tile exactly as a one piece tile in its light");
 
-        Type button = Heat.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
-        button.GetMethod("Toggle", All).Invoke(null, null);
+        Type rework = Heat.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
+        rework.GetMethod("ToggleSecond", All).Invoke(null, null);
         Call("BeginMoltenSolidRebuild"); Call("EndMoltenSolidRebuild");
         bool offSkips = (bool)Heat.GetProperty("HasMoltenSkip", All).GetValue(null);
-        button.GetMethod("Toggle", All).Invoke(null, null);
-        Check(!offSkips, "with the DEBUG button off Terraria's next redraw skips nothing");
+        rework.GetMethod("ToggleSecond", All).Invoke(null, null);
+        Check(!offSkips, "with the second round off Terraria's next redraw skips nothing");
         ((IList)GetField<object>("heatMaterialCells")).Clear();
         Call("BeginMoltenSolidRebuild"); Call("EndMoltenSolidRebuild");
         Check(!(bool)Heat.GetProperty("HasMoltenSkip", All).GetValue(null), "with the heat gone Terraria's next redraw skips nothing");

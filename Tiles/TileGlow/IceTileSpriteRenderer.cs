@@ -103,7 +103,7 @@ namespace SariaMod.TileGlow
             }
 
             float blend = TileGlowManager.VisualFrameBlend;
-            bool cheaper = Diagnostics.ThermalRework.Debug;
+            bool cheaper = Diagnostics.ThermalRework.Second;
             TileBatch batch = Main.tileBatch;
             // Point filtering keeps transparent slope/half-block pixels empty.
             // Normal premultiplied alpha changes already-bright terrain too.

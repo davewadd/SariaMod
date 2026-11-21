@@ -323,7 +323,7 @@ namespace SariaMod.TileGlow
             materialCells.Clear();
             TileGlowManager.GetViewBounds(viewMargin, out int left, out int top, out int right, out int bottom);
             FillStrengthGrid(left, top, right, bottom);
-            bool cheaper = ThermalRework.Debug;
+            bool cheaper = ThermalRework.Second;
             foreach (var phase in drawing)
             foreach (Sample sample in phase)
             {
@@ -371,7 +371,7 @@ namespace SariaMod.TileGlow
                 if (TileMaterialDraw.TryDrawUniform(batch, texture, position, frame, cell.Shape, relief, colors, out int merged))
                 { quads += merged; continue; }
                 // DEBUG (2026-11-19): one quad for a smoothly lit tile.
-                if (ThermalRework.Debug && TileMaterialDraw.TryDrawSmooth(batch, texture, position, frame, cell.Shape, colors, out merged))
+                if (ThermalRework.Second && TileMaterialDraw.TryDrawSmooth(batch, texture, position, frame, cell.Shape, colors, out merged))
                 { quads += merged; continue; }
                 ReadOnlySpan<Rectangle> runs = TileHeatManager.MoltenTerrainRuns(cell.Shape);
                 ReadOnlySpan<VertexColors> cached = TileMaterialColors.ForRuns(cell.Shape, colors);

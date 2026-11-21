@@ -286,11 +286,11 @@ internal static class TileThermalInteractionRuntimeTests
         Type mode = HeatManager.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
         bool saved = (bool)mode.GetProperty("Enabled", All).GetValue(null);
         void Debug(bool on) { if ((bool)mode.GetProperty("Enabled", All).GetValue(null) != on) mode.GetMethod("Toggle", All).Invoke(null, null); }
-        // "Debug" above is the rework that is now always on (ThermalRework). The
-        // DEBUG button itself is off for those comparisons and on for the ones after.
-        Type buttonType = HeatManager.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
-        bool savedButton = (bool)buttonType.GetProperty("Enabled", All).GetValue(null);
-        void Button(bool on) { if ((bool)buttonType.GetProperty("Enabled", All).GetValue(null) != on) buttonType.GetMethod("Toggle", All).Invoke(null, null); }
+        // "Debug" above is the rework that is now always on (ThermalRework). Its
+        // second round (the DEBUG button work of 2026-11-19 and 11-20, always on
+        // since 11-21) is off for those comparisons and on for the ones after.
+        bool savedButton = (bool)mode.GetProperty("SecondEnabled", All).GetValue(null);
+        void Button(bool on) { if ((bool)mode.GetProperty("SecondEnabled", All).GetValue(null) != on) mode.GetMethod("ToggleSecond", All).Invoke(null, null); }
         Button(false);
         MethodInfo updateTiles = HeatManager.GetMethod("UpdateHeatedTiles", All);
         MethodInfo updateField = HeatManager.GetMethod("UpdateHeatVisualField", All);
@@ -574,7 +574,7 @@ internal static class TileThermalInteractionRuntimeTests
             Assert(shown.Count >= 4000 && nearCenter && !topCorner,
                 $"with the cell limit reached, the glow keeps the player's surroundings and leaves the view's far corner ({shown.Count} cells)");
 
-            // The DEBUG button (2026-11-19): the glow kept in a grid with no cell limit.
+            // The second round (2026-11-19): the glow kept in a grid with no cell limit.
             Dictionary<(int, int), float> Cells()
             {
                 var result = new Dictionary<(int, int), float>();
@@ -620,12 +620,12 @@ internal static class TileThermalInteractionRuntimeTests
                 return unlit;
             }
             int unlitBefore = Unlit(false), unlitAfter = Unlit(true);
-            Console.WriteLine($"Heated tiles in a full 1920x1080 view with no glow: {unlitBefore} before, {unlitAfter} with the DEBUG button");
-            Assert(unlitBefore > 1000 && unlitAfter == 0, "with the DEBUG button every heated tile in a full screen view glows");
+            Console.WriteLine($"Heated tiles in a full 1920x1080 view with no glow: {unlitBefore} before, {unlitAfter} with the second round");
+            Assert(unlitBefore > 1000 && unlitAfter == 0, "with the second round every heated tile in a full screen view glows");
             Button(true);
             var widest = Cost(true);
             Button(false);
-            Console.WriteLine($"Heat full screen glow with {heated} tiles, moving at 1920x1080: DEBUG button average {widest.average:F2} ms, 95% {widest.high:F2}, worst {widest.worst:F2} (4,096 cell limit: average {after.average:F2}, worst {after.worst:F2})");
+            Console.WriteLine($"Heat full screen glow with {heated} tiles, moving at 1920x1080: second round average {widest.average:F2} ms, 95% {widest.high:F2}, worst {widest.worst:F2} (4,096 cell limit: average {after.average:F2}, worst {after.worst:F2})");
             Assert(widest.worst < before.worst, "the full screen glow still costs less than the original passes");
 
             // The buried tiles the graphics card draws in Terraria's place are checked on a real device (HeatGpuGlowGpuTests.cs).
@@ -648,7 +648,7 @@ internal static class TileThermalInteractionRuntimeTests
 
     // Fire over frosted ground (the same 400x300 cave map): the pass that marks
     // frost artwork where heat has been, all at once every 12 ticks before and a
-    // twelfth per tick with the DEBUG button.
+    // twelfth per tick in the second round.
     private static void CheckInteractionCost(Action<bool> button)
     {
         MethodInfo update = HeatManager.GetMethod("UpdateAuthoritativeArtwork", All);
@@ -690,7 +690,7 @@ internal static class TileThermalInteractionRuntimeTests
                 if (Math.Abs(pair.Value - after.marks.GetValueOrDefault(pair.Key, -1f)) > 0.15f) differ++;
             }
             Console.WriteLine($"Interaction pass, fire over {before.marks.Count} frost records ({marked} marked by heat): worst tick before {before.worst:F2} ms "
-                + $"(average {before.average:F2}), DEBUG button {after.worst:F2} (average {after.average:F2}); records that end differently: {differ}");
+                + $"(average {before.average:F2}), second round {after.worst:F2} (average {after.average:F2}); records that end differently: {differ}");
             Assert(marked > 1000 && differ <= marked / 50 && after.worst < before.worst,
                 "heat marks the same frost records a twelfth at a time, with a lower worst tick");
         }
