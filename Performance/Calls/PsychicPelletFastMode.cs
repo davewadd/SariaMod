@@ -17,7 +17,11 @@ namespace SariaMod.Diagnostics
     //    (Tiles/TileGlow/IceArtworkHeatInteraction.cs, ThermalArtworkAuthority.cs);
     //  - the frost on terrain is drawn by the graphics card: its quads are made once
     //    per frost picture with both pictures' opacities, and the shader blends them
-    //    (Tiles/TileGlow/IceTileSpriteRenderer.Gpu.cs, Effects/IceFrostTerrain.fx).
+    //    (Tiles/TileGlow/IceTileSpriteRenderer.Gpu.cs, Effects/IceFrostTerrain.fx);
+    //  - the frost picture reads the frost records once a cycle instead of three
+    //    times, keeps each tile where it is stored instead of copying it out and
+    //    back, and works out the material corners from one list of opacities
+    //    (Tiles/TileGlow/IceFrostStaging.cs). The picture is the same.
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

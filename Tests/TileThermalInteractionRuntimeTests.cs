@@ -634,8 +634,8 @@ internal static class TileThermalInteractionRuntimeTests
             Assert(widest.worst < before.worst, "the full screen glow still costs less than the original passes");
 
             // The buried tiles the graphics card draws in Terraria's place are checked on a real device (HeatGpuGlowGpuTests.cs).
-            CheckFrostCost(Debug, View);
-            CheckInteractionCost(side => { Button(side >= 1); Fast(side == 2); });
+            CheckFrostCost(side => { Debug(side >= 1); Button(side == 2); Fast(side == 2); }, View);
+            CheckInteractionCost(side => { Debug(true); Button(side >= 1); Fast(side == 2); });
         }
         finally
         {
@@ -712,20 +712,24 @@ internal static class TileThermalInteractionRuntimeTests
     // Frost over the same ground the heat cost used (400x300, stone below row 30
     // with caves, walls in the caves): the display rebuild every 6 ticks and the
     // history pass every 12, the two ice spikes of the 2026-11-07 recording.
-    private static void CheckFrostCost(Action<bool> debug, Action<int, int> view)
+    // side: 0 the original one tick rebuild, 1 the picture built over six ticks
+    // (the rework), 2 that with the DEBUG button (2026-11-21): the records read once
+    // a cycle and the tiles kept where they are stored.
+    private static void CheckFrostCost(Action<int> side, Action<int, int> view)
     {
         MethodInfo rebuild = FrostManager.GetMethod("UpdateGlowingTiles", All);
         MethodInfo staged = FrostManager.GetMethod("UpdateGlowingTilesStaged", All);
         MethodInfo history = FrostManager.GetMethod("UpdateAuthoritativeArtworkFrost", All);
+        FieldInfo stepField = FrostManager.GetField("frostStep", All);
         var manager = new TileGlowManager();
         view(1920, 1080);
         for (int x = 0; x < 400; x++)
         for (int y = 30; y < 300; y++)
             if (!Main.tile[x, y].HasTile) { Tile cave = Main.tile[x, y]; cave.WallType = WallID.Stone; }
         int frosted = 0, walls = 0;
-        void Freeze(bool on)
+        void Freeze(int on)
         {
-            debug(on);
+            side(on);
             TileGlowManager.ClearAllGlows(); Heat.Clear();
             Main.screenPosition = new Vector2(1400f, 900f);
             Tick(30000);
@@ -734,71 +738,95 @@ internal static class TileThermalInteractionRuntimeTests
                 TileGlowManager.ApplyGlowToTile(x, y, Math.Abs(x - 200) * 2f, 1200f, 100000);
             frosted = Frost.Count; walls = Walls.Count;
         }
-        // The original rebuilds every 6 ticks; DEBUG does a step every tick.
-        void Update(bool on, int tick)
+        // The original rebuilds every 6 ticks; the staged sides do a step every tick.
+        void Update(int on, int tick)
         {
             Tick(tick);
-            if (on) staged.Invoke(manager, new object[] { tick });
+            if (on >= 1) staged.Invoke(manager, new object[] { tick });
             else if ((tick - 30000) % 6 == 0) rebuild.Invoke(manager, null);
         }
-        (double worstTick, double averageTick, double historyWorst) Cost(bool on)
+        (double worstTick, double averageTick, double historyWorst, double[] steps) Cost(int on)
         {
             Freeze(on);
             double sum = 0, worst = 0, historyWorst = 0;
+            var steps = new double[6]; var stepCounts = new int[6];
             for (int tick = 30000; tick < 30180; tick++)
             {
                 Main.screenPosition.X += 4f;
+                int step = Math.Clamp((int)stepField.GetValue(null), 0, 5);
                 long started = Stopwatch.GetTimestamp();
                 Update(on, tick);
                 double ms = (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency;
-                if (tick > 30011) { sum += ms; worst = Math.Max(worst, ms); }
+                if (tick > 30011) { sum += ms; worst = Math.Max(worst, ms); steps[step] += ms; stepCounts[step]++; }
                 if (tick % 12 != 0) continue;
                 started = Stopwatch.GetTimestamp();
                 history.Invoke(null, null);
                 historyWorst = Math.Max(historyWorst, (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency);
             }
-            return (worst, sum / 168, historyWorst);
+            for (int i = 0; i < 6; i++) steps[i] /= Math.Max(1, stepCounts[i]);
+            return (worst, sum / 168, historyWorst, steps);
         }
         // The picture each side shows after the same cycles, camera at rest.
-        // The DEBUG steps publish the cycles begun at ticks 30000 (built at once), 30001
+        // The staged steps publish the cycles begun at ticks 30000 (built at once), 30001
         // and 30007, so the original is rebuilt at those same ticks.
-        Dictionary<(int, int), float[]> Picture(bool on)
+        Dictionary<(int, int), float[]> Picture(int on)
         {
             Freeze(on);
-            if (on) for (int tick = 30000; tick <= 30012; tick++) { Tick(tick); staged.Invoke(manager, new object[] { tick }); }
+            if (on >= 1) for (int tick = 30000; tick <= 30012; tick++) { Tick(tick); staged.Invoke(manager, new object[] { tick }); }
             else foreach (int tick in new[] { 30000, 30001, 30007 }) { Tick(tick); rebuild.Invoke(manager, null); }
             var result = new Dictionary<(int, int), float[]>();
             foreach (var tile in (System.Collections.IEnumerable)FrostManager.GetProperty("VisibleTiles", All).GetValue(null))
             {
                 Vector4 current = Field<Vector4>(tile, "Current");
                 object material = Field<object>(tile, "CurrentMaterial");
-                result[(Field<int>(tile, "X"), Field<int>(tile, "Y"))] = new[] { current.W, Field<float>(material, "Center") };
+                object previousMaterial = Field<object>(tile, "PreviousMaterial");
+                Vector4 edges = Field<Vector4>(material, "Edges"), corners = Field<Vector4>(material, "Corners");
+                result[(Field<int>(tile, "X"), Field<int>(tile, "Y"))] = new[] { current.W, Field<float>(material, "Center"),
+                    edges.X, edges.Y, edges.Z, edges.W, corners.X, corners.Y, corners.Z, corners.W,
+                    Field<float>(previousMaterial, "Center"), Field<float>(tile, "CurrentCrest"), Field<int>(tile, "MaterialShape") };
             }
             return result;
         }
+        // fields: how many of each tile's values to compare (the original and the
+        // staged picture agree on the first two, strength and material center).
+        (int missing, double worst) Compare(Dictionary<(int, int), float[]> a, Dictionary<(int, int), float[]> b, int fields)
+        {
+            int missing = 0; double worstDifference = 0;
+            foreach (var pair in a)
+            {
+                if (!b.TryGetValue(pair.Key, out float[] values)) { missing++; continue; }
+                for (int i = 0; i < Math.Min(fields, values.Length); i++) worstDifference = Math.Max(worstDifference, Math.Abs(values[i] - pair.Value[i]));
+            }
+            return (missing, worstDifference);
+        }
+        string Steps(double[] steps) => string.Join(", ", steps.Select((ms, i) => $"{i} {ms:F2}"));
         try
         {
-            var before = Cost(false); var after = Cost(true);
+            var before = Cost(0); var after = Cost(1); var fast = Cost(2);
             Console.WriteLine($"Frost with {frosted} tiles and {walls} walls at 1920x1080, camera moving: worst tick original {before.worstTick:F2} ms "
-                + $"(average {before.averageTick:F2}), DEBUG {after.worstTick:F2} (average {after.averageTick:F2}); history pass worst original "
-                + $"{before.historyWorst:F2} ms, DEBUG {after.historyWorst:F2}");
+                + $"(average {before.averageTick:F2}), staged {after.worstTick:F2} (average {after.averageTick:F2}), DEBUG {fast.worstTick:F2} "
+                + $"(average {fast.averageTick:F2}); history pass worst original {before.historyWorst:F2} ms, staged {after.historyWorst:F2}");
+            Console.WriteLine($"  staged steps: {Steps(after.steps)}; DEBUG steps: {Steps(fast.steps)}");
             Assert(frosted > 20000 && after.historyWorst < before.historyWorst && after.worstTick < before.worstTick,
-                "the DEBUG frost passes have a lower worst tick than the originals");
+                "the staged frost passes have a lower worst tick than the originals");
+            Assert(fast.averageTick < after.averageTick * 0.85 && fast.worstTick < after.worstTick,
+                "DEBUG: the frost picture costs less every tick than the staged one");
             Main.screenPosition = new Vector2(1400f, 900f);
-            var original = Picture(false);
-            var built = Picture(true);
-            int missing = 0; double worstDifference = 0;
-            foreach (var pair in original)
-            {
-                if (!built.TryGetValue(pair.Key, out float[] values)) { missing++; continue; }
-                worstDifference = Math.Max(worstDifference, Math.Max(Math.Abs(values[0] - pair.Value[0]), Math.Abs(values[1] - pair.Value[1])));
-            }
-            Console.WriteLine($"Frost picture after three cycles: original {original.Count} tiles, DEBUG {built.Count}, missing {missing}, worst difference {worstDifference:F5}");
+            var original = Picture(0);
+            var built = Picture(1);
+            var quick = Picture(2);
+            var (missing, worstDifference) = Compare(original, built, 2);
+            var (quickMissing, quickWorst) = Compare(built, quick, int.MaxValue);
+            Console.WriteLine($"Frost picture after three cycles: original {original.Count} tiles, staged {built.Count}, missing {missing}, worst difference {worstDifference:F5}; "
+                + $"DEBUG {quick.Count}, against staged on every value: missing {quickMissing}, worst difference {quickWorst:F5}");
             Assert(original.Count > 3000 && missing == 0 && worstDifference < 1e-4,
                 "the frost picture built over six ticks is the one the original builds in one");
+            Assert(quick.Count == built.Count && quickMissing == 0 && quickWorst == 0,
+                "DEBUG: the frost picture is the same one, every material corner included");
         }
         finally
         {
+            side(0);
             TileGlowManager.ClearAllGlows();
             for (int x = 0; x < 400; x++)
             for (int y = 30; y < 300; y++) { Tile tile = Main.tile[x, y]; tile.WallType = 0; }
