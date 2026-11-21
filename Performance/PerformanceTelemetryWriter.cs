@@ -88,6 +88,11 @@ namespace SariaMod.Performance
         private const int MaximumDiagnosticRecordBytes = 1024 * 1024;
         private const int MaximumRetainedDiagnosticFiles = 27;
         private const long MaximumKnownDiagnosticBytes = 128L * 1024L * 1024L;
+        // The session being written keeps its files up to this size; older sessions go
+        // first. A 34 minute session on 2026-11-21 wrote 18 spike parts and lost its
+        // first 20 minutes to the 128 MB limit while it was still recording.
+        private const long MaximumActiveSessionBytes = 512L * 1024L * 1024L;
+        private static string _sessionStem = string.Empty;
         private static readonly TimeSpan MaximumDiagnosticAge = TimeSpan.FromDays(7);
         private static readonly TimeSpan RecentFileProtection = TimeSpan.FromMinutes(15);
         private static readonly string[] KnownDiagnosticSearchPatterns =
@@ -140,6 +145,7 @@ namespace SariaMod.Performance
                     string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
                     string process = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
                     string stem = stamp + "-" + role + "-" + process;
+                    _sessionStem = stem;
 
                     Directory.CreateDirectory(directory);
                     PruneKnownDiagnostics(directory);
@@ -574,6 +580,13 @@ namespace SariaMod.Performance
                     retainedBytes += retainedFiles[fileIndex].Length;
 
                 int retainedFileCount = retainedFiles.Count;
+                string session = _sessionStem;
+                long sessionBytes = 0L;
+                if (!string.IsNullOrEmpty(session))
+                    for (int fileIndex = 0; fileIndex < retainedFiles.Count; fileIndex++)
+                        if (retainedFiles[fileIndex].Name.Contains(session, StringComparison.OrdinalIgnoreCase))
+                            sessionBytes += retainedFiles[fileIndex].Length;
+                bool keepSession = sessionBytes > 0L && sessionBytes <= MaximumActiveSessionBytes;
                 for (int fileIndex = retainedFiles.Count - 1; fileIndex >= 0; fileIndex--)
                 {
                     FileInfo file = retainedFiles[fileIndex];
@@ -582,7 +595,7 @@ namespace SariaMod.Performance
                     bool withinByteLimit = retainedBytes <= MaximumKnownDiagnosticBytes;
                     if (withinCountLimit && withinByteLimit)
                         break;
-                    if (recentlyModified)
+                    if (recentlyModified || keepSession && file.Name.Contains(session, StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     long fileLength = file.Length;
