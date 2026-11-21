@@ -21,7 +21,11 @@ namespace SariaMod.Diagnostics
     //  - the frost picture reads the frost records once a cycle instead of three
     //    times, keeps each tile where it is stored instead of copying it out and
     //    back, and works out the material corners from one list of opacities
-    //    (Tiles/TileGlow/IceFrostStaging.cs). The picture is the same.
+    //    (Tiles/TileGlow/IceFrostStaging.cs). The picture is the same;
+    //  - frost, heat and psychic coats on walls: the lookup after Terraria draws a
+    //    wall reuses the one before it, the batch checks are made once per wall pass,
+    //    and trees, grass and vines reuse a tile's lookup within a frame; these are
+    //    counted instead of timed (Tiles/TileGlow/IceObjectSpriteRenderer.cs).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

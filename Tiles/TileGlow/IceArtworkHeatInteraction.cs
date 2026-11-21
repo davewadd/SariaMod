@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -130,13 +132,15 @@ namespace SariaMod.TileGlow
         {
             int remembered = artworkFrostHistory.TryGetValue((x, y, wall), out ArtworkFrostState prior)
                 && ThermalArtworkClock.Now <= prior.Expiry ? prior.Tick : int.MinValue;
-            TileGlowData data;
+            // Read where they are kept: the records are 150 to 180 bytes to copy.
             if (wall)
             {
-                if (!wallGlows.TryGetValue((x, y), out WallGlowState state)) return remembered;
-                data = state.Glow;
+                ref WallGlowState state = ref CollectionsMarshal.GetValueRefOrNullRef(wallGlows, (x, y));
+                if (Unsafe.IsNullRef(ref state)) return remembered;
+                return state.Glow.IsExpired((int)Main.GameUpdateCount) ? remembered : Math.Max(remembered, state.Glow.ArtworkStamp);
             }
-            else if (!glowingTiles.TryGetValue((x, y), out data)) return remembered;
+            ref TileGlowData data = ref CollectionsMarshal.GetValueRefOrNullRef(glowingTiles, (x, y));
+            if (Unsafe.IsNullRef(ref data)) return remembered;
             return data.IsExpired((int)Main.GameUpdateCount) ? remembered : Math.Max(remembered, data.ArtworkStamp);
         }
 

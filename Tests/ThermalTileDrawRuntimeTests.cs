@@ -263,6 +263,48 @@ internal static partial class PsychicFieldRuntimeTests
             Check(coated > 4900 && coated < 5150, $"a barrier coats the open walls under it ({coated} of {WallColumns * WallRows})");
             Console.WriteLine($"Psychic only wall pass, {WallColumns * WallRows} wall cells, {coated} coats queued: {walls:F3}ms per pass (the pass runs every 4th frame)");
             Check(walls < 3f, $"queueing a screen of psychic wall coats stays small ({walls:F3} ms per pass)");
+
+            // Fire and ice on the same walls (the 2026-11-20 recording: 5.5 to 7.3 ms of
+            // coats on each frame Terraria redrew its walls). With the DEBUG button
+            // (2026-11-21) the lookup after Terraria draws a wall reuses the one before,
+            // and the lookups are counted instead of timed.
+            Type fastType = renderer.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+            bool fastWas = (bool)fastType.GetProperty("Enabled", All).GetValue(null);
+            void Fast(bool on) { if ((bool)fastType.GetProperty("Enabled", All).GetValue(null) != on) fastType.GetMethod("Toggle", All).Invoke(null, null); }
+            try
+            {
+                var middle = new Vector2((WallLeft + WallColumns / 2) * 16, (WallTop + WallRows / 2) * 16);
+                var rows = new Rectangle(WallLeft, WallTop, WallColumns, WallRows);
+                typeof(TileHeatManager).GetMethod("ApplyHeatInBand", All).Invoke(null, new object[] { middle, 640f, rows, 100000, -1, 0 });
+                typeof(TileGlowManager).GetMethod("ApplyGlowInBand", All).Invoke(null, new object[] { middle, 640f, rows, 100000 });
+                var wallSamples = typeof(TileGlowManager).GetMethod("UpdateWallGlows", All);
+                // Two frost wall pictures six ticks apart, then partway between them.
+                for (int i = 0; i < 30; i++) { Step(); update(); }
+                wallSamples.Invoke(null, null);
+                for (int i = 0; i < 6; i++) { Step(); update(); }
+                wallSamples.Invoke(null, null);
+                for (int i = 0; i < 3; i++) { Step(); update(); }
+                (double ms, List<uint> coats) ThermalPass(bool fast)
+                {
+                    Fast(fast);
+                    WallPass(); clearPending();
+                    long begun = Stopwatch.GetTimestamp();
+                    for (int i = 0; i < 30; i++) { WallPass(); clearPending(); }
+                    double ms = (Stopwatch.GetTimestamp() - begun) * 1000d / Stopwatch.Frequency / 30;
+                    WallPass();
+                    var coats = new List<uint>();
+                    foreach (object command in pending) coats.Add(((Color)command.GetType().GetField("Color", All).GetValue(command)).PackedValue);
+                    clearPending();
+                    return (ms, coats);
+                }
+                var slow = ThermalPass(false); var quick = ThermalPass(true);
+                bool same = System.Linq.Enumerable.SequenceEqual(slow.coats, quick.coats);
+                Console.WriteLine($"Fire, ice and psychic wall pass, {WallColumns * WallRows} wall cells, {slow.coats.Count} coats queued: {slow.ms:F3}ms per pass, "
+                    + $"DEBUG {quick.ms:F3}ms ({quick.coats.Count} coats, the same: {same})");
+                Check(slow.coats.Count > 9000 && same, "DEBUG: every wall gets the same frost and heat coats");
+                Check(quick.ms < slow.ms * 0.75, $"DEBUG: the fire and ice wall pass costs less ({slow.ms:F3} to {quick.ms:F3} ms)");
+            }
+            finally { Fast(fastWas); }
         }
         finally
         {

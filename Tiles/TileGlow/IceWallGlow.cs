@@ -1,6 +1,8 @@
 using System;
 using SariaMod.Performance;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -166,8 +168,10 @@ namespace SariaMod.TileGlow
         {
             opacity = 0f;
             if (Main.dedServ || Main.gameMenu || !visibleWallGlows.TryGetValue((x, y), out WallDrawSample sample)
-                || !EligibleWall(x, y, out ushort wallType) || wallType != sample.WallType
-                || !wallGlows.TryGetValue((x, y), out WallGlowState state) || state.WallType != wallType
+                || !EligibleWall(x, y, out ushort wallType) || wallType != sample.WallType) return false;
+            // Read where it is kept: the record is about 180 bytes to copy.
+            ref WallGlowState state = ref CollectionsMarshal.GetValueRefOrNullRef(wallGlows, (x, y));
+            if (Unsafe.IsNullRef(ref state) || state.WallType != wallType
                 || state.Glow.IsExpired((int)Main.GameUpdateCount)) return false;
             float blend = MathHelper.Clamp(((int)Main.GameUpdateCount - lastWallVisualTick) / (float)VisualUpdateInterval, 0f, 1f);
             float strength = MathHelper.Lerp(sample.PreviousStrength, sample.CurrentStrength, blend);
