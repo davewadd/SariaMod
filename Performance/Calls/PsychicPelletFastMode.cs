@@ -25,7 +25,11 @@ namespace SariaMod.Diagnostics
     //  - frost, heat and psychic coats on walls: the lookup after Terraria draws a
     //    wall reuses the one before it, the batch checks are made once per wall pass,
     //    and trees, grass and vines reuse a tile's lookup within a frame; these are
-    //    counted instead of timed (Tiles/TileGlow/IceObjectSpriteRenderer.cs).
+    //    counted instead of timed (Tiles/TileGlow/IceObjectSpriteRenderer.cs);
+    //  - the psychic surface is drawn by the graphics card: on the same refresh the
+    //    tiles become quads with their coverage at the corners, and the fire glow's
+    //    shader colors them every frame, with no cached image
+    //    (Tiles/TileGlow/PsychicFieldTileVisuals.Gpu.cs, Effects/HeatMoltenTerrain.fx).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

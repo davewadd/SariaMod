@@ -477,7 +477,45 @@ On the button now:
 Known difference: a mined heated tile keeps its glow until the next heat publish (up to 8 ticks).
 Still open: Terraria's wall redraw (5 to 7 ms every 4th frame), the hazard band draw (about 1 ms a frame).
 
+## 2026-11-21: the 11-20 work kept, and ice made to mix with the others
+
+Recording `performance-samples-20261120-222022-687-SP-21864.csv` (1712x900, zoom 100%, cave, tile effect area).
+Per frame, read from the spike log's frames (the CSV averages lag ten seconds):
+
+| Mix | DEBUG | fps | Frame | Largest parts |
+|---|---|---|---|---|
+| Fire and psychic, 45k tiles | on | 50.5 | 19.8 | coats 2.3 (5.5 on wall redraw frames), wall redraw 2.2, tile redraw 2.0, fire draw 1.7 |
+| Fire and psychic, 40k tiles | off | 44.7 | 22.4 | fire draw 3.7, tile redraw 2.9 |
+| Fire, ice and psychic | on | 38.8 | 25.8 | frost picture and heat check 4.3, coats 3.3 (7.3 on wall frames), frost draw 1.9, psychic draw 1.3, the area tool's frost 0.9 |
+| Ice and psychic | on | 51.7 | 19.3 | frost picture 2.5, frost draw 2.0, psychic draw 1.4 |
+| Ice only | on | 59.4 | 16.8 | frost picture 2.3, frost draw 1.8 |
+
+David: "lets keep these". The 11-19 and 11-20 button work now always runs (`ThermalRework.Second`); only the
+harnesses turn it off to compare.
+
+On the button now, each checked offline against what it replaces:
+
+| Change | Before | After | Same result |
+|---|---|---|---|
+| Fire meets ice (10,769 frost records) | 0.73 ms a tick | 0.19 | the same marks on all but 12 of 6,492 records |
+| Frost on terrain drawn by the graphics card (2,893 tiles, RTX 2060) | 0.72 ms a frame | 0.16 | mean 0.56 of 255, worst 3 |
+| Frost picture rebuild (23,833 tiles, 5,400 walls) | 1.47 ms a tick | 1.09 | every value of the picture |
+| Wall pass with fire, ice and psychic coats (10,000 walls) | 12.1 ms a pass | 7.2 | the same 14,829 coats |
+| Psychic surface drawn by the graphics card (3,798 tiles) | 2.8 ms a frame | 0.85 | mean 1.7 of 255, none past 24 |
+
+Lessons:
+- Spreading a pass over twelve ticks raised its total work, because each twelfth rebuilt the heat around it from
+  scratch though the twelfths share most of it. Keep what the slices share for the whole cycle.
+- A dictionary of large structs is slow to read through: each entry copies its value (150 to 180 bytes here). Read
+  keys only, or the value in place (`CollectionsMarshal`).
+- A graphics card path only saves CPU time when its rebuild is cheap: the first psychic build made 120,000
+  vertices through lists and cost more than the CPU drawing it replaced. One quad for a smooth tile, the two
+  passes in one, and writing straight into the array brought it to a third.
+
+Not changed: Terraria's own tile and wall redraw, the tile effect area's frost application (0.9 ms a frame while
+it refreshes), the heat display walk (1.2 to 1.7 ms), the hazard band draw (about 1 ms), and the frost fringe step.
+
 ## Next recording
 
-Record the same mix again with the new build. Then run `Performance/ProjectileCostReport.ps1` and
-check that the spike log covers the whole session.
+Record the same mixes (fire and psychic, fire with ice and psychic, ice alone) with DEBUG on and then off. Then
+run `Performance/ProjectileCostReport.ps1` and check that the spike log covers the whole session.

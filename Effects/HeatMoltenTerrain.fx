@@ -61,20 +61,25 @@ float3 PinkTurn(float3 color, float amount)
     return lerp(color, pink, amount);
 }
 
-float4 FoundationPixel(MoltenOutput input) : COLOR0
+// The molten foundation at this coverage and world pixel, before any pink turn.
+float4 MoltenFoundation(float coverage, float2 world)
 {
-    float coverage = Coverage(input.World);
     float4 foundation = Palette(coverage, 0.0);
     float hot = Palette(coverage, 1.0).a;
     float4 emission = Palette(coverage, 2.0);
-    float x = input.World.x, y = input.World.y;
+    float x = world.x, y = world.y;
     float pulse = 0.94 + sin(Tick * 0.035 + x * 0.009 + y * 0.007) * 0.06;
     float3 fill = emission.rgb * ((0.08 + hot * 0.22) * coverage * pulse);
     float flow = sin(x * 0.055 + sin(y * 0.043 + Tick * 0.018) * 1.7 + Tick * 0.022);
     float crest = saturate((flow - 0.70) / 0.30);
     float3 highlight = HighlightRed * (0.075 * emission.a * crest * crest * coverage);
-    float3 color = min(foundation.rgb + fill + highlight, 1.0);
-    return float4(PinkTurn(color, input.Color.r), foundation.a);
+    return float4(min(foundation.rgb + fill + highlight, 1.0), foundation.a);
+}
+
+float4 FoundationPixel(MoltenOutput input) : COLOR0
+{
+    float4 foundation = MoltenFoundation(Coverage(input.World), input.World);
+    return float4(PinkTurn(foundation.rgb, input.Color.r), foundation.a);
 }
 
 // The tile's own pixels add red light; zero alpha leaves what is under them.
@@ -88,6 +93,48 @@ float4 ReliefPixel(MoltenOutput input) : COLOR0
 float4 NativePixel(MoltenOutput input) : COLOR0
 {
     return tex2D(TileSampler, input.TextureCoordinate) * input.Color;
+}
+
+// The psychic tile surface (Tiles/TileGlow/PsychicFieldTileVisuals.Gpu.cs): the same
+// molten material, its coverage carried by each quad's corners (a tile's own coverage,
+// scaled where fire or ice takes it over), turned fully pink and drawn at 78%.
+static const float PsychicScale = 0.78;
+
+struct PsychicInput
+{
+    float4 Position : POSITION0;
+    float2 TextureCoordinate : TEXCOORD0;
+    float Coverage : TEXCOORD1;
+};
+
+struct PsychicOutput
+{
+    float4 Position : POSITION0;
+    float2 TextureCoordinate : TEXCOORD0;
+    float2 World : TEXCOORD1;
+    float Coverage : TEXCOORD2;
+};
+
+PsychicOutput PsychicVertex(PsychicInput input)
+{
+    PsychicOutput output;
+    output.Position = mul(float4(input.Position.xy, 0.0, 1.0), MatrixTransform);
+    output.TextureCoordinate = input.TextureCoordinate;
+    output.World = input.Position.xy;
+    output.Coverage = input.Coverage;
+    return output;
+}
+
+// The foundation and, on top, the tile's own pixels lit by the relief color. The
+// relief has no alpha, so it adds to the foundation exactly as its own pass after it
+// did; a tile with no texture is drawn with a transparent one.
+float4 PsychicPixel(PsychicOutput input) : COLOR0
+{
+    float coverage = saturate(input.Coverage);
+    float4 foundation = MoltenFoundation(coverage, input.World);
+    float3 relief = PinkTurn(Palette(coverage, 1.0).rgb, 1.0) * PsychicScale;
+    float4 tile = tex2D(TileSampler, input.TextureCoordinate);
+    return float4(PinkTurn(foundation.rgb, 1.0), foundation.a) * PsychicScale + float4(tile.rgb * relief, 0.0);
 }
 
 technique HeatMoltenTerrain
@@ -106,5 +153,10 @@ technique HeatMoltenTerrain
     {
         VertexShader = compile vs_3_0 MoltenVertex();
         PixelShader = compile ps_3_0 NativePixel();
+    }
+    pass Psychic
+    {
+        VertexShader = compile vs_3_0 PsychicVertex();
+        PixelShader = compile ps_3_0 PsychicPixel();
     }
 }

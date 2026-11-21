@@ -155,7 +155,7 @@ namespace SariaMod.TileGlow
         public override void Unload() { UnloadSurfaceCache(); Clear(); }
         private static void Clear()
         {
-            surfaceCacheValid = false;
+            surfaceCacheValid = psychicGpuValid = false;
             wallMaskWidth = 0;
             foreach (var phase in samples) phase.Clear();
             foreach (var phase in drawing) phase.Clear();
@@ -254,6 +254,8 @@ namespace SariaMod.TileGlow
         {
             if (!active || Main.dedServ || Main.gameMenu) return;
             using var measurement = PsychicReserveDiagnostics.MeasureTileDraw();
+            // DEBUG: the graphics card draws the refreshed quads (PsychicFieldTileVisuals.Gpu.cs).
+            if (TryDrawPsychicGpu()) return;
             // Fast mode reuses the cached surface image (PsychicFieldTileVisuals.Cache.cs).
             if (TryDrawSurfaceCache()) return;
             quads = 0;

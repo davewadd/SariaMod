@@ -325,6 +325,29 @@ namespace SariaMod.TileGlow
             device.Textures[2] = heatGpuPalette; device.SamplerStates[2] = SamplerState.LinearClamp;
         }
 
+        // For the psychic surface (PsychicFieldTileVisuals.Gpu.cs), which draws with this
+        // effect's psychic passes, its palette and its quad indices. Null without them.
+        internal static Effect BeginSharedHeatGpu(out GraphicsDevice device)
+        {
+            device = HeatGpuDevice;
+            if (!HeatGpuReady) return null;
+            EnsureHeatGpuShared(device);
+            Effect effect = heatGpuEffect;
+            effect.Parameters["MatrixTransform"].SetValue(HeatGpuTransform(device));
+            effect.Parameters["Tick"].SetValue((float)Main.GameUpdateCount);
+            effect.Parameters["HighlightRed"].SetValue(MoltenHighlightRed.ToVector3());
+            device.BlendState = BlendState.AlphaBlend;
+            device.DepthStencilState = DepthStencilState.None;
+            device.RasterizerState = RasterizerState.CullNone;
+            device.Indices = heatGpuIndices;
+            return effect;
+        }
+
+        internal static GraphicsDevice SharedHeatGpuDevice => HeatGpuDevice;
+        internal static bool SharedHeatGpuReady => HeatGpuReady;
+        internal static void BindSharedHeatGpu(GraphicsDevice device, Texture2D tile) => BindHeatGpuTextures(device, tile);
+        internal static void DrawSharedHeatGpuQuads(GraphicsDevice device, int firstQuad, int quads) => DrawHeatGpuQuads(device, firstQuad, quads);
+
         private static void UnloadHeatGpu()
         {
             Texture2D palette = heatGpuPalette, coverage = heatGpuCoverage;

@@ -246,9 +246,121 @@ internal static class HeatGpuGlowGpuTests
         Check(gpuCost < cpuCost / 3, "the graphics card glow costs the CPU a third or less");
 
         CheckNatives(device, target, effect, spriteBatch, background);
+        CheckPsychicSurface(device, target, effect, tileBatch, background);
         UseGpu(null, null);
         CheckHeatCoatPink(device, target, spriteBatch, stone);
         CheckFrostTerrain(device, target, background);
+    }
+
+    // The psychic surface drawn by the graphics card (PsychicFieldTileVisuals.Gpu.cs,
+    // DEBUG button) against the CPU drawing it replaces, from the same prepared tiles:
+    // a wave of strengths over the cave surface, every fifth column half taken over.
+    private static void CheckPsychicSurface(GraphicsDevice device, RenderTarget2D target, Effect effect, TileBatch tileBatch, Color background)
+    {
+        Type psychic = typeof(PsychicFieldTileVisuals);
+        Type cellType = psychic.GetNestedType("MaterialCell", All);
+        Type gridType = Heat.Assembly.GetType("SariaMod.TileGlow.IceFrostMaterial+Grid", true);
+        var cells = (IList)psychic.GetField("materialCells", All).GetValue(null);
+        UseGpu(effect, device);
+        SetTick(51000);
+        Rectangle area = new Rectangle(70, 112, Width / 16 + 1, Height / 16 + 1);
+        // Every solid tile in view, so the check covers a screen (the game keeps the top three rows).
+        float Strength(int x, int y)
+        {
+            if (!GameMain.tile[x, y].HasTile || y < 105) return 0f;
+            int depth = SolidAbove(x, y);
+            float wave = 0.4f + 0.6f * (0.5f + 0.5f * MathF.Sin(x * 0.13f + y * 0.07f));
+            return wave * (depth >= 2 ? 0.3f : depth == 1 ? 0.55f : 1f);
+        }
+        cells.Clear();
+        for (int y = area.Top; y < area.Bottom; y++)
+        for (int x = area.Left; x < area.Right; x++)
+        {
+            float c = Strength(x, y);
+            if (c <= 0f) continue;
+            Tile tile = GameMain.tile[x, y];
+            float l = Strength(x - 1, y), r = Strength(x + 1, y), t = Strength(x, y - 1), b = Strength(x, y + 1);
+            float keep = x % 5 == 0 ? 0.5f : 1f;
+            object grid = Activator.CreateInstance(gridType);
+            gridType.GetField("Center").SetValue(grid, c * .8f * keep);
+            gridType.GetField("Edges").SetValue(grid, new Vector4(c + l, c + r, c + t, c + b) * .4f * keep);
+            gridType.GetField("Corners").SetValue(grid, new Vector4(c + l + t + Strength(x - 1, y - 1), c + r + t + Strength(x + 1, y - 1),
+                c + l + b + Strength(x - 1, y + 1), c + r + b + Strength(x + 1, y + 1)) * .2f * keep);
+            object[] textureArgs = { tile, x, y, null, null };
+            bool hasTexture = (bool)Heat.GetMethod("TryGetMoltenTerrainTexture", All).Invoke(null, textureArgs);
+            object cell = Activator.CreateInstance(cellType);
+            cellType.GetField("X", All).SetValue(cell, x); cellType.GetField("Y", All).SetValue(cell, y);
+            cellType.GetField("Shape", All).SetValue(cell, tile.IsHalfBlock ? 5 : (int)tile.Slope);
+            cellType.GetField("Coverage", All).SetValue(cell, grid);
+            cellType.GetField("Texture", All).SetValue(cell, hasTexture ? textureArgs[3] : null);
+            cellType.GetField("Frame", All).SetValue(cell, hasTexture ? textureArgs[4] : default(Rectangle));
+            cells.Add(cell);
+        }
+        Console.WriteLine($"Psychic tiles prepared: {cells.Count}");
+        Check(cells.Count > 2000, "a screen of psychic cave surface");
+
+        MethodInfo drawMaterial = psychic.GetMethod("DrawMaterial", All), build = psychic.GetMethod("BuildPsychicGpu", All);
+        MethodInfo drawGpu = psychic.GetMethod("TryDrawPsychicGpu", All);
+        void Cpu()
+        {
+            tileBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, DepthStencilState.None,
+                RasterizerState.CullNone, null, GameMain.GameViewMatrix.TransformationMatrix);
+            drawMaterial.Invoke(null, new object[] { tileBatch, false, GameMain.screenPosition });
+            drawMaterial.Invoke(null, new object[] { tileBatch, true, GameMain.screenPosition });
+            tileBatch.End();
+        }
+        void Valid()
+        {
+            psychic.GetField("surfaceScreen", All).SetValue(null, GameMain.screenPosition);
+            psychic.GetField("surfaceZoom", All).SetValue(null, GameMain.GameViewMatrix.Zoom);
+            psychic.GetField("psychicGpuValid", All).SetValue(null, true);
+        }
+        var cpu = new Color[Width * Height];
+        var gpu = new Color[Width * Height];
+        device.SetRenderTarget(target); device.Clear(background); Cpu();
+        device.SetRenderTarget(null); target.GetData(cpu);
+        build.Invoke(null, new object[] { device }); Valid();
+        device.SetRenderTarget(target); device.Clear(background);
+        bool drawn = (bool)drawGpu.Invoke(null, null);
+        device.SetRenderTarget(null); target.GetData(gpu);
+        long sum = 0; int covered = 0, far = 0, missing = 0, extra = 0, worst = 0;
+        for (int i = 0; i < cpu.Length; i++)
+        {
+            Color a = cpu[i], b = gpu[i];
+            bool aShows = a != background, bShows = b != background;
+            if (!aShows && !bShows) continue;
+            covered++;
+            int diff = Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
+            sum += diff; worst = Math.Max(worst, diff);
+            if (diff > 24) far++;
+            if (aShows && !bShows && Lum(a, background) > 6) missing++;
+            if (bShows && !aShows && Lum(b, background) > 6) extra++;
+        }
+        double mean = sum / (double)Math.Max(1, covered);
+        Console.WriteLine($"Psychic surface: {covered} pixels, mean difference {mean:F2} of 255, worst {worst}, over 24: {far * 100.0 / Math.Max(1, covered):F2}%, "
+            + $"only on the CPU: {missing}, only on the card: {extra}");
+        Save("psychic-cpu.png", cpu); Save("psychic-gpu.png", gpu);
+        Check(drawn && covered > 400000 && mean < 4 && far < covered / 50 && missing < covered / 200 && extra < covered / 200,
+            "the card draws the CPU psychic surface, the same within a few shades");
+
+        // The cost to the CPU per frame: the CPU drawing on every other frame (into
+        // its cached image), against the quads rebuilt every other frame and drawn every frame.
+        device.SetRenderTarget(target);
+        var watch = Stopwatch.StartNew();
+        for (int frame = 0; frame < 60; frame++) if (frame % 2 == 0) Cpu();
+        double cpuCost = watch.Elapsed.TotalMilliseconds / 60;
+        watch.Restart();
+        for (int frame = 0; frame < 60; frame++)
+        {
+            if (frame % 2 == 0) { build.Invoke(null, new object[] { device }); Valid(); }
+            drawGpu.Invoke(null, null);
+        }
+        double gpuCost = watch.Elapsed.TotalMilliseconds / 60;
+        device.SetRenderTarget(null);
+        Console.WriteLine($"Psychic surface cost to the CPU per frame, {cells.Count} tiles: CPU drawing {cpuCost:F2} ms, graphics card {gpuCost:F2} ms (the tiles' preparation, the same for both, not included)");
+        Check(gpuCost < cpuCost / 2, "the graphics card psychic surface costs the CPU half or less");
+        cells.Clear();
+        psychic.GetField("psychicGpuValid", All).SetValue(null, false);
     }
 
     // The frost on terrain drawn by the graphics card (IceTileSpriteRenderer.Gpu.cs,

@@ -44,6 +44,7 @@ namespace SariaMod.TileGlow
             Main.OnPreDraw -= RefreshSurfaceCache;
             On.Terraria.Main.RenderTiles -= ObserveSolidTileRebuild;
             surfaceCacheValid = false;
+            UnloadPsychicGpu();
             RenderTarget2D owned = surfaceCache;
             surfaceCache = null;
             if (owned != null) Main.QueueMainThreadAction(owned.Dispose);
@@ -65,7 +66,19 @@ namespace SariaMod.TileGlow
         private static void RefreshSurfaceCache(GameTime gameTime)
         {
             drawFrame++;
-            if (!active || Main.dedServ || Main.gameMenu || !SurfaceCacheAllowed) { surfaceCacheValid = false; return; }
+            if (!active || Main.dedServ || Main.gameMenu) { surfaceCacheValid = psychicGpuValid = false; return; }
+            // DEBUG (2026-11-21): quads for the graphics card on the same refresh, at any zoom
+            // (PsychicFieldTileVisuals.Gpu.cs). Without the shader, the image as before.
+            if (ThermalRework.Debug && TileHeatManager.SharedHeatGpuReady)
+            {
+                Vector2 moved = Main.screenPosition - surfaceScreen;
+                bool old = !psychicGpuValid || Main.GameViewMatrix.Zoom != surfaceZoom
+                    || Math.Abs(moved.X) > SurfaceRefreshDistance || Math.Abs(moved.Y) > SurfaceRefreshDistance;
+                if (!old && (drawFrame - lastSolidTileRebuild) % 2 == 0) return;
+                if (TryRefreshPsychicGpu()) return;
+            }
+            psychicGpuValid = false;
+            if (!SurfaceCacheAllowed) { surfaceCacheValid = false; return; }
             Vector2 travel = Main.screenPosition - surfaceScreen;
             bool stale = !surfaceCacheValid || !SurfaceImageUsable
                 || Main.GameViewMatrix.Zoom != surfaceZoom
