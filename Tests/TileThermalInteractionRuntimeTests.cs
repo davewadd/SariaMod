@@ -292,10 +292,11 @@ internal static class TileThermalInteractionRuntimeTests
         bool savedButton = (bool)mode.GetProperty("SecondEnabled", All).GetValue(null);
         void Button(bool on) { if ((bool)mode.GetProperty("SecondEnabled", All).GetValue(null) != on) mode.GetMethod("ToggleSecond", All).Invoke(null, null); }
         Button(false);
-        // The DEBUG button itself (work after 2026-11-21) is off until the checks made for it.
-        Type fastType = HeatManager.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
-        bool savedFast = (bool)fastType.GetProperty("Enabled", All).GetValue(null);
-        void Fast(bool on) { if ((bool)fastType.GetProperty("Enabled", All).GetValue(null) != on) fastType.GetMethod("Toggle", All).Invoke(null, null); }
+        // The third round (on the DEBUG button through 2026-11-21, kept since: ThermalRework.Third)
+        // is off until the checks made for it.
+        Type fastType = HeatManager.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
+        bool savedFast = (bool)fastType.GetProperty("ThirdEnabled", All).GetValue(null);
+        void Fast(bool on) { if ((bool)fastType.GetProperty("ThirdEnabled", All).GetValue(null) != on) fastType.GetMethod("ToggleThird", All).Invoke(null, null); }
         Fast(false);
         MethodInfo updateTiles = HeatManager.GetMethod("UpdateHeatedTiles", All);
         MethodInfo updateField = HeatManager.GetMethod("UpdateHeatVisualField", All);

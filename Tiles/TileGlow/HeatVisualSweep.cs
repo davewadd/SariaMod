@@ -164,7 +164,7 @@ namespace SariaMod.TileGlow
             // DEBUG (2026-11-21): the publish, the artwork restart and the bands each wait
             // up to two ticks for a draw that does not redraw Terraria's tiles or walls
             // (TerrariaRedrawRhythm). The walk's 8 tick rhythm then keeps that place.
-            bool quiet = !Diagnostics.ThermalRework.Debug || !TerrariaRedrawRhythm.NextDrawIsBusy;
+            bool quiet = !Diagnostics.ThermalRework.Third || !TerrariaRedrawRhythm.NextDrawIsBusy;
             if (heatWalkGroup == HeatWalkGroups)
             {
                 if (!quiet && heatPublishWaits < MaximumHeatPublishWaits) { heatPublishWaits++; return; }

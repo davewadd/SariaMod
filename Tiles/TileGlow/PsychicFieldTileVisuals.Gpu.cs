@@ -180,7 +180,7 @@ namespace SariaMod.TileGlow
         private static bool TryRefreshPsychicGpu()
         {
             GraphicsDevice device = TileHeatManager.SharedHeatGpuDevice;
-            if (!ThermalRework.Debug || device == null || !TileHeatManager.SharedHeatGpuReady)
+            if (!ThermalRework.Third || device == null || !TileHeatManager.SharedHeatGpuReady)
             { psychicGpuValid = false; return false; }
             using var measurement = PsychicReserveDiagnostics.MeasureTileDraw();
             surfaceScreen = Main.screenPosition;
@@ -202,7 +202,7 @@ namespace SariaMod.TileGlow
             if (!psychicGpuValid) return false;
             Vector2 travel = Main.screenPosition - surfaceScreen;
             // The quads only cover samples within 48 pixels of the view they were made for.
-            if (!ThermalRework.Debug || Main.GameViewMatrix.Zoom != surfaceZoom
+            if (!ThermalRework.Third || Main.GameViewMatrix.Zoom != surfaceZoom
                 || Math.Abs(travel.X) > SurfaceSampleMargin || Math.Abs(travel.Y) > SurfaceSampleMargin
                 || psychicGpuQuads > 0 && (psychicGpuBuffer == null || psychicGpuBuffer.IsContentLost))
             { psychicGpuValid = false; return false; }

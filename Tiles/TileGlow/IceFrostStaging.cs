@@ -78,7 +78,7 @@ namespace SariaMod.TileGlow
             // draw redraws neither Terraria's tiles nor its walls (TerrariaRedrawRhythm).
             // The row steps never wait. In steady play a picture then takes 8 ticks, and
             // the blend spans what the last one took (VisualFrameBlend).
-            if (Diagnostics.ThermalRework.Debug && frostStep >= FrostRowGroups && frostStepWaits < MaximumFrostStepWaits
+            if (Diagnostics.ThermalRework.Third && frostStep >= FrostRowGroups && frostStepWaits < MaximumFrostStepWaits
                 && TerrariaRedrawRhythm.NextDrawIsBusy)
             {
                 frostStepWaits++;
@@ -116,7 +116,7 @@ namespace SariaMod.TileGlow
                 if (step < FrostRowGroups)
                 {
                     tilesToRemove.Clear();
-                    if (Diagnostics.ThermalRework.Debug)
+                    if (Diagnostics.ThermalRework.Third)
                     {
                         if (step == 0) SplitFrostRows(cycle, stagedView, cycle / VisualUpdateInterval % OffViewSlices);
                         CollectFrostRows(cycle, frostRows[step]);
@@ -129,14 +129,14 @@ namespace SariaMod.TileGlow
                 else if (step == 4)
                 {
                     RebuildVisibleGrid();
-                    if (Diagnostics.ThermalRework.Debug) CacheMaterialFramesInPlace(lastFrostMaterialTick, cycle);
+                    if (Diagnostics.ThermalRework.Third) CacheMaterialFramesInPlace(lastFrostMaterialTick, cycle);
                     else CacheMaterialFrames(lastFrostMaterialTick, cycle);
                     lastFrostMaterialTick = cycle;
                 }
                 else if (publish)
                 {
                     int previousShown = lastVisualTick;
-                    frostBlendSpan = Diagnostics.ThermalRework.Debug && previousShown != int.MinValue
+                    frostBlendSpan = Diagnostics.ThermalRework.Third && previousShown != int.MinValue
                         ? Math.Clamp(tick - previousShown, VisualUpdateInterval, VisualUpdateInterval + 3 * MaximumFrostStepWaits)
                         : VisualUpdateInterval;
                     lastVisualTick = tick;

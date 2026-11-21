@@ -60,7 +60,27 @@ namespace SariaMod.Diagnostics
 
         internal static bool Second => Enabled && SecondEnabled;
 
-        // What the DEBUG button now switches: changes made after 2026-11-21.
-        internal static bool Debug => Second && PsychicPelletFastMode.Enabled;
+        // The third round, on the DEBUG button through 2026-11-21 and kept after the
+        // recordings that day (fire, ice and psychic together: 56 to 60 fps with it,
+        // 50 to 55 without; and no fire rebuild on a tile redraw frame in 2,250):
+        //  - where heat meets frost, the frost records are split once a cycle and the
+        //    heat around them kept in arrays (IceArtworkHeatInteraction.cs,
+        //    ThermalArtworkAuthority.cs);
+        //  - the graphics card draws the terrain frost (IceTileSpriteRenderer.Gpu.cs)
+        //    and the psychic surface (PsychicFieldTileVisuals.Gpu.cs);
+        //  - the frost picture reads its records once a cycle, in place (IceFrostStaging.cs);
+        //  - wall and object coats reuse their lookups (IceObjectSpriteRenderer.cs);
+        //  - the fire's, frost's and psychic surface's periodic work waits for a frame
+        //    where Terraria redraws neither tiles nor walls (TerrariaRedrawRhythm.cs),
+        //    and the fire's heat texture holds one value per tile (HeatMoltenTerrain.Gpu.cs).
+        // Like the others, only the harnesses turn it off, to compare it with before.
+        internal static bool ThirdEnabled { get; private set; } = true;
+
+        internal static void ToggleThird() => ThirdEnabled = !ThirdEnabled;
+
+        internal static bool Third => Second && ThirdEnabled;
+
+        // What the DEBUG button now switches: changes made after the 2026-11-21 recordings.
+        internal static bool Debug => Third && PsychicPelletFastMode.Enabled;
     }
 }

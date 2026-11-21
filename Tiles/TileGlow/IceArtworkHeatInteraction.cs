@@ -91,7 +91,7 @@ namespace SariaMod.TileGlow
                     TileHeatManager.DefaultHeatDuration),
                 Suppression = data.VisualHeatSuppression
             };
-            if (!exists && artworkSliceCycle != int.MinValue && Diagnostics.ThermalRework.Debug)
+            if (!exists && artworkSliceCycle != int.MinValue && Diagnostics.ThermalRework.Third)
                 artworkSliceKeys[ArtworkSliceOf(x, y)].Add(key);
             ThermalArtworkSync.MarkFrostDirty(x, y, wall);
         }
@@ -278,7 +278,7 @@ namespace SariaMod.TileGlow
             }
             int slices = TileHeatManager.ArtworkSuppressionSlices;
             int slice = (int)((uint)tick % (uint)slices);
-            if (Diagnostics.ThermalRework.Debug)
+            if (Diagnostics.ThermalRework.Third)
             {
                 int cycle = tick >= 0 ? tick / slices : (tick - slices + 1) / slices;
                 if (cycle != artworkSliceCycle) SplitArtworkFrost(cycle);
@@ -307,7 +307,7 @@ namespace SariaMod.TileGlow
             }
             TileHeatManager.BeginArtworkSuppression(artworkFrostSuppressionRecords, slice);
             // DEBUG (2026-11-21): no heat here changes nothing, so it is not applied.
-            bool skipCold = Diagnostics.ThermalRework.Debug;
+            bool skipCold = Diagnostics.ThermalRework.Third;
             foreach (var entry in artworkFrostSuppressionRecords)
             {
                 float value = TileHeatManager.AuthoritativeArtworkAt(entry.X, entry.Y, entry.Tick);

@@ -258,6 +258,42 @@ internal static class HeatGpuGlowGpuTests
         UseGpu(effect, device);
         Walk(area, 1.3f, 50040, int.MinValue);
         TimeHeatGpuBuild(device);
+        if (Environment.GetEnvironmentVariable("SARIA_TIME_PUSH") == "1") TimePushHook(device, spriteBatch, stone, target);
+    }
+
+    private delegate void PushOrig(SpriteBatch self, Texture2D texture, float sx, float sy, float sw, float sh,
+        float dx, float dy, float dw, float dh, Color color, float ox, float oy, float sin, float cos, float depth, byte effects);
+    private delegate void PushHook(PushOrig orig, SpriteBatch self, Texture2D texture, float sx, float sy, float sw, float sh,
+        float dx, float dy, float dw, float dh, Color color, float ox, float oy, float sin, float cos, float depth, byte effects);
+
+    // Temporary: what a detour on SpriteBatch.PushSprite costs per sprite.
+    private static void TimePushHook(GraphicsDevice device, SpriteBatch batch, Texture2D stone, RenderTarget2D target)
+    {
+        const int Sprites = 120000;
+        double Time()
+        {
+            device.SetRenderTarget(target);
+            double best = double.MaxValue;
+            for (int round = 0; round < 6; round++)
+            {
+                var watch = Stopwatch.StartNew();
+                batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, DepthStencilState.None, RasterizerState.CullNone);
+                for (int i = 0; i < Sprites; i++)
+                    batch.Draw(stone, new Vector2(i % 1900, i / 1900 % 1000), new Rectangle(18, 18, 16, 16), Color.White);
+                batch.End();
+                best = Math.Min(best, watch.Elapsed.TotalMilliseconds);
+            }
+            device.SetRenderTarget(null);
+            return best;
+        }
+        double plain = Time();
+        MethodInfo push = typeof(SpriteBatch).GetMethod("PushSprite", BindingFlags.Instance | BindingFlags.NonPublic);
+        double hooked;
+        using (new Hook(push, (PushHook)((orig, self, texture, sx, sy, sw, sh, dx, dy, dw, dh, color, ox, oy, sin, cos, depth, effects) =>
+            orig(self, texture, sx, sy, sw, sh, dx, dy, dw, dh, color, ox, oy, sin, cos, depth, effects))))
+            hooked = Time();
+        Console.WriteLine($"{Sprites} sprites through SpriteBatch: {plain:F2} ms plain, {hooked:F2} ms with a forwarding detour on PushSprite "
+            + $"({(hooked - plain) * 1e6 / Sprites:F1} ns a sprite)");
     }
 
     // DEBUG (2026-11-21): a publish that lands on a draw where Terraria redraws its
@@ -268,9 +304,10 @@ internal static class HeatGpuGlowGpuTests
         const ulong never = ulong.MaxValue;
         Type rhythm = Heat.Assembly.GetType("SariaMod.TileGlow.TerrariaRedrawRhythm", true);
         void Rhythm(ulong frame, ulong solid, ulong wall) => rhythm.GetMethod("SetForTest", All).Invoke(null, new object[] { frame, solid, wall });
-        Type button = Heat.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
-        bool Button() => (bool)button.GetProperty("Enabled", All).GetValue(null);
-        void SetButton(bool on) { if (Button() != on) button.GetMethod("Toggle", All).Invoke(null, null); }
+        // Kept since the 2026-11-21 recordings (ThermalRework.Third); this turns it off to compare.
+        Type button = Heat.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
+        bool Button() => (bool)button.GetProperty("ThirdEnabled", All).GetValue(null);
+        void SetButton(bool on) { if (Button() != on) button.GetMethod("ToggleThird", All).Invoke(null, null); }
         var shown = new Color[Width * Height];
         var expected = new Color[Width * Height];
         void Render(Color[] into)
@@ -470,9 +507,9 @@ internal static class HeatGpuGlowGpuTests
     private static void CheckFrostTerrain(GraphicsDevice device, RenderTarget2D target, Color background)
     {
         Type frost = typeof(TileGlowManager), renderer = typeof(IceTileSpriteRenderer);
-        Type button = Heat.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
-        bool Button() => (bool)button.GetProperty("Enabled", All).GetValue(null);
-        void SetButton(bool on) { if (Button() != on) button.GetMethod("Toggle", All).Invoke(null, null); }
+        Type button = Heat.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
+        bool Button() => (bool)button.GetProperty("ThirdEnabled", All).GetValue(null);
+        void SetButton(bool on) { if (Button() != on) button.GetMethod("ToggleThird", All).Invoke(null, null); }
         using var effect = new Effect(device, File.ReadAllBytes("Effects/IceFrostTerrain.fxb"));
         // The CPU side gets the device too, for its frost texture; no effect turns the card path off.
         void UseFrostGpu(bool on) => renderer.GetMethod("UseFrostGpuEffect", All).Invoke(null, new object[] { on ? effect : null, device });

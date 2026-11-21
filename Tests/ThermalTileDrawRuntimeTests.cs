@@ -268,9 +268,10 @@ internal static partial class PsychicFieldRuntimeTests
             // coats on each frame Terraria redrew its walls). With the DEBUG button
             // (2026-11-21) the lookup after Terraria draws a wall reuses the one before,
             // and the lookups are counted instead of timed.
-            Type fastType = renderer.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
-            bool fastWas = (bool)fastType.GetProperty("Enabled", All).GetValue(null);
-            void Fast(bool on) { if ((bool)fastType.GetProperty("Enabled", All).GetValue(null) != on) fastType.GetMethod("Toggle", All).Invoke(null, null); }
+            // Kept since the 2026-11-21 recordings (ThermalRework.Third); this turns it off to compare.
+            Type fastType = renderer.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true);
+            bool fastWas = (bool)fastType.GetProperty("ThirdEnabled", All).GetValue(null);
+            void Fast(bool on) { if ((bool)fastType.GetProperty("ThirdEnabled", All).GetValue(null) != on) fastType.GetMethod("ToggleThird", All).Invoke(null, null); }
             try
             {
                 var middle = new Vector2((WallLeft + WallColumns / 2) * 16, (WallTop + WallRows / 2) * 16);

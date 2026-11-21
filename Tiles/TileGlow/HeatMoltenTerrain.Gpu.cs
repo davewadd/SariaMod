@@ -325,7 +325,7 @@ namespace SariaMod.TileGlow
             // not redraw Terraria's tiles or walls (TerrariaRedrawRhythm). Until then the
             // last one shows where it ended; afterwards its blend runs from the build, so
             // the picture moves on exactly as it would have, a frame or two later.
-            bool waiting = stale && !lost && Diagnostics.ThermalRework.Debug
+            bool waiting = stale && !lost && Diagnostics.ThermalRework.Third
                 && heatGpuBuildWaits < MaximumHeatGpuBuildWaits && TerrariaRedrawRhythm.DrawIsBusy;
             if (waiting)
             {
@@ -336,7 +336,7 @@ namespace SariaMod.TileGlow
                 using var build = PerformanceProfiler.Measure(PerformanceCategory.HeatTerrainFoundation);
                 if (stale) heatGpuLag = heatGpuBuildWaits > 0 ? (int)Main.GameUpdateCount - heatGpuStaleTick : 0;
                 heatGpuBuildWaits = 0;
-                heatGpuTileCoverage = Diagnostics.ThermalRework.Debug;
+                heatGpuTileCoverage = Diagnostics.ThermalRework.Third;
                 if (heatGpuTileCoverage) BuildHeatGpuTileCoverage(device);
                 else BuildHeatGpuCoverage(device);
                 BuildHeatGpuGlow(device);

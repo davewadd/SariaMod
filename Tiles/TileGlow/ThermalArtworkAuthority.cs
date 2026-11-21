@@ -243,7 +243,7 @@ namespace SariaMod.TileGlow
             ref int cursor = ref artworkSuppressionCursor;
             if (slice >= 0) cursor = ref artworkSliceCursors[slice];
             int now = ThermalArtworkClock.Now;
-            bool cycleSeeds = slice >= 0 && Diagnostics.ThermalRework.Debug;
+            bool cycleSeeds = slice >= 0 && Diagnostics.ThermalRework.Third;
             int cycle = now >= 0 ? now / ArtworkSuppressionSlices : (now - ArtworkSuppressionSlices + 1) / ArtworkSuppressionSlices;
             ClearArtworkSuppressionCache(cycleSeeds && cycle == artworkSeedCycle);
             if (cycleSeeds) artworkSeedCycle = cycle;

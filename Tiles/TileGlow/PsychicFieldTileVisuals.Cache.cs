@@ -69,7 +69,7 @@ namespace SariaMod.TileGlow
             if (!active || Main.dedServ || Main.gameMenu) { surfaceCacheValid = psychicGpuValid = false; return; }
             // DEBUG (2026-11-21): quads for the graphics card on the same refresh, at any zoom
             // (PsychicFieldTileVisuals.Gpu.cs). Without the shader, the image as before.
-            if (ThermalRework.Debug && TileHeatManager.SharedHeatGpuReady)
+            if (ThermalRework.Third && TileHeatManager.SharedHeatGpuReady)
             {
                 Vector2 moved = Main.screenPosition - surfaceScreen;
                 bool old = !psychicGpuValid || Main.GameViewMatrix.Zoom != surfaceZoom

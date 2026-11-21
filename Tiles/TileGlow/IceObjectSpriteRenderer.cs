@@ -331,7 +331,7 @@ namespace SariaMod.TileGlow
         {
             if (context.QueryCoordinates && !context.IsWall)
             {
-                if (ThermalRework.Debug)
+                if (ThermalRework.Third)
                 {
                     if (x != queriedX || y != queriedY || Main.GameUpdateCount != queriedTick)
                     {
@@ -364,7 +364,7 @@ namespace SariaMod.TileGlow
         // WallAt, with the button on reusing the same wall's lookup this frame.
         private static Context WallLookup(SpriteBatch batch, int x, int y)
         {
-            if (!ThermalRework.Debug) return WallAt(batch, x, y);
+            if (!ThermalRework.Third) return WallAt(batch, x, y);
             if (x != wallX || y != wallY || Main.GameUpdateCount != wallTick)
             {
                 wallContext = WallAt(null, x, y);
@@ -381,7 +381,7 @@ namespace SariaMod.TileGlow
             float psychicOpacity = PsychicFieldTileVisuals.WallOpacityAt(x, y);
             if (!TileGlowManager.HasRetainedWallVisuals && !TileHeatManager.HasHeatCoats)
                 return new Context { Batch = batch, IsWall = true, PsychicOpacity = psychicOpacity };
-            bool timed = !ThermalRework.Debug;
+            bool timed = !ThermalRework.Third;
             if (!timed) PerformanceProfiler.IncrementCounter(PerformanceCounter.ThermalTileLookups);
             using var measurement = timed ? PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating) : default;
             TileGlowManager.TryGetWallFrost(x, y, out float opacity);
@@ -449,7 +449,7 @@ namespace SariaMod.TileGlow
             if (!thermal) return;
             // DEBUG (2026-11-21): the batch checks below are made once per pass, as
             // for the psychic walls; the batches cannot change between Begin and End.
-            bool once = ThermalRework.Debug, timed = !once;
+            bool once = ThermalRework.Third, timed = !once;
             using var measurement = timed ? PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating) : default;
             matchedWallCommands++;
             SpriteBatch native = getTileBatchSpriteBatch(self);

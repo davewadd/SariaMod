@@ -151,7 +151,7 @@ namespace SariaMod.TileGlow
         // In place of DrawFrostMaterial's per frame quads, with the DEBUG button on.
         private bool TryDrawFrostGpu(IReadOnlyList<TileGlowManager.FrostDrawTile> tiles)
         {
-            if (!Diagnostics.ThermalRework.Debug || !FrostGpuReady) return false;
+            if (!Diagnostics.ThermalRework.Third || !FrostGpuReady) return false;
             GraphicsDevice device = FrostDevice;
             EnsureFrostGpuIndices(device);
             if (frostGpuBuiltVersion != TileGlowManager.VisualVersion || frostGpuBuffer == null || frostGpuBuffer.IsContentLost)
