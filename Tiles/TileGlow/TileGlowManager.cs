@@ -60,6 +60,9 @@ namespace SariaMod.TileGlow
         }
 
         internal static IReadOnlyList<FrostDrawTile> VisibleTiles => visibleTiles;
+        // Changes whenever a new frost picture is published or the frost is cleared,
+        // the only times VisibleTiles changes (IceTileSpriteRenderer.Gpu.cs rebuilds then).
+        internal static int VisualVersion { get; private set; }
         internal static bool HasRetainedTileVisuals => visibleTileIndices.Count != 0;
         internal static float VisualFrameBlend => lastVisualTick == int.MinValue ? 0f
             : MathHelper.Clamp(((int)Main.GameUpdateCount - lastVisualTick) / (float)VisualUpdateInterval, 0f, 1f);
@@ -453,6 +456,7 @@ namespace SariaMod.TileGlow
 
         private static void FinishFrostRebuild(int tick)
         {
+            VisualVersion++;
             geometryChecks += lastGeometryChecks;
             if (PerformanceProfiler.Enabled)
             {
@@ -617,6 +621,7 @@ namespace SariaMod.TileGlow
 
         public static void ClearAllGlows()
         {
+            VisualVersion++;
             ResetFrostStaging();
             ClearArtworkFrost();
             glowingTiles.Clear();

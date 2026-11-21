@@ -12,7 +12,7 @@ namespace SariaMod.TileGlow
 {
     // Procedural terrain frost and separate faint mist. No intercepted sprites
     // or reconstructed native tile artwork.
-    public sealed class IceTileSpriteRenderer : ModSystem
+    public sealed partial class IceTileSpriteRenderer : ModSystem
     {
         private const int TextureSize = 64;
         private const float HazeSize = 96f;
@@ -96,11 +96,13 @@ namespace SariaMod.TileGlow
             if (!hasMaterial) return;
             if (frostTexture == null)
             {
-                frostTexture = new Texture2D(Main.instance.GraphicsDevice,
+                frostTexture = new Texture2D(FrostDevice,
                     IceFrostMaterial.AtlasWidth, IceFrostMaterial.AtlasHeight);
                 try { frostTexture.SetData(IceFrostMaterial.CreatePixels()); }
                 catch { frostTexture.Dispose(); frostTexture = null; throw; }
             }
+            // DEBUG (2026-11-21): the graphics card blends and draws it (IceTileSpriteRenderer.Gpu.cs).
+            if (TryDrawFrostGpu(tiles)) return;
 
             float blend = TileGlowManager.VisualFrameBlend;
             bool cheaper = Diagnostics.ThermalRework.Second;
@@ -277,6 +279,7 @@ namespace SariaMod.TileGlow
 
         public override void Unload()
         {
+            UnloadFrostGpu();
             vignetteStrength = 0f;
             vignetteLayer = null;
             mistLayer = null;

@@ -248,6 +248,111 @@ internal static class HeatGpuGlowGpuTests
         CheckNatives(device, target, effect, spriteBatch, background);
         UseGpu(null, null);
         CheckHeatCoatPink(device, target, spriteBatch, stone);
+        CheckFrostTerrain(device, target, background);
+    }
+
+    // The frost on terrain drawn by the graphics card (IceTileSpriteRenderer.Gpu.cs,
+    // DEBUG button) against the CPU frost it replaces: the same frosted cave, the
+    // last two frost pictures blended at three moments between them.
+    private static void CheckFrostTerrain(GraphicsDevice device, RenderTarget2D target, Color background)
+    {
+        Type frost = typeof(TileGlowManager), renderer = typeof(IceTileSpriteRenderer);
+        Type button = Heat.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        bool Button() => (bool)button.GetProperty("Enabled", All).GetValue(null);
+        void SetButton(bool on) { if (Button() != on) button.GetMethod("Toggle", All).Invoke(null, null); }
+        using var effect = new Effect(device, File.ReadAllBytes("Effects/IceFrostTerrain.fxb"));
+        // The CPU side gets the device too, for its frost texture; no effect turns the card path off.
+        void UseFrostGpu(bool on) => renderer.GetMethod("UseFrostGpuEffect", All).Invoke(null, new object[] { on ? effect : null, device });
+        bool saved = Button();
+        try
+        {
+            TileGlowManager.ClearAllGlows();
+            var manager = new TileGlowManager();
+            MethodInfo rebuild = frost.GetMethod("UpdateGlowingTiles", All);
+            // Frost only lies on tiles within two of open air, so the ground gets
+            // pockets every five tiles to give it a full screen of surfaces.
+            for (int x = 72; x < 190; x += 5)
+            for (int y = 154; y < 184; y += 5)
+            for (int dx = 0; dx < 2; dx++)
+            for (int dy = 0; dy < 2; dy++) GameMain.tile[x + dx, y + dy].ClearEverything();
+            SetTick(60000);
+            TileGlowManager.ApplyGlowInRadius(new Vector2(130 * 16, 164 * 16), 760f, 100000);
+            TileGlowManager.ApplyGlowInRadius(new Vector2(185 * 16, 126 * 16), 300f, 100000);
+            // Two pictures 6 ticks apart while the frost is still brightening, so the
+            // previous and current pictures differ.
+            SetTick(60006); rebuild.Invoke(manager, null);
+            SetTick(60012); rebuild.Invoke(manager, null);
+            var tiles = (IList)frost.GetProperty("VisibleTiles", All).GetValue(null);
+            Console.WriteLine($"Frosted tiles in the picture: {tiles.Count}");
+            Check(tiles.Count > 2500, "a screen of frosted cave");
+
+            var draw = new IceTileSpriteRenderer();
+            var cpu = new Color[target.Width * target.Height];
+            var gpu = new Color[target.Width * target.Height];
+            void Render(bool onGpu, Color[] into)
+            {
+                SetButton(onGpu); UseFrostGpu(onGpu);
+                device.SetRenderTarget(target);
+                device.Clear(background);
+                draw.PostDrawTiles();
+                device.SetRenderTarget(null);
+                target.GetData(into);
+            }
+            foreach (uint offset in new uint[] { 0, 3, 5 })
+            {
+                SetTick(60012 + offset);
+                Render(false, cpu);
+                Render(true, gpu);
+                long sum = 0; int frosted = 0, worst = 0, missing = 0, extra = 0;
+                for (int i = 0; i < cpu.Length; i++)
+                {
+                    Color a = cpu[i], b = gpu[i];
+                    bool aFrost = a != background, bFrost = b != background;
+                    if (!aFrost && !bFrost) continue;
+                    frosted++;
+                    int diff = Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
+                    sum += diff; worst = Math.Max(worst, diff);
+                    if (aFrost && !bFrost && Lum(a, background) > 3) missing++;
+                    if (bFrost && !aFrost && Lum(b, background) > 3) extra++;
+                }
+                double mean = sum / (double)Math.Max(1, frosted);
+                Console.WriteLine($"Frost tick +{offset}: {frosted} frosted pixels, mean difference {mean:F2} of 255, worst {worst}, "
+                    + $"frost only on the CPU: {missing}, only on the card: {extra}");
+                Check(frosted > 400000 && mean < 1.5 && worst <= 8 && missing < frosted / 500 && extra < frosted / 500,
+                    $"frost tick +{offset}: the card draws the CPU frost, the same within a shade or two");
+                if (offset == 3) { Save("frost-cpu.png", cpu); Save("frost-gpu.png", gpu); }
+            }
+
+            // The cost to the CPU per frame, over 60 frames with a new picture every 6.
+            FieldInfo built = renderer.GetField("frostGpuBuiltVersion", All);
+            double Cost(bool onGpu)
+            {
+                SetButton(onGpu); UseFrostGpu(onGpu);
+                device.SetRenderTarget(target);
+                for (int frame = 0; frame < 12; frame++) { SetTick(60012 + (uint)(frame % 6)); draw.PostDrawTiles(); }
+                var watch = Stopwatch.StartNew();
+                for (int frame = 0; frame < 60; frame++)
+                {
+                    SetTick(60012 + (uint)(frame % 6));
+                    if (onGpu && frame % 6 == 0) built.SetValue(null, int.MinValue);
+                    draw.PostDrawTiles();
+                }
+                double ms = watch.Elapsed.TotalMilliseconds / 60;
+                device.SetRenderTarget(null);
+                target.GetData(gpu);
+                return ms;
+            }
+            double cpuCost = Cost(false), gpuCost = Cost(true);
+            Console.WriteLine($"Frost cost to the CPU per frame, {tiles.Count} frosted tiles at {Width}x{Height}: CPU frost {cpuCost:F2} ms, "
+                + $"graphics card frost {gpuCost:F2} ms (with its rebuild every 6th frame)");
+            Check(gpuCost < cpuCost / 2, "the graphics card frost costs the CPU half or less");
+        }
+        finally
+        {
+            renderer.GetMethod("UseFrostGpuEffect", All).Invoke(null, new object[] { null, null });
+            SetButton(saved);
+            TileGlowManager.ClearAllGlows();
+        }
     }
 
     // A heat coat under psychic carries its pink as blue below alpha
