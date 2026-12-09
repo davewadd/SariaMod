@@ -44,6 +44,14 @@ namespace SariaMod.Items.Strange
         {
             if (MoveTimer > 1000) MoveTimer = Math.Max(1000, MoveTimer - 1000);
         }
+        /// <summary>
+        /// Feeling Rod: moves MoveTimer up to where she falls asleep (5000). She still
+        /// only sleeps when the normal sleep conditions are met.
+        /// </summary>
+        internal void FillSleepTimer()
+        {
+            MoveTimer = Math.Max(MoveTimer, 5000);
+        }
         private int SleepHeal;
         public bool Sleep; // is Saria asleep? effects visuals and movement as well as enemy detection
         private bool Cursed; //is saria currently curse? effects buffs, visuals

@@ -114,6 +114,9 @@ namespace SariaMod.Items.Strange
             writer.Write(_tpActiveDuration);
             writer.Write(_inWallEscapeTarget.X);
             writer.Write(_inWallEscapeTarget.Y);
+            // Observers need to know a far (idle) teleport is winding up, so
+            // they hold her in place like the owner instead of flying her in.
+            writer.Write(_idleTeleportTimer);
             writer.Write(_linkCableFollow);
             writer.Write(CurrentDamageScale);
             writer.Write(StatLowerVisualTimer);
@@ -130,6 +133,7 @@ namespace SariaMod.Items.Strange
             writer.Write(_followPlatformDropRow);
             writer.Write(RelaxedFollowEnabled);
             WriteWaterDashState(writer);
+            WriteEatingState(writer);
             WriteTestState(writer);
         }
 
@@ -216,6 +220,7 @@ namespace SariaMod.Items.Strange
             _inWallTeleportTimer = reader.ReadInt32();
             _tpActiveDuration    = reader.ReadInt32();
             _inWallEscapeTarget  = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+            _idleTeleportTimer   = reader.ReadInt32();
             _linkCableFollow     = reader.ReadBoolean();
             CurrentDamageScale   = Math.Clamp(
                 reader.ReadInt32(),
@@ -265,6 +270,7 @@ namespace SariaMod.Items.Strange
                 ? platformDropRow : (short)-1;
             RelaxedFollowEnabled = reader.ReadBoolean();
             ReadWaterDashState(reader);
+            ReadEatingState(reader);
             ReadTestState(reader);
 
             RecordRemoteFollowSnapshot();

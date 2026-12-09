@@ -168,10 +168,6 @@ namespace SariaMod
 
         public bool DebugPanelOpen;
         public bool NetworkProfilerOpen;
-        public int TestingStaffProjectileIndex;
-        public int TestingStaffShootSpeed = 4;
-        public int TestingStaffDamage = 80;
-        public int TestingStaffSpawnCount = 1;
 
         // Meter bar screen-offset position (relative to screen centre). Per-player, persisted.
         public float MeterBarPosX = 0f;
@@ -458,10 +454,6 @@ namespace SariaMod
             tag["FeelingRodMood"]     = (int)FeelingRodUISystem.SelectedMood;
             tag["FeelingRodTimer"]    = FeelingRodUISystem.SelectedTimer;
             tag["FeelingRodPriority"] = FeelingRodUISystem.SelectedPriority;
-            tag["TestingStaffProjectile"] = TestingStaffUISystem.GetProjectileName(TestingStaffProjectileIndex);
-            tag["TestingStaffShootSpeed"] = TestingStaffShootSpeed;
-            tag["TestingStaffDamage"] = TestingStaffDamage;
-            tag["TestingStaffSpawnCount"] = TestingStaffUISystem.GetSpawnCount(this);
         }
         public override void LoadData(TagCompound tag)
         {
@@ -525,25 +517,6 @@ namespace SariaMod
                 FeelingRodUISystem.SelectedTimer = tag.GetInt("FeelingRodTimer");
             if (tag.ContainsKey("FeelingRodPriority"))
                 FeelingRodUISystem.SelectedPriority = tag.GetInt("FeelingRodPriority");
-            string testingStaffProjectile = tag.ContainsKey("TestingStaffProjectile")
-                ? tag.GetString("TestingStaffProjectile")
-                : null;
-            int testingStaffShootSpeed = tag.ContainsKey("TestingStaffShootSpeed")
-                ? tag.GetInt("TestingStaffShootSpeed")
-                : 4;
-            int testingStaffDamage = tag.ContainsKey("TestingStaffDamage")
-                ? tag.GetInt("TestingStaffDamage")
-                : 80;
-            int testingStaffSpawnCount = tag.ContainsKey("TestingStaffSpawnCount")
-                ? tag.GetInt("TestingStaffSpawnCount")
-                : 1;
-            TestingStaffUISystem.RestoreSavedSettings(
-                this,
-                testingStaffProjectile,
-                testingStaffShootSpeed,
-                testingStaffDamage,
-                testingStaffSpawnCount);
-
         }
         public override void Load()
         {
@@ -1349,6 +1322,7 @@ namespace SariaMod
             // vanilla crowd control skips ItemCheck and HoldItem.
             CaptureHealBallUiInput();
             CaptureLinkCableControls();
+            ApplyOpposingKeyWalk();
             CaptureLinkCableMovementControls();
             if (LinkCable)
                 ClearMinionAttackTargetAndSync();

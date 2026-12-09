@@ -17,13 +17,13 @@ internal static partial class PsychicSpriteGpuTests
         Texture2D Load(string path) { using var input = File.OpenRead(path); return Texture2D.FromStream(device, input); }
         using var body = Load("Items/Strange/1SariaAnimations/1SariaBody.png");
         using var face = Load("Items/Strange/GlobalSariaAnimations/SariaNormalFace.png");
-        using var horn = Load("Items/Strange/GlobalSariaAnimations/SariaHorn.png");
+        using var horn = LoadSariaHorn(device);
         using var palette = Load("Effects/Saria/Palettes/ColorsForSaria1-2-4Faces.png");
         using var feet = Load("Items/Strange/GlobalSariaAnimations/SariaFeet.png");
         using var left = Load("Items/Strange/1SariaAnimations/1SariaLeft.png");
         using var right = Load("Items/Strange/1SariaAnimations/1SariaRight.png");
-        using var attackLeft = Load("Items/Strange/1SariaAnimations/1SariaAttackArmLeft.png");
-        using var attackRight = Load("Items/Strange/1SariaAnimations/1SariaAttackArmRight.png");
+        using var attackLeft = Load("Items/Strange/1SariaAnimations/1SariaChargingLeftMask1.png");
+        using var attackRight = Load("Items/Strange/1SariaAnimations/1SariaChargingRightMask1.png");
         var palettePixels = new Color[palette.Width * palette.Height]; palette.GetData(palettePixels);
         foreach (Texture2D texture in new[] { face, horn })
         {

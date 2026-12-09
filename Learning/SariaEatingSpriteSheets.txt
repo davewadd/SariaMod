@@ -1,0 +1,21 @@
+Saria's Eating Sprite Sheets To Change
+
+12 sheets, each listed once.
+
+Body
+1. Items/Strange/1SariaAnimations/1SariaEat.png
+2. Items/Strange/2SariaAnimations/2SariaEat.png
+3. Items/Strange/3SariaAnimations/3SariaEat.png
+4. Items/Strange/4SariaAnimations/4SariaEat.png
+5. Items/Strange/5SariaAnimations/5SariaEat.png
+6. Items/Strange/6SariaAnimations/6SariaEat.png
+7. Items/Strange/7SariaAnimations/7SariaEat.png
+
+Eyes
+8. Items/Strange/GlobalSariaAnimations/SariaEatEyes.png (shared by forms 1, 2, 4 and 5)
+9. Items/Strange/3SariaAnimations/3SariaEatEyes.png
+10. Items/Strange/6SariaAnimations/6SariaEatEyes.png
+11. Items/Strange/7SariaAnimations/7SariaEatEyes.png
+
+Extra
+12. Items/Strange/3SariaAnimations/3SariaFlamingHairEat.png

@@ -101,6 +101,20 @@ namespace SariaMod.Items.Strange
             _inWallTeleportTimer = duration;
             _tpActiveDuration    = duration;
             Projectile.netUpdate = true;
+            _teleportSyncRequested = true;
+        }
+
+        // The Feeling Rod starts a teleport from the player's update, before
+        // Saria's own. Terraria clears netUpdate at the start of her update and
+        // sends only what was flagged during it, so the request is kept here and
+        // raised again in PostAI, where it is actually sent.
+        private bool _teleportSyncRequested;
+
+        private void RaiseRequestedTeleportSync()
+        {
+            if (!_teleportSyncRequested) return;
+            _teleportSyncRequested = false;
+            if (Main.myPlayer == Projectile.owner) Projectile.netUpdate = true;
         }
 
         /// <summary>

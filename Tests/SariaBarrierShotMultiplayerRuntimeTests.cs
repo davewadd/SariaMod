@@ -97,7 +97,7 @@ internal static partial class SariaLinkCableRuntimeTests
             {
                 packets.Clear();
                 GameMain.netMode = NetmodeID.MultiplayerClient; GameMain.myPlayer = 0; GameMain.dedServ = false;
-                owner.TestingStaffProjectileIndex = selection; owner.TestingStaffShootSpeed = 12;
+                staff.SelectedProjectileIndex = selection; staff.SelectedShootSpeed = 12;
                 GameMain.screenPosition = Vector2.Zero; GameMain.mouseX = 700; GameMain.mouseY = 450;
                 int before = spawns;
                 bool nativeSpawn = staff.Shoot(owner.Player, new EntitySource_ItemUse_WithAmmo(owner.Player, owner.Player.HeldItem, 0),
@@ -157,7 +157,7 @@ internal static partial class SariaLinkCableRuntimeTests
                 {
                     packets.Clear();
                     GameMain.netMode = NetmodeID.MultiplayerClient; GameMain.myPlayer = 0; GameMain.dedServ = false;
-                    owner.TestingStaffSpawnCount = count;
+                    staff.SelectedSpawnCount = count;
                     int batchStart = spawns, syncStart = snapshots;
                     staff.Shoot(owner.Player, new EntitySource_ItemUse_WithAmmo(owner.Player, owner.Player.HeldItem, 0),
                         owner.Player.Center, Vector2.Zero, 602, 80, 13f);
@@ -169,7 +169,7 @@ internal static partial class SariaLinkCableRuntimeTests
                     Check(spawns == batchStart + count && snapshots == syncStart + count,
                         "server spawns and synchronizes the full selected batch: " + count);
                 }
-                owner.TestingStaffSpawnCount = 1;
+                staff.SelectedSpawnCount = 1;
             }
             failSpawn = true;
             int beforeFailedSpawn = snapshots;

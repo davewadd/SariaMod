@@ -697,7 +697,8 @@ internal static partial class SariaLinkCableRuntimeTests
                 "reflected preview shoots outward using the usual staff aim");
             args[2] = 0f; motion.Invoke(null, args);
             Check((Vector2)args[5] == cursor && (Vector2)args[6] == Vector2.Zero, "zero-speed placement stays available");
-            owner.TestingStaffProjectileIndex = 14;
+            var staff = HoldTestingStaff(owner);
+            staff.SelectedProjectileIndex = 14;
             TestingStaffUISystem.GetSpawnAI(owner.Player, 602, out float ai0, out _);
             Check(ai0 == 0f && shot.hostile && !shot.friendly, "incoming choice is a real hostile projectile");
             shot.Center = barrier.Projectile.Center; shot.velocity = new Vector2(-4, 0); shot.damage = 10;
@@ -706,7 +707,7 @@ internal static partial class SariaLinkCableRuntimeTests
                 "incoming staff shot uses actual barrier reflection and receives the shimmer trail");
             bolt.AI();
             Check(!shot.hostile && shot.friendly && shot.velocity.X == 4, "test shot AI does not undo reflected allegiance or velocity");
-            owner.TestingStaffProjectileIndex = 15;
+            staff.SelectedProjectileIndex = 15;
             TestingStaffUISystem.GetSpawnAI(owner.Player, 602, out ai0, out _);
             Set(bolt, "initialized", false); shot.ai[0] = ai0; shot.hostile = true; shot.friendly = false;
             Set(global, "FlashBarrierTrailTicks", 0);

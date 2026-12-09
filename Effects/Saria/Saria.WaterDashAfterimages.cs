@@ -84,13 +84,11 @@ namespace SariaMod.Items.Strange
             foreach (WaterDashImage image in waterDashImages) any |= image.Life > 0;
             if (!any) return;
             const string root = "SariaMod/Items/Strange/";
-            Texture2D body = ModContent.Request<Texture2D>(root + "2SariaAnimations/2SariaBody").Value;
-            Texture2D right = ModContent.Request<Texture2D>(root + "2SariaAnimations/2SariaRight").Value;
-            Texture2D left = ModContent.Request<Texture2D>(root + "2SariaAnimations/2SariaLeft").Value;
+            Texture2D body = SariaBodyComposite.GetBody(1, Projectile);
             Texture2D face = SariaFaceColorKey.GetProcessedFace(ModContent.Request<Texture2D>(
                 root + "GlobalSariaAnimations/SariaNormalFace").Value, 1);
-            Texture2D horn = SariaFaceColorKey.GetProcessedFace(ModContent.Request<Texture2D>(
-                root + "GlobalSariaAnimations/SariaHorn").Value, 1);
+            Texture2D hornSheet = SariaHornComposite.GetHorn();
+            Texture2D horn = hornSheet == null ? null : SariaFaceColorKey.GetProcessedFace(hornSheet, 1);
             for (int offset = 0; offset < waterDashImages.Length; offset++)
             {
                 WaterDashImage image = waterDashImages[(waterDashImageIndex + offset) % waterDashImages.Length];
@@ -98,10 +96,14 @@ namespace SariaMod.Items.Strange
                 Color tint = Projectile.GetAlpha(lightColor).MultiplyRGB(new Color(170, 215, 255))
                     * (0.22f * image.Life / 18f);
                 DrawWaterDashImageLayer(body, image, tint, true);
-                DrawWaterDashImageLayer(horn, image, tint, true);
+                if (horn != null)
+                    DrawWaterDashImageLayer(horn, image, tint, true);
                 DrawWaterDashImageLayer(face, image, tint, true);
-                DrawWaterDashImageLayer(image.Direction < 0 ? left : right, image, tint, false,
-                    image.Direction < 0 ? -2 : 0);
+                // The arm layer (SariaArmComposite), drawn the way the old direction arm sheets were.
+                Texture2D armLayer = SariaArmComposite.IsArmLayerFrame(1, image.Frame)
+                    ? SariaArmComposite.GetArmLayer(1, image.Direction >= 0) : null;
+                if (armLayer != null)
+                    DrawWaterDashImageLayer(armLayer, image, tint, false, image.Direction < 0 ? -2 : 0);
             }
         }
 

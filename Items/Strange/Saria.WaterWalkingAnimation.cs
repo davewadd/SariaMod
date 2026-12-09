@@ -29,7 +29,7 @@ namespace SariaMod.Items.Strange
             Projectile.frameCounter = 0;
         }
 
-        private bool IsSubmergedToShoulders()
+        internal bool IsSubmergedToShoulders()
         {
             // Shoulders sit just under three tiles above the actual foot anchor,
             // independent of the sprite's head padding or the current pose.

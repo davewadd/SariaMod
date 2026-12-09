@@ -1,17 +1,29 @@
+using System.IO;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Items.Ruby;
 using SariaMod.Items.Sapphire;
 using SariaMod.Netcode;
 using Terraria;
 using Terraria.DataStructures;
+using Terraria.GameContent;
 using Terraria.ID;
 using Terraria.ModLoader;
+using Terraria.ModLoader.IO;
 
 namespace SariaMod.Items.Strange
 {
     public class TestingStaff : ModItem
     {
         public override string Texture => "SariaMod/Items/Staffs/TestingStaff";
+
+        // Each staff keeps its own setup, like the Derpy Rod.
+        public int SelectedProjectileIndex = TestingStaffUISystem.DefaultProjectileIndex;
+        public int SelectedShootSpeed = TestingStaffUISystem.DefaultShootSpeed;
+        public int SelectedDamage = TestingStaffUISystem.DefaultDamage;
+        public int SelectedSpawnCount = TestingStaffUISystem.DefaultSpawnCount;
+        // Degrees the sprite's palette is turned, set when a projectile is selected.
+        public float HueShift = TestingStaffHue.GetShift(TestingStaffUISystem.DefaultProjectileIndex);
 
         public override void SetStaticDefaults()
         {
@@ -41,6 +53,83 @@ namespace SariaMod.Items.Strange
             Item.shootSpeed = TestingStaffUISystem.SelectedShootSpeed;
             Item.shoot = TestingStaffUISystem.SelectedProjectileType;
             Item.buffTime = 20;
+            RefreshDisplayName();
+        }
+
+        public override void Unload()
+        {
+            TestingStaffHue.Unload();
+        }
+
+        public override void SaveData(TagCompound tag)
+        {
+            tag["Projectile"] = TestingStaffUISystem.GetProjectileName(SelectedProjectileIndex);
+            tag["ShootSpeed"] = SelectedShootSpeed;
+            tag["Damage"] = SelectedDamage;
+            tag["SpawnCount"] = SelectedSpawnCount;
+            tag["HueShift"] = HueShift;
+        }
+
+        public override void LoadData(TagCompound tag)
+        {
+            TestingStaffUISystem.RestoreSavedSettings(
+                this,
+                tag.ContainsKey("Projectile") ? tag.GetString("Projectile") : null,
+                tag.ContainsKey("ShootSpeed") ? tag.GetInt("ShootSpeed") : TestingStaffUISystem.DefaultShootSpeed,
+                tag.ContainsKey("Damage") ? tag.GetInt("Damage") : TestingStaffUISystem.DefaultDamage,
+                tag.ContainsKey("SpawnCount") ? tag.GetInt("SpawnCount") : TestingStaffUISystem.DefaultSpawnCount);
+            HueShift = tag.ContainsKey("HueShift")
+                ? TestingStaffHue.NormalizeShift(tag.GetFloat("HueShift"))
+                : TestingStaffHue.GetShift(SelectedProjectileIndex);
+        }
+
+        // Only the color travels, so other players see the same staff hue.
+        public override void NetSend(BinaryWriter writer)
+        {
+            writer.Write((short)System.MathF.Round(HueShift));
+        }
+
+        public override void NetReceive(BinaryReader reader)
+        {
+            HueShift = TestingStaffHue.NormalizeShift(reader.ReadInt16());
+        }
+
+        // Names the staff after its projectile, e.g. "Testing Staff (Flame)", so the
+        // hotbar title and hover text show the setup without opening the menu.
+        // The override is not saved, so it is reapplied after defaults and loading.
+        internal void RefreshDisplayName()
+        {
+            if (Item == null || Item.type != Type)
+                return;
+            Item.SetNameOverride(Lang.GetItemNameValue(Type) + " ("
+                + TestingStaffUISystem.GetProjectileDisplayName(SelectedProjectileIndex) + ")");
+        }
+
+        public override bool PreDrawInInventory(SpriteBatch spriteBatch, Vector2 position, Rectangle frame,
+            Color drawColor, Color itemColor, Vector2 origin, float scale)
+        {
+            Texture2D original = TextureAssets.Item[Item.type].Value;
+            Texture2D shifted = TestingStaffHue.GetTexture(original, HueShift);
+            if (shifted == original)
+                return true;
+
+            spriteBatch.Draw(shifted, position, frame, drawColor, 0f, origin, scale, SpriteEffects.None, 0f);
+            return false;
+        }
+
+        public override bool PreDrawInWorld(SpriteBatch spriteBatch, Color lightColor, Color alphaColor,
+            ref float rotation, ref float scale, int whoAmI)
+        {
+            Texture2D original = TextureAssets.Item[Item.type].Value;
+            Texture2D shifted = TestingStaffHue.GetTexture(original, HueShift);
+            if (shifted == original)
+                return true;
+
+            Vector2 position = Item.position - Main.screenPosition
+                + new Vector2(Item.width * 0.5f, Item.height - shifted.Height * 0.5f + 2f);
+            spriteBatch.Draw(shifted, position, null, Item.GetAlpha(lightColor), rotation,
+                shifted.Size() * 0.5f, scale, SpriteEffects.None, 0f);
+            return false;
         }
 
         public override void Update(ref float gravity, ref float maxFallSpeed)
@@ -52,7 +141,7 @@ namespace SariaMod.Items.Strange
 
         public override void ModifyWeaponDamage(Player player, ref StatModifier damage)
         {
-            int selectedDamage = TestingStaffUISystem.GetDamage(player.Fairy());
+            int selectedDamage = TestingStaffUISystem.ClampDamage(SelectedDamage);
             damage.Base += selectedDamage - Item.damage;
         }
 
@@ -180,7 +269,7 @@ namespace SariaMod.Items.Strange
                 ? 0 : projectileType == ModContent.ProjectileType<IceBurst>()
                 ? IceBurst.FixedDamage
                 : damage;
-            int spawnCount = TestingStaffUISystem.GetSpawnCount(player.Fairy());
+            int spawnCount = TestingStaffUISystem.ClampSpawnCount(SelectedSpawnCount);
             if (projectileType == ModContent.ProjectileType<LocatorPellet>())
             {
                 PsychicPelletAuthority.RequestStaff(player, spawnPosition, shotVelocity, projectileDamage, knockback, spawnCount);

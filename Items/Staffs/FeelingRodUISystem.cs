@@ -18,6 +18,8 @@ namespace SariaMod.Items.Strange
         public static int         SelectedTimer    { get; set; } = 300;
         public static int         SelectedPriority { get; set; } = 1;
         public static bool        SelectedRelaxed  { get; set; }
+        public static bool        SelectedSneeze   { get; set; }
+        public static bool        SelectedSleep    { get; set; }
 
         private static bool _enabled;
         private static FeelingRodUIPanel _panel;
@@ -100,6 +102,20 @@ namespace SariaMod.Items.Strange
                         saria.ToggleRelaxedFollow();
                         Main.NewText($"[FeelingRod] Relaxed: {(saria.RelaxedFollowEnabled ? "on" : "off")}",
                             new Color(255, 180, 220));
+                        return;
+                    }
+                    if (SelectedSneeze)
+                    {
+                        saria.IdleAnimator.EmptySneezeTimer();
+                        p.netUpdate = true;
+                        Main.NewText("[FeelingRod] Sneeze timer emptied", new Color(255, 180, 220));
+                        return;
+                    }
+                    if (SelectedSleep)
+                    {
+                        saria.FillSleepTimer();
+                        p.netUpdate = true;
+                        Main.NewText("[FeelingRod] Sleep timer set to 5000", new Color(255, 180, 220));
                         return;
                     }
                     saria.SetMoodFor(SelectedMood, SelectedTimer, SelectedPriority);

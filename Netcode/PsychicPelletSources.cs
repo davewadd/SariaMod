@@ -67,10 +67,12 @@ namespace SariaMod.Netcode
             Register(p, tag);
         }
 
+        // Saria's own body (her contact damage) never makes pellets; her shots still do.
         internal static bool Eligible(Projectile p)
             => p != null && (p.ModProjectile is Psychic attack ? attack.SourceDamage > 0 : p.damage > 0)
                 && (p.friendly || p.ModProjectile is Psychic) && !p.hostile
                 && (uint)p.owner < Main.maxPlayers && p.ModProjectile is not PsychicFieldProjectile
+                && p.ModProjectile is not Saria
                 && (p.ModProjectile is not LocatorPellet pellet || (!pellet.IsGoverned
                     && p.GetGlobalProjectile<PsychicPelletSourceGlobal>().OriginalPsychicPellet));
 

@@ -1,0 +1,77 @@
+Saria Sprite Improvements
+
+How much drawing Saria's animation sheets take, before and after building her animations from parts.
+"Frames" means frames that have any art on them (128x80 frames). "Pixels" means drawn (non-empty) pixels at full size.
+
+Old mod (E:\SariaStuff\Finished animations)
+
+Form 1 (1SariaAnimations): 10 sheets, 570 frames, 800,704 pixels
+  1ChargingSpark 7, 1SariaAttackArmLeft 14, 1SariaAttackArmRight 14, 1SariaChargingLeft 99,
+  1SariaChargingLeftMask1 31, 1SariaChargingRight 99, 1SariaChargingRightMask1 31, 1SariaEat 77,
+  1SariaLeft 99, 1SariaRight 99 (frames)
+
+Form 5 (5SariaAnimations): 27 sheets, 2,144 frames, 1,244,006 pixels
+  5ChargingSpark 7, 5SariaAttackArmLeft 14, 5SariaAttackArmRight 14, 5SariaChargingEyes 99,
+  5SariaChargingLeft 99, 5SariaChargingLeftMask1 31, 5SariaChargingLeftMask2 99, 5SariaChargingLeftMask3 99,
+  5SariaChargingRight 99, 5SariaChargingRightMask1 31, 5SariaChargingRightMask2 99, 5SariaChargingRightMask3 99,
+  5SariaEat 77, 5SariaEatEyes 99, 5SariaEatMask1 77, 5SariaEatMask2 77, 5SariaHappy 34, 5SariaLeft 99,
+  5SariaLeftMask1 99, 5SariaLeftMask2 99, 5SariaNormalFace 99, 5SariaPumped 99, 5SariaRight 99,
+  5SariaRightMask1 99, 5SariaRightMask2 99, 5SariaSad 99, 5SariaSleep 99 (frames)
+
+Forms 1 and 5 together: 2,714 frames, 2,044,710 pixels
+
+Mod now (Items\Strange\{n}SariaAnimations, Global folder not counted)
+
+After the charging build, the attack arm merge and the body2 split (2026-11-09):
+Form 1: 279 frames, 96,600 pixels
+Form 2: 295 frames, 114,328 pixels
+Form 3: 470 frames, 174,880 pixels
+Form 4: 282 frames, 95,066 pixels
+Form 5: 281 frames, 96,614 pixels
+Form 6: 558 frames, 166,955 pixels
+Form 7: 550 frames, 86,467 pixels
+All seven: 2,715 frames, 830,910 pixels
+
+Legs fix (2026-11-09): each form's 18 frame legs sheet, with the dress drawn into every frame, became 5 leg poses
+with legs only (E:\SariaStuff\Finished animations Strange\Legs folder, {n}SariaLegPoses). The game's 18 frame
+{n}SariaLegs sheets are now built from those poses, so they are not counted as drawing. The back of the dress moved
+into {n}ESariaBody2 (4 slots per form, 3 with art on the ghost), which is the body's own lining moved, not new drawing.
+  Legs: 126 frames, 82,848 pixels before; 35 poses, 4,536 pixels now (91 frames and 78,312 pixels cut).
+  Per form, legs pixels before: forms 1, 2, 4, 5: 11,852; fire: 11,848; bug: 15,712; ghost: 7,880. Each now 648.
+
+Where the mod is now:
+Form 1: 270 frames, 85,396 pixels
+Form 2: 286 frames, 103,124 pixels
+Form 3: 461 frames, 163,680 pixels
+Form 4: 273 frames, 83,862 pixels
+Form 5: 272 frames, 85,410 pixels
+Form 6: 549 frames, 151,891 pixels
+Form 7: 540 frames, 79,235 pixels
+All seven: 2,651 frames, 752,598 pixels (the fire and ghost back layers add a few pixels not counted here)
+
+Compared with the old mod:
+Old form 1 alone: 570 frames, 800,704 pixels. New form 1: 270 frames, 85,396 pixels (about 9 times fewer pixels).
+Old form 5 alone: 2,144 frames, 1,244,006 pixels. New form 5: 272 frames, 85,410 pixels (about 15 times fewer pixels).
+All seven forms now take about 60 percent of the pixels old form 5 took by itself, and fewer frames than old forms 1 and 5 together.
+
+Old form 4 (E:\SariaStuff\Finished animations\4SariaAnimations): 22 sheets, 1,714 frames, 1,242,224 pixels
+
+Where the mod is now (2026-11-14, after the arms, charging masks, ghost hood and every form's attack head):
+Form 1: 199 frames, 67,096 pixels
+Form 2: 215 frames, 80,024 pixels
+Form 3: 279 frames, 96,224 pixels
+Form 4: 202 frames, 66,114 pixels
+Form 5: 201 frames, 67,122 pixels
+Form 6: 478 frames, 116,775 pixels
+Form 7: 474 frames, 63,279 pixels
+All seven: 2,048 frames, 556,634 pixels
+
+Compared with the old mod:
+Old form 1 alone: 570 frames, 800,704 pixels. New form 1: 199 frames, 67,096 pixels (about 12 times fewer pixels).
+Old form 4 alone: 1,714 frames, 1,242,224 pixels. New form 4: 202 frames, 66,114 pixels (about 19 times fewer pixels).
+Old form 5 alone: 2,144 frames, 1,244,006 pixels. New form 5: 201 frames, 67,122 pixels (about 19 times fewer pixels).
+All seven forms now take about 70 percent of the pixels old form 1 took by itself, and under half of old form 4 or 5.
+Frames are still more than one old folder: the part sheets hold many small frames (head slots, arm poses), and the
+bug and ghost still carry about 270 frames each of face sheets.
+
+Still to come: faces. The body sheets ({n}SariaBody) stay at the full 99 frames on purpose; only F44 to F57 hold art.

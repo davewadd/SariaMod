@@ -9,10 +9,12 @@ using System.Text;
 using System.Diagnostics;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using MonoMod.Cil;
 using Terraria;
 using Terraria.GameContent;
 using Terraria.GameInput;
 using Terraria.ModLoader;
+using Terraria.ModLoader.Core;
 
 namespace SariaMod.Performance
 {
@@ -23,9 +25,9 @@ namespace SariaMod.Performance
             if (Main.dedServ)
                 return;
 
-            BuildLoadCounter.Initialize();
+            BuildLoadCounter.Initialize(Mod);
             On.Terraria.Main.UpdateMenu += Hook_UpdateMenu;
-            On.Terraria.Main.PostDrawMenu += Hook_PostDrawMenu;
+            IL.Terraria.Main.DrawMenu += DrawCounterBeforeCursor;
             BuildLoadCounter.LogMenuHooksRegistered();
         }
 
@@ -34,7 +36,7 @@ namespace SariaMod.Performance
             if (!Main.dedServ)
             {
                 On.Terraria.Main.UpdateMenu -= Hook_UpdateMenu;
-                On.Terraria.Main.PostDrawMenu -= Hook_PostDrawMenu;
+                IL.Terraria.Main.DrawMenu -= DrawCounterBeforeCursor;
             }
 
             BuildLoadCounter.Unload();
@@ -48,17 +50,28 @@ namespace SariaMod.Performance
                 BuildLoadCounter.UpdateTitleScreen();
         }
 
-        private static void Hook_PostDrawMenu(
-            On.Terraria.Main.orig_PostDrawMenu orig,
-            Point screenSize,
-            Point resolution)
+        // Main.DrawMenu ends by drawing the mouse cursor, and PostDrawMenu runs
+        // after that, so drawing there covered the cursor. Drawing just before
+        // DrawThickCursor keeps the counter under the cursor like the rest of
+        // the menu.
+        private static void DrawCounterBeforeCursor(ILContext il)
         {
-            orig(screenSize, resolution);
+            ILCursor cursor = new ILCursor(il);
+            cursor.GotoNext(
+                MoveType.AfterLabel,
+                instruction => instruction.MatchLdcI4(0),
+                instruction => instruction.MatchCall<Main>("DrawThickCursor"));
+            cursor.EmitDelegate<Action>(DrawMenuCounter);
+        }
 
+        private static void DrawMenuCounter()
+        {
             if (Main.dedServ || !Main.gameMenu)
                 return;
 
-            Main.spriteBatch.Begin(
+            SpriteBatch spriteBatch = Main.spriteBatch;
+            spriteBatch.End();
+            spriteBatch.Begin(
                 SpriteSortMode.Deferred,
                 BlendState.AlphaBlend,
                 SamplerState.PointClamp,
@@ -67,8 +80,18 @@ namespace SariaMod.Performance
                 null,
                 Matrix.Identity);
 
-            BuildLoadCounter.DrawMainMenuCounter(Main.spriteBatch);
-            Main.spriteBatch.End();
+            BuildLoadCounter.DrawMainMenuCounter(spriteBatch);
+            spriteBatch.End();
+
+            // Restore the batch DrawMenu began for the cursor.
+            spriteBatch.Begin(
+                SpriteSortMode.Deferred,
+                BlendState.AlphaBlend,
+                Main.SamplerStateForCursor,
+                DepthStencilState.None,
+                RasterizerState.CullCounterClockwise,
+                null,
+                Main.UIScaleMatrix);
         }
     }
 
@@ -76,9 +99,11 @@ namespace SariaMod.Performance
     /// Displays a small launch counter on every title-screen menu.
     ///
     /// The counter is persisted against a fingerprint of the loaded SariaMod
-    /// code. A changed loaded build starts at 1; loading the same code again
-    /// increments the previous value. The one-second delay prevents a partial
-    /// or still-transitioning menu from being recorded as a successful load.
+    /// build: the hash tModLoader stores in the .tmod for everything packed
+    /// into it (code, sprites, sounds and text). A changed loaded build starts
+    /// at 1; loading the same build again increments the previous value. The
+    /// one-second delay prevents a partial or still-transitioning menu from
+    /// being recorded as a successful load.
     /// </summary>
     internal static class BuildLoadCounter
     {
@@ -108,10 +133,10 @@ namespace SariaMod.Performance
         private static string _fingerprint = string.Empty;
         private static string _shortFingerprint = string.Empty;
 
-        internal static void Initialize()
+        internal static void Initialize(Mod mod)
         {
             ResetSessionState();
-            _fingerprint = BuildFingerprint.Compute(typeof(global::SariaMod.SariaMod).Assembly);
+            _fingerprint = BuildFingerprint.Compute(mod);
             _shortFingerprint = GetShortFingerprint(_fingerprint);
             TryLoadSavedPosition();
             LogOnce("BuildCounter", "Counter system loaded; waiting for a title-screen update.");
@@ -282,10 +307,7 @@ namespace SariaMod.Performance
 
         private static string BuildCounterText()
         {
-            string text = "Saria build: " + _displayedCount.ToString(CultureInfo.InvariantCulture);
-            if (_launchRecorded && !string.IsNullOrEmpty(_shortFingerprint))
-                text += "  code " + _shortFingerprint;
-            return text;
+            return "Saria build: " + _displayedCount.ToString(CultureInfo.InvariantCulture);
         }
 
         private static void DrawBoxBorder(
@@ -319,7 +341,7 @@ namespace SariaMod.Performance
             string persistenceStatus = persisted ? "persisted" : "not persisted";
             global::SariaMod.Diagnostics.SariaDebug.LogSilent(
                 "BuildCounter",
-                "Loaded code " + _shortFingerprint
+                "Loaded build " + _shortFingerprint
                     + "; previous=" + (persisted ? previousCount.ToString(CultureInfo.InvariantCulture) : "unavailable")
                     + "; sameCode=" + sameLoadedCode
                     + "; count=" + _displayedCount.ToString(CultureInfo.InvariantCulture)
@@ -592,6 +614,33 @@ namespace SariaMod.Performance
 
     internal static class BuildFingerprint
     {
+        /// <summary>
+        /// Uses the hash tModLoader wrote into the .tmod header when the mod was
+        /// built. It covers every packed file, so a sprite or sound change counts
+        /// as a new build just like a code change. Rebuilding without changes
+        /// packs the same bytes and keeps the same hash.
+        /// </summary>
+        public static string Compute(Mod mod)
+        {
+            try
+            {
+                PropertyInfo fileProperty = typeof(Mod).GetProperty(
+                    "File",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (fileProperty?.GetValue(mod) is TmodFile file
+                    && file.Hash != null
+                    && file.Hash.Length > 0)
+                {
+                    return "tmod-" + Convert.ToHexString(file.Hash).ToLowerInvariant();
+                }
+            }
+            catch
+            {
+            }
+
+            return Compute(mod.Code ?? typeof(global::SariaMod.SariaMod).Assembly);
+        }
+
         public static string Compute(Assembly assembly)
         {
             try

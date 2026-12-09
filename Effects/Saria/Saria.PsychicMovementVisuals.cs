@@ -34,7 +34,7 @@ namespace SariaMod.Items.Strange
         private void UpdatePsychicFeetOpacity(bool supportRings)
         {
             bool resting = supportRings && Projectile.velocity.LengthSquared() < 0.01f
-                && !(Projectile.frame >= 36 && Projectile.frame < 40);
+                && !(EatingAwareFrame >= 36 && EatingAwareFrame < 40);
             float target = swimmingVisualActive ? 0f : resting ? 0.18f : 1f;
             // Roughly half a second to settle, faster recovery when moving.
             psychicFeetOpacity = MathHelper.Lerp(psychicFeetOpacity, target,

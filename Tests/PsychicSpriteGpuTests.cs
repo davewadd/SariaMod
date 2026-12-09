@@ -37,6 +37,14 @@ internal static partial class PsychicSpriteGpuTests
         try { Run(native); return 0; }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
     }
+    // SariaHorn.png holds the 26 horn slots; the game builds the 99 frames from them (SariaHornComposite).
+    private static Texture2D LoadSariaHorn(GraphicsDevice device)
+    {
+        using var file = File.OpenRead("Items/Strange/GlobalSariaAnimations/SariaHorn.png");
+        using var slots = Texture2D.FromStream(device, file);
+        return (Texture2D)typeof(SariaHornComposite).GetMethod("Build", All).Invoke(null, new object[] { slots });
+    }
+
     private static void Check(bool value, string message)
     {
         if (!value) throw new InvalidOperationException("FAIL: " + message);
@@ -81,7 +89,7 @@ internal static partial class PsychicSpriteGpuTests
             }
             using var orbitBody = LoadOrbitSprite("Items/Strange/1SariaAnimations/1SariaBody.png");
             using var orbitFace = LoadOrbitSprite("Items/Strange/GlobalSariaAnimations/SariaNormalFace.png");
-            using var orbitHorn = LoadOrbitSprite("Items/Strange/GlobalSariaAnimations/SariaHorn.png");
+            using var orbitHorn = LoadSariaHorn(device);
             CheckPsychicPelletOrbits(device, batch, orbitBody, orbitFace, orbitHorn);
             Console.WriteLine($"PASS: {checks} pellet orbit GPU checks.");
             return;
@@ -592,7 +600,7 @@ internal static partial class PsychicSpriteGpuTests
         var palettePixels = new Color[palette.Width * palette.Height]; palette.GetData(palettePixels);
         using var body = Load("Items/Strange/1SariaAnimations/1SariaBody.png");
         using var face = Load("Items/Strange/GlobalSariaAnimations/SariaNormalFace.png");
-        using var horn = Load("Items/Strange/GlobalSariaAnimations/SariaHorn.png");
+        using var horn = LoadSariaHorn(device);
         using var arm = Load("Items/Strange/1SariaAnimations/1SariaRight.png");
         var facePixels = new Color[face.Width * face.Height]; face.GetData(facePixels);
         using var idleFace = Load("Items/Strange/GlobalSariaAnimations/IdleFaces/SariaNormalFaceIdle.png");
@@ -758,7 +766,7 @@ internal static partial class PsychicSpriteGpuTests
         using var feetStream = File.OpenRead("Items/Strange/GlobalSariaAnimations/SariaFeet.png");
         using var feetTexture = Texture2D.FromStream(device, feetStream);
         var getFrame = (ArmFrame)typeof(SariaAttackArmVisuals).GetMethod("GetFrame", All).CreateDelegate(typeof(ArmFrame));
-        using var armStream = File.OpenRead("Items/Strange/1SariaAnimations/1SariaAttackArmRight.png");
+        using var armStream = File.OpenRead("Items/Strange/1SariaAnimations/1SariaChargingRightMask1.png");
         using var attackArm = Texture2D.FromStream(device, armStream);
         using var target = new RenderTarget2D(device, 224, 112);
         var shots = new Texture2D[10];
@@ -958,7 +966,7 @@ internal static partial class PsychicSpriteGpuTests
             for (int row = 0; row < forms.Length; row++)
             {
                 int form = forms[row];
-                using var stream = File.OpenRead($"Items/Strange/{form + 1}SariaAnimations/{form + 1}SariaAttackArm{(side == 0 ? "Left" : "Right")}.png");
+                using var stream = File.OpenRead($"Items/Strange/{form + 1}SariaAnimations/{form + 1}SariaCharging{(side == 0 ? "Left" : "Right")}Mask1.png");
                 Texture2D source = sources[row] = Texture2D.FromStream(device, stream);
                 Texture2D result = styled(source, 48, 99, form, out Rectangle area);
                 Check(area.Size() == new Vector2(136, 88), $"elemental arm {form}, side {side} retains its authored alignment");
@@ -1042,7 +1050,7 @@ internal static partial class PsychicSpriteGpuTests
             using (var file = File.Create(output + $"/ArmComparison{(side == 0 ? "Left" : "Right")}.png")) comparison.SaveAsPng(file, 512, 512);
             foreach (Texture2D source in sources) source.Dispose();
         }
-        using (var stream = File.OpenRead("Items/Strange/6SariaAnimations/6SariaAttackArmLeft.png"))
+        using (var stream = File.OpenRead("Items/Strange/6SariaAnimations/6SariaChargingLeftMask1.png"))
         using (var bugLeft = Texture2D.FromStream(device, stream))
         {
             Texture2D current = original(bugLeft, 48, 99, out Rectangle before);
@@ -1122,7 +1130,7 @@ internal static partial class PsychicSpriteGpuTests
             for (int side = 0; side < 2; side++)
             {
                 int index = (form - 1) * 2 + side;
-                using var stream = File.OpenRead($"Items/Strange/{form}SariaAnimations/{form}SariaAttackArm{(side == 0 ? "Left" : "Right")}.png");
+                using var stream = File.OpenRead($"Items/Strange/{form}SariaAnimations/{form}SariaCharging{(side == 0 ? "Left" : "Right")}Mask1.png");
                 Texture2D source = sources[index] = Texture2D.FromStream(device, stream);
                 softened[index] = getFrame(source, 48, 99, out frames[index]);
                 Check(softened[index] != null && frames[index].Size() == new Vector2(136, 88),

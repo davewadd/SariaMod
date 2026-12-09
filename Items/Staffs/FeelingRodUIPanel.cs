@@ -76,7 +76,11 @@ namespace SariaMod.Items.Strange
                 TitleColor, 0.75f);
 
             // ── Row 1: Mood ──────────────────────────────────────────────────────
+            // States after the moods: Relaxed, Sneeze, Sleep
+            const int ExtraStates = 3;
             int moodIdx = FeelingRodUISystem.SelectedRelaxed ? Moods.Length
+                : FeelingRodUISystem.SelectedSneeze ? Moods.Length + 1
+                : FeelingRodUISystem.SelectedSleep ? Moods.Length + 2
                 : Array.IndexOf(Moods, FeelingRodUISystem.SelectedMood);
             if (moodIdx < 0) moodIdx = 0;
 
@@ -86,12 +90,14 @@ namespace SariaMod.Items.Strange
             Rectangle moodLeft = new Rectangle(px + 80, py + Row1Y, ArrowW, ArrowH);
             if (DrawArrow(sb, moodLeft, "<"))
             {
-                moodIdx = (moodIdx + Moods.Length) % (Moods.Length + 1);
+                moodIdx = (moodIdx + Moods.Length + ExtraStates - 1) % (Moods.Length + ExtraStates);
                 SelectState(moodIdx);
             }
 
             // Value box
             string moodName = FeelingRodUISystem.SelectedRelaxed ? "Relaxed"
+                : FeelingRodUISystem.SelectedSneeze ? "Sneeze"
+                : FeelingRodUISystem.SelectedSleep ? "Sleep"
                 : FeelingRodUISystem.SelectedMood.ToString();
             Rectangle moodBox = new Rectangle(moodLeft.Right + 2, py + Row1Y, 100, ArrowH);
             DrawRect(sb, moodBox, new Color(20, 20, 25, 200), PanelBorder);
@@ -105,7 +111,7 @@ namespace SariaMod.Items.Strange
             Rectangle moodRight = new Rectangle(moodBox.Right + 2, py + Row1Y, ArrowW, ArrowH);
             if (DrawArrow(sb, moodRight, ">"))
             {
-                moodIdx = (moodIdx + 1) % (Moods.Length + 1);
+                moodIdx = (moodIdx + 1) % (Moods.Length + ExtraStates);
                 SelectState(moodIdx);
             }
 
@@ -113,6 +119,16 @@ namespace SariaMod.Items.Strange
             {
                 DrawLabel(sb, px + 10, py + Row2Y, "Toggle on / off. No duration.", ValueColor);
                 DrawLabel(sb, px + 10, py + Row3Y, "Uses normal Follow", LabelColor);
+            }
+            else if (FeelingRodUISystem.SelectedSneeze)
+            {
+                DrawLabel(sb, px + 10, py + Row2Y, "Empties the sneeze timer.", ValueColor);
+                DrawLabel(sb, px + 10, py + Row3Y, "Sneezes when she normally can", LabelColor);
+            }
+            else if (FeelingRodUISystem.SelectedSleep)
+            {
+                DrawLabel(sb, px + 10, py + Row2Y, "Sets the move timer to 5000.", ValueColor);
+                DrawLabel(sb, px + 10, py + Row3Y, "Sleeps when she normally can", LabelColor);
             }
             else
             {
@@ -204,7 +220,9 @@ namespace SariaMod.Items.Strange
         private static void SelectState(int index)
         {
             FeelingRodUISystem.SelectedRelaxed = index == Moods.Length;
-            if (!FeelingRodUISystem.SelectedRelaxed)
+            FeelingRodUISystem.SelectedSneeze = index == Moods.Length + 1;
+            FeelingRodUISystem.SelectedSleep = index == Moods.Length + 2;
+            if (index < Moods.Length)
                 FeelingRodUISystem.SelectedMood = Moods[index];
         }
 

@@ -1,0 +1,463 @@
+﻿Saria's New Eating Animation Setup
+
+There are 38 visible frames. Frame numbers count from 1 down the sheet (F1 to F38). Faces are numbered f1 to f20.
+Part frames are 64x40. Face frames are 128x80 (full size).
+This layout is the same for every form. Only extras are form specific, and they are listed under Extras.
+
+Frame:    1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38
+Bob:      1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2
+Head:     1  2  3  4  1  2  3 10  1  6  7  8  5  6  7  8  5  6  7  8  5  2  9  4  5  2  3  4  1  2  3  4  1  2  3  4  1  6
+Body:     1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2
+Legs:     1  2  3  4  5  6  7  4  5  6  7  4  5  6  7  4  5  6  7  4  5  6  7  4  5  6  7  4  5  6  7  4  5  6  7  4  5  6
+Arm:      1  1  1  1  1  1  1  2  3  4  4  5  5  5  5  4  5  5  5  5  4  3  2  1  1  1  1  1  1  1  1  1  1  1  1  1  4  3
+Yogurt:   1  1  1  1  1  1  1  1  2  3  3  4  4  4  4  3  4  4  4  4  5  6  7  7  7  7  7  7  7  7  7  7  7  7  7  7  7  7
+YogurtX: 35 35 35 35 35 35 35 35 34 33 33 33 33 33 33 33 33 33 33 33 33 34 35 35 35 35 35 35 35 35 35 35 35 35 35 35 34 33
+YogurtY: 12 12 13 13 12 12 13 13 10 10 11  9  8  9 10 10  8  9 10  9 12 15 20 20 19 19 20 20 19 19 20 20 19 19 20 20 17 19
+Face:     1  2  3  3  4  5  4  3  6  7  7  8  8  8  8  7  8  8  8  8  9 10 11 12 13 14 15 16 17 18 18 18 18 18 18 11 19 20
+
+Bob
+Bob 1: highest
+Bob 2: middle, moving down
+Bob 3: lowest
+Bob 4: middle, moving up
+Pixels added to the height for each bob at 64x40: bob 1 = 0, bob 2 = 1, bob 3 = 2, bob 4 = 1 (double these at full size).
+
+Body (4 frames, one per bob, bob height already in the sprite)
+Sheet: {form}ESariaBody, 64x160.
+
+Legs (7 frames, bob height already in the sprite)
+These are frames from the normal 16 frame idle legs sheet ({form}SariaLegs), so legs are not redrawn.
+1: leg sheet frame 5
+2: leg sheet frame 6
+3: leg sheet frame 7
+4: leg sheet frame 12 (eating frame 4 also fits leg sheet frame 8)
+5: leg sheet frame 9
+6: leg sheet frame 10
+7: leg sheet frame 11
+
+Feet (follow the legs)
+The feet use the same idle feet sheet as the idle animation (GlobalSariaAnimations/SariaFeetIdle, 16 frames), so feet are not redrawn.
+On every frame, use the same idle frame number as the legs (Legs 1 = feet frame 5, Legs 2 = feet frame 6, and so on).
+Draw the feet 3 pixels lower than the legs at full size, matching the idle feet draw.
+
+Head (12 frames, bob height already in the sprite)
+Sheet: {form}ESariaHead, 64x480 (128x960 in the mod).
+1-4: normal, bob 1-4
+5-8: looking up, bob 1-4
+9: looking down, bob 3
+10: looking down, bob 4
+11: looking down, bob 1 (added for the sneeze frames)
+12: looking down, bob 2 (added for the sneeze frames)
+Eating only uses slots 1-10.
+
+Arm (5 frames, moves with the bob)
+Sheet: {form}ESariaArm, 64x200.
+Each arm frame is stored exactly where it sits in the first frame it appears in:
+1: F1 (bob 1)
+2: F2 (bob 2)
+3: F9 (bob 1)
+4: F10 (bob 2)
+5: F12 (bob 4)
+To draw an arm, move it by the bob height of the current frame minus the bob height of the frame it was stored from.
+
+Yogurt (7 frames, shared by every form)
+Sheet: ESariaFrozenYogurt, 64x280.
+YogurtX and YogurtY are where the left edge and top of the yogurt art sit in that frame.
+Exception: the bug form keeps a sturdy grip, with the yogurt on the normal bob using this row instead:
+YogurtY: 12 13 14 13 12 13 14 13 10 10 11  9  8  9 10 10  8  9 10  9 12 15 21 20 19 20 21 20 19 20 21 20 19 20 21 20 17 19
+
+Face (20 faces, full size)
+Sheet: {form}ESariaFace, 128x7920, laid out frame by frame like the eating sheet: tile 1 is F1's face, tile 2 is F2's face, and so on to F38.
+Draw tile N on frame N. The face is not moved, since every tile already holds its face at the right height.
+The Face row above shows which of the 20 faces is on each frame.
+When a form has no new face where the others switch, its sheet holds a copy of the face it is already on, moved lower or higher to match where the others sit. No form gets its own face rule.
+Forms 1 to 5 share GlobalSariaAnimations/ESariaFace. The bug and ghost have their own (6ESariaFace, 7ESariaFace).
+In game, forms 1 to 5 put the shared face through their face color swap before it is drawn (ColorsForSaria1-2-4Faces, or ColorsForSaria3Faces for the fire form). The bug and ghost faces are drawn as they are.
+The fire form uses the shared face with its fire color swap.
+
+Layers (bottom to top)
+1. Feet
+2. Extras that go under the body (water fin, fire hair)
+3. Body
+4. Legs
+5. Head, yogurt and arm
+6. Face
+Head, yogurt and arm overlap in a loop, so each pixel is decided by which of them are on it:
+Arm and yogurt: arm
+Yogurt and head: yogurt
+Arm and head: head
+All three: arm
+
+Extras (form specific)
+Water form: the head fin has its own sheet (2ESariaHeadFin, 64x480) with the same 12 slots as the head, using the Head row. It is drawn above the feet and under every other layer.
+Fire form hair: the flaming hair has its own sheet (3ESariaHair, 64x480) with the same 12 slots as the head, using the Head row. It is drawn above the feet and under every other layer, 8 pixels higher than the frame (16 at full size), matching the mod's hair draw.
+Fire form arm: the fire arm changes with the bob, so its sheet (3ESariaArm, 64x320 at test size, 128x640 in the mod) has the 5 arms, an empty slot 6, then two more arm 1 frames:
+7: arm 1 at bob 3, stored where it sits in F3
+8: arm 1 at bob 4, stored where it sits in F4
+When the Arm row says 1 or 2, the fire form picks the arm by bob and does not move it: bob 1 = slot 1, bob 2 = slot 2, bob 3 = slot 7, bob 4 = slot 8.
+Arms 3, 4 and 5 follow the normal arm rule.
+
+Sneeze and sleep (body sheet F13 to F36)
+Sleep plays inside the sneeze section (it loops F23 to F26), so one set of rows covers both.
+These frames are drawn over the body sheet's own frames in the cached body sheet (SariaBodyComposite), so the sheet's F13 to F36 can be blanked. The same rows are used for every form.
+Frame:   13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36
+Bob:      1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4
+Head:     1  2  3  4  1  2  3  4  1  6  9 10 11 12  9 10 11 12  9 10 11  2  7  4
+Body:     1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4
+Legs:     1 14  7  8  9 10 11  8  9 10 11  8  9 10 11  8  9 10 11  8  9 10 17 18
+Head is the {form}ESariaHead slot, Body is the {form}ESariaBody frame (the bob), Legs is the {form}SariaLegs frame.
+Layers, top first: head, legs, body, then the water fin (2ESariaHeadFin, same slot as the head).
+The fire form's hair uses the same Head row on 3ESariaHair.
+Legs B17 and B18 (added to every legs sheet for F35 and F36): B17 is the B13 legs moved down 1 under the bob 3 skirt, B18 is the B14 legs under the bob 4 skirt. The idle feet sheet has matching B17 (copy of B11) and B18 (copy of B14). Idle only uses B1 to B16, and the legs and feet sheets are read in 80 pixel frames.
+
+Walking, flying and falling heads (body sheet F37 to F43, F98 and F99)
+The bodies, dresses, legs and bug wings come from the parts (see "Walking, running and falling from parts" below), and the head is drawn over them.
+Walking is F37 to F40, flying is F41 to F43 and falling is F98 and F99. F44 and F57 belong to the attack and are not touched.
+Frame:   37 38 39 40 41 42 43 98 99
+Bob:      1  2  3  4  1  2  3  2  3
+Head:     1  2  3  4  2  3  4 12 10
+Right:    0  0  0  1  2  2  2  1  1
+Down:     0  1 -1  1  1 -1  0  1  1
+Head is the {form}ESariaHead slot. Right and Down are how far the head slot is moved from where it sits on the head sheet, in pixels at 64x40 (double them at full size). A negative Down moves it up.
+The head's height here does not follow the frame's bob, so each frame names its slot and its move.
+These frames are empty on the body sheet now; the game builds them from the parts.
+Running and flying up both play F41 to F43. The game picks running when she moves sideways at 4 or more without falling fast.
+Extras (the fire hair sheet 3ESariaHair and the water fin sheet 2ESariaHeadFin, both 15 slots, slots 13 to 15 are the running extras):
+Frame:         37 38 39 40 41 42 43 98 99
+Extra flying:   1  2  3  4  2  3  4  6  7
+Extra running:  1  2  3  4 13 14 15  6  7
+Right:          same as the head, except running slots 13 to 15 and falling are not moved right
+Down:           same as the head, except running slots 13 to 15 are not moved and falling is moved up 1
+The fin is drawn under the body, the hair sheet sits 16 pixels above the body like the rest of the fire hair.
+Fire hair attack frames: 3ESariaHair also holds the hand drawn attack hair F44 to F57 as slots 16 to 29 (29 slots, 128x2320).
+The game builds the fire hair's 99 frames from 3ESariaHair alone, so the old 3SariaFlamingHair sheet is gone (it only had art on F44 to F57).
+
+Attack heads (body sheet F44 to F57), found from the existing head slots, not built in the game yet
+Each attack frame's head was matched against every {form}ESariaHead slot at every move (and mirrored, which was
+never needed). Same units as the movement heads above: Right and Down in pixels at 64x40 (double them at full
+size), negative Down moves it up. "Differ" is how many full size head pixels do not match the hand drawn attack
+frame (a different color, or nothing there), out of about 690 to 720 on the bug and 810 to 840 on the ghost, so a
+low number means the slot is the head drawn there.
+Bug (6ESariaHead):
+Frame:   44 45 46 47 48 49 50 51 52 53 54 55 56 57
+Head:     1  2  3  1 12  9 10  4  3  2  3  4  3  2
+Right:   -2 -6 -7 -5 -4  0  3  5  6  5  4  3  2  1
+Down:     1 -1 -4  0  1  2  2  0 -3 -3 -4 -3 -3  0
+Differ:  16 24 28 16 20 60 108 48 24 28 20 16 16 16
+Slots 1 and 3 fit almost the same on several frames (the same head drawn at a different bob height); the table
+uses the one that fit best. F49 to F51 are the loosest fits (F50 fits slot 4 just as well as slot 10).
+Overlay sheet with these heads placed on F44 to F57 (128x7920, same as 6SariaBody): 6BugAttackHeadsOverlay.png
+(scratchpad copy, made for comparing by eye).
+Ghost (7ESariaHead):
+Frame:   44 45 46 47 48 49 50 51 52 53 54 55 56 57
+Head:     1  2  3  2 10 11 12  4  1  2  3  4  2  1
+Right:   -2 -6 -7 -5 -4  0  3  5  6  5  4  3  2  1
+Down:     1 -1 -4 -1  1  4  2  0 -1 -3 -4 -3 -2  1
+Differ: 116 136 156 48 28 44 28 28 16 12 20 124 140 112
+The ghost's loosest fits are F44 to F46 and F55 to F57. Overlay sheet: 7GhostAttackHeadsOverlay.png (scratchpad).
+Ghost head cut for the attack (worked out, not made yet): the attack frames draw the ghost's hanging hair tips
+differently, so the head has to be cut. Keep the top 24 rows of each head slot (full size, counted from the top of
+that slot's head: sheet row 30 on slots 1, 5 and 11, row 32 on slots 2, 4, 6, 8, 10 and 12, row 34 on slots 3, 7
+and 9) plus all the green below that line (063B04, 188704, 20B714); only the gray hair tips below the line are cut.
+With that cut head every attack frame matches, apart from the attack piece she holds in front of her face (its
+colors 382827 and 6C4E55 are only in the attack frames, so it goes on top of the head) and, on F45 and F56, the
+bottom tip of each green strand: those two frames draw it one art pixel to the right of where slot 2 has it.
+Rematching with the cut head, every frame keeps the slot in the table above. F45 and F56 were checked against all
+12 slots, mirrored too: slot 2 fits best (8 pixels off, all those green tips; next best slot 3 at 36), and David
+confirmed slot 2 for both.
+Bug and ghost compared:
+  Right is the same on every frame for both forms.
+  Same slot and move: F44, F45, F46, F51, F53, F54, F55.
+  Same head, different bob slot: F49 (bug 9, ghost 11) and F52 (bug 3, ghost 1). Slots 9 and 11 are the same
+    drawing 4 pixels apart (0 pixels different on the bug, 4 on the ghost), and so are 1 and 3 (4 and 16), so the
+    Down changes with them and both forms fit either one equally well.
+  Really different heads: F47 (bug 1, ghost 2), F48 (bug 12, ghost 10), F50 (bug 10, ghost 12), F56 (bug 3,
+    ghost 2) and F57 (bug 2, ghost 1). Each form fits its own pick clearly better than the other form's (for
+    example F48: bug 20 off with slot 12, 112 with slot 10; ghost 28 off with slot 10, 124 with slot 12). Slots 2
+    and 4, and 10 and 12, sit at the same height but are different drawings (about 125 to 200 pixels apart).
+  So 9 of the 14 frames agree, and 5 use a different head between the two forms.
+
+Charging (body sheet F5 to F12, worked out on the bug form and used for every form)
+These frames are built in the cached body sheet (SariaBodyComposite) for all forms, so the sheet's F5 to F12 are blank.
+Forms without a wings sheet simply have no wings layer. Extras follow the head: the water fin (2ESariaHeadFin) uses the head's slot under the body, and the fire hair (3ESariaHair) uses the head's slot on the hair sheet.
+F5 to F8 play once as the charge starts, then F9 to F12 loop while she keeps charging. Each frame shows for 15 ticks (a quarter second).
+Frame:    5  6  7  8  9 10 11 12
+Bob:      1  2  3  4  1  2  3  4
+Head:     1  2  3  4  1  2  3  4
+Body:     1  2  3  4  1  2  3  4
+Legs:     1 14  7  8  9  8 11  8
+Wings:    1  2  3  4  1  2  3  4
+Chest:   18 19 20 19 18 19 20 19
+Head is the 6ESariaHead slot (the bob, not moved). Body is the 6ESariaBody frame (the bob). Legs is the 6SariaLegs frame. Wings is the 6ESariaWings slot (the bob, the bob height is already in each slot).
+Chest: her chest faces the other way while she charges. Rows 0 to the Chest number of the body (at 64x40) are mirrored in place: a pixel at x goes to 70 - x at 64x40 (141 - x at full size). The rows below stay as drawn.
+Wings: the X on her back flips with her chest. Mirror the wings slot in the frame (x goes to 63 - x at 64x40, 127 - x at full size), then move it right 7 (14 at full size). Not moved down, since each wings slot already has its bob.
+Layers, top first: head, legs, body (with the chest mirrored), wings.
+The legs sheet no longer has the old wing tips in its top corners, so nothing of the old X shows through when the wings flip.
+The glowing arm is not part of the body. It comes only from 6SariaChargingRightMask1 and 6SariaChargingLeftMask1, drawn over everything else.
+The left mask is the right mask mirrored and moved right 1 (2 at full size).
+Checked against the old body sheet: 0 to 80 pixels off facing right (mostly slight shade changes at the neck on F6), 16 to 128 facing left (around the shoulder, where the arm starts).
+
+Legs sheet: 5 leg poses instead of 18 frames
+The old {form}SariaLegs sheet had 18 frames (B1 to B18), each with the legs and the dress drawn in. The legs alone only
+come in 5 poses, so the sheet is now those 5 poses, then the 4 walking legs, the running legs and the falling legs
+(11 slots, 128x880; see "Sheet slots per animation" below). The dress is in {form}ESariaBody (front) and
+{form}ESariaBody2 (back) instead.
+Pose 1: legs apart. Pose 2: legs together. Pose 3: legs crossed. Pose 4: one leg, bent foot. Pose 5: one leg.
+Each pose is drawn where it sits in its main frame (B1, B6, B7, B8 and B11). Every old frame number is still used
+everywhere (idle leg states, the sneeze and charging rows, eating); the game turns it into a pose and a move:
+Old frame: 1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18
+Bob:       1  2  3  4  1  2  3  4  1  2  3  4  1  2  3  4  3  4
+Pose:      1  1  1  1  1  2  3  4  4  4  5  4  4  2  1  1  4  2
+Down:      0  2  2  2  0  0  0  0 -2  0  0  0 -2  0  2  2  0  0
+Down is how far the pose is moved at full size (a negative Down moves it up). The pose is never moved sideways.
+Where the old frames were used:
+  Idle (16 frames, 4 leg states of 4 frames, the bob is the frame): Casual B1 to B4, GoingToProper B5 to B8,
+  Proper B9 to B12, GoingToCasual B13 to B16.
+  Sneeze and sleep (F13 to F36): the Legs row in that section (B1, B14, B7, B8, B9, B10, B11, B8, ..., B17, B18).
+  Charging (F5 to F12): B1, B14, B7, B8, B9, B8, B11, B8.
+  Eating: the Legs row 1 to 7 picks B5, B6, B7, B12, B9, B10, B11.
+The idle feet sheet (GlobalSariaAnimations/SariaFeetIdle) keeps its 18 frames, since each is its own drawing.
+Layers: the back of the dress, then the legs, then the front of the dress (the body).
+
+Sheet slots per animation
+Body ({form}ESariaBody) and body2 ({form}ESariaBody2), 12 slots each (128x960), same slot in both sheets:
+  Slots 1 to 4: the bobs (bob 1 to 4).
+  Slots 5 to 8: walking, one per walking frame F37 to F40, in order.
+  Slots 9 and 10: the two running dress designs (F42 and F43). Running and flying up use these two dresses.
+  Slots 11 and 12: falling, F98 and F99. The falling frames are their own drawings (only the tail end matches the
+    running dress), so they get whole slots of their own.
+  Slots 5 to 12 hold the front of the dress (body) and the back of the dress (body2) for those frames. Form 1, the
+  fire and the ghost were drawn by David (the falling ones from his setups: the body stays where it is, his body2
+  copy sat 38 pixels to the right); water, electric and psychic were split the same way as form 1. The bug's
+  walking, running and falling body has no wings (they come from the wings sheet, see below). The bug's falling
+  body2 is form 1's falling body2 in the bug's back color.
+  Order in every sheet: walking first, then running, then falling at the very bottom.
+Walking, running and falling from parts (body sheet F37 to F43, F98 and F99), how every frame is put together:
+  Frame:            F37 F38 F39 F40 F41 F42 F43 F98 F99
+  Body/body2 slot:    5   6   7   8  10   9  10  11  12
+  Body/body2 down:    0   0   0   0   2   0   0   0   0
+  Legs slot:          6   7   8   9  10  10  10  11  11
+  Legs down:          0   0   0   0   2   0   0   0   0
+  Bug wings right:    0   0   0   2   2   2   2   2   2
+  Bug wings down:     0   4   2   4  -4  -8  -8   2   2
+  Moves are full size pixels (a negative down moves it up). Body, body2 and legs are never moved sideways.
+  F41 is F43's body, body2 and legs moved down 2. F43 uses the running legs as chosen, so it is missing one small
+  leg block compared to the old hand drawn F43.
+  Bug wings: 6ESariaWings slot 1 (the same wings as idle), moved as in the table. On falling David asked for the
+  wings one art pixel higher than the old frames had them (down 2 instead of 4), still lower than running.
+  Layers, bottom to top: bug wings, body2, legs, body, then the head on top.
+  Water fin and fire hair: as in "Walking, flying and falling heads" above (Extra flying / Extra running rows,
+  same Right and Down rules). The fin goes under everything, the hair 16 pixels above like the rest of the fire hair.
+  Head: as in "Walking, flying and falling heads" above.
+  Built in the game by SariaBodyComposite (BuildMovementBodies), in the cached body sheet, like idle, charging and
+  sneeze. If a form's body or body2 sheet has fewer than 12 slots or its legs sheet fewer than 11, nothing is built
+  and those frames show empty, since the old hand drawn frames have been removed from the body sheet.
+  Checked by building every form's frames the way the game does against the old hand drawn frames (both with the
+  head): they match, apart from David's own edits (form 1 F39, ghost F42, the fire's new body2 and the fire's
+  gold edge on F98 and F99), the F41 and F43 leg block, and on F98 the one small leg block at the lower left that
+  the falling legs do not have (form 1 and fire show the body2 lining there, the ghost shows nothing).
+Legs ({form}SariaLegs), 11 slots (128x880):
+  Slots 1 to 5: the 5 leg poses.
+  Slots 6 to 9: walking legs, one per walking frame F37 to F40, in order.
+  Slot 10: running and flying up legs (one style for F41 to F43).
+  Slot 11: falling legs (one style for F98 and F99).
+  Slots 6 to 11 come from the condensed sheet TheOtherLegPoses.png (Legs folder on the drive): every form's legs for
+  those frames were overlapped under form 1, combined into the final legs, then cut down to 6 styles. The other
+  forms are form 1's styles in their own two leg colors, the same way the 5 poses were made.
+  The falling legs were later edited by David on form 1 (three small blocks added so they fit both F98 and F99),
+  and the same blocks were added to every form in its own leg colors.
+  How each body sheet frame comes from its style (full size pixels, a positive Down moves it down):
+  Frame:  F37 F38 F39 F40 F41 F42 F43 F98 F99
+  Slot:     6   7   8   9  10  10  10  11  11
+  Down:     0   0   0   0   2   0   0   0   0
+  Running is drawn from F42 and falling from F99. F41 is that running style moved down 2, F43 is the same style.
+What each animation reads:
+  Idle and normal standing (F1 to F4, the 16 frame leg states): body and body2 slot = the bob (1 to 4).
+    Legs = the old legs frame turned into pose 1 to 5 (SariaLegPoses).
+  Charging (F5 to F12): body and body2 slot = the bob (1 to 4). Legs = pose 1 to 5 from the charging row.
+  Sneeze and sleep (F13 to F36): body and body2 slot = the bob (1 to 4). Legs = pose 1 to 5 from the Legs row.
+  Eating (its own 38 frame sheet): body and body2 slot = the Body row (1 to 4). Legs = pose 1 to 5 from the Legs row.
+  Walking (F37 to F40): body and body2 slots 5 to 8, legs slots 6 to 9.
+  Running and flying up (F41 to F43): body and body2 slots 10, 9, 10, legs slot 10.
+  Falling (F98 and F99): body and body2 slots 11 and 12, legs slot 11.
+    (See "Walking, running and falling from parts" above for the moves and the bug wings.)
+  Attack (F44 to F57): hand drawn, not affected.
+The old 99 frame body sheets ({form}SariaBody) now only have pixels in the attack frames F44 to F57. Every other
+frame is empty and comes from the parts (idle, charging, sneeze, sleep, walking, running, flying up, falling).
+Every reader finds a slot by counting 80 pixel rows from the top. Idle, charging, sneeze, sleep and eating only need
+4 body slots and the 5 leg poses; the movement frames need 12 body and body2 slots and 11 legs slots.
+
+Idle arms in the game (all forms, both sides)
+Every {n}SariaArmRight and {n}SariaArmLeft in the mod now has the 10 condensed frames. SariaArmComposite rebuilds
+the 16 frames from them once per form and side (same idea as the body sheet), and everything that draws the
+idle arms uses that: the arm, the electric and psychic arm glows, the ghost's head over the arm and the outline.
+Forms 1 to 5 and the ghost use one table (SharedFrame, SharedDown), the bug has its own moves. The original
+16 frame sheets are backed up in the session scratchpad (ArmSheetsBefore).
+The idle legs work the same way now: SariaLegComposite rebuilds the old 18 frame legs sheet (B1 to B18) from
+the 5 poses with the SariaLegPoses table, and the idle legs, their glows and the outline draw that sheet.
+
+Fire idle right arm condensed (3SariaArmRight, 16 frames -> 10)
+New sheet F1 to F10 are old F1, F2, F3, F4, F5, F6, F8, F9, F10, F14.
+Where every old frame goes (moves are in art pixels):
+Old frame:  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16
+New frame:  1  2  3  4  5  6 10  7  8  9  7  9  9 10  6  5
+Move:       -  -  -  -  -  - d1  -  -  - d1  - u1  - d1 d1
+  d1 = moved down 1, u1 = moved up 1.
+  Old F11, F15 and F16 are exact copies of their new frame moved down 1.
+  Old F12 and F13 were absorbed into new F9 (old F10, David chose it as the main copy): F12 is F9 with 3 art
+  pixels different at the bottom of the arm, and F13 is F12 moved up 1, so it is F9 moved up 1 with the same 3.
+  Old F7 was absorbed into new F10 (old F14, David's choice): F7 is F10 moved down 1 with 2 art pixels
+  different at the top of the arm (F7 reaches a little higher).
+
+Fire idle left arm condensed (3SariaArmLeft, 16 frames -> 10)
+It uses exactly the same table as the right arm (same new frame and same move for every old frame), so one
+table codes both sides. David picked the left sheet's own frames as the main copies (compared in idle
+animations): F7 over F14, F15 over F6, F16 over F5, and F13 over F12 and F10. Each main copy is stored moved so
+it sits where the right sheet's frame sits:
+New sheet F1 to F10 are old F1, F2, F3, F4, F16 up 1, F15 up 1, F8, F9, F13 down 1, F7 up 1.
+Where every old frame goes (the same as the right arm):
+Old frame:  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16
+New frame:  1  2  3  4  5  6 10  7  8  9  7  9  9 10  6  5
+Move:       -  -  -  -  -  - d1  -  -  - d1  - u1  - d1 d1
+  Exact on the left: F1 to F4, F7, F8, F9, F11, F13, F15, F16. A few art pixels different from the left
+  frame they replace: F5 6, F6 3, F10 7, F12 5, F14 2.
+
+Normal, electric and psychic idle arms condensed (1, 4 and 5 SariaArmRight/Left, 16 frames -> 10 each,
+in the mod)
+Same table as the fire arms above. On these forms every folded frame is an exact copy of the frame it uses
+(moved up or down 1), so nothing is lost on either side. New sheet F1 to F10 are old F1, F2, F3, F4, F5, F6,
+F8, F9, F10, F14 on both sides.
+
+Water idle arms condensed (2SariaArmRight/Left, 16 frames -> 10 each, in the mod). Same table as the fire arms. David's picks where a pair was not identical:
+  Right: F15 over F6 (F6 loses 1 art pixel) and F7 over F14 (F14 loses 3).
+  Left: F11 over F8 (F8 loses its little blue dot at the top, 1 art pixel) and F7 over F14 (F14 gets the dot
+  F7 has, 1 art pixel).
+  Every other pair is identical. Each pick is stored moved so it sits where the table expects:
+  Right sheet F1 to F10 are old F1, F2, F3, F4, F5, F15 up 1, F8, F9, F10, F7 up 1.
+  Left sheet F1 to F10 are old F1, F2, F3, F4, F5, F6, F11 up 1, F9, F10, F7 up 1.
+
+Ghost idle arms condensed (7SariaArmRight/Left, 16 frames -> 10 each, in the mod). Same table as the fire arms.
+  Left: every pair is identical, so nothing is lost. Left sheet F1 to F10 are old F1, F2, F3, F4, F5, F6, F8,
+  F9, F10, F14.
+  Right: David picked F8, F10, F6, F5 and F14 as the main copies (compared in idle animations), except F11 over
+  F8. The differences are the small piece at the top left of the arm that only one frame of each pair has.
+  Right sheet F1 to F10 are old F1, F2, F3, F4, F5, F6, F11 up 1, F9, F10, F14.
+  Art pixels lost on the right: F7 2, F8 2, F12 4, F13 2, F15 2, F16 1.
+
+Bug idle arms condensed (6SariaArmRight/Left, 16 frames -> 10 each, in the mod). Same 10 slots and the same groups of old frames as the other forms, but the
+bug's pairs are spaced differently, so the bug needs its own moves (the other forms' table does not fit it).
+  Right sheet F1 to F10 are old F1, F2, F3, F4, F5, F6, F8, F9, F10, F7 (David picked F6, F5 and F7).
+  Left sheet F1 to F10 are old F1, F2, F3, F4, F5, F6, F8, F9, F10, F14 (every pair identical).
+  Where every old frame goes (moves in art pixels: d = down, u = up, r = right):
+  Old frame:   1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16
+  New frame:   1  2  3  4  5  6 10  7  8  9  7  9  9 10  6  5
+  Right move:  -  -  -  -  -  -  -  -  -  - d2  - u1 r1 r1  -
+  Left move:   -  -  -  -  -  - d1  -  -  - d2  - u1  - r1  -
+  Left is exact. Right loses a small light pink tip at the top of the arm: F14 1, F15 2, F16 3 art pixels.
+
+Psychic arm glow (GlobalSariaAnimations/SariaArmRight and SariaArmLeft, shared by every form, in the mod)
+Each side is now 6 glow stages on disk (made from old F1, F2, F3, F5, F6, F9). SariaArmGlowComposite rebuilds the
+99 frame sheet from them once per side, and the glow draw uses it (eating still reads it by its own frame numbers,
+which works because the full sheet is rebuilt). Rebuilt, all 99 frames match the old sheets exactly on both sides.
+Glow stage for each body frame (0 = no glow; the attack frames F44 to F57 and F58 to F97 have none):
+  F1 1, F2 2, F3 3, F4 2, then F5 to F39 repeat 4, 5, 4 (moved down 2), 5, 6, 5, ... as in the table in the code,
+  F40 to F43 walking and running stages 5, 5, 4, 5 moved, F98 2 and F99 3 moved.
+The exact stage and move for every frame is in SariaArmGlowComposite (RightGlow/RightRight/RightDown and the Left ones).
+The old 99 frame sheets are backed up in the session scratchpad (GlowSheetsBefore).
+
+Fire scar (in the mod)
+The scar is drawn a little differently for each facing direction, so it keeps a right and a left version (both were
+in the mod before the parts work): 3ESariaScarRight and 3ESariaScarLeft, 26 slots each (128x2080).
+  Slots 1 to 12 follow the body slots in the same order as 3ESariaBody (bobs 1 to 4, walking 5 to 8, running 9 and 10,
+  falling 11 and 12).
+  Slots 13 to 26 are the hand drawn attack frames F44 to F57, copied exactly from the old scar sheets (F47 and F49
+  have no scar, so slots 16 and 18 are empty).
+SariaScarComposite builds each side's 99 frame scar from it (F1 to F36 the frame's bob, F37 to F40 slots 5 to 8, F41
+slot 10 moved down 1 art pixel, F42 slot 9, F43 slot 10, F98 slot 11, F99 slot 12, F44 to F57 slots 13 to 26), and it
+is drawn as its own layer right over the body for the side she faces, the way the scar was always drawn (the left one
+flipped and 8 pixels left). Rebuilt, all 99 frames match the old scar exactly on both sides. The old 99 frame sheets
+3SariaScarRight and 3SariaScarLeft were removed (backed up in the session scratchpad, ScarSheetsBefore).
+Eating builds the right scar in (3ESariaScarRight, same slot as the eating Body row, under the head, arm and yogurt;
+eating is drawn facing right). The old eating sheet had the scar on eating F9 to F22 and F37 in exactly those spots.
+Faces from parts (idea, not built yet)
+The faces can follow the heads the same way the heads follow the frames.
+Draw each face once per head type: one for the normal head, one for the looking down head and one for the looking up head.
+Each head slot already says its type and its bob (normal 1 to 4, up 5 to 8, down 9 to 12), and each frame already says its head slot and its move.
+So the game can place a face with no extra rows for position: take the frame's head slot, use the face for that slot's type, raise or lower it by that slot's bob height, then apply the same Right and Down move as the head.
+Which face (normal, blink, happy, sneeze and so on) would be one more row per section, like the eating Face row, so the face sheet only needs one of each face per head type instead of one per frame.
+Things to keep the same as now: the face color swaps for forms 1 to 5, the bug and ghost having their own face sheets (still using the same rule), and the face being drawn in the same layer it is drawn in today.
+
+To do when the new eating animation goes into the code
+Yogurt glow and recolor (replaces the old SariaEat3 and SariaEat2 overlays):
+The old code drew SariaEat3 over the eating sprite when Eating == 3, and SariaEat2 when Eating == 4 (SariaExtensions1.cs, SariaEatDraw). Those overlays are no longer used.
+Instead, the yogurt layer (ESariaFrozenYogurt) itself does the job:
+Eating == 3: draw the yogurt in its normal colors.
+Eating == 4: draw the yogurt with these colors swapped, for as long as SariaEat2 would have been drawn. The cherry, stem and cup colors stay the same.
+5F58C2 -> FF7925
+3F49A3 -> E94426
+8E76F7 -> F99E46
+1C1C59 -> B10029
+C5A1F5 -> FCB77E
+F9D4F4 -> F9C999
+252876 -> E56815
+202C44 -> C54D27
+C4A886 -> F61800
+61434A -> D1103D
+The recolor example is the orange copy beside the first yogurt in E:\SariaStuff\Finished animations Strange\ESariaFrozenYogurt.png.
+In both cases the yogurt glows: it is drawn mostly unaffected by light (glow in the dark), and it can give off a faint, small light matching its color.
+
+Left charging arm (in the mod)
+Facing left while charging, the left arm sheet ({n}SariaLeft) is hidden only on the frames where {n}SariaChargingLeftMask1 holds the magic arm:
+charging F5 to F12, walking, running and flying F37 to F43, falling F98 and F99. The attack frames F44 to F57 are left as they were (the left arm is hidden there while charging, as before).
+On every other frame the left arm sheet draws as usual, 2 pixels left like always. The form 4 and 5 left arm masks and the silhouette follow the same rule.
+The left charging masks of all 7 forms had exact copies of {n}SariaLeft on F13 to F36 (no glow colors). Those copies are removed, so the masks only hold the charging, movement, falling and attack arms.
+The rule is SariaAttackArmVisuals.HidesLeftArm (Effects/Saria/SariaAttackArmVisuals.Charging.cs).
+
+Horn (in the mod)
+The horn is one sheet for every form, drawn flipped when she faces left: GlobalSariaAnimations/SariaHorn, now 26 slots (128x2080).
+Slots 1 to 12 follow the body slots in the same order as {n}ESariaBody: bobs 1 to 4 (F1 to F4), walking 5 to 8 (F37 to F40), running 9 and 10 (F42, F43), falling 11 and 12 (F98, F99).
+Slots 13 to 26 are the hand drawn attack horn F44 to F57, untouched.
+The game builds the 99 frames once (SariaHornComposite): F1 to F36 use the frame's bob. On the charging frames F5 to F12 the bob horn is mirrored like the charging chest (a pixel at x comes from 141 - x).
+Walking, running and falling use the same slots and moves as the body (F41 is slot 10 moved down 2). The rebuilt frames match the old 99 frame SariaHorn exactly.
+
+Feet (in the mod)
+The glowing feet are one set for every form, drawn flipped when she faces left. Two sheets in GlobalSariaAnimations:
+SariaFeet, 18 slots (128x1440): slots 1 to 4 are one foot in the 4 step cycle (solid, ring, dotted, ring), each stored where it sits on idle B1 to B4. Slots 5 to 18 are the hand drawn attack feet F44 to F57, untouched.
+SariaFeetSpots, 11 slots (128x880), the same slots as {n}SariaLegs: a 2x2 blue dot on the back foot and a 2x2 red dot on the front foot (drawn on top), placed on the normal form's legs (drawn faintly as a guide; only pure 0000FF and FF0000 are read).
+Every foot style is centered on the same 4x2 core, so a dot is the 2x2 at the middle of that core. The feet draw 3 pixels lower than the legs, so the dot's spot on the legs is the foot's spot plus 3.
+The game builds the 18 frame idle feet (old leg frames B1 to B18, also used by the eating feet) and the 99 frame feet once (SariaFeetComposite):
+Old leg frames: the pose's dots moved down like the legs (SariaLegPoses), both feet on cycle step = leg frame % 4. F5 to F36 use the body's leg frame for that frame (charging and sneeze rows).
+Walking, running, flying up and falling: the legs' movement slot and move, with each foot's step kept the way it was drawn:
+Frame:      37 38 39 40 41 42 43 98 99
+Back step:   2  1  2  1  3  2  1  1  2
+Front step:  2  3  2  3  3  2  1  2  3
+Against the old SariaFeet and SariaFeetIdle: everything matches except F5 to F36 now sit 1 pixel higher (the same as the idle feet), F35 and idle B17 follow their legs (pose 4, solid), and F98 and F99 use the falling dots (back foot moved right 2 by David).
+
+Sneeze arms from the idle arms (in the mod)
+The direction arm sheets ({n}SariaRight and {n}SariaLeft, all 7 forms) are blank on F13 to F36 (the sneeze; sleep plays inside it too).
+On those frames the arm is one of the 10 condensed idle arm frames ({n}SariaArmRight or {n}SariaArmLeft), moved, built once into a 99 frame sneeze arm layer (SariaArmComposite.GetSneezeArm) and drawn right after the direction arm, the same way (same glow, the left one 2 pixels left, the ghost's head-over-arm cut, the form 4 and 5 arm masks, the silhouette).
+Facing left the idle arm is drawn flipped, so the layer mirrors it; the left table's right moves include the 2 the left draw takes off.
+The tables (SneezeRight and SneezeLeft in SariaArmComposite) give, per form and sneeze frame, the idle arm frame and its move. Each was picked as the closest idle arm to the old frame; the fire form's are the ones David approved.
+Against the old sheets, with every layer drawn: the bug facing right is exact; the rest differ only by a small spot on the hand on some frames (normal, electric and psychic F23 to F33, water F33, fire and bug a few frames), and the ghost facing right uses the idle arm's 3D0C08 instead of 3A0D08.
+The old sheets are backed up outside the mod.
+
+Every arm in the arm sheets, direction arm sheets removed (every form, in the mod)
+Every arm sheet ({n}SariaArmRight and {n}SariaArmLeft) has 41 frames: right after frame 4, frames 5 to 8 are the walking arms F37 to F40 and frames 9 to 11 the flying arms F41 to F43, then the 10 shared frames' 5 to 10 sit at 12 to 17, then frames 18 and 19 are the falling arms F98 and F99, frames 20 to 27 the charging arms F5 to F12 and frames 28 to 41 the attack arms F44 to F57. The flying, falling, charging and attack frames are the old direction arm frames copied in as they were, one to one, with no condensing; a side with no art on a frame (the left has no charging arm) has it blank. In frames 5 to 8 sit the old walking frames of the direction arm sheets copied in as they were (right ones into the Right sheets, left ones into the Left sheets). David edited fire right frames 7 and 8 (F39 and F40) after that. Every other table counts the 10 shared frames and skips frames 5 to 11 (SariaArmComposite.SheetFrame, MiddleFrames), so idle and sneeze read the same art as before.
+The direction arm sheets ({n}SariaRight and {n}SariaLeft) are removed from the mod (backed up outside it); Saria, the water dash afterimages, the outline and the ghost's head over arm all draw the arm layer instead. The arm layer (SariaArmComposite.GetArmLayer, which also holds the sneeze) puts frames 20 to 27 on F5 to F12, 5 to 8 on F37 to F40, 9 to 11 on F41 to F43, 28 to 41 on F44 to F57 and 18, 19 on F98, F99, unchanged: no moves, and not mirrored facing left (the left art is already drawn facing left), so it draws exactly like the old direction arm, left side 2 to the left.
+An earlier try built walking from idle frames 1 and 2 plus two edited walking frames, with moves; it was dropped for this. The 12 frame sheets from before frames 5 to 8 were added are backed up outside the mod, and so are the sheets from that earlier try.
+
+Charging masks (every form, in the mod)
+Every charging mask ({n}SariaChargingRightMask1 and {n}SariaChargingLeftMask1: the charging glow, the attack glow and the attack arm) holds only the 31 frames that have art, the same layout on both sides: frames 1 to 8 are charging F5 to F12, 9 to 29 are walking and flying while charging plus the attack, F37 to F57, and 30 and 31 are falling while charging, F98 and F99. Nothing else on the old 99 frame sheets had art.
+SariaChargingMaskComposite builds the full 99 frame sheet once per form and side (the other frames blank), and everything that drew the masks uses it: the charging draw, the attack arm draws, the charging body cut (SariaAttackArmVisuals) and the outline. Rebuilt, every sheet matches the old one exactly. The old sheets are backed up outside the mod.
+
+Ghost hood (in the mod)
+7ESariaHoodExtra (4 slots, 128x320) is the ghost's hood, an extra like the fire hair or the water fin. It came from slots 5 to 8 of the 7ESariaHead2 sheet David drew (now removed); 7ESariaHead and that sheet had been saved at half size (64 wide) and were scaled up 2x to the normal 128 wide, pixel for pixel.
+The hood is drawn under the head and over the body wherever the head is built: idle, charging, sneeze and sleep, walking, flying, running and falling (SariaBodyComposite), and eating (SariaEatingLayout). It takes the head's spot and move, but never turns with the head: each head slot uses the hood slot from SariaBodyComposite.HoodSlot (head 1 to 4 and 5 to 8 use hood 1 to 4, head 9 to 12 use hood 3, 2, 1, 4, the pairing in David's sheet).
+The hood overlaps the arms: it is part of the head layer the ghost's arm is cut around (SariaBodyComposite.GetHeadLayer, used by SariaHeadOverArm for the idle arms and the arm layer), and while eating it counts as head in the arm, yogurt and head loop.
+Ghost attack (in the mod)
+7SariaBody F44 to F57 hold the hand drawn attack with the head and hood cut out and the attack arm from 7SariaChargingRightMask1 laid in with no move (it was first laid 1 lower, which split art pixels into mixels; redone). SariaBodyComposite builds the head and hood back into those frames where they are empty (GhostAttackParts: head slot and move, hood slot, mirrored or not, and move per frame, found by matching the parts to the hand drawn frames), so everything drawn over the body (face, arm layer, attack arm) is over them too. Hood slot 5 of 7ESariaHoodExtra is F47's own hood (David drew it beside slot 2; it was moved to slot 5). Built, the frames match David's finished frames with the arm exactly. The old sheet is backed up outside the mod.
+Attack tables per form
+Each form has its own attack table (SariaBodyComposite.AttackPartsByForm, by transform), since the attacks may differ later. A form without a table keeps its attack frames as drawn. Forms are done one at a time, the same way as the ghost: first a sheet of the attack frames with the matching heads placed beside them goes to the form's USB folder for David to finish, and only then are the frames cut and the table added.
+All seven forms now build their attack heads this way (AttackPartsByForm). Normal, water, fire, electric and gem share the same head spots (slot 1, slot 9 on F48 to F50); bug and ghost have their own. For each form the full attack arm was first pulled out of the hand drawn frames by the charging mask arm's colors and laid on {n}SariaChargingRightMask1 (mirrored on LeftMask1), so the arm pieces drawn over the head stay above it: the attack arm is drawn only above the body section (SariaAttackArmTopDraw). The ghost and bug use David's RealAttackArm sheets for that arm. Each form's USB folder holds {n}SariaAttackHead.png (attack frames beside the placed heads). Old sheets are backed up outside the mod.
+The head is at the very front of the attack frames, as for every frame of every form (the hood under it and over the body). Drawing it only where the frame was empty was wrong: it hid the bug's head behind the wing laid into its frames.
+Bug attack (in the mod): 6SariaBody F44 to F57 are the left column of David's 6SariaAttackWithArm.png (USB Strange folder): the head cut out where 6SariaAttackHead.png places it, wing frame 1 of 6ESariaWings laid under (flipped on F44 to F47 and F55 to F57, plain on F48 to F54, moved per frame), the attack arm from 6SariaChargingRightMask1 laid over with no move (moving it 1 down splits art pixels), and David's edits on F47, F48 and F50. BugAttackParts holds the head slots and moves from 6SariaAttackHead.png. Built, the frames match his sheet with those heads on top exactly. The old sheet is backed up outside the mod.

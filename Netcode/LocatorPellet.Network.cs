@@ -16,6 +16,27 @@ namespace SariaMod.Items.Strange
         internal bool IsGoverned => PelletTicket != 0;
         public override void OnSpawn(IEntitySource source) => PsychicPelletAuthority.InitializeLocal(this);
 
+        // Terraria clears netUpdate at the start of each projectile update and
+        // sends only what was flagged during it. A flag set from outside this
+        // pellet's update (the attack group launching or arranging it, a Psychic
+        // adding it, a packet handler) is cleared before it is ever sent, so the
+        // request is kept here and raised again in PostAI.
+        private bool ownerSyncRequested;
+
+        internal void RequestOwnerSync()
+        {
+            if (Main.myPlayer != Projectile.owner) return;
+            Projectile.netUpdate = true;
+            ownerSyncRequested = true;
+        }
+
+        private void RaiseRequestedSync()
+        {
+            if (!ownerSyncRequested) return;
+            ownerSyncRequested = false;
+            if (Main.myPlayer == Projectile.owner) Projectile.netUpdate = true;
+        }
+
         internal void InstallAccount(ulong world, PsychicPelletAccount account)
         {
             PelletWorld = world; PelletSession = account.OwnerSession; PelletTicket = account.Ticket;

@@ -30,6 +30,20 @@ namespace SariaMod.Items.Ruby
             Projectile.ai[1] = saria.whoAmI;
             hasDestination = true;
             Projectile.netUpdate = true;
+            destinationSyncRequested = true;
+        }
+
+        // Saria sets the destination from her own update (when firing and while
+        // steering). Terraria clears netUpdate at the start of the seeker's own
+        // update and sends only what was flagged during it, so the request is
+        // kept here and raised again in PostAI, where it is actually sent.
+        private bool destinationSyncRequested;
+
+        public override void PostAI()
+        {
+            if (!destinationSyncRequested) return;
+            destinationSyncRequested = false;
+            if (Main.myPlayer == Projectile.owner) Projectile.netUpdate = true;
         }
 
         internal static float GetSteeringSpeed(Player player)

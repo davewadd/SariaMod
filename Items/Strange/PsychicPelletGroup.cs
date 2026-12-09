@@ -58,7 +58,7 @@ namespace SariaMod.Items.Strange
         {
             if (!psychicNext) return;
             psychicNext = false;
-            Projectile.netUpdate = true;
+            RequestOwnerSync();
         }
         internal static int GetShotInterval(int pellets)
             => Math.Clamp((int)MathF.Ceiling(ShotIntervalTicks * 3f / Math.Max(1, pellets)), 2, ShotIntervalTicks);
@@ -116,6 +116,25 @@ namespace SariaMod.Items.Strange
             Projectile.timeLeft = 2;
             Projectile.netImportant = true;
         }
+        // Saria, a Psychic and the pellet authority change the group from outside
+        // its own update, where Terraria would clear netUpdate before sending it.
+        // The request is kept and raised again in PostAI (see LocatorPellet.RequestOwnerSync).
+        private bool ownerSyncRequested;
+
+        internal void RequestOwnerSync()
+        {
+            if (!Authority) return;
+            Projectile.netUpdate = true;
+            ownerSyncRequested = true;
+        }
+
+        public override void PostAI()
+        {
+            if (!ownerSyncRequested) return;
+            ownerSyncRequested = false;
+            if (Authority) Projectile.netUpdate = true;
+        }
+
         public override bool ShouldUpdatePosition() => false;
         public override bool? CanDamage() => false;
         public override bool? CanCutTiles() => false;
@@ -137,7 +156,7 @@ namespace SariaMod.Items.Strange
                 waitingForBatch = true;
                 PsychicAttackDiagnostics.RecordRegroup(count);
             }
-            if (!initialized || manual != nextManual) Projectile.netUpdate = true;
+            if (!initialized || manual != nextManual) RequestOwnerSync();
             manual = nextManual;
             initialized = true;
         }
@@ -155,7 +174,7 @@ namespace SariaMod.Items.Strange
             volleySerial = volleySerial == int.MaxValue ? 1 : volleySerial + 1;
             volleyRemaining = volleyTotal = count;
             volleyAge = volleyShots = 0;
-            Projectile.netUpdate = true;
+            RequestOwnerSync();
         }
 
         private void FillAutomaticReserve()
@@ -241,7 +260,7 @@ namespace SariaMod.Items.Strange
             hasIncoming |= added > 0;
             // A full existing group still received the new batch as reserve.
             if (!hasIncoming) waitingForBatch = false;
-            Projectile.netUpdate = true;
+            RequestOwnerSync();
             PsychicAttackDiagnostics.RecordBatch(added, saria.PsychicStoredPellets);
         }
 
@@ -257,7 +276,7 @@ namespace SariaMod.Items.Strange
             identities[count] = pellet.Projectile.identity;
             slots[count++] = pellet.Projectile.whoAmI;
             noTargetTicks = 0;
-            Projectile.netUpdate = true;
+            RequestOwnerSync();
             return true;
         }
 
@@ -288,7 +307,7 @@ namespace SariaMod.Items.Strange
             firing = hasIncoming = waitingForBatch = psychicNext = false;
             volleyRemaining = 0;
             noTargetTicks = 0;
-            Projectile.netUpdate = true;
+            RequestOwnerSync();
         }
 
         public override void AI()
@@ -335,7 +354,7 @@ namespace SariaMod.Items.Strange
                         LocatorPellet pellet = GetMember(i);
                         if (pellet != null) pellet.Incoming = false;
                     }
-                    if (Authority) Projectile.netUpdate = true;
+                    if (Authority) RequestOwnerSync();
                 }
             }
 
@@ -344,7 +363,7 @@ namespace SariaMod.Items.Strange
             {
                 LocatorPellet pellet = GetMember(i);
                 if (pellet == null)
-                { if (Authority) { RemoveAt(i); Projectile.netUpdate = true; } continue; }
+                { if (Authority) { RemoveAt(i); RequestOwnerSync(); } continue; }
                 if (!hasIncoming) pellet.Incoming = false;
                 if (pellet.Incoming && hasIncoming) incomingCount++; else readyCount++;
             }
@@ -383,12 +402,12 @@ namespace SariaMod.Items.Strange
                 || !HasLaunchTarget(firing))
             {
                 if (hasIncoming) { noTargetTicks = 0; return; }
-                if (++noTargetTicks == 1) Projectile.netUpdate = true;
+                if (++noTargetTicks == 1) RequestOwnerSync();
                 if (noTargetTicks < NoTargetLingerTicks) return;
                 RecallWaiting();
                 return;
             }
-            if (noTargetTicks > 0) { noTargetTicks = 0; Projectile.netUpdate = true; }
+            if (noTargetTicks > 0) { noTargetTicks = 0; RequestOwnerSync(); }
             if (!firing || waitingForBatch) return;
             // Shots fall due on a fixed schedule from the volley start (ShotsDue),
             // so more than 10 can leave in one tick; members that joined after the
@@ -407,7 +426,7 @@ namespace SariaMod.Items.Strange
                     RemoveAt(i);
                     volleyShots++;
                     shot = true;
-                    Projectile.netUpdate = true;
+                    RequestOwnerSync();
                     PsychicAttackDiagnostics.RecordShot(count);
                     break;
                 }
@@ -420,7 +439,7 @@ namespace SariaMod.Items.Strange
         {
             firing = false;
             psychicNext = true;
-            Projectile.netUpdate = true;
+            RequestOwnerSync();
         }
 
         private void PlayVolleySound(Saria saria)

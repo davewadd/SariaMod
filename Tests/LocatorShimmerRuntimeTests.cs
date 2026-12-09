@@ -53,11 +53,12 @@ internal static partial class SariaLinkCableRuntimeTests
             && TestingStaffUISystem.GetProjectileType(3) == ModContent.ProjectileType<LocatorPellet>(),
             "Testing Staff exposes the updated Psychic Locator directly beside Locator Pellet");
         var fairy = NewOwner();
-        TestingStaffUISystem.RestoreSavedSettings(fairy, "Locator", 12, 80);
-        Check(fairy.TestingStaffProjectileIndex == 2 && TestingStaffUISystem.GetProjectileName(2) == "Locator",
+        var savedStaff = new TestingStaff();
+        TestingStaffUISystem.RestoreSavedSettings(savedStaff, "Locator", 12, 80);
+        Check(savedStaff.SelectedProjectileIndex == 2 && TestingStaffUISystem.GetProjectileName(2) == "Locator",
             "the readable Psychic Locator label preserves existing saved staff selections");
-        TestingStaffUISystem.RestoreSavedSettings(fairy, "FlashBarrier", 12, 80);
-        Check(fairy.TestingStaffProjectileIndex == 13,
+        TestingStaffUISystem.RestoreSavedSettings(savedStaff, "FlashBarrier", 12, 80);
+        Check(savedStaff.SelectedProjectileIndex == 13,
             "existing saved selections follow their names when the loop entry is inserted");
         Check(TestingStaffUISystem.GetProjectileDisplayName(4) == "Psychic Locator Loop"
             && TestingStaffUISystem.GetProjectileType(4) == ModContent.ProjectileType<LocatorLoop>(),
@@ -325,9 +326,8 @@ internal static partial class SariaLinkCableRuntimeTests
         GameMain.myPlayer = owner.Player.whoAmI;
         GameMain.netMode = 0;
         GameMain.dedServ = false;
-        owner.TestingStaffProjectileIndex = 4;
-        var staff = new TestingStaff();
-        typeof(ModItem).GetProperty("Entity", All).SetValue(staff, new Item());
+        var staff = HoldTestingStaff(owner);
+        staff.SelectedProjectileIndex = 4;
         Vector2 cursor = GameMain.MouseWorld;
         MethodInfo spawn = typeof(Projectile).GetMethod("NewProjectile", All, null,
             new[] { typeof(IEntitySource), typeof(Vector2), typeof(Vector2), typeof(int), typeof(int),
@@ -349,7 +349,7 @@ internal static partial class SariaLinkCableRuntimeTests
         {
             foreach (int speed in new[] { 0, 4, 100 })
             {
-                owner.TestingStaffShootSpeed = speed;
+                staff.SelectedShootSpeed = speed;
                 staff.Shoot(owner.Player, null, owner.Player.Center, Vector2.Zero, 581, 80, 0f);
             }
             Check(spawns == 3, "each staff click produces one loop preview");

@@ -383,6 +383,20 @@ namespace SariaMod.Items.Strange
             }
         }
 
+        /// <summary>The Form 5 Mask1 swap colors (sheet color to glow color), used for the pink glow ring.</summary>
+        internal static Dictionary<Color, Color> GetForm5Mask1Colors()
+        {
+            EnsureForm5Mask1Loaded();
+            return _form5Mask1SwapMap;
+        }
+
+        /// <summary>The Form 5 Mask2 swap colors (sheet color to glow color), used for the cyan glow ring.</summary>
+        internal static Dictionary<Color, Color> GetForm5Mask2Colors()
+        {
+            EnsureForm5Mask2Loaded();
+            return _form5Mask2SwapMap;
+        }
+
         /// <summary>
         /// Form 5 Mask1: Dictionary color swap using <c>5SariaMask1Swap</c>.
         /// Drawn with <c>Saria5GlowMaskdraw</c> (counter1=true, counter2=false).

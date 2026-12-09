@@ -105,14 +105,19 @@ internal static partial class RovaCoreVisualTests
             Check(Stage(0) == 0f && Math.Abs(Stage(64) - 1f) < 0.01f && Math.Abs(Stage(128) - 2f) < 0.01f
                 && Stage(192) == 3f && Stage(255) == 3f,
                 "ring smoke cools from yellow through yellow orange and red to smoke by three quarters of its life");
-            Set(center, "BeamCooldownTimer", 400);
+            int cooldownEnd = (int)typeof(RovaCenter).GetField("NextChargeDelayTicks", All).GetRawConstantValue();
+            Set(center, "BeamCooldownTimer", cooldownEnd / 2);
             int ringAtRest = Puffs("RingSmoke").Count;
             for (int i = 0; i < 60; i++) Update(center.Projectile);
             float cooling = Field<float>(states[5], "Activity");
             var vent = Puffs().Cast<object>().Select(p => Field<Vector2>(p, "Velocity")).ToArray();
-            Check(Math.Abs(cooling - 0.4f) < 0.0001f && vent.Length > 0 && Puffs("RingSmoke").Count < ringAtRest
+            Check(Math.Abs(cooling - 0.5f) < 0.0001f && vent.Length > 0 && Puffs("RingSmoke").Count < ringAtRest
                 && vent.All(v => v.Y < 0f && Math.Abs(v.X) <= 0.35f && Math.Abs(v.X) < -v.Y),
-                "after firing, the ring stops and a thinner vent smoke rises out of the center");
+                "halfway through cooling, the ring stops and a thinner vent smoke rises out of the center");
+            Set(center, "BeamCooldownTimer", cooldownEnd);
+            for (int i = 0; i < 200; i++) Update(center.Projectile);
+            Check(Field<float>(states[5], "Activity") == 0f && Puffs().Count == 0 && Puffs("RingSmoke").Count == 0,
+                "once cooling ends, a Rova still waiting for a target stops venting and its back ring returns to resting");
             Set(center, "BeamFired", false);
             for (int i = 0; i < 200; i++) Update(center.Projectile);
             Check(Field<float>(states[5], "Activity") == 0f && Puffs().Count == 0 && Puffs("RingSmoke").Count == 0,

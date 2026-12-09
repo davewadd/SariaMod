@@ -17,7 +17,7 @@ namespace SariaMod.Items.Strange
         private const int MainFrameCount = 99;
         private const int MainFrameWidth = 128;
         private const int MainFrameHeight = 80;
-        private const int IdleOverlayFrameCount = 16;
+        private const int IdleOverlayFrameHeight = 80;
         private const int IdleFramesPerState = 4;
 
         private static int _cachedProjectileIndex = -1;
@@ -112,9 +112,12 @@ namespace SariaMod.Items.Strange
             hash.Add(projectile.spriteDirection);
             hash.Add(saria.Transform);
             hash.Add(saria.Eating);
+            hash.Add(saria.EatingFrame);
             hash.Add(saria.ChannelState);
             hash.Add(saria.IsCharging);
             hash.Add(saria.Sleep);
+            hash.Add(saria.HasReleasedChargingArm);
+            hash.Add(saria.ChargingArmFrame);
             hash.Add((int)saria.IdleAnimator.CurrentLegState);
             hash.Add((int)saria.IdleAnimator.CurrentArmState);
             return hash.ToHashCode();
@@ -130,7 +133,9 @@ namespace SariaMod.Items.Strange
         {
             Projectile projectile = saria.Projectile;
             int transform = Math.Clamp(saria.Transform, 0, 6);
-            bool isEating = (saria.Eating == 3 || saria.Eating == 4) && projectile.frame <= 60;
+            bool isEating = saria.IsEatingAnimationActive;
+            // Sheets that showed the old eating frame now follow the eating counter.
+            int sheetFrame = isEating ? saria.EatingFrameIndex : projectile.frame;
             bool isRight = projectile.spriteDirection == 1;
             bool isLeft = projectile.spriteDirection == -1;
             bool idleArms = projectile.frame <= SariaIdleAnimator.IdleFrameMax && saria.Eating <= 0;
@@ -138,20 +143,25 @@ namespace SariaMod.Items.Strange
                 && (projectile.frame < 20 || saria.IsCharging >= 1);
 
             string directionSuffix = isRight ? "Right" : "Left";
-            string feetPath = (saria.Eating <= 2 || saria.Eating == 5)
-                ? "SariaMod/Items/Strange/GlobalSariaAnimations/SariaFeet"
-                : "SariaMod/Items/Strange/GlobalSariaAnimations/SariaFeetEating";
-            AddSheetToMask(feetPath, projectile.frame, MainFrameCount, maskCenter, maskScale,
-                projectile, true, 0f, 4f, maskWidth, maskHeight, maskPixels);
+            if (saria.Eating <= 2 || saria.Eating == 5)
+            {
+                AddTextureToMask(SariaFeetComposite.GetFeet(), projectile.frame, MainFrameCount,
+                    maskCenter, maskScale, projectile, true, 0f, 4f, maskWidth, maskHeight, maskPixels);
+            }
+            else
+            {
+                AddIdleTextureToMask(SariaFeetComposite.GetIdleFeet(), SariaEatingLayout.LegsIdleFrame(saria.EatingFrameIndex),
+                    maskCenter, maskScale, projectile, true, 0f, 4f, maskWidth, maskHeight, maskPixels);
+            }
 
             DrawBodyAndHair(saria, transform, isEating, maskCenter, maskScale,
                 maskWidth, maskHeight, maskPixels);
 
             if (transform != 6)
             {
-                AddSheetToMask(
-                    "SariaMod/Items/Strange/GlobalSariaAnimations/SariaHorn",
-                    projectile.frame,
+                AddTextureToMask(
+                    SariaHornComposite.GetHorn(),
+                    sheetFrame,
                     MainFrameCount,
                     maskCenter,
                     maskScale,
@@ -166,35 +176,39 @@ namespace SariaMod.Items.Strange
 
             if (!idleArms)
             {
+                // The arm layer (every arm that is not the idle arm).
+                Texture2D sneezeArm = !isEating && SariaArmComposite.IsArmLayerFrame(transform, sheetFrame)
+                    ? SariaArmComposite.GetArmLayer(transform, isRight) : null;
                 if (isRight)
                 {
-                    AddSheetToMask(GetFormTexturePath(transform, $"Saria{directionSuffix}"),
-                        projectile.frame, MainFrameCount, maskCenter, maskScale,
+                    AddTextureToMask(sneezeArm, sheetFrame, MainFrameCount, maskCenter, maskScale,
                         projectile, false, 0f, 0f, maskWidth, maskHeight, maskPixels);
                 }
-                else if (isLeft && !isChargingActive)
+                else if (isLeft && !SariaAttackArmVisuals.HidesLeftArm(isChargingActive, projectile.frame))
                 {
-                    AddSheetToMask(GetFormTexturePath(transform, $"Saria{directionSuffix}"),
-                        projectile.frame, MainFrameCount, maskCenter, maskScale,
+                    AddTextureToMask(sneezeArm, sheetFrame, MainFrameCount, maskCenter, maskScale,
                         projectile, false, -2f, 0f, maskWidth, maskHeight, maskPixels);
                 }
             }
 
-            // This arm is drawn by SariaFeetandArmDraw even when the later top
-            // attack-arm pass is suppressed, so it belongs in the silhouette.
-            AddSheetToMask(
-                GetFormTexturePath(transform, $"SariaAttackArm{directionSuffix}"),
-                projectile.frame,
-                MainFrameCount,
-                maskCenter,
-                maskScale,
-                projectile,
-                false,
-                0f,
-                1f,
-                maskWidth,
-                maskHeight,
-                maskPixels);
+            // The attack arm, drawn above the body section by SariaAttackArmTopDraw.
+            // It lives on the attack frames of the charge mask sheet (99 frames, SariaChargingMaskComposite).
+            if (SariaAttackArmVisuals.IsAttackFrame(sheetFrame))
+            {
+                AddTextureToMask(
+                    SariaChargingMaskComposite.GetMask(transform, isRight),
+                    sheetFrame,
+                    MainFrameCount,
+                    maskCenter,
+                    maskScale,
+                    projectile,
+                    false,
+                    0f,
+                    1f,
+                    maskWidth,
+                    maskHeight,
+                    maskPixels);
+            }
 
             if (projectile.frame <= SariaIdleAnimator.IdleFrameMax && saria.Eating <= 0)
             {
@@ -202,10 +216,9 @@ namespace SariaMod.Items.Strange
                 int legFrame = GetIdleFrame((int)saria.IdleAnimator.CurrentLegState, localFrame);
                 int armFrame = GetIdleFrame((int)saria.IdleAnimator.CurrentArmState, localFrame);
 
-                AddSheetToMask(
-                    "SariaMod/Items/Strange/GlobalSariaAnimations/SariaFeetIdle",
+                AddIdleTextureToMask(
+                    SariaFeetComposite.GetIdleFeet(),
                     legFrame,
-                    IdleOverlayFrameCount,
                     maskCenter,
                     maskScale,
                     projectile,
@@ -216,11 +229,16 @@ namespace SariaMod.Items.Strange
                     maskHeight,
                     maskPixels);
 
-                string formNumber = (transform + 1).ToString();
-                AddSheetToMask(
-                    $"SariaMod/Items/Strange/{formNumber}SariaAnimations/{formNumber}SariaLegs",
+                // Back of the dress for the idle frames (drawn in its own pass under the legs).
+                AddTextureToMask(SariaBodyComposite.GetBack(transform), projectile.frame, MainFrameCount,
+                    maskCenter, maskScale, projectile, true, 0f, 0f, maskWidth, maskHeight, maskPixels);
+
+                // The 18 frame idle legs sheet, built from the 5 poses (SariaLegComposite).
+                Texture2D idleLegSheet = SariaLegComposite.GetIdleLegs(transform);
+                AddTextureToMask(
+                    idleLegSheet,
                     legFrame,
-                    IdleOverlayFrameCount,
+                    idleLegSheet == null ? 0 : idleLegSheet.Height / IdleOverlayFrameHeight,
                     maskCenter,
                     maskScale,
                     projectile,
@@ -231,16 +249,38 @@ namespace SariaMod.Items.Strange
                     maskHeight,
                     maskPixels);
 
-                AddSheetToMask(
-                    GetFormTexturePath(transform, isRight ? "SariaArmRight" : "SariaArmLeft"),
+                Texture2D idleArmSheet = SariaArmComposite.GetIdleArm(transform, isRight);
+                AddTextureToMask(
+                    idleArmSheet,
                     armFrame,
-                    IdleOverlayFrameCount,
+                    idleArmSheet == null ? 0 : idleArmSheet.Height / IdleOverlayFrameHeight,
                     maskCenter,
                     maskScale,
                     projectile,
                     true,
                     0f,
                     1f,
+                    maskWidth,
+                    maskHeight,
+                    maskPixels);
+            }
+
+            // The glowing charging arm (SariaAttackArmVisuals.DrawCharging): the charge mask on the frame it shows,
+            // which stays on the last charging frame after the charge is released, until the attack starts.
+            if (!saria.Sleep
+                && saria.Eating <= 0
+                && SariaAttackArmVisuals.IsChargingArmVisible(projectile, saria.ChannelState, saria.IsCharging))
+            {
+                AddTextureToMask(
+                    SariaChargingMaskComposite.GetMask(transform, isRight),
+                    SariaAttackArmVisuals.ChargingVisualFrame(projectile),
+                    MainFrameCount,
+                    maskCenter,
+                    maskScale,
+                    projectile,
+                    false,
+                    0f,
+                    0f,
                     maskWidth,
                     maskHeight,
                     maskPixels);
@@ -292,21 +332,28 @@ namespace SariaMod.Items.Strange
             Color[] maskPixels)
         {
             Projectile projectile = saria.Projectile;
-            if (transform == 2)
+            if (isEating)
             {
-                string hairPath = isEating
-                    ? "SariaMod/Items/Strange/3SariaAnimations/3SariaFlamingHairEat"
-                    : "SariaMod/Items/Strange/3SariaAnimations/3SariaFlamingHair";
-                AddSheetToMask(hairPath, projectile.frame, MainFrameCount, maskCenter, maskScale,
-                    projectile, !isEating, 0f, -15f, maskWidth, maskHeight, maskPixels);
+                // The eating hair and composite have 38 frames, picked by the eating counter.
+                int eatingFrame = saria.EatingFrameIndex;
+                if (transform == 2)
+                {
+                    AddTextureToMask(SariaEatingComposite.GetFireHair(), eatingFrame, SariaEatingLayout.FrameCount,
+                        maskCenter, maskScale, projectile, false, 0f, -15f, maskWidth, maskHeight, maskPixels);
+                }
+                AddTextureToMask(SariaEatingComposite.GetComposite(transform), eatingFrame, SariaEatingLayout.FrameCount,
+                    maskCenter, maskScale, projectile, false, 0f, 0f, maskWidth, maskHeight, maskPixels);
+                return;
             }
 
-            string bodyPath = GetFormTexturePath(transform, "SariaBody");
-            if (isEating)
-                bodyPath = GetFormTexturePath(transform, "SariaEat");
+            if (transform == 2)
+            {
+                AddTextureToMask(SariaBodyComposite.GetFireHair(projectile), projectile.frame, MainFrameCount, maskCenter, maskScale,
+                    projectile, true, 0f, -15f, maskWidth, maskHeight, maskPixels);
+            }
 
-            AddSheetToMask(bodyPath, projectile.frame, MainFrameCount, maskCenter, maskScale,
-                projectile, !isEating, 0f, 0f, maskWidth, maskHeight, maskPixels);
+            AddTextureToMask(SariaBodyComposite.GetBody(transform, projectile), projectile.frame, MainFrameCount, maskCenter, maskScale,
+                projectile, true, 0f, 0f, maskWidth, maskHeight, maskPixels);
         }
 
         private static void AddSheetToMask(
@@ -327,7 +374,70 @@ namespace SariaMod.Items.Strange
                 return;
 
             Texture2D texture = ModContent.Request<Texture2D>(assetPath, AssetRequestMode.ImmediateLoad).Value;
-            if (texture.Width <= 0 || texture.Height <= 0 || frameCount <= 0)
+            AddTextureToMask(texture, frame, frameCount, maskCenter, maskScale, projectile, flip,
+                offsetX, offsetY, maskWidth, maskHeight, maskPixels);
+        }
+
+        /// <summary>
+        /// Idle overlay sheets (feet, legs, idle arms) are read in 80 pixel frames, because
+        /// the legs and feet sheets keep two more frames (B17 and B18) after the 16 idle ones.
+        /// </summary>
+        private static void AddIdleSheetToMask(
+            string assetPath,
+            int frame,
+            Vector2 maskCenter,
+            Vector2 maskScale,
+            Projectile projectile,
+            bool flip,
+            float offsetX,
+            float offsetY,
+            int maskWidth,
+            int maskHeight,
+            Color[] maskPixels)
+        {
+            if (string.IsNullOrWhiteSpace(assetPath) || !ModContent.HasAsset(assetPath))
+                return;
+
+            Texture2D texture = ModContent.Request<Texture2D>(assetPath, AssetRequestMode.ImmediateLoad).Value;
+            AddIdleTextureToMask(texture, frame, maskCenter, maskScale, projectile, flip,
+                offsetX, offsetY, maskWidth, maskHeight, maskPixels);
+        }
+
+        // The same, for an idle sheet built in memory (the idle feet).
+        private static void AddIdleTextureToMask(
+            Texture2D texture,
+            int frame,
+            Vector2 maskCenter,
+            Vector2 maskScale,
+            Projectile projectile,
+            bool flip,
+            float offsetX,
+            float offsetY,
+            int maskWidth,
+            int maskHeight,
+            Color[] maskPixels)
+        {
+            if (texture == null)
+                return;
+            AddTextureToMask(texture, frame, texture.Height / IdleOverlayFrameHeight, maskCenter, maskScale, projectile, flip,
+                offsetX, offsetY, maskWidth, maskHeight, maskPixels);
+        }
+
+        private static void AddTextureToMask(
+            Texture2D texture,
+            int frame,
+            int frameCount,
+            Vector2 maskCenter,
+            Vector2 maskScale,
+            Projectile projectile,
+            bool flip,
+            float offsetX,
+            float offsetY,
+            int maskWidth,
+            int maskHeight,
+            Color[] maskPixels)
+        {
+            if (texture == null || texture.Width <= 0 || texture.Height <= 0 || frameCount <= 0)
                 return;
 
             int frameHeight = texture.Height / frameCount;

@@ -172,7 +172,7 @@ namespace SariaMod.Items.Strange
                 }
 
                 SariaAttackArmVisuals.DrawCharging(projectile,
-                    ModContent.Request<Texture2D>($"{baseTexturePath}Mask1").Value, Transform, lightColor);
+                    SariaChargingMaskComposite.GetMask(Transform, isRight), Transform, lightColor);
                 if (ChannelState > 0)
                     projectile.SariaSmallChargeSetup(Transform, isRight, lightColor);
                 else
@@ -190,28 +190,41 @@ namespace SariaMod.Items.Strange
         {
             Player player = Main.player[projectile.owner];
 
-            bool IsEating = (Eating == 3 || Eating == 4) && projectile.frame <= 60;
+            bool IsEating = SariaEatingComposite.IsEatingAnimationActive(projectile, Eating);
             bool ThistoRight = (projectile.spriteDirection == 1 && !IsEating);
             bool ThistoLeft = (projectile.spriteDirection == -1 && !IsEating);
             bool isChargingActive = SariaAttackArmVisuals.IsChargingArmVisible(projectile, ChannelState, isCharging);
+            bool hideLeftArm = SariaAttackArmVisuals.HidesLeftArm(projectile, ChannelState, isCharging);
             bool idleArms = projectile.frame <= SariaIdleAnimator.IdleFrameMax && Eating <= 0;
+            // Eating: the form's composite at the counter frame replaces the old {n}SariaEat sheet.
+            Texture2D eatTex = IsEating ? SariaEatingComposite.GetComposite(Transform) : null;
+            int eatFrameIndex = SariaEatingComposite.EatingFrameIndex(projectile);
+            Rectangle eatFrame = SariaEatingComposite.FrameRectangle(eatFrameIndex);
+            // Every arm that is not the idle arm comes from the arm layer (SariaArmComposite), drawn the way the old
+            // direction arm sheets were.
+            Texture2D sneezeArm = armsOnly && !IsEating && SariaArmComposite.IsArmLayerFrame(Transform, projectile.frame)
+                ? SariaArmComposite.GetArmLayer(Transform, projectile.spriteDirection == 1) : null;
 
             switch (Transform)
             {
                 case 0:
                     if (!armsOnly)
                     {
-                        if (IsEating)
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/1SariaAnimations/1SariaEat").Value, false, false, false, 1, 1, lightColor);
+                        if (IsEating && eatTex != null)
+                            projectile.SariaMaindraw(eatTex, false, false, false, 1, 1, lightColor, frameOverride: eatFrame);
                         if (ThistoRight || ThistoLeft)
-                            SariaAttackArmVisuals.DrawBody(projectile, ModContent.Request<Texture2D>("SariaMod/Items/Strange/1SariaAnimations/1SariaBody").Value, Transform, isChargingActive, lightColor);
+                            SariaAttackArmVisuals.DrawBody(projectile, SariaBodyComposite.GetBody(Transform, projectile), Transform, isChargingActive, lightColor);
                     }
                     if (armsOnly)
                     {
                         if (ThistoRight && !idleArms)
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/1SariaAnimations/1SariaRight").Value, false, false, false, 1, 1, lightColor);
-                        if (ThistoLeft && !idleArms && !isChargingActive)
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/1SariaAnimations/1SariaLeft").Value, false, false, false, 1, 1, lightColor, startPosX: -2);
+                        {
+                            if (sneezeArm != null) projectile.SariaMaindraw(sneezeArm, false, false, false, 1, 1, lightColor);
+                        }
+                        if (ThistoLeft && !idleArms && !hideLeftArm)
+                        {
+                            if (sneezeArm != null) projectile.SariaMaindraw(sneezeArm, false, false, false, 1, 1, lightColor, startPosX: -2);
+                        }
                     }
                     break;
                 case 1:
@@ -221,21 +234,25 @@ namespace SariaMod.Items.Strange
                     bool form2Glow = form2GlowStrength > 0f;
                     if (!armsOnly)
                     {
-                        if (IsEating)
+                        if (IsEating && eatTex != null)
                         {
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaEat").Value, form2Glow, false, false, 1, 1, lightColor, glowStrength: form2GlowStrength);
+                            projectile.SariaMaindraw(eatTex, form2Glow, false, false, 1, 1, lightColor, glowStrength: form2GlowStrength, frameOverride: eatFrame);
                         }
                         if (ThistoRight || ThistoLeft)
                         {
-                            SariaAttackArmVisuals.DrawBody(projectile, ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaBody").Value, Transform, isChargingActive, lightColor, form2Glow, form2GlowStrength);
+                            SariaAttackArmVisuals.DrawBody(projectile, SariaBodyComposite.GetBody(Transform, projectile), Transform, isChargingActive, lightColor, form2Glow, form2GlowStrength);
                         }
                     }
                     if (armsOnly)
                     {
                         if (ThistoRight && !idleArms)
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaRight").Value, form2Glow, false, false, 1, 1, lightColor, glowStrength: form2GlowStrength);
-                        if (ThistoLeft && !idleArms && !isChargingActive)
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/2SariaAnimations/2SariaLeft").Value, form2Glow, false, false, 1, 1, lightColor, startPosX: -2, glowStrength: form2GlowStrength);
+                        {
+                            if (sneezeArm != null) projectile.SariaMaindraw(sneezeArm, form2Glow, false, false, 1, 1, lightColor, glowStrength: form2GlowStrength);
+                        }
+                        if (ThistoLeft && !idleArms && !hideLeftArm)
+                        {
+                            if (sneezeArm != null) projectile.SariaMaindraw(sneezeArm, form2Glow, false, false, 1, 1, lightColor, startPosX: -2, glowStrength: form2GlowStrength);
+                        }
                     }
                     break;
                 default:
@@ -243,7 +260,6 @@ namespace SariaMod.Items.Strange
                     int formNumber = Transform + 1;
                     string baseDir = $"SariaMod/Items/Strange/{formNumber}SariaAnimations/{formNumber}";
                     bool form5Glow = Transform == 4;
-                    string dirSuffix = ThistoRight ? "Right" : "Left";
                     string bodyPath = $"{baseDir}SariaBody";
 
                     if (!armsOnly)
@@ -252,21 +268,25 @@ namespace SariaMod.Items.Strange
                         if (Transform == 2)
                         {
                             if (IsEating)
-                                projectile.SariaFireHairDraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/3SariaAnimations/3SariaFlamingHairEat").Value, false, -15, lightColor);
+                            {
+                                Texture2D eatHair = SariaEatingComposite.GetFireHair();
+                                if (eatHair != null)
+                                    projectile.SariaFireHairDraw(eatHair, false, -15, lightColor, eatFrame);
+                            }
                             if (ThistoRight || ThistoLeft)
-                                projectile.SariaFireHairDraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/3SariaAnimations/3SariaFlamingHair").Value, true, -15, lightColor);
+                                projectile.SariaFireHairDraw(SariaBodyComposite.GetFireHair(projectile), true, -15, lightColor);
                         }
 
                         // Body
-                        if (IsEating)
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>($"{baseDir}SariaEat").Value, form5Glow, false, false, 1, 1, lightColor);
+                        if (IsEating && eatTex != null)
+                            projectile.SariaMaindraw(eatTex, form5Glow, false, false, 1, 1, lightColor, frameOverride: eatFrame);
                         if ((ThistoRight || ThistoLeft) && ModContent.HasAsset(bodyPath))
-                            SariaAttackArmVisuals.DrawBody(projectile, ModContent.Request<Texture2D>(bodyPath).Value, Transform, isChargingActive, lightColor, form5Glow);
+                            SariaAttackArmVisuals.DrawBody(projectile, SariaBodyComposite.GetBody(Transform, projectile), Transform, isChargingActive, lightColor, form5Glow);
 
                         // Form 4 body mask (over body, under arms)
                         if (Transform == 3 && (ThistoRight || ThistoLeft) && ModContent.HasAsset(bodyPath))
                         {
-                            var bodyTex = ModContent.Request<Texture2D>(bodyPath).Value;
+                            var bodyTex = SariaBodyComposite.GetBody(Transform, projectile);
                             var bm1 = SariaBodyMaskKey.GetBodyMask(bodyTex);
                             if (bm1 != null) projectile.SariaMaindraw(bm1, true, true, false, 1, 1, lightColor);
                             var bm2 = SariaBodyMaskKey.GetBodyMask2(bodyTex);
@@ -283,21 +303,23 @@ namespace SariaMod.Items.Strange
                         {
                             string scarDir = projectile.spriteDirection == 1 ? "Right" : "Left";
                             int scarOffsetX = projectile.spriteDirection == 1 ? 0 : -8;
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>($"SariaMod/Items/Strange/3SariaAnimations/3SariaScar{scarDir}").Value, false, true, false, 1, 1, lightColor, startPosX: scarOffsetX);
+                            // The 99 frame scar, built from the body slots and the attack frames (SariaScarComposite).
+                            Texture2D scar = SariaScarComposite.GetScar(scarDir == "Right");
+                            if (scar != null)
+                                projectile.SariaMaindraw(scar, false, true, false, 1, 1, lightColor, startPosX: scarOffsetX);
                         }
 
                         // Form 4 eat masks
-                        if (Transform == 3 && IsEating)
+                        if (Transform == 3 && IsEating && eatTex != null)
                         {
-                            var eatTex = ModContent.Request<Texture2D>($"{baseDir}SariaEat").Value;
                             var em1 = SariaBodyMaskKey.GetBodyMask(eatTex);
-                            if (em1 != null) projectile.SariaMaindraw(em1, true, false, false, 1, 1, lightColor);
+                            if (em1 != null) projectile.SariaMaindraw(em1, true, false, false, 1, 1, lightColor, frameOverride: eatFrame);
                             var em2 = SariaBodyMaskKey.GetBodyMask2(eatTex);
-                            if (em2 != null) projectile.SariaElectricMaskDraw(em2, false, lightColor);
+                            if (em2 != null) projectile.SariaElectricMaskDraw(em2, false, lightColor, frameOverride: eatFrame);
                             if (Main.rand.NextBool(40))
                             {
                                 var em3 = SariaBodyMaskKey.GetBodyMask3(eatTex);
-                                if (em3 != null) projectile.SariaMaindraw(em3, true, false, false, 1, 1, lightColor);
+                                if (em3 != null) projectile.SariaMaindraw(em3, true, false, false, 1, 1, lightColor, frameOverride: eatFrame);
                             }
                         }
 
@@ -306,19 +328,18 @@ namespace SariaMod.Items.Strange
                         {
                             if ((ThistoRight || ThistoLeft) && ModContent.HasAsset(bodyPath))
                             {
-                                var bodyTex = ModContent.Request<Texture2D>(bodyPath).Value;
+                                var bodyTex = SariaBodyComposite.GetBody(Transform, projectile);
                                 var bm1 = SariaBodyMaskKey.GetForm5Mask1(bodyTex);
                                 if (bm1 != null) projectile.Saria5GlowMaskdraw(bm1, lightColor, true, false, true);
                                 var bm2 = SariaBodyMaskKey.GetForm5Mask2(bodyTex);
                                 if (bm2 != null) projectile.Saria5GlowMaskdraw(bm2, lightColor, false, true, true);
                             }
-                            if (IsEating)
+                            if (IsEating && eatTex != null)
                             {
-                                var eatTex = ModContent.Request<Texture2D>($"{baseDir}SariaEat").Value;
                                 var em1 = SariaBodyMaskKey.GetForm5Mask1(eatTex);
-                                if (em1 != null) projectile.Saria5GlowMaskdraw(em1, lightColor, true, false);
+                                if (em1 != null) projectile.Saria5GlowMaskdraw(em1, lightColor, true, false, frameOverride: eatFrame, dustFrame: eatFrameIndex);
                                 var em2 = SariaBodyMaskKey.GetForm5Mask2(eatTex);
-                                if (em2 != null) projectile.Saria5GlowMaskdraw(em2, lightColor, false, true);
+                                if (em2 != null) projectile.Saria5GlowMaskdraw(em2, lightColor, false, true, frameOverride: eatFrame, dustFrame: eatFrameIndex);
                             }
                         }
                     }
@@ -326,35 +347,40 @@ namespace SariaMod.Items.Strange
                     // Arms pass — drawn over faces when armsOnly=true
                     if (armsOnly)
                     {
-                        if (ThistoRight && !idleArms)
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>($"{baseDir}SariaRight").Value, form5Glow, false, false, 1, 1, lightColor);
-                        if (ThistoLeft && !idleArms && !isChargingActive)
-                            projectile.SariaMaindraw(ModContent.Request<Texture2D>($"{baseDir}SariaLeft").Value, form5Glow, false, false, 1, 1, lightColor, startPosX: -2);
-
-                        // Form 4 direction arm masks (same order: Mask1 glow, Mask2 electric, Mask3 rare spark)
-                        if (Transform == 3 && ((ThistoRight && !idleArms) || (ThistoLeft && !idleArms && !isChargingActive)))
+                        // The arm layer, drawn the way the old direction arm sheet was.
+                        Texture2D dirTex = sneezeArm;
+                        if (dirTex != null)
                         {
-                            var dirTex = ModContent.Request<Texture2D>($"{baseDir}Saria{dirSuffix}").Value;
-                            var dm1 = SariaBodyMaskKey.GetBodyMask(dirTex);
-                            if (dm1 != null) projectile.SariaMaindraw(dm1, true, false, false, 1, 1, lightColor);
-                            var dm2 = SariaBodyMaskKey.GetBodyMask2(dirTex);
-                            if (dm2 != null) projectile.SariaElectricMaskDraw(dm2, false, lightColor);
-                            if (Main.rand.NextBool(40))
+
+                            // The ghost's head shows over her arms (SariaHeadOverArm); other forms draw the sheets as they are.
+                            if (ThistoRight && !idleArms)
+                                projectile.SariaMaindraw(SariaHeadOverArm.GetDirectionArm(dirTex, Transform, facingLeft: false), form5Glow, false, false, 1, 1, lightColor);
+                            if (ThistoLeft && !idleArms && !hideLeftArm)
+                                projectile.SariaMaindraw(SariaHeadOverArm.GetDirectionArm(dirTex, Transform, facingLeft: true), form5Glow, false, false, 1, 1, lightColor, startPosX: -2);
+
+                            // Form 4 direction arm masks (same order: Mask1 glow, Mask2 electric, Mask3 rare spark)
+                            if (Transform == 3 && ((ThistoRight && !idleArms) || (ThistoLeft && !idleArms && !hideLeftArm)))
                             {
-                                var dm3 = SariaBodyMaskKey.GetBodyMask3(dirTex);
-                                if (dm3 != null) projectile.SariaMaindraw(dm3, true, false, false, 1, 1, lightColor);
+                                var dm1 = SariaBodyMaskKey.GetBodyMask(dirTex);
+                                if (dm1 != null) projectile.SariaMaindraw(dm1, true, false, false, 1, 1, lightColor);
+                                var dm2 = SariaBodyMaskKey.GetBodyMask2(dirTex);
+                                if (dm2 != null) projectile.SariaElectricMaskDraw(dm2, false, lightColor);
+                                if (Main.rand.NextBool(40))
+                                {
+                                    var dm3 = SariaBodyMaskKey.GetBodyMask3(dirTex);
+                                    if (dm3 != null) projectile.SariaMaindraw(dm3, true, false, false, 1, 1, lightColor);
+                                }
                             }
-                        }
 
-                        // Form 5 direction arm masks (pulsing pink/green glow, left arm -2 X offset)
-                        if (Transform == 4 && ((ThistoRight && !idleArms) || (ThistoLeft && !idleArms && !isChargingActive)))
-                        {
-                            int dirOffsetX = ThistoLeft ? -2 : 0;
-                            var dirTex = ModContent.Request<Texture2D>($"{baseDir}Saria{dirSuffix}").Value;
-                            var dm1 = SariaBodyMaskKey.GetForm5Mask1(dirTex);
-                            if (dm1 != null) projectile.Saria5GlowMaskdraw(dm1, lightColor, true, false, startPosX: dirOffsetX);
-                            var dm2 = SariaBodyMaskKey.GetForm5Mask2(dirTex);
-                            if (dm2 != null) projectile.Saria5GlowMaskdraw(dm2, lightColor, false, true, startPosX: dirOffsetX);
+                            // Form 5 direction arm masks (pulsing pink/green glow, left arm -2 X offset)
+                            if (Transform == 4 && ((ThistoRight && !idleArms) || (ThistoLeft && !idleArms && !hideLeftArm)))
+                            {
+                                int dirOffsetX = ThistoLeft ? -2 : 0;
+                                var dm1 = SariaBodyMaskKey.GetForm5Mask1(dirTex);
+                                if (dm1 != null) projectile.Saria5GlowMaskdraw(dm1, lightColor, true, false, startPosX: dirOffsetX);
+                                var dm2 = SariaBodyMaskKey.GetForm5Mask2(dirTex);
+                                if (dm2 != null) projectile.Saria5GlowMaskdraw(dm2, lightColor, false, true, startPosX: dirOffsetX);
+                            }
                         }
                     }
                     break;
@@ -363,50 +389,46 @@ namespace SariaMod.Items.Strange
         }
         public static void SariaEatDraw(this Projectile projectile, int Transform, int Eating, Color lightColor, SariaIdleAnimator idleAnimator = null)
         {
-            if (Eating == 3 || Eating == 4)
+            if (Eating != 3 && Eating != 4)
+                return;
+
+            // Faces are drawn tile N on frame N of the eating counter, not moved.
+            int eatFrameIndex = SariaEatingComposite.EatingFrameIndex(projectile);
+            Rectangle eatFrame = SariaEatingComposite.FrameRectangle(eatFrameIndex);
+            if (Transform != 6 && Transform != 5)
             {
-                // Logic for eyes during eating animations
-                if (Transform != 6 && Transform != 5 && Transform != 2)
+                // Forms 1-5, including the fire form, share ESariaFace through their own face color swap.
+                var originalEatFace = ModContent.Request<Texture2D>(SariaEatingComposite.FacePath).Value;
+                var eatFaceTex = SariaFaceColorKey.GetProcessedFace(originalEatFace, Transform);
+                projectile.SariaMaindraw(eatFaceTex, true, false, false, 1, 1, lightColor, pointSample: true, frameOverride: eatFrame);
+                if (Transform == 4)
                 {
-                    var originalEatEyes = ModContent.Request<Texture2D>("SariaMod/Items/Strange/GlobalSariaAnimations/SariaEatEyes").Value;
-                    var eatEyesTex = SariaFaceColorKey.GetProcessedFace(originalEatEyes, Transform);
-                    projectile.SariaMaindraw(eatEyesTex, true, false, false, 1, 1, lightColor, pointSample: true);
-                    if (Transform == 4)
-                    {
-                        var glowTex = SariaFaceColorKey.GetForm5GlowFace(originalEatEyes);
-                        projectile.SariaEyesGlowandFadedraw(glowTex, lightColor, Color.White);
-                    }
+                    var glowTex = SariaFaceColorKey.GetForm5GlowFace(originalEatFace);
+                    projectile.SariaEyesGlowandFadedraw(glowTex, lightColor, Color.White, eatFrame);
                 }
-                if (Transform == 2)
-                {
-                    var originalEat3 = ModContent.Request<Texture2D>($"SariaMod/Items/Strange/{Transform + 1}SariaAnimations/{Transform + 1}SariaEatEyes").Value;
-                    var eat3Tex = SariaFaceColorKey.GetProcessedFace(originalEat3, Transform);
-                    projectile.SariaMaindraw(eat3Tex, true, false, false, 1, 1, lightColor, pointSample: true);
-                }
-                if (Transform == 5)
-                {
-                    projectile.SariaMaindraw(ModContent.Request<Texture2D>($"SariaMod/Items/Strange/{Transform + 1}SariaAnimations/{Transform + 1}SariaEatEyes").Value, true, false, false, 1, 1, lightColor, pointSample: true);
-                }
-                if (Transform == 6)
-                {
-                    var eatTex7 = ModContent.Request<Texture2D>($"SariaMod/Items/Strange/{Transform + 1}SariaAnimations/{Transform + 1}SariaEatEyes").Value;
-                    if (idleAnimator != null)
-                        SariaIdleAnimator.DrawForm7EyeRowWave(projectile, eatTex7, projectile.frame, Main.projFrames[projectile.type], idleAnimator.Form7WavePhase, idleAnimator.Form7EyeAlpha, new Vector2(0f, 1f), true, lightColor);
-                    else
-                        projectile.SariaMaindraw(eatTex7, true, false, false, 1, 1, lightColor, pointSample: true);
-                }
+            }
+            if (Transform == 5)
+            {
+                projectile.SariaMaindraw(ModContent.Request<Texture2D>("SariaMod/Items/Strange/6SariaAnimations/6ESariaFace").Value, true, false, false, 1, 1, lightColor, pointSample: true, frameOverride: eatFrame);
+            }
+            if (Transform == 6)
+            {
+                var eatTex7 = ModContent.Request<Texture2D>("SariaMod/Items/Strange/7SariaAnimations/7ESariaFace").Value;
+                if (idleAnimator != null)
+                    SariaIdleAnimator.DrawForm7EyeRowWave(projectile, eatTex7, eatFrameIndex, Main.projFrames[projectile.type], idleAnimator.Form7WavePhase, idleAnimator.Form7EyeAlpha, new Vector2(0f, 1f), true, lightColor);
+                else
+                    projectile.SariaMaindraw(eatTex7, true, false, false, 1, 1, lightColor, pointSample: true, frameOverride: eatFrame);
             }
 
-            // Logic for the eating aura/effect
-            if (Eating == 3)
+            // The yogurt itself glows (replaces the old SariaEat3 / SariaEat2 overlays):
+            // normal colors for Eating 3, the recolor for Eating 4, plus a faint matching light.
+            bool recolored = Eating == 4;
+            Texture2D yogurtTex = SariaEatingComposite.GetYogurtOverlay(Transform, recolored);
+            if (yogurtTex != null)
             {
-                // Use string interpolation for the Eating 3 texture
-                projectile.SariaMaindraw(ModContent.Request<Texture2D>($"SariaMod/Items/Strange/GlobalSariaAnimations/SariaEat3").Value, true, false, false, 1, 1, lightColor);
-            }
-            if (Eating == 4)
-            {
-                // Use string interpolation for the Eating 4 texture
-                projectile.SariaMaindraw(ModContent.Request<Texture2D>($"SariaMod/Items/Strange/GlobalSariaAnimations/SariaEat2").Value, true, false, false, 1, 1, lightColor);
+                projectile.SariaMaindraw(yogurtTex, true, false, false, 1, 1, lightColor, frameOverride: eatFrame);
+                SariaEatingComposite.GetYogurtLight(projectile, Transform, eatFrameIndex, recolored, out Vector2 yogurtLightPos, out Vector3 yogurtLightColor);
+                Lighting.AddLight(yogurtLightPos, yogurtLightColor * 0.25f);
             }
         }
         public static bool IsLineSegmentPartiallyWalled(Vector2 start, Vector2 end, float percentageRequired)
@@ -586,42 +608,42 @@ namespace SariaMod.Items.Strange
             bool isRight = (projectile.spriteDirection == 1);
             string dirSuffix = isRight ? "Right" : "Left";
 
-            // Feet drawing logic
-            string feetTexturePath = (eating <= 2 || eating == 5) ? "SariaMod/Items/Strange/GlobalSariaAnimations/SariaFeet" : "SariaMod/Items/Strange/GlobalSariaAnimations/SariaFeetEating";
-            SariaDrawingExtensions.DrawPsychicFeet(projectile, ModContent.Request<Texture2D>(feetTexturePath).Value, lightColor);
+            // Feet drawing logic. Eating 3/4 uses the idle feet on the frame the Legs row gives.
+            // Both are built from SariaFeet and SariaFeetSpots (SariaFeetComposite).
+            bool eatingFeet = !(eating <= 2 || eating == 5);
+            Texture2D feetSheet = eatingFeet ? SariaFeetComposite.GetIdleFeet() : SariaFeetComposite.GetFeet();
+            if (feetSheet != null && !eatingFeet)
+                SariaDrawingExtensions.DrawPsychicFeet(projectile, feetSheet, lightColor);
+            else if (feetSheet != null)
+                SariaDrawingExtensions.DrawPsychicFeet(projectile, feetSheet, lightColor,
+                    SariaEatingComposite.FeetRectangle(SariaEatingComposite.EatingFrameIndex(projectile)));
 
             // Default stump glow drawing logic (universal across all forms)
-            string armTexturePath = $"SariaMod/Items/Strange/GlobalSariaAnimations/SariaArm{dirSuffix}";
+            // The 99 frame glow sheet, built from the 6 glow stages (SariaArmGlowComposite).
+            Texture2D armGlow = SariaArmGlowComposite.GetGlow(isRight);
             float psychicAlpha = projectile.ModProjectile is Saria armSaria
                 ? armSaria.PsychicArmGlowOpacity : SariaPsychicEyes.GetOpacity(projectile.whoAmI);
-            if (psychicAlpha > 0f)
-                projectile.SariaMaindraw(ModContent.Request<Texture2D>(armTexturePath).Value, true, false, true, 1, 30, lightColor, alphaScale: psychicAlpha);
-
-            // Conditional attack arm drawing logic
-            switch (Transform)
-            {
-                case 0:
-                case 1:
-                case 2:
-                case 3:
-                case 4:
-                case 5:
-                case 6:
-                    string attackArmTexturePath = $"SariaMod/Items/Strange/{Transform + 1}SariaAnimations/{Transform + 1}SariaAttackArm{dirSuffix}";
-                    SariaAttackArmVisuals.Draw(projectile, ModContent.Request<Texture2D>(attackArmTexturePath).Value, Transform, lightColor);
-                    break;
-            }
+            Rectangle? armFrame = SariaEatingComposite.IsEatingAnimationActive(projectile, eating)
+                ? SariaEatingComposite.FrameRectangle(SariaEatingComposite.EatingFrameIndex(projectile)) : null;
+            if (psychicAlpha > 0f && armGlow != null)
+                projectile.SariaMaindraw(armGlow, true, false, true, 1, 30, lightColor, alphaScale: psychicAlpha, frameOverride: armFrame);
+            // The attack arm is drawn only above the body section (SariaAttackArmTopDraw).
         }
         public static void SariaHornDraw(this Projectile projectile, int Transform, Color lightColor)
         {
             if (Transform == 6) return; // ghost form has no horn
-            var originalTex = ModContent.Request<Texture2D>("SariaMod/Items/Strange/GlobalSariaAnimations/SariaHorn").Value;
+            // The 99 frame horn, built from the body slots and the attack frames (SariaHornComposite).
+            var originalTex = SariaHornComposite.GetHorn();
+            if (originalTex == null) return;
             var processedTex = SariaFaceColorKey.GetProcessedFace(originalTex, Transform);
-            projectile.SariaMaindraw(processedTex, true, true, false, 1, 1, lightColor, pointSample: true);
+            // While eating, the horn keeps the old eating frame through the counter.
+            Rectangle? hornFrame = projectile.ModProjectile is Saria saria && saria.IsEatingAnimationActive
+                ? SariaEatingComposite.FrameRectangle(saria.EatingFrameIndex) : null;
+            projectile.SariaMaindraw(processedTex, true, true, false, 1, 1, lightColor, pointSample: true, frameOverride: hornFrame);
             if (Transform == 4)
             {
                 var glowTex = SariaFaceColorKey.GetForm5GlowFace(originalTex);
-                projectile.SariaEyesGlowandFadedraw(glowTex, lightColor, Color.White);
+                projectile.SariaEyesGlowandFadedraw(glowTex, lightColor, Color.White, hornFrame);
             }
         }
         internal static bool HasEnvironmentalSadFace(this Projectile projectile, Player owner, int transform)
@@ -825,22 +847,20 @@ namespace SariaMod.Items.Strange
         }
 
         /// <summary>
-        /// Draws the attack arm on top of direction arms and idle arms.
-        /// Call from PostDraw after SariaBodyDraw(armsOnly:true) and DrawArmsPass.
-        /// Skipped during charging (charging has its own arm), eating, sleeping, and cursed.
+        /// Draws the attack arm on top of direction arms and idle arms: the only place it is drawn, above the whole
+        /// body section. Call from PostDraw after SariaBodyDraw(armsOnly:true) and DrawArmsPass.
+        /// Skipped during charging (charging has its own arm), eating and sleeping.
         /// </summary>
         public static void SariaAttackArmTopDraw(this Projectile projectile, int Transform, int isCharging, int ChannelState, int Eating, bool Sleep, bool Cursed, Color lightColor)
         {
-            if (Sleep || Cursed) return;
-            bool isEating = (Eating == 3 || Eating == 4) && projectile.frame <= 60;
+            if (Sleep) return;
+            bool isEating = SariaEatingComposite.IsEatingAnimationActive(projectile, Eating);
             if (isEating || Eating > 2 && Eating != 5) return;
             bool isChargingActive = SariaAttackArmVisuals.IsChargingArmVisible(projectile, ChannelState, isCharging);
             if (isChargingActive) return;
 
             bool isRight = projectile.spriteDirection == 1;
-            string dirSuffix = isRight ? "Right" : "Left";
-            string attackArmTexturePath = $"SariaMod/Items/Strange/{Transform + 1}SariaAnimations/{Transform + 1}SariaAttackArm{dirSuffix}";
-            SariaAttackArmVisuals.Draw(projectile, ModContent.Request<Texture2D>(attackArmTexturePath).Value, Transform, lightColor);
+            SariaAttackArmVisuals.Draw(projectile, SariaChargingMaskComposite.GetMask(Transform, isRight), Transform, lightColor);
         }
 
         public static bool TryGetOwnedZtargetRealTarget(this Projectile projectile, float maxRange, out Vector2 targetCenter)

@@ -78,7 +78,7 @@ namespace SariaMod.Items.Strange
             orbitOffset = ringOffset + (slot / rings) * MathHelper.TwoPi / countInPlane;
             orbitAssignedTotal = total;
             orbitAssigned = true;
-            if (Main.myPlayer == Projectile.owner) Projectile.netUpdate = true;
+            RequestOwnerSync();
         }
 
         internal void SetWaitingOrbit(Saria saria, Vector2 center, int slot, int total, float phase)

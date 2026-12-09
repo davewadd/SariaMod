@@ -18,7 +18,7 @@ internal static partial class PsychicSpriteGpuTests
         Texture2D Load(string path) { using var file = File.OpenRead(path); return Texture2D.FromStream(device, file); }
         using var body = Load("Items/Strange/1SariaAnimations/1SariaBody.png");
         using var face = Load("Items/Strange/GlobalSariaAnimations/SariaNormalFace.png");
-        using var horn = Load("Items/Strange/GlobalSariaAnimations/SariaHorn.png");
+        using var horn = LoadSariaHorn(device);
         using var feet = Load("Items/Strange/GlobalSariaAnimations/SariaFeet.png");
         using var palette = Load("Effects/Saria/Palettes/ColorsForSaria1-2-4Faces.png");
         var palettePixels = new Color[palette.Width * palette.Height]; palette.GetData(palettePixels);
@@ -41,7 +41,7 @@ internal static partial class PsychicSpriteGpuTests
         {
             p.spriteDirection = side == "Right" ? 1 : -1;
             using var arm = Load($"Items/Strange/1SariaAnimations/1Saria{side}.png");
-            using var energy = Load($"Items/Strange/1SariaAnimations/1SariaAttackArm{side}.png");
+            using var energy = Load($"Items/Strange/1SariaAnimations/1SariaCharging{side}Mask1.png");
             for (int frame = 43; frame <= 56; frame++)
             {
                 p.frame = frame;
@@ -95,41 +95,35 @@ internal static partial class PsychicSpriteGpuTests
         for (int form = 0; form < 7; form++)
         {
             string prefix = $"Items/Strange/{form + 1}SariaAnimations/{form + 1}Saria";
-            Texture2D body = bodies[form] = Load(prefix + "Body.png");
+            string partPrefix = $"Items/Strange/{form + 1}SariaAnimations/{form + 1}";
+            Texture2D bodySheet = Load(prefix + "Body.png");
+            Color[] sheetPixels = Read(bodySheet);
+            for (int frame = 4; frame <= 11; frame++)
+                Check(sheetPixels.Skip(frame * 128 * 80).Take(128 * 80).All(c => c.A == 0),
+                    $"form {form + 1}: body sheet charging frame {frame} is blank (built from parts)");
+            // Build the charging frames from the parts exactly as SariaBodyComposite does in game.
+            Type bodyComposite = typeof(SariaAttackArmVisuals).Assembly.GetType("SariaMod.Items.Strange.SariaBodyComposite", true);
+            var buildCharging = bodyComposite.GetMethod("BuildChargingFrame", All);
+            int[] chargingLegs = (int[])bodyComposite.GetField("ChargingLegs", All).GetValue(null);
+            int[] chestRows = (int[])bodyComposite.GetField("ChargingChestRows", All).GetValue(null);
+            Color[] Part(string name) => File.Exists(partPrefix + name + ".png") ? Read(Load(partPrefix + name + ".png")) : null;
+            Color[] head = Part("ESariaHead"), legs = Part("SariaLegs"), bodyParts = Part("ESariaBody"),
+                wings = Part("ESariaWings"), fin = form == 1 ? Part("ESariaHeadFin") : null, back = Part("ESariaBody2");
+            for (int k = 0; k < chargingLegs.Length; k++)
+                buildCharging.Invoke(null, new object[] { sheetPixels, 4 + k, head, legs, chargingLegs[k] - 1, bodyParts, wings, fin, (chestRows[k] + 1) * 2, back });
+            bodySheet.Dispose();
+            Texture2D body = bodies[form] = new Texture2D(device, 128, 99 * 80);
+            body.SetData(sheetPixels);
             electricity[form] = Load($"Items/Strange/{form + 1}SariaAnimations/{form + 1}ChargingSpark.png");
             Texture2D left = masks[form * 2] = Load(prefix + "ChargingLeftMask1.png");
             Texture2D right = masks[form * 2 + 1] = Load(prefix + "ChargingRightMask1.png");
             Color[] original = Read(body);
-            var palette = new HashSet<uint>();
-            foreach (Texture2D mask in new[] { left, right })
-                foreach (Color color in Read(mask).Skip(9 * 128 * 80).Take(128 * 80))
-                    if (color.A > 0) palette.Add(Key(color));
-            object bodyFrames = prepareBody.Invoke(null, new object[] { body, right, left, 99 });
-            Texture2D corrected = Field<Texture2D>(bodyFrames, "Texture");
-            Color[] clean = Read(corrected);
-            Rectangle[] rectangles = Field<Rectangle[]>(bodyFrames, "Frames");
-            int removed = 0;
             for (int frame = 4; frame <= 11; frame++)
-            {
-                int preserved = 0;
-                Rectangle rect = rectangles[frame];
-                Check(rect.Width == 128 && rect.Height == 80, $"form {form + 1}: standing frame {frame} retains body alignment");
-                for (int y = 0; y < 80; y++) for (int x = 0; x < 128; x++)
-                {
-                    Color before = original[(frame * 80 + y) * 128 + x];
-                    Color after = clean[(rect.Y + y) * 128 + x];
-                    if (before != after)
-                    {
-                        if (before.A == 0 || !palette.Contains(Key(before)) || after != Color.Transparent)
-                            throw new InvalidOperationException("Body correction changed an ordinary sprite pixel.");
-                        removed++;
-                    }
-                    else if (before.A > 0) preserved++;
-                }
-                Check(preserved > 500, "body, dress and physical arm pixels survive energy separation");
-            }
-            Check(removed > 1500 && rectangles.Take(4).Concat(rectangles.Skip(12)).All(r => r.Width == 0),
-                $"form {form + 1}: correction is confined to the embedded standing-charge arms");
+                Check(original.Skip(frame * 128 * 80).Take(128 * 80).Count(c => c.A > 0) > 500,
+                    $"form {form + 1}: charging frame {frame} has a body built from the parts");
+            object bodyFrames = prepareBody.Invoke(null, new object[] { body, right, left, 99 });
+            Check(Field<Texture2D>(bodyFrames, "Texture") == null && Field<Rectangle[]>(bodyFrames, "Frames").All(r => r.Width == 0),
+                $"form {form + 1}: the built charging body has no glow left to hide; the glow comes only from the masks");
             Check(Read(body).SequenceEqual(original), "authored body texture is never modified");
             for (int side = 0; side < 2; side++)
             {

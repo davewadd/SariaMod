@@ -12,6 +12,9 @@ namespace SariaMod.Items.Strange
     public sealed partial class SariaAttackArmVisuals : ModSystem
     {
         private const int Padding = 4;
+        // The attack arm lives on F44 to F57 of the charge mask sheets.
+        internal const int FirstAttackFrame = 43, LastAttackFrame = 56;
+        internal static bool IsAttackFrame(int frame) => frame >= FirstAttackFrame && frame <= LastAttackFrame;
         private sealed class ArmFrames
         {
             internal Texture2D Texture;
@@ -30,11 +33,10 @@ namespace SariaMod.Items.Strange
                 for (int form = 1; form <= 7; form++)
                     foreach (string side in new[] { "Left", "Right" })
                     {
-                        Texture2D source = ModContent.Request<Texture2D>(
-                            $"SariaMod/Items/Strange/{form}SariaAnimations/{form}SariaAttackArm{side}", AssetRequestMode.ImmediateLoad).Value;
-                        GetStyledFrame(source, 0, 99, form - 1, out _);
-                        Texture2D charge = ModContent.Request<Texture2D>(
-                            $"SariaMod/Items/Strange/{form}SariaAnimations/{form}SariaCharging{side}Mask1", AssetRequestMode.ImmediateLoad).Value;
+                        // One sheet per side holds the charging arm and the attack arm (99 frames, built from the
+                        // condensed sheet by SariaChargingMaskComposite).
+                        Texture2D charge = global::SariaMod.Items.Strange.SariaChargingMaskComposite.GetMask(form - 1, side == "Right");
+                        GetStyledFrame(charge, 0, 99, form - 1, out _);
                         GetChargingPrepared(charge, 99, form - 1);
                     }
                 for (int form = 0; form < 7; form++)
@@ -42,9 +44,9 @@ namespace SariaMod.Items.Strange
                     Texture2D electricity = ModContent.Request<Texture2D>(
                         $"SariaMod/Items/Strange/{form + 1}SariaAnimations/{form + 1}ChargingSpark", AssetRequestMode.ImmediateLoad).Value;
                     GetElectricityPrepared(electricity);
-                    Texture2D body = ModContent.Request<Texture2D>(
-                        $"SariaMod/Items/Strange/{form + 1}SariaAnimations/{form + 1}SariaBody", AssetRequestMode.ImmediateLoad).Value;
-                    GetChargingBodyPrepared(body, 99, form);
+                    Texture2D body = SariaBodyComposite.GetBody(form);
+                    if (body != null)
+                        GetChargingBodyPrepared(body, 99, form);
                 }
             });
         }
@@ -219,6 +221,7 @@ namespace SariaMod.Items.Strange
             ArmFrames prepared = charging ? GetChargingPrepared(source, Main.projFrames[projectile.type], form)
                 : GetPrepared(source, Main.projFrames[projectile.type], form);
             int visualFrame = charging ? ChargingVisualFrame(projectile) : projectile.frame;
+            if (!charging && !IsAttackFrame(visualFrame)) return;
             int frameIndex = Math.Clamp(visualFrame, 0, prepared.Frames.Length - 1);
             Rectangle frame = prepared.Frames[frameIndex];
             if (frame.Width == 0) return;

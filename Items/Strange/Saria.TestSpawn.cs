@@ -94,6 +94,7 @@ namespace SariaMod.Items.Strange
         // Runs on every machine (the anchor is synced), after all of her movement.
         public override void PostAI()
         {
+            RaiseRequestedTeleportSync();
             if (!IsPinnedTestSaria) return;
             Projectile.Center = testAnchor;
             Projectile.velocity = Vector2.Zero;

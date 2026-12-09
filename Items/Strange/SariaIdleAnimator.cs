@@ -73,8 +73,16 @@ namespace SariaMod.Items.Strange
         /// <summary>Frames 0 through this value (inclusive) on the main sheet are idle torso frames.</summary>
         public const int IdleFrameMax = 3;
 
-        /// <summary>Total frames per overlay spritesheet (4 states × 4 frames).</summary>
-        private const int OverlayTotalFrames = 16;
+        /// <summary>
+        /// Height of one frame on every overlay spritesheet. Idle uses the first 16
+        /// frames (4 states × 4 frames); the legs and feet sheets keep two more frames
+        /// after those (B17 and B18), so frames are found by height instead of count.
+        /// </summary>
+        private const int OverlayFrameHeight = 80;
+
+        /// <summary>How many 80 pixel frames an overlay sheet holds.</summary>
+        private static int OverlayFrameCount(Texture2D texture)
+            => Math.Max(1, texture.Height / OverlayFrameHeight);
 
         /// <summary>Total frames per eye overlay spritesheet (3 states × 4 frames).</summary>
         private const int EyeOverlayTotalFrames = 12;
@@ -92,7 +100,6 @@ namespace SariaMod.Items.Strange
         //  TEXTURE PATHS
         // =====================================================================
 
-        private const string FeetIdlePath = "SariaMod/Items/Strange/GlobalSariaAnimations/SariaFeetIdle";
         private const string NormalFaceIdlePath = "SariaMod/Items/Strange/GlobalSariaAnimations/IdleFaces/SariaNormalFaceIdle";
         private const string NormalFaceIdleBackPath = "SariaMod/Items/Strange/GlobalSariaAnimations/IdleFaces/SariaNormalFaceIdleBack";
         private const string HappyFaceIdlePath = "SariaMod/Items/Strange/GlobalSariaAnimations/IdleFaces/SariaHappyFaceIdle";
@@ -456,7 +463,7 @@ namespace SariaMod.Items.Strange
         /// Guard: returns immediately if the form has no idle overlay textures.
         /// </summary>
         /// <summary>
-        /// Draws only the SariaFeetIdle overlay. Call BEFORE SariaBodyDraw so the feet
+        /// Draws only the idle feet overlay (SariaFeetComposite). Call BEFORE SariaBodyDraw so the feet
         /// glow renders underneath the body.
         /// </summary>
 
@@ -464,19 +471,38 @@ namespace SariaMod.Items.Strange
         {
             int localFrame = projectile.frame % FramesPerState;
             int legFrame = GetLegDrawFrame(projectile, localFrame);
-            DrawFeetIdleOverlay(projectile, FeetIdlePath, legFrame, true, lightColor, 4f);
+            // The 18 frame idle feet, built from SariaFeet and SariaFeetSpots (SariaFeetComposite).
+            DrawFeetIdleOverlay(projectile, SariaFeetComposite.GetIdleFeet(), legFrame, true, lightColor, 4f);
+        }
+
+        /// <summary>
+        /// Draws the back of the dress for the idle frames (SariaBodyComposite.GetBack). Call
+        /// after DrawFeetPass and before DrawLegsPass: back of the dress, then legs, then body.
+        /// Uses the projectile's frame, so nothing new is synced.
+        /// </summary>
+        public void DrawBackPass(Projectile projectile, int transform, Color lightColor)
+        {
+            Texture2D back = SariaBodyComposite.GetBack(transform);
+            if (back == null)
+                return;
+            bool form5Glow = transform == 4;
+            float form2GlowStrength = transform == 1 && projectile.ModProjectile is Saria saria
+                ? saria.Form2PassiveHealingGlowStrength
+                : 0f;
+            DrawOverlay(projectile, back, projectile.frame, true, lightColor, 1f,
+                form5Glow || form2GlowStrength > 0f, glowStrength: form5Glow ? 1f : form2GlowStrength);
         }
 
         public void DrawLegsPass(Projectile projectile, int transform, Color lightColor)
         {
-            int formNumber = transform + 1;
-            string legsPath = $"SariaMod/Items/Strange/{formNumber}SariaAnimations/{formNumber}SariaLegs";
-
-            if (!ModContent.HasAsset(legsPath))
+            // The 18 frame idle legs sheet, built from the 5 poses (SariaLegComposite).
+            Texture2D legsTex = SariaLegComposite.GetIdleLegs(transform);
+            if (legsTex == null)
                 return;
 
             int localFrame = projectile.frame % FramesPerState;
             int legFrame = GetLegDrawFrame(projectile, localFrame);
+            float legsY = 1f;
             bool form5Glow = transform == 4;
             float form2GlowStrength = transform == 1 && projectile.ModProjectile is Saria saria
                 ? saria.Form2PassiveHealingGlowStrength
@@ -488,42 +514,40 @@ namespace SariaMod.Items.Strange
             // Legs overlay
             DrawOverlay(
                 projectile,
-                legsPath,
+                legsTex,
                 legFrame,
                 true,
                 lightColor,
-                1f,
+                legsY,
                 form5Glow || form2Glow,
                 glowStrength: form5Glow ? 1f : form2GlowStrength);
 
             // Form 4 mask overlays for idle legs (same order as SariaBodyDraw body masks)
             if (transform == 3)
             {
-                var legsTex = ModContent.Request<Texture2D>(legsPath, AssetRequestMode.ImmediateLoad).Value;
                 var legsMask = SariaBodyMaskKey.GetBodyMask(legsTex);
                 if (legsMask != null)
-                    DrawOverlayDirect(projectile, legsMask, legFrame, true, lightColor, 1f);
+                    DrawOverlayDirect(projectile, legsMask, legFrame, true, lightColor, legsY);
                 var legsMask2 = SariaBodyMaskKey.GetBodyMask2(legsTex);
                 if (legsMask2 != null)
-                    DrawOverlayElectric(projectile, legsMask2, legFrame, true, lightColor, 1f);
+                    DrawOverlayElectric(projectile, legsMask2, legFrame, true, lightColor, legsY);
                 if (Main.rand.NextBool(40))
                 {
                     var legsMask3 = SariaBodyMaskKey.GetBodyMask3(legsTex);
                     if (legsMask3 != null)
-                        DrawOverlayDirect(projectile, legsMask3, legFrame, true, lightColor, 1f);
+                        DrawOverlayDirect(projectile, legsMask3, legFrame, true, lightColor, legsY);
                 }
             }
 
             // Form 5 mask overlays for idle legs
             if (transform == 4)
             {
-                var legsTex = ModContent.Request<Texture2D>(legsPath, AssetRequestMode.ImmediateLoad).Value;
                 var legsM1 = SariaBodyMaskKey.GetForm5Mask1(legsTex);
                 if (legsM1 != null)
-                    DrawOverlay5Glow(projectile, legsM1, legFrame, true, lightColor, 1f, true, false);
+                    DrawOverlay5Glow(projectile, legsM1, legFrame, true, lightColor, legsY, true, false);
                 var legsM2 = SariaBodyMaskKey.GetForm5Mask2(legsTex);
                 if (legsM2 != null)
-                    DrawOverlay5Glow(projectile, legsM2, legFrame, true, lightColor, 1f, false, true);
+                    DrawOverlay5Glow(projectile, legsM2, legFrame, true, lightColor, legsY, false, true);
             }
         }
 
@@ -534,13 +558,10 @@ namespace SariaMod.Items.Strange
         /// </summary>
         public void DrawArmsPass(Projectile projectile, int transform, Color lightColor)
         {
-            int formNumber = transform + 1;
             bool isRight = projectile.spriteDirection == 1;
-            string armsPath = isRight
-                ? $"SariaMod/Items/Strange/{formNumber}SariaAnimations/{formNumber}SariaArmRight"
-                : $"SariaMod/Items/Strange/{formNumber}SariaAnimations/{formNumber}SariaArmLeft";
-
-            if (!ModContent.HasAsset(armsPath))
+            // The 16 frame idle arm sheet, built from the condensed sheet (SariaArmComposite).
+            Texture2D armsTex = SariaArmComposite.GetIdleArm(transform, isRight);
+            if (armsTex == null)
                 return;
 
             int localFrame = projectile.frame % FramesPerState;
@@ -551,10 +572,11 @@ namespace SariaMod.Items.Strange
                 : 0f;
             bool form2Glow = form2GlowStrength > 0f;
 
-            // Arm base texture
+            // Arm base texture (the ghost's head shows over her idle arms, see SariaHeadOverArm)
+            Texture2D armTexture = SariaHeadOverArm.GetIdleArm(armsTex, transform);
             DrawOverlay(
                 projectile,
-                armsPath,
+                armTexture,
                 armFrame,
                 true,
                 lightColor,
@@ -565,7 +587,6 @@ namespace SariaMod.Items.Strange
             // Form 4 mask overlays for idle arms (Mask1 glow, Mask2 electric, Mask3 rare spark)
             if (transform == 3)
             {
-                var armsTex = ModContent.Request<Texture2D>(armsPath, AssetRequestMode.ImmediateLoad).Value;
                 var armsMask = SariaBodyMaskKey.GetBodyMask(armsTex);
                 if (armsMask != null)
                     DrawOverlayDirect(projectile, armsMask, armFrame, true, lightColor, 1f);
@@ -583,7 +604,6 @@ namespace SariaMod.Items.Strange
             // Form 5 mask overlays for idle arms (pulsing pink/green glow)
             if (transform == 4)
             {
-                var armsTex = ModContent.Request<Texture2D>(armsPath, AssetRequestMode.ImmediateLoad).Value;
                 var armsM1 = SariaBodyMaskKey.GetForm5Mask1(armsTex);
                 if (armsM1 != null)
                     DrawOverlay5Glow(projectile, armsM1, armFrame, true, lightColor, 1f, true, false);
@@ -683,6 +703,15 @@ namespace SariaMod.Items.Strange
         {
             _sneezeTimer = SneezeThreshold;
             _sneezeQueued = false;
+        }
+
+        /// <summary>
+        /// Feeling Rod: runs the sneeze countdown out. The next timer tick queues the
+        /// sneeze, and it still only plays when the normal sneeze conditions are met.
+        /// </summary>
+        public void EmptySneezeTimer()
+        {
+            _sneezeTimer = 0f;
         }
 
         /// <summary>
@@ -877,7 +906,7 @@ namespace SariaMod.Items.Strange
         //  ARMS CYCLE COMPLETE
         // =====================================================================
 
-        private int GetIdleArmFrame(Projectile projectile, int localFrame) => GetAbsoluteFrame(
+        internal int GetIdleArmFrame(Projectile projectile, int localFrame) => GetAbsoluteFrame(
             projectile.ModProjectile is Saria saria && saria.UseSwimmingIdleArms ? ArmState.Down : CurrentArmState, localFrame);
 
         /// <summary>
@@ -1200,7 +1229,7 @@ namespace SariaMod.Items.Strange
         /// Converts a state enum value + local frame (0-3) into an absolute frame index
         /// on the 16-frame overlay sheet.
         /// </summary>
-        private int GetLegDrawFrame(Projectile projectile, int localFrame)
+        internal int GetLegDrawFrame(Projectile projectile, int localFrame)
         {
             // Select the swimming pose without changing the leg state that
             // idle transitions, sneeze readiness and synchronization depend on.
@@ -1220,12 +1249,13 @@ namespace SariaMod.Items.Strange
         /// normal SariaFeet (SariaMaindraw with Glowinthedark=true, DoesitTrail=true,
         /// HowlongisTrail=25). Uses 16-frame overlay sheet instead of 99-frame main sheet.
         /// </summary>
-        private static void DrawFeetIdleOverlay(Projectile projectile, string texturePath, int frameIndex,
+        private static void DrawFeetIdleOverlay(Projectile projectile, Texture2D texture, int frameIndex,
                                                  bool shouldFlip, Color lightColor, float yOffset)
         {
-            Texture2D texture = ModContent.Request<Texture2D>(texturePath, AssetRequestMode.ImmediateLoad).Value;
-            int frameHeight = texture.Height / OverlayTotalFrames;
-            int frameY = frameHeight * Math.Clamp(frameIndex, 0, OverlayTotalFrames - 1);
+            if (texture == null)
+                return;
+            int frameHeight = OverlayFrameHeight;
+            int frameY = frameHeight * Math.Clamp(frameIndex, 0, OverlayFrameCount(texture) - 1);
             Rectangle sourceRect = new Rectangle(0, frameY, texture.Width, frameHeight);
             Vector2 origin = sourceRect.Size() / 2f;
             float rotation = projectile.rotation;
@@ -1310,8 +1340,8 @@ namespace SariaMod.Items.Strange
         private static void DrawOverlayDirect(Projectile projectile, Texture2D texture, int frameIndex,
                                               bool shouldFlip, Color lightColor, float yOffset)
         {
-            int frameHeight = texture.Height / OverlayTotalFrames;
-            int frameY = frameHeight * Math.Clamp(frameIndex, 0, OverlayTotalFrames - 1);
+            int frameHeight = OverlayFrameHeight;
+            int frameY = frameHeight * Math.Clamp(frameIndex, 0, OverlayFrameCount(texture) - 1);
             Rectangle sourceRect = new Rectangle(0, frameY, texture.Width, frameHeight);
             Vector2 origin = sourceRect.Size() / 2f;
 
@@ -1343,8 +1373,8 @@ namespace SariaMod.Items.Strange
             float intensity = SariaExtensions1.electricIntensity;
             if (intensity <= 0f) return; // off phase — skip everything
 
-            int frameHeight = texture.Height / OverlayTotalFrames;
-            int frameY = frameHeight * Math.Clamp(frameIndex, 0, OverlayTotalFrames - 1);
+            int frameHeight = OverlayFrameHeight;
+            int frameY = frameHeight * Math.Clamp(frameIndex, 0, OverlayFrameCount(texture) - 1);
             Rectangle sourceRect = new Rectangle(0, frameY, texture.Width, frameHeight);
             Vector2 origin = sourceRect.Size() / 2f;
 
@@ -1403,8 +1433,8 @@ namespace SariaMod.Items.Strange
                                              bool shouldFlip, Color lightColor, float yOffset,
                                              bool counter1, bool counter2)
         {
-            int frameHeight = texture.Height / OverlayTotalFrames;
-            int frameY = frameHeight * Math.Clamp(frameIndex, 0, OverlayTotalFrames - 1);
+            int frameHeight = OverlayFrameHeight;
+            int frameY = frameHeight * Math.Clamp(frameIndex, 0, OverlayFrameCount(texture) - 1);
             Rectangle sourceRect = new Rectangle(0, frameY, texture.Width, frameHeight);
             Vector2 origin = sourceRect.Size() / 2f;
 
@@ -1419,18 +1449,19 @@ namespace SariaMod.Items.Strange
             Lighting.AddLight(projectile.Center, Color.DeepPink.ToVector3() * (1f - SariaDrawingExtensions.alpha1));
             Lighting.AddLight(projectile.Center, Color.Green.ToVector3() * (1f - SariaDrawingExtensions.alpha2));
 
-            Color drawColor = Color.Lerp(lightColor, Color.FloralWhite, 30f);
+            // Plain fade, same as Saria5GlowMaskdraw: swap colors drawn as they are and faded on and off.
+            Color drawColor = Color.White;
             if (counter1)
             {
                 drawColor = Color.Lerp(drawColor, Color.Transparent, SariaDrawingExtensions.alpha1);
                 projectile.RockDustOnVisiblePixels(texture, ModContent.DustType<Dusts.RockSparkle>(), 20,
-                    OverlayTotalFrames, Math.Clamp(frameIndex, 0, OverlayTotalFrames - 1), shouldFlip);
+                    OverlayFrameCount(texture), Math.Clamp(frameIndex, 0, OverlayFrameCount(texture) - 1), shouldFlip);
             }
             if (counter2)
                 drawColor = Color.Lerp(drawColor, Color.Transparent, SariaDrawingExtensions.alpha2);
 
             Main.spriteBatch.End();
-            Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.Additive, Main.DefaultSamplerState, DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+            Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState, DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
             Main.spriteBatch.Draw(texture, drawPos, sourceRect,
                 drawColor, projectile.rotation, origin,
                 projectile.scale, effects, 0f);
@@ -1444,10 +1475,15 @@ namespace SariaMod.Items.Strange
         private static void DrawOverlay(Projectile projectile, string texturePath, int frameIndex,
                                          bool shouldFlip, Color lightColor, float yOffset,
                                          bool glowInDark = false, float glowStrength = 1f)
+            => DrawOverlay(projectile, ModContent.Request<Texture2D>(texturePath, AssetRequestMode.ImmediateLoad).Value,
+                frameIndex, shouldFlip, lightColor, yOffset, glowInDark, glowStrength);
+
+        private static void DrawOverlay(Projectile projectile, Texture2D texture, int frameIndex,
+                                         bool shouldFlip, Color lightColor, float yOffset,
+                                         bool glowInDark = false, float glowStrength = 1f)
         {
-            Texture2D texture = ModContent.Request<Texture2D>(texturePath, AssetRequestMode.ImmediateLoad).Value;
-            int frameHeight = texture.Height / OverlayTotalFrames;
-            int frameY = frameHeight * Math.Clamp(frameIndex, 0, OverlayTotalFrames - 1);
+            int frameHeight = OverlayFrameHeight;
+            int frameY = frameHeight * Math.Clamp(frameIndex, 0, OverlayFrameCount(texture) - 1);
             Rectangle sourceRect = new Rectangle(0, frameY, texture.Width, frameHeight);
             Vector2 origin = sourceRect.Size() / 2f;
 

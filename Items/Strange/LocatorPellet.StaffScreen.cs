@@ -16,6 +16,7 @@ namespace SariaMod.Items.Strange
 
         public override void PostAI()
         {
+            RaiseRequestedSync();
             if (TestingStaffPelletOptions.KeepOnScreen) KeepStaffPelletOnScreen();
         }
 

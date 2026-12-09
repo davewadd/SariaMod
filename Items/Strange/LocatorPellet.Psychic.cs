@@ -69,7 +69,7 @@ namespace SariaMod.Items.Strange
             Projectile.penetrate = -1;
             Projectile.localNPCHitCooldown = -1;
             Projectile.timeLeft = PelletLifetime;
-            Projectile.netUpdate = true;
+            RequestOwnerSync();
         }
 
         internal void LaunchPsychic(bool manual)
@@ -96,7 +96,7 @@ namespace SariaMod.Items.Strange
             flightAge = 0;
             Projectile.timeLeft = PelletLifetime;
             Projectile.friendly = true;
-            Projectile.netUpdate = true;
+            RequestOwnerSync();
             PlayLaunch();
         }
 
@@ -131,7 +131,7 @@ namespace SariaMod.Items.Strange
             Projectile.velocity = Vector2.Zero;
             hasRecallDestination = false;
             Projectile.timeLeft = PelletLifetime;
-            Projectile.netUpdate = true;
+            RequestOwnerSync();
         }
 
         private void UpdatePsychic()
@@ -205,7 +205,7 @@ namespace SariaMod.Items.Strange
                         recovered = true;
                         saria.PsychicStoredPellets = PsychicFieldRules.AddStoredPower(saria.PsychicStoredPellets,
                             1, PsychicFieldSystem.CountOwnedFields(Projectile.owner));
-                        if (group != null) group.Projectile.netUpdate = true;
+                        group?.RequestOwnerSync();
                         PsychicAttackDiagnostics.RecordRecovery(saria.PsychicStoredPellets);
                         Projectile.Kill();
                     }

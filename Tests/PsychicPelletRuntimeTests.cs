@@ -252,6 +252,12 @@ internal static partial class PsychicFieldRuntimeTests
     {
         PelletReset(); NewField(0, new Vector2(3000, 3000)); NewField(1, new Vector2(3030, 3000));
         NPC npc = NewNpc(0, new Vector2(3000, 3000), 120); Step();
+        var sariaBody = new Projectile { active = true, owner = 0, friendly = true, damage = 300, type = 994 };
+        var sariaMod = new Saria();
+        typeof(ModProjectile).GetProperty("Entity", All).SetValue(sariaMod, sariaBody);
+        typeof(Projectile).GetProperty("ModProjectile", All).SetValue(sariaBody, sariaMod);
+        Check(!(bool)Call(Sources, null, "Eligible", sariaBody) && (bool)Call(Sources, null, "Eligible", NewSource()),
+            "Saria's contact damage makes no pellets while her shots still do");
         Projectile original = NewSource(original: true, damage: 177);
         Check(Get<bool>(original.GetGlobalProjectile<PsychicPelletSourceGlobal>(), "OriginalPsychicPellet")
             && !Get<bool>(original.ModProjectile, "IsPsychicPellet"), "original provenance exists before InitializePsychic and first native packet");

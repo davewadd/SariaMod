@@ -257,19 +257,24 @@ namespace SariaMod.Items.Strange
                     DrawPsychicPelletOrbits(front: false);
                     DrawPsychicArmVisual(front: false);
                     DrawPsychicLegVisual(front: false);
+                    // Gem form cyan glow ring, under all of her
+                    SariaGemGlowRings.DrawUnder(Projectile);
                     Projectile.SariaFeetandArmDraw((int)Transform, (int)Eating, sariaLightColor);
 
-                    // Idle feet pass (bottommost — drawn before body so glow stays underneath)
+                    // Idle feet, back of the dress and legs (bottommost: drawn before the body,
+                    // since the legs sit under the front of the dress)
                     if (Projectile.frame <= SariaIdleAnimator.IdleFrameMax && Eating <= 0)
+                    {
                         IdleAnimator.DrawFeetPass(Projectile, sariaLightColor);
+                        IdleAnimator.DrawBackPass(Projectile, Transform, sariaLightColor);
+                        IdleAnimator.DrawLegsPass(Projectile, Transform, sariaLightColor);
+                    }
 
                     // Body pass (behind faces) — body, eat, hair, scar, body masks only
                     Projectile.SariaBodyDraw((int)Transform, (int)Eating, (int)IsCharging, (int)ChannelState, (int)SpecialAnimate, sariaLightColor, armsOnly: false);
+                    // Gem form pink glow ring, over her body and under her faces
+                    SariaGemGlowRings.DrawOver(Projectile);
                     DrawPsychicLegVisual(front: true);
-
-                    // Idle legs pass (behind faces)
-                    if (Projectile.frame <= SariaIdleAnimator.IdleFrameMax && Eating <= 0)
-                        IdleAnimator.DrawLegsPass(Projectile, Transform, sariaLightColor);
 
                     // Emit campfire-like light for the flaming hair when in Transform 2 and hair is visible.
                     if (Transform == 2)
@@ -315,14 +320,17 @@ namespace SariaMod.Items.Strange
                     if (Mood == (int)MoodState.Cursed)
                     {
                         Color cursedTint = Color.Lerp(sariaLightColor, new Color(60, 0, 80, 200), 0.55f);
-                        Projectile.SariaBodyDraw((int)Transform, (int)Eating, (int)IsCharging, (int)ChannelState, (int)SpecialAnimate, cursedTint, armsOnly: false);
-                        Projectile.SariaBodyDraw((int)Transform, (int)Eating, (int)IsCharging, (int)ChannelState, (int)SpecialAnimate, cursedTint, armsOnly: true);
-                        if (Projectile.frame <= SariaIdleAnimator.IdleFrameMax && Eating <= 0)
+                        bool cursedIdle = Projectile.frame <= SariaIdleAnimator.IdleFrameMax && Eating <= 0;
+                        if (cursedIdle)
                         {
                             IdleAnimator.DrawFeetPass(Projectile, cursedTint);
+                            IdleAnimator.DrawBackPass(Projectile, Transform, cursedTint);
                             IdleAnimator.DrawLegsPass(Projectile, Transform, cursedTint);
-                            IdleAnimator.DrawArmsPass(Projectile, Transform, cursedTint);
                         }
+                        Projectile.SariaBodyDraw((int)Transform, (int)Eating, (int)IsCharging, (int)ChannelState, (int)SpecialAnimate, cursedTint, armsOnly: false);
+                        Projectile.SariaBodyDraw((int)Transform, (int)Eating, (int)IsCharging, (int)ChannelState, (int)SpecialAnimate, cursedTint, armsOnly: true);
+                        if (cursedIdle)
+                            IdleAnimator.DrawArmsPass(Projectile, Transform, cursedTint);
                     }
 
                     // Attack arm top pass — drawn over direction arms and idle arms

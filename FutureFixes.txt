@@ -299,3 +299,85 @@ The next step is finer allocation timings around SariaMod's interface layers and
 tile hooks (performance-allocations-*.csv records the top categories each second)
 to tell SariaMod's share apart from the rest before changing anything.
 
+21. Saria limit on multiplayer servers
+
+On a multiplayer server, allow up to 3 Sarias in total. Once 4 teams are active,
+the limit becomes one Saria per team.
+
+The note does not define what counts as an active team (for example, a team
+with at least one player on it), what happens to existing Sarias when the count
+of active teams changes, or how players with no team are counted. Terraria has
+five team colors, so "4 teams" should be confirmed with the user rather than
+assumed.
+
+22. URGENT: Redraw fire and water form droplets and globs
+
+The droplets and globs used by the fire and water forms together still need to
+be redrawn. David will draw these himself. Do not generate or substitute
+replacement art; wait for his sprites, then wire them in.
+
+23. URGENT: Redraw psychic hit visuals
+
+The psychic hit visuals still need to be redrawn. David will draw these himself.
+Do not generate or substitute replacement art; wait for his sprites, then wire
+them in.
+
+24. Performance overhaul list from the Nov 2 form stress test
+
+Recording 20261102-125622 (Nov 2, 2026): Fire and Psychic held about 60 fps,
+Water form averaged 46 fps with 198 of 217 seconds under 55 fps. Full findings
+are in Learning/Performance/FormStressTest20261102.md. In order:
+
+- Water shot planner (SariaWaterShotPlanner.TryPlan): 2.7 ms per update on
+  average and up to 50 ms for one plan. It forecasts every NPC in the world and
+  plans again whenever Saria's hand moves 48 px.
+- Tile target rebuilds cost three times as much in Water, likely the frost and
+  heat tinting inside them (single frames of 10 to 12 ms). Measure, then fix.
+- Dust in Water form: about 3,800 active on average, up to 5,900.
+- Barrier drawing with many barriers in view.
+- Allocation per second (item 20), starting with interface drawing.
+- One-off spikes: IceBurst update, the Psychic volley hit burst, barrier spawn.
+- The profiler's own snapshot build, about 2.2 ms once per second.
+
+The next recording will also have performance-projectiles-*.csv, which names
+the projectile type behind each spike, per Saria form.
+
+25. Banner accessory (future item)
+
+A new accessory that stores enemy banners. The player feeds a banner into it,
+and from then on, while the accessory is equipped, the player permanently has
+that enemy's banner effect. Example: the player gets a Mimic banner, feeds one
+into the accessory, and the Mimic banner effect is added to it.
+
+Rules stated by David:
+- Only a banner the accessory does not already hold can be inserted.
+- Inserted banners cannot be taken back out.
+- The accessory itself cannot be placed.
+- The effects only work while it is equipped; holding it in the inventory does
+  nothing.
+
+Not yet decided: how a banner is inserted (for example, right-clicking the
+accessory with a banner on the cursor), how the player sees which banners are
+stored, whether stored banners stay through reforging or survive a Mediumcore
+drop, whether two of these accessories can be worn at once, and how it is
+obtained.
+
+26. Load each Saria form's sprite sheets all at once
+
+Saria's form sheets need to load all at once. When a form is loaded, every
+sprite sheet that form uses must be loaded with it, instead of sheets loading
+one by one as they are first needed.
+
+27. Test rare cloud syncing in multiplayer
+
+David needs to test that the rare cloud syncs correctly in multiplayer. The
+syncing code is in Netcode/SariaRareCloudNetworking.cs and
+Netcode/SariaRareCloudProtocol.cs, with the cloud itself in Items/SariaCloud.cs.
+
+28. Saria not falling asleep in multiplayer when too far
+
+There seems to be an issue in multiplayer with multiple players where a Saria
+will not fall asleep if too far. The note does not yet say what "too far" is
+measured from (her own player, another player, or something else) or how far
+it is. Reproduce it before changing anything.
+

@@ -166,10 +166,22 @@ namespace SariaMod.Items.Strange
                 Vector2? waterDashVelocity = _linkCableManual
                     ? PrepareWaterDash(input, jumpPressed && !_linkCableJumpWasHeld) : null;
                 var run = controls.GetLinkCableRunStats();
+                float runSpeed = followSpeed > 0f ? followSpeed : run.Speed;
+                float accessorySpeed = followSpeed > 0f ? followSpeed : run.AccessorySpeed;
+                // Both directions held: keep the first one at the edge of her walking animation.
+                bool opposingKeyWalk = _linkCableManual && followSpeed <= 0f && controls.OpposingKeyWalking;
+                if (opposingKeyWalk)
+                {
+                    runSpeed = Math.Min(runSpeed, FairyPlayer.OpposingKeyWalkSpeed);
+                    accessorySpeed = Math.Min(accessorySpeed, FairyPlayer.OpposingKeyWalkSpeed);
+                }
                 Projectile.velocity.X = SariaLinkCableMotion.RunVelocity(
-                    Projectile.velocity.X, (int)input.X, followSpeed > 0f ? followSpeed : run.Speed,
-                    followSpeed > 0f ? followSpeed : run.AccessorySpeed, run.Acceleration, run.Slowdown,
+                    Projectile.velocity.X, (int)input.X, runSpeed,
+                    accessorySpeed, run.Acceleration, run.Slowdown,
                     owner.wingsLogic > 0);
+                if (opposingKeyWalk)
+                    Projectile.velocity.X = Math.Clamp(Projectile.velocity.X,
+                        -FairyPlayer.OpposingKeyWalkSpeed, FairyPlayer.OpposingKeyWalkSpeed);
                 UpdateControlledVerticalMovement(owner, controls, input, jumpHeld, jumpPressed, upHeld);
                 if (waterDashVelocity.HasValue) Projectile.velocity = waterDashVelocity.Value;
                 if (input.X != 0f)

@@ -150,7 +150,13 @@ internal static partial class PsychicFieldRuntimeTests
             Check(spawnCalls == beforeFullPool + 1, "test endpoint cannot invoke native full-pool replacement");
             Reset();
             Type options = Authority.Assembly.GetType("SariaMod.Items.Strange.TestingStaffSceneOptions", true);
-            Call(options, null, "Preset", true); GameMain.dedServ = false; TestingStaffUISystem.SelectedProjectileIndex = 20;
+            Call(options, null, "Preset", true); GameMain.dedServ = false;
+            // The staff setup lives on the staff in hand.
+            var heldStaff = new TestingStaff(); var heldItem = new Item();
+            typeof(ModItem).GetProperty("Entity", All).SetValue(heldStaff, heldItem);
+            typeof(Item).GetProperty("ModItem", All).SetValue(heldItem, heldStaff);
+            GameMain.player[0].inventory[GameMain.player[0].selectedItem] = heldItem;
+            heldStaff.SelectedProjectileIndex = 20;
             var request = typeof(PsychicFieldNetworking).GetMethod("RequestStaffScene", All);
             int requested = 0;
             Action<Vector2, int, int, int, int, byte, int, int> capture = (center, water, psychic, rova, spirits, team, spacing, damage) =>
@@ -159,7 +165,7 @@ internal static partial class PsychicFieldRuntimeTests
             try
             {
                 GameMain.player[0].altFunctionUse = 0;
-                bool nativeSpawn = new TestingStaff().Shoot(GameMain.player[0], null, Vector2.Zero, Vector2.Zero, 0, 0, 0);
+                bool nativeSpawn = heldStaff.Shoot(GameMain.player[0], null, Vector2.Zero, Vector2.Zero, 0, 0, 0);
                 Check(requested == 1 && !nativeSpawn, "combined use sends exactly one scene request with no extra generic projectile");
             }
             finally { HookEndpointManager.Remove(request, capture); TestingStaffUISystem.SelectedProjectileIndex = 19; Call(options, null, "Preset", false); GameMain.dedServ = true; }

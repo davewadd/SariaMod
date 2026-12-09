@@ -20,7 +20,21 @@ namespace SariaMod.Items.Strange
             => channelState > 0 && (projectile.frame < 20 || isCharging >= 1)
                 || projectile.ModProjectile is Saria saria && saria.HasReleasedChargingArm;
 
-        private static int ChargingVisualFrame(Projectile projectile)
+        // The frames the charging masks hold the magic arm on: charging F5 to F12, walking, running and
+        // flying F37 to F43, falling F98 and F99.
+        internal static bool IsChargingArmFrame(int frame)
+            => frame >= 4 && frame <= 11 || frame >= 36 && frame <= 42 || frame == 97 || frame == 98;
+
+        // Facing left while charging, the left charging mask replaces the left arm sheet only on the
+        // charging arm frames (and on the attack frames, as before). On every other frame the left arm
+        // sheet draws as usual.
+        internal static bool HidesLeftArm(bool chargingArmVisible, int frame)
+            => chargingArmVisible && (IsChargingArmFrame(frame) || IsAttackFrame(frame));
+
+        internal static bool HidesLeftArm(Projectile projectile, int channelState, int isCharging)
+            => HidesLeftArm(IsChargingArmVisible(projectile, channelState, isCharging), ChargingVisualFrame(projectile));
+
+        internal static int ChargingVisualFrame(Projectile projectile)
             => projectile.ModProjectile is Saria saria && saria.HasReleasedChargingArm
                 ? saria.ChargingArmFrame : projectile.frame;
 
@@ -81,9 +95,9 @@ namespace SariaMod.Items.Strange
         private static ArmFrames GetChargingBodyPrepared(Texture2D body, int frameCount, int form)
         {
             if (chargingBodyCache.TryGetValue(body, out ArmFrames prepared)) return prepared;
-            string prefix = $"SariaMod/Items/Strange/{form + 1}SariaAnimations/{form + 1}SariaCharging";
-            Texture2D right = ModContent.Request<Texture2D>(prefix + "RightMask1", AssetRequestMode.ImmediateLoad).Value;
-            Texture2D left = ModContent.Request<Texture2D>(prefix + "LeftMask1", AssetRequestMode.ImmediateLoad).Value;
+            // The 99 frame charging masks, built from the condensed sheets (SariaChargingMaskComposite).
+            Texture2D right = global::SariaMod.Items.Strange.SariaChargingMaskComposite.GetMask(form, true);
+            Texture2D left = global::SariaMod.Items.Strange.SariaChargingMaskComposite.GetMask(form, false);
             return PrepareChargingBody(body, right, left, frameCount);
         }
 

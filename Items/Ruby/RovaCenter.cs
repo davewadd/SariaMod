@@ -59,7 +59,7 @@ namespace SariaMod.Items.Ruby
         internal const int ChargeStartupTicks = ChargeFire2StartTicks + BeamDelayAfterChargeFire2Ticks;
         private const int DesiredBeamIntervalTicks = 10 * 60; // 10 seconds from one beam ending to the next beam firing
         private const int MinimumPostBeamChargeDelayTicks = 360; // 6 seconds before a new charge may begin
-        private const int NextChargeDelayTicks = DesiredBeamIntervalTicks - ChargeStartupTicks;
+        internal const int NextChargeDelayTicks = DesiredBeamIntervalTicks - ChargeStartupTicks;
         private const int OverheatedScreenDurationTicks = 180;
         private bool ChargeFire2Started;
         private bool ChargeFire1PresentationStarted;

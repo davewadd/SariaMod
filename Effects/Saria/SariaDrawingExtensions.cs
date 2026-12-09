@@ -112,11 +112,11 @@ namespace SariaMod
             }
         }
 
-        public static void SariaMaindraw(Projectile projectile, Texture2D texture, bool Glowinthedark, bool ShoulditFlip, bool DoesitTrail, int startPosY, int HowlongisTrail, Color lightColor, int startPosX = 0, bool pointSample = false, float alphaScale = 1f, float glowStrength = 1f)
-            => DrawMain(projectile, texture, Glowinthedark, ShoulditFlip, DoesitTrail, startPosY, HowlongisTrail, lightColor, startPosX, pointSample, alphaScale, glowStrength, false);
+        public static void SariaMaindraw(Projectile projectile, Texture2D texture, bool Glowinthedark, bool ShoulditFlip, bool DoesitTrail, int startPosY, int HowlongisTrail, Color lightColor, int startPosX = 0, bool pointSample = false, float alphaScale = 1f, float glowStrength = 1f, Rectangle? frameOverride = null)
+            => DrawMain(projectile, texture, Glowinthedark, ShoulditFlip, DoesitTrail, startPosY, HowlongisTrail, lightColor, startPosX, pointSample, alphaScale, glowStrength, false, frameOverride);
 
-        internal static void DrawPsychicFeet(Projectile projectile, Texture2D texture, Color lightColor)
-            => DrawMain(projectile, texture, true, true, true, 4, 25, lightColor, 0, false, 1f, 1f, true);
+        internal static void DrawPsychicFeet(Projectile projectile, Texture2D texture, Color lightColor, Rectangle? frameOverride = null)
+            => DrawMain(projectile, texture, true, true, true, 4, 25, lightColor, 0, false, 1f, 1f, true, frameOverride);
 
         internal static void DrawAttackArm(Projectile projectile, Texture2D texture, Rectangle frame, Color lightColor)
             => DrawMain(projectile, texture, true, false, true, 1, 3, lightColor, 0, false, 1f, 1f, false, frame, true);
@@ -362,7 +362,7 @@ namespace SariaMod
         /// discharge, and an additive glow pass for bright electric
         /// luminance. Uses the same frame/flip logic as SariaMaindraw.
         /// </summary>
-        public static void SariaElectricMaskDraw(Projectile projectile, Texture2D texture, bool ShoulditFlip, Color lightColor, int startPosY = 1)
+        public static void SariaElectricMaskDraw(Projectile projectile, Texture2D texture, bool ShoulditFlip, Color lightColor, int startPosY = 1, Rectangle? frameOverride = null)
         {
             UpdateAlphaCounters();
 
@@ -372,7 +372,7 @@ namespace SariaMod
             Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
             int frameHeight = texture.Height / Main.projFrames[projectile.type];
             int frameY = frameHeight * projectile.frame;
-            Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
+            Rectangle rectangle = frameOverride ?? new Rectangle(0, frameY, texture.Width, frameHeight);
             Vector2 origin = rectangle.Size() / 2f;
             float rotation = projectile.rotation;
             float scale = projectile.scale;
@@ -448,7 +448,7 @@ namespace SariaMod
             Main.spriteBatch.Draw(texture, startPos, rectangle, projectile.GetAlpha(drawColor), rotation, origin, scale, spriteEffects, 0f);
         }
 
-        public static void SariaEyesGlowandFadedraw(Projectile projectile, Texture2D texture, Color lightColor, Color WhatColor)
+        public static void SariaEyesGlowandFadedraw(Projectile projectile, Texture2D texture, Color lightColor, Color WhatColor, Rectangle? frameOverride = null)
         {
             // alpha3=0 means FULL GLOW, alpha3=1 means INVISIBLE
             // Phase 0: Drop quickly to 0 (glow appears fast)
@@ -507,7 +507,7 @@ namespace SariaMod
             Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
             int frameHeight = texture.Height / Main.projFrames[projectile.type];
             int frameY = frameHeight * projectile.frame;
-            Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
+            Rectangle rectangle = frameOverride ?? new Rectangle(0, frameY, texture.Width, frameHeight);
             Vector2 origin = rectangle.Size() / 2f;
             float rotation = projectile.rotation;
             float scale = projectile.scale;
@@ -634,7 +634,7 @@ namespace SariaMod
             Main.spriteBatch.Draw(texture, startPos, rectangle, (drawColor), rotation, origin, scale, spriteEffects, 0f);
         }
 
-        public static void Saria5GlowMaskdraw(Projectile projectile, Texture2D texture, Color lightColor, bool counter1, bool counter2, bool doesFlip = false, int startPosX = 0)
+        public static void Saria5GlowMaskdraw(Projectile projectile, Texture2D texture, Color lightColor, bool counter1, bool counter2, bool doesFlip = false, int startPosX = 0, Rectangle? frameOverride = null, int dustFrame = -1)
         {
             if (alpha1Counter) alpha1 -= 0.001f;
             if (alpha1 <= 0f) { alpha1 = 0f; alpha1Counter = false; }
@@ -649,7 +649,7 @@ namespace SariaMod
             Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
             int frameHeight = texture.Height / Main.projFrames[projectile.type];
             int frameY = frameHeight * projectile.frame;
-            Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
+            Rectangle rectangle = frameOverride ?? new Rectangle(0, frameY, texture.Width, frameHeight);
             Vector2 origin = rectangle.Size() / 2f;
             float rotation = projectile.rotation;
             float scale = projectile.scale;
@@ -660,14 +660,15 @@ namespace SariaMod
             }
             Lighting.AddLight(projectile.Center, Color.DeepPink.ToVector3() * (1f - alpha1));
             Lighting.AddLight(projectile.Center, Color.Green.ToVector3() * (1f - alpha2));
-            Color drawColor = Color.Lerp(lightColor, Color.FloralWhite, 30f);
+            // Plain fade: the swap colors are drawn as they are (white, normal blend) and faded on and off over the body.
+            Color drawColor = Color.White;
             if (counter1)
             {
                 drawColor = Color.Lerp(drawColor, Color.Transparent, alpha1);
                 // Use 5SariaBody for dust spawning so particles cover the full silhouette evenly
-                var bodyTex = ModContent.Request<Texture2D>("SariaMod/Items/Strange/5SariaAnimations/5SariaBody").Value;
+                var bodyTex = SariaBodyComposite.GetBody(4);
                 projectile.RockDustOnVisiblePixels(bodyTex, ModContent.DustType<RockSparkle>(), 20,
-                    Main.projFrames[projectile.type], projectile.frame, doesFlip, startPosX);
+                    Main.projFrames[projectile.type], dustFrame >= 0 ? dustFrame : projectile.frame, doesFlip, startPosX);
             }
             if (counter2)
             {
@@ -676,7 +677,7 @@ namespace SariaMod
             startPos.Y += 1;
             startPos.X += startPosX;
             Main.spriteBatch.End();
-            Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.Additive, Main.DefaultSamplerState, DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+            Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState, DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
             Main.spriteBatch.Draw(texture, startPos, rectangle, (drawColor), rotation, origin, scale, spriteEffects, 0f);
             Main.spriteBatch.End();
             Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState, DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
@@ -716,14 +717,14 @@ namespace SariaMod
         /// shimmer copies for heat haze, additive glow for luminance,
         /// and dynamic flickering light emission.
         /// </summary>
-        public static void SariaFireHairDraw(Projectile projectile, Texture2D texture, bool ShoulditFlip, int startPosY, Color lightColor)
+        public static void SariaFireHairDraw(Projectile projectile, Texture2D texture, bool ShoulditFlip, int startPosY, Color lightColor, Rectangle? frameOverride = null)
         {
             UpdateAlphaCounters();
 
             Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
             int frameHeight = texture.Height / Main.projFrames[projectile.type];
             int frameY = frameHeight * projectile.frame;
-            Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
+            Rectangle rectangle = frameOverride ?? new Rectangle(0, frameY, texture.Width, frameHeight);
             Vector2 origin = rectangle.Size() / 2f;
             float rotation = projectile.rotation;
             float scale = projectile.scale;

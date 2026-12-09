@@ -75,11 +75,11 @@ namespace SariaMod.Items.Ruby
         private const float CoreRingStartRadius = 10f;
         private const float CoreRingSpeed = 2f;
         private const float CoreRingPuffScale = 0.32f;
-        // The cooling smoke thins to this share of the firing smoke.
-        private const float CoolingSmokeFloor = 0.4f;
-        private const int CoolingSmokeFadeTicks = 360;
+        // The cooling smoke thins out over the cooldown and stops when it ends,
+        // even if the Rova then waits with no target before its next charge.
+        private const int CoolingSmokeFadeTicks = RovaCenter.NextChargeDelayTicks;
 
-        // 1 while firing, easing toward the floor through the cooldown, 0 while charging.
+        // 1 while firing, easing to 0 through the cooldown, 0 while charging.
         private static float GetTargetActivity(RovaCenter rova)
         {
             if (rova == null || rova.CoreVisualCharging) return 0f;
@@ -91,8 +91,7 @@ namespace SariaMod.Items.Ruby
         private static float GetVentActivity(RovaCenter rova)
         {
             if (rova == null || !rova.CoreVisualResting) return 0f;
-            return MathHelper.Lerp(1f, CoolingSmokeFloor,
-                MathHelper.Clamp(rova.CoreVisualCooldownTicks / (float)CoolingSmokeFadeTicks, 0f, 1f));
+            return 1f - MathHelper.Clamp(rova.CoreVisualCooldownTicks / (float)CoolingSmokeFadeTicks, 0f, 1f);
         }
 
         private static bool IsFiring(RovaCenter rova)

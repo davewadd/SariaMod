@@ -442,7 +442,7 @@ namespace SariaMod.Items.Strange
                 /////////////// End of Transformation Timer
                 ///
                 int dustspeed = 40;
-                if ((Projectile.frame >= 36 && Projectile.frame <= 42))
+                if ((EatingAwareFrame >= 36 && EatingAwareFrame <= 42))
                 {
                     dustspeed = 5;
                 }
@@ -1316,6 +1316,7 @@ namespace SariaMod.Items.Strange
                     SetMoodFor(MoodState.Happy, 600, priority: 1);
                     Eating = 3;
                     Projectile.frame = 0;
+                    EatingFrame = 1;
                 }
                 if (isOwnerAuthority && !IsTestSaria && Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<Competitivetime>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
                 {
@@ -1325,6 +1326,7 @@ namespace SariaMod.Items.Strange
                     SetMoodFor(MoodState.Happy, 800, priority: 1);
                     Eating = 4;
                     Projectile.frame = 0;
+                    EatingFrame = 1;
                 }
                 if (Eating == 3 || Eating == 4 || Eating ==5)
                 {
@@ -1467,14 +1469,15 @@ namespace SariaMod.Items.Strange
                     Projectile.netUpdate = true;
                 }
                 ///eatingAI
-                if (Projectile.frame == 25 && (Eating == 3 || Eating == 4))
+                if (IsEatingFogFrame)
                 {
                     Projectile.SneezeDust(ModContent.DustType<Fog>(), 1, 1, -10, 10, -17, coldVisual: true);
                 }
-                if (isOwnerAuthority && Projectile.frame == 37 && (Eating == 3 || Eating == 4))
+                if (isOwnerAuthority && IsEatingEndFrame)
                 {
                     Eating = 5;
                     Projectile.frame = 22;
+                    EatingFrame = 0;
                     Vector2 Throw = Projectile.Center;
                     Throw.Y += 0f;
                     Throw.X += 40f;
@@ -1607,9 +1610,11 @@ namespace SariaMod.Items.Strange
                         || newArmsIsDown != ArmsIsDown || newArmsGoingUp != ArmsGoingUp
                         || newArmsIsUp != ArmsIsUp || newArmsGoingDown != ArmsGoingDown
                         || newEyesLooking != EyesLooking || newEyesBlinking != EyesBlinking
-                        || newEyesOpening != EyesOpening || newDisplayedMoodSync != DisplayedMoodSync)
+                        || newEyesOpening != EyesOpening || newDisplayedMoodSync != DisplayedMoodSync
+                        || EatingFrame != eatingFrameToSync)
                     {
                         frameToSync = Projectile.frame;
+                        eatingFrameToSync = EatingFrame;
                         syncedFrameCounter = Projectile.frameCounter;
                         directionToSync = Projectile.spriteDirection;
                         LegsIsCasual     = newLegsIsCasual;
@@ -1639,6 +1644,8 @@ namespace SariaMod.Items.Strange
                         {
                             Projectile.frame = 0;
                         }
+                        // Eating 3/4: the eating counter steps here and sets the body frame.
+                        bool eatingFrameStepped = AdvanceEatingFrame();
 
                         if (Projectile.ai[0] == 0 || Projectile.ai[0] == 3 || Projectile.ai[0] == 4)
                         {
@@ -1647,7 +1654,8 @@ namespace SariaMod.Items.Strange
                                                                                                                                          //.Y greater than -3f and less than 4f. this DID conflict with the rising and Falling animations but this is how i fixed it.
                             { ////however you set up the attack animation, make sure that none of these other animations override it.
                               //that's easy legit just
-                                Projectile.frame++;
+                                if (!eatingFrameStepped)
+                                    Projectile.frame++;
                                 if (IdleAnimator.IsActive && Projectile.frame > SariaIdleAnimator.IdleFrameMax && !IsPlayerAsleep)
                                 {
                                     Projectile.frame = 0;
@@ -1740,7 +1748,7 @@ namespace SariaMod.Items.Strange
                                 }
                             }
 
-                            if ((Projectile.velocity.Y) < 4f && Math.Abs(Projectile.velocity.X) > 0.25f && Math.Abs(Projectile.velocity.X) < 4f) //walking animation and such
+                            if ((Projectile.velocity.Y) < 4f && Math.Abs(Projectile.velocity.X) > 0.25f && Math.Abs(Projectile.velocity.X) < 4f && Projectile.velocity.Y >= -1f) //walking animation and such (not while rising; rising uses the flying frames below)
                             {
                                 int previousWalkingFrame = Projectile.frame;
                                 Projectile.frame++;
@@ -1759,9 +1767,9 @@ namespace SariaMod.Items.Strange
                                 }
                                 ApplySubmergedWalkingFrame(previousWalkingFrame);
                             }
-                            // One chain: when walking/running and rising overlap (rising while
-                            // moving sideways), walking/running wins. Separate ifs let both step
-                            // the frame each update and froze her on frame 40.
+                            // One chain: when running and rising overlap (rising while moving
+                            // sideways fast), running wins; walking stops once she rises faster
+                            // than 1. Separate ifs let both step the frame each update and froze her on frame 40.
                             else if ((Projectile.velocity.Y) < 4f && Math.Abs(Projectile.velocity.X) >= 4f)//running or (floating) animation
                             {
                                 Projectile.frame++;

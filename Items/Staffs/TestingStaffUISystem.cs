@@ -53,11 +53,11 @@ namespace SariaMod.Items.Strange
         private const int MaximumShootSpeed = 100;
         private const int MinimumDamage = 0;
         private const int MaximumDamage = 10000;
-        private const int DefaultProjectileIndex = 0;
-        private const int DefaultShootSpeed = 4;
-        private const int DefaultDamage = 80;
+        internal const int DefaultProjectileIndex = 0;
+        internal const int DefaultShootSpeed = 4;
+        internal const int DefaultDamage = 80;
         internal const int MaximumSpawnCount = 999;
-        private const int DefaultSpawnCount = 1;
+        internal const int DefaultSpawnCount = 1;
 
         private static TestingStaffUIPanel panel;
         private UserInterface testingStaffInterface;
@@ -65,74 +65,63 @@ namespace SariaMod.Items.Strange
         public static bool IsOpen { get; private set; }
         public static int ProjectileOptionCount => ProjectileNames.Length;
 
+        // Every Selected* value belongs to the staff in the local player's hand,
+        // matching DerpyRodUISystem. Without a held staff the defaults are shown.
         public static int SelectedProjectileIndex
         {
-            get
-            {
-                FairyPlayer fairyPlayer = GetLocalFairyPlayer();
-                return WrapProjectileIndex(fairyPlayer?.TestingStaffProjectileIndex ?? DefaultProjectileIndex);
-            }
+            get => WrapProjectileIndex(GetLocalTestingStaff()?.SelectedProjectileIndex ?? DefaultProjectileIndex);
             set
             {
-                int wrappedIndex = WrapProjectileIndex(value);
-                FairyPlayer fairyPlayer = GetLocalFairyPlayer();
-                if (fairyPlayer != null)
-                    fairyPlayer.TestingStaffProjectileIndex = wrappedIndex;
+                TestingStaff staff = GetLocalTestingStaff();
+                if (staff != null)
+                    SetProjectileIndex(staff, value);
             }
         }
 
         public static int SelectedShootSpeed
         {
-            get
-            {
-                FairyPlayer fairyPlayer = GetLocalFairyPlayer();
-                int shootSpeed = fairyPlayer?.TestingStaffShootSpeed ?? DefaultShootSpeed;
-                return System.Math.Clamp(shootSpeed, MinimumShootSpeed, MaximumShootSpeed);
-            }
+            get => System.Math.Clamp(GetLocalTestingStaff()?.SelectedShootSpeed ?? DefaultShootSpeed, MinimumShootSpeed, MaximumShootSpeed);
             set
             {
-                int clampedSpeed = System.Math.Clamp(value, MinimumShootSpeed, MaximumShootSpeed);
-                FairyPlayer fairyPlayer = GetLocalFairyPlayer();
-                if (fairyPlayer != null)
-                    fairyPlayer.TestingStaffShootSpeed = clampedSpeed;
+                TestingStaff staff = GetLocalTestingStaff();
+                if (staff != null)
+                    staff.SelectedShootSpeed = System.Math.Clamp(value, MinimumShootSpeed, MaximumShootSpeed);
             }
         }
 
         public static int SelectedDamage
         {
-            get
-            {
-                FairyPlayer fairyPlayer = GetLocalFairyPlayer();
-                return GetDamage(fairyPlayer);
-            }
+            get => ClampDamage(GetLocalTestingStaff()?.SelectedDamage ?? DefaultDamage);
             set
             {
-                int clampedDamage = System.Math.Clamp(value, MinimumDamage, MaximumDamage);
-                FairyPlayer fairyPlayer = GetLocalFairyPlayer();
-                if (fairyPlayer != null)
-                    fairyPlayer.TestingStaffDamage = clampedDamage;
+                TestingStaff staff = GetLocalTestingStaff();
+                if (staff != null)
+                    staff.SelectedDamage = ClampDamage(value);
             }
         }
 
-        public static int GetDamage(FairyPlayer fairyPlayer)
-        {
-            int damage = fairyPlayer?.TestingStaffDamage ?? DefaultDamage;
-            return System.Math.Clamp(damage, MinimumDamage, MaximumDamage);
-        }
+        internal static int ClampDamage(int damage) => System.Math.Clamp(damage, MinimumDamage, MaximumDamage);
 
         public static int SelectedSpawnCount
         {
-            get => GetSpawnCount(GetLocalFairyPlayer());
+            get => ClampSpawnCount(GetLocalTestingStaff()?.SelectedSpawnCount ?? DefaultSpawnCount);
             set
             {
-                FairyPlayer fairyPlayer = GetLocalFairyPlayer();
-                if (fairyPlayer != null)
-                    fairyPlayer.TestingStaffSpawnCount = System.Math.Clamp(value, 1, MaximumSpawnCount);
+                TestingStaff staff = GetLocalTestingStaff();
+                if (staff != null)
+                    staff.SelectedSpawnCount = ClampSpawnCount(value);
             }
         }
 
-        public static int GetSpawnCount(FairyPlayer fairyPlayer)
-            => System.Math.Clamp(fairyPlayer?.TestingStaffSpawnCount ?? DefaultSpawnCount, 1, MaximumSpawnCount);
+        internal static int ClampSpawnCount(int count) => System.Math.Clamp(count, 1, MaximumSpawnCount);
+
+        // Selecting a projectile also recolors the staff to match it.
+        internal static void SetProjectileIndex(TestingStaff staff, int index)
+        {
+            staff.SelectedProjectileIndex = WrapProjectileIndex(index);
+            staff.HueShift = TestingStaffHue.GetShift(staff.SelectedProjectileIndex);
+            staff.RefreshDisplayName();
+        }
 
         internal static int GetAvailableSpawnCount(int requestedCount)
         {
@@ -331,17 +320,17 @@ namespace SariaMod.Items.Strange
         }
 
         public static void RestoreSavedSettings(
-            FairyPlayer fairyPlayer,
+            TestingStaff staff,
             string projectileName,
             int shootSpeed,
             int damage,
             int spawnCount = DefaultSpawnCount)
         {
             int savedIndex = System.Array.IndexOf(ProjectileNames, projectileName);
-            fairyPlayer.TestingStaffProjectileIndex = savedIndex >= 0 ? savedIndex : 0;
-            fairyPlayer.TestingStaffShootSpeed = System.Math.Clamp(shootSpeed, MinimumShootSpeed, MaximumShootSpeed);
-            fairyPlayer.TestingStaffDamage = System.Math.Clamp(damage, MinimumDamage, MaximumDamage);
-            fairyPlayer.TestingStaffSpawnCount = System.Math.Clamp(spawnCount, 1, MaximumSpawnCount);
+            SetProjectileIndex(staff, savedIndex >= 0 ? savedIndex : DefaultProjectileIndex);
+            staff.SelectedShootSpeed = System.Math.Clamp(shootSpeed, MinimumShootSpeed, MaximumShootSpeed);
+            staff.SelectedDamage = ClampDamage(damage);
+            staff.SelectedSpawnCount = ClampSpawnCount(spawnCount);
         }
 
         public static void GetSpawnAI(Player player, int projectileType, out float ai0, out float ai1)
@@ -365,7 +354,8 @@ namespace SariaMod.Items.Strange
                         ? 1f
                         : 0f;
             if (projectileType == ModContent.ProjectileType<BarrierTestBolt>())
-                ai0 = WrapProjectileIndex(player.Fairy().TestingStaffProjectileIndex) == 15 ? 1f : 0f;
+                ai0 = WrapProjectileIndex((player.HeldItem?.ModItem as TestingStaff)?.SelectedProjectileIndex
+                    ?? DefaultProjectileIndex) == 15 ? 1f : 0f;
             if (projectileType == ModContent.ProjectileType<Psychic>())
             {
                 ai0 = 0;
@@ -409,7 +399,7 @@ namespace SariaMod.Items.Strange
             return wrapped;
         }
 
-        private static FairyPlayer GetLocalFairyPlayer()
+        private static TestingStaff GetLocalTestingStaff()
         {
             if (Main.dedServ || Main.myPlayer < 0 || Main.myPlayer >= Main.maxPlayers)
                 return null;
@@ -418,7 +408,7 @@ namespace SariaMod.Items.Strange
             if (player == null || !player.active)
                 return null;
 
-            return player.GetModPlayer<FairyPlayer>();
+            return player.HeldItem?.ModItem as TestingStaff;
         }
     }
 }

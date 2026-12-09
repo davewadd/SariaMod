@@ -115,7 +115,13 @@ internal static class PsychicPelletOrbitPreview
         var palettePixels = new Color[palette.Width * palette.Height]; palette.GetData(palettePixels);
         using var body = Load("Items/Strange/1SariaAnimations/1SariaBody.png");
         using var face = Load("Items/Strange/GlobalSariaAnimations/SariaNormalFace.png");
-        using var horn = Load("Items/Strange/GlobalSariaAnimations/SariaHorn.png");
+        // SariaHorn.png holds the 26 horn slots; the game builds the 99 frames from them (SariaHornComposite).
+        Texture2D LoadHorn()
+        {
+            using var slots = Load("Items/Strange/GlobalSariaAnimations/SariaHorn.png");
+            return (Texture2D)typeof(SariaHornComposite).GetMethod("Build", All).Invoke(null, new object[] { slots });
+        }
+        using var horn = LoadHorn();
         using var eyes = Load("Items/Strange/GlobalSariaAnimations/IdleFaces/SariaNormalFaceIdle.png");
         using var arm = Load("Items/Strange/1SariaAnimations/1SariaArmRight.png");
         using var legs = Load("Items/Strange/1SariaAnimations/1SariaLegs.png");
@@ -204,6 +210,8 @@ internal static class PsychicPelletOrbitPreview
                 }
             }
         }
+        // The legs sheet holds 5 poses: idle B1 to B4 are pose 1, moved down 0, 2, 2, 2 (SariaLegPoses).
+        float[] legsY = { 1f, 3f, 3f, 3f };
         for (int frame = 0; frame < Frames; frame++)
         {
             time = frame / 30f; timeField?.SetValue(null, time);
@@ -228,8 +236,8 @@ internal static class PsychicPelletOrbitPreview
                 if (!front)
                 {
                     int bodyFrame = frame / 9 % 4;
-                    BodyLayer(feet, 16, bodyFrame, 4f); BodyLayer(body, 99, bodyFrame);
-                    BodyLayer(legs, 16, bodyFrame); BodyLayer(arm, 16, bodyFrame);
+                    BodyLayer(feet, feet.Height / 80, bodyFrame, 4f); BodyLayer(body, 99, bodyFrame);
+                    BodyLayer(legs, legs.Height / 80, 0, legsY[bodyFrame]); BodyLayer(arm, 16, bodyFrame);
                     BodyLayer(face, 99, bodyFrame); BodyLayer(horn, 99, bodyFrame);
                     BodyLayer(eyes, 12, bodyFrame);
                 }

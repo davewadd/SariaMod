@@ -115,6 +115,8 @@ internal static partial class PsychicSpriteGpuTests
             batch.Draw(texture, owner.Center + new Vector2(0, y), new Rectangle(0, frame * h, texture.Width, h),
                 Color.White, 0, new Vector2(texture.Width / 2f, h / 2f), 1f, SpriteEffects.None, 0);
         }
+        // The legs sheet holds 5 poses: idle B1 to B4 are pose 1, moved down 0, 2, 2, 2 (SariaLegPoses).
+        float[] legsY = { 1f, 3f, 3f, 3f };
         void Render(int frame, bool save)
         {
             device.SetRenderTarget(target); device.Clear(new Color(20, 25, 39));
@@ -122,7 +124,7 @@ internal static partial class PsychicSpriteGpuTests
                 DepthStencilState.None, RasterizerState.CullNone, null, transform);
             draw(false);
             int pose = frame / 9 % 4;
-            Layer(feet, 16, pose, 4); Layer(body, 99, pose); Layer(legs, 16, pose);
+            Layer(feet, feet.Height / 80, pose, 4); Layer(body, 99, pose); Layer(legs, legs.Height / 80, 0, legsY[pose]);
             Layer(arm, 16, pose); Layer(face, 99, pose); Layer(horn, 99, pose); Layer(eyes, 12, pose);
             draw(true);
             batch.End(); device.SetRenderTarget(null);

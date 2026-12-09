@@ -160,6 +160,7 @@ internal static partial class SariaLinkCableRuntimeTests
             CheckSneezeInterruption();
             CheckLinkCableStateRestrictions();
             CheckChargingDirectionChanges();
+            CheckEatingCounterSteps();
             CheckNetworkRoundTrips();
             Console.WriteLine($"PASS: {checks} sneeze cleanup, charging, protected-state and synchronization assertions.");
             return;
@@ -327,6 +328,7 @@ internal static partial class SariaLinkCableRuntimeTests
         CheckSlopeJumpReset();
         CheckJumpFlightEffects();
         CheckJumpAnimation();
+        CheckEatingCounterSteps();
         CheckWaterWalkingAnimation();
         CheckWalkStartupVisual();
         CheckJumpPeakVisual();
@@ -2181,9 +2183,78 @@ internal static partial class SariaLinkCableRuntimeTests
         target.ReceiveExtraAI(reader);
         Check(stream.Position == stream.Length, "entire ExtraAI payload consumed in order");
     }
+    private static void CheckEatingCounterSteps()
+    {
+        GameMain.netMode = NetmodeID.SinglePlayer; GameMain.myPlayer = 0;
+        int step2 = (int)SariaMod.Netcode.SariaSoundSync.SariaSoundId.Step2;
+        uint clock = 500000;
+
+        // Control: in idle the frame-18 heal still fires with the owner below 75% life.
+        FairyPlayer idleOwner = NewOwner();
+        idleOwner.Player.statLifeMax2 = 400; idleOwner.Player.statLife = 100;
+        Saria idle = NewSaria();
+        idle.Projectile.frame = 17; idle.Projectile.frameCounter = 28; idle.Projectile.velocity = Vector2.Zero;
+        bool idleHealed = false;
+        try { AdvanceJumpPeakAnimationFixture(idle); }
+        catch (InvalidOperationException) { idleHealed = true; }
+        Check(idleHealed && idle.Projectile.frame == 18, "idle still reaches frame 18 and its heal with low owner life");
+
+        // Every starting frameCounter phase: rate, body loop, F24 Step2, F26 fog, F38 end, no heal while eating.
+        for (int phase = 0; phase <= 28; phase += 2)
+        {
+            FairyPlayer owner = NewOwner();
+            owner.Player.statLifeMax2 = 400; owner.Player.statLife = 100;
+            Saria saria = NewSaria();
+            saria.Eating = 3; saria.EatingFrame = 1;
+            saria.Projectile.frame = 0; saria.Projectile.frameCounter = phase; saria.Projectile.velocity = Vector2.Zero;
+            int[] soundTicks = Get<int[]>(saria, "_lastSoundTick");
+            int firstStep = (30 - phase) / 2;
+            int steps = 0, step2Plays = 0, fogTicks = 0, step2Expected = -1;
+            int lastStep2 = soundTicks[step2];
+            for (int tick = 1; tick <= 15 * 40 && saria.EatingFrame < 38; tick++)
+            {
+                Tick(++clock);
+                Check(Get<bool>(saria, "IsEatingFogFrame") == (saria.EatingFrame == 26)
+                    && !Get<bool>(saria, "IsEatingEndFrame"), "fog check matches F26 only and the end check stays off before F38");
+                if (Get<bool>(saria, "IsEatingFogFrame")) fogTicks++;
+                int before = saria.EatingFrame;
+                AdvanceJumpPeakAnimationFixture(saria);
+                Check(saria.Projectile.frame < 4 && saria.Projectile.frame == (saria.EatingFrame - 1) % 4,
+                    "eating body frame stays under 4 and follows the Bob row");
+                if (saria.EatingFrame != before)
+                {
+                    steps++;
+                    Check(saria.EatingFrame == before + 1 && tick == firstStep + (steps - 1) * 15,
+                        $"eating counter steps at the old rate from phase {phase}");
+                    if (saria.EatingFrame == 24) step2Expected = (int)clock;
+                }
+                if (soundTicks[step2] != lastStep2) { step2Plays++; lastStep2 = soundTicks[step2]; }
+            }
+            Check(saria.EatingFrame == 38 && steps == 37, "eating counter runs F1 to F38");
+            Check(step2Plays == 1 && soundTicks[step2] == step2Expected, $"Step2 plays once, on the tick the counter reaches F24 (phase {phase})");
+            Check(fogTicks == 15, "the fog check covers the 15 ticks of F26");
+            Check(Get<bool>(saria, "IsEatingEndFrame"), "the end check is on at F38");
+            for (int tick = 0; tick < 30; tick++) { Tick(++clock); AdvanceJumpPeakAnimationFixture(saria); }
+            Check(saria.EatingFrame == 38 && saria.Projectile.frame == 1, "the frame step holds F38 until the owner end check");
+            saria.Eating = 5;
+            Check(!Get<bool>(saria, "IsEatingEndFrame") && !Get<bool>(saria, "IsEatingFogFrame"), "fog and end checks only apply to Eating 3 and 4");
+        }
+        Console.WriteLine("PASS: eating counter phases, rate, body loop, F24 Step2, F26 fog, F38 end and no heal while eating.");
+    }
+
     private static void CheckNetworkRoundTrips()
     {
         Saria owner = NewSaria();
+        // A counter step must reach the snapshot through the owner's real change check.
+        RunOwnerSyncChangeCheckFixture(owner);
+        owner.Projectile.netUpdate = false;
+        owner.EatingFrame = 26;
+        RunOwnerSyncChangeCheckFixture(owner);
+        Check(Get<int>(owner, "eatingFrameToSync") == 26 && owner.Projectile.netUpdate
+            && owner.frameToSync == owner.Projectile.frame, "owner change check snapshots a counter step with its body frame and sends it");
+        owner.Projectile.netUpdate = false;
+        RunOwnerSyncChangeCheckFixture(owner);
+        Check(!owner.Projectile.netUpdate, "an unchanged counter sends nothing");
         owner.Transform = 4; owner.Eating = 0; owner.AttackSequenceId = 123;
         owner.LegsIsProper = true; owner.FlashCooldownTimer = 321;
         Set(owner, "summonWeakened", true);
@@ -2207,6 +2278,22 @@ internal static partial class SariaLinkCableRuntimeTests
         Receive(observer, relay, new Vector2(500, 500), new Vector2(6, -2));
         Check(observer.Transform == 4 && observer.AttackSequenceId == 123 && observer.LegsIsProper
             && observer.FlashCooldownTimer == 321, "existing synced form/attack/animation fields survive relay");
+        Check(server.EatingFrame == 26 && observer.EatingFrame == 26, "eating counter survives owner/server/observer relay");
+        // Echo guard: the relay coming back to the owning client cannot rewind its counter.
+        Saria echoOwner = NewSaria();
+        echoOwner.EatingFrame = 30;
+        GameMain.myPlayer = 0;
+        Receive(echoOwner, relay, new Vector2(500, 500), Vector2.Zero);
+        Check(echoOwner.EatingFrame == 30, "echoed packet does not rewind the owner's eating counter");
+        // Clamp: an out-of-range counter byte reads as F38.
+        byte[] clamped = (byte[])relay.Clone();
+        int counterByte = clamped.Length - 2; // eating byte, then the IsTestSaria flag
+        Check(clamped[counterByte] == 26, "eating counter byte sits just before the test state");
+        clamped[counterByte] = 200;
+        Saria clampObserver = NewSaria();
+        GameMain.myPlayer = 1;
+        Receive(clampObserver, clamped, new Vector2(500, 500), Vector2.Zero);
+        Check(clampObserver.EatingFrame == 38, "out-of-range eating counter is clamped to F38");
         Check(observer.IsSummonWeakened && observer.Projectile.minionSlots == 2f,
             "owner capacity state and reserved slots survive server/observer relay");
         Check(Get<bool>(observer, "_linkCableManual") && !observer.ShouldUpdatePosition(), "late observer selects manual interpolation from packet alone");
