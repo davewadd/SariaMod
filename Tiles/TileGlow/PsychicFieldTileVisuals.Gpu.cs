@@ -83,9 +83,9 @@ namespace SariaMod.TileGlow
             float left = 0f, top = 0f, right = 0f, bottom = 0f;
             if (texture != null)
             {
-                float width = texture.Width, height = texture.Height;
-                left = (frame.X + run.X) / width; top = (frame.Y + run.Y) / height;
-                right = (frame.X + run.Right) / width; bottom = (frame.Y + run.Bottom) / height;
+                float width = texture.Width, height = texture.Height, inset = IceObjectFrostMath.SheetInset;
+                left = (frame.X + run.X + inset) / width; top = (frame.Y + run.Y + inset) / height;
+                right = (frame.X + run.Right - inset) / width; bottom = (frame.Y + run.Bottom - inset) / height;
             }
             Span<PsychicGpuVertex> v = psychicGpuVertices.AsSpan(at * 4, 4);
             v[0].Position = new Vector2(worldX + run.Left, worldY + run.Top); v[0].TextureCoordinate = new Vector2(left, top);

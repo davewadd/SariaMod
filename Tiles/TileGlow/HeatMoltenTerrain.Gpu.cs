@@ -223,8 +223,9 @@ namespace SariaMod.TileGlow
             float left = 0f, top = 0f, right = 0f, bottom = 0f;
             if (texture != null)
             {
-                left = source.X / (float)texture.Width; top = source.Y / (float)texture.Height;
-                right = (source.X + source.Width) / (float)texture.Width; bottom = (source.Y + source.Height) / (float)texture.Height;
+                const float inset = IceObjectFrostMath.SheetInset;
+                left = (source.X + inset) / texture.Width; top = (source.Y + inset) / texture.Height;
+                right = (source.X + source.Width - inset) / texture.Width; bottom = (source.Y + source.Height - inset) / texture.Height;
             }
             list.Add(new HeatGpuVertex { Position = new Vector2(world.Left, world.Top), Color = color, TextureCoordinate = new Vector2(left, top) });
             list.Add(new HeatGpuVertex { Position = new Vector2(world.Right, world.Top), Color = color, TextureCoordinate = new Vector2(right, top) });

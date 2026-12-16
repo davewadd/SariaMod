@@ -5,6 +5,14 @@ namespace SariaMod.TileGlow
 {
     internal static class IceObjectFrostMath
     {
+        // How far inside its frame, in texels, a quad drawn straight to the screen reads a
+        // tile sheet or atlas (the fire, buried tile, psychic and frost quads). Zoomed in on
+        // a view an odd number of pixels tall, the zoom shifts the screen by half a pixel,
+        // so samples land exactly on frame edges and rounding read the transparent gap
+        // between frames: one dark line per tile row (the user's screenshot, 2026-12-16).
+        // Point sampling reads the same texels everywhere else.
+        internal const float SheetInset = 1f / 64f;
+
         internal static float EncodeDepth(float depth) => depth == 0f ? -2f : -depth;
         internal static float DecodeDepth(float depth) => depth == -2f ? 0f : -depth;
 

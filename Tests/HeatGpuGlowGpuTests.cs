@@ -257,6 +257,7 @@ internal static class HeatGpuGlowGpuTests
         CheckFrostTerrain(device, target, background);
         UseGpu(effect, device);
         Walk(area, 1.3f, 50040, int.MinValue);
+        CheckFireSeams(device, renderer);
         TimeHeatGpuBuild(device);
         if (Environment.GetEnvironmentVariable("SARIA_TIME_PUSH") == "1") TimePushHook(device, spriteBatch, stone, target);
     }
@@ -365,6 +366,63 @@ internal static class HeatGpuGlowGpuTests
             SetButton(saved);
             UseGpu(effect, device);
         }
+    }
+
+    // The user's screenshot (2026-12-16): fully zoomed in, thin dark lines one per tile row
+    // across the deep heated ground. On a view an odd number of pixels tall, the 2x zoom's
+    // translation is a half pixel, so screen samples sit exactly on the edges of each tile's
+    // frame in its sheet; rounding past an edge reads the transparent gap between frames
+    // and the black behind shows. Drawn here on a 1920x1009 view, Terraria's skipped
+    // buried tiles left black as in the game.
+    private const int OddHeight = 1009;
+
+    private static int CountSeamRows(GraphicsDevice device, Action draw, string save)
+    {
+        using var odd = new RenderTarget2D(device, Width, OddHeight, false, SurfaceFormat.Color, DepthFormat.None);
+        Vector2 zoom = GameMain.GameViewMatrix.Zoom;
+        GameMain.GameViewMatrix.SetViewportOverride(new Viewport(0, 0, Width, OddHeight));
+        GameMain.GameViewMatrix.Zoom = new Vector2(2f);
+        var pixels = new Color[Width * OddHeight];
+        try
+        {
+            device.SetRenderTarget(odd); device.Clear(Color.Black);
+            draw();
+            device.SetRenderTarget(null); odd.GetData(pixels);
+        }
+        finally
+        {
+            GameMain.GameViewMatrix.Zoom = zoom;
+            GameMain.GameViewMatrix.SetViewportOverride(new Viewport(0, 0, Width, Height));
+        }
+        static int Lum(Color c) => (c.R * 2 + c.G * 5 + c.B) / 8;
+        int seams = 0;
+        for (int y = 1; y < OddHeight - 1; y++)
+        {
+            int dark = 0;
+            for (int x = 0; x < Width; x++)
+            {
+                int here = Lum(pixels[y * Width + x]), above = Lum(pixels[(y - 1) * Width + x]), below = Lum(pixels[(y + 1) * Width + x]);
+                if (above > 12 && below > 12 && here * 2 < Math.Min(above, below)) dark++;
+            }
+            if (dark > 60) seams++;
+        }
+        using var picture = new Texture2D(device, Width, OddHeight);
+        picture.SetData(pixels);
+        using var stream = File.Create(Path.Combine(Output, save));
+        picture.SaveAsPng(stream, Width, OddHeight);
+        return seams;
+    }
+
+    private static void CheckFireSeams(GraphicsDevice device, HeatEnvironmentRenderer renderer)
+    {
+        var light = new Color(150, 110, 90);
+        using var lightFixture = new Hook(typeof(Lighting).GetMethod("GetCornerColors", All),
+            (CornerColors)((int x, int y, out VertexColors colors, float scale) => colors = new VertexColors(light)));
+        Call("BeginMoltenSolidRebuild"); Call("EndMoltenSolidRebuild");
+        SetTick(50043);
+        int seams = CountSeamRows(device, () => { Call("DrawHeatGpuNatives"); renderer.PostDrawTiles(); }, "seams-fire.png");
+        Console.WriteLine($"Fire fully zoomed in on a 1920x{OddHeight} view: {seams} rows with a dark seam across the heated ground");
+        Check(seams == 0, "fully zoomed in on an odd height view, the fire and the buried tiles it draws show no dark seams between tile rows");
     }
 
     // The fire rebuild's two parts timed alone, the heat texture by 8 px corners and

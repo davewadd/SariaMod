@@ -160,8 +160,9 @@ namespace SariaMod.TileGlow
         private static void AddHeatNativeQuad(System.Collections.Generic.List<HeatGpuVertex> list, int x, int y, Rectangle frame,
             Texture2D texture, VertexColors light, float turn)
         {
-            float left = frame.X / (float)texture.Width, top = frame.Y / (float)texture.Height;
-            float right = (frame.X + 16) / (float)texture.Width, bottom = (frame.Y + 16) / (float)texture.Height;
+            const float inset = IceObjectFrostMath.SheetInset;
+            float left = (frame.X + inset) / texture.Width, top = (frame.Y + inset) / texture.Height;
+            float right = (frame.X + 16 - inset) / texture.Width, bottom = (frame.Y + 16 - inset) / texture.Height;
             float worldX = x * 16, worldY = y * 16;
             list.Add(new HeatGpuVertex { Position = new Vector2(worldX, worldY), Color = MoltenNativeLight(light.TopLeftColor, turn), TextureCoordinate = new Vector2(left, top) });
             list.Add(new HeatGpuVertex { Position = new Vector2(worldX + 16, worldY), Color = MoltenNativeLight(light.TopRightColor, turn), TextureCoordinate = new Vector2(right, top) });

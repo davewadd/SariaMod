@@ -589,6 +589,22 @@ Next: patch those call sites with one static check instead of detouring them.
 
 Fire meeting ice was not in the surviving part, so its in-game cost is still unmeasured.
 
+## 2026-12-16: the lines fully zoomed in
+
+David's screenshot showed thin dark lines, one per tile row, across deep heated ground at full zoom. They were
+1 screen pixel tall, 32 apart, and only where the graphics card draws buried tiles in Terraria's place. Cause:
+on a view an odd number of pixels tall (1009 here), Terraria's 2x zoom translation is a half pixel, so the
+screen's sample points sit exactly on the edges of each tile's frame in its sheet. Point sampling then rounds
+some rows into the transparent 2 px gap between frames, and the black behind shows. Terraria's own tiles never
+show this because its tile image is drawn at 1x and scaled as one picture.
+
+Fix: every quad drawn straight to the screen from a tile sheet or atlas reads 1/64 texel inside its frame
+(`IceObjectFrostMath.SheetInset`: the fire's relief and buried tiles, the psychic surface, the frost). Drawn on
+a 1920x1009 view at 2x, the seam rows went from 8 to 0; at 1x the buried tiles still match Terraria's exactly.
+
+Lesson: per tile quads drawn at a zoom must not sample their frame's exact edge; the view's size parity decides
+whether the zoom adds a half pixel.
+
 ## Next recording
 
 Fire meeting ice for a minute or two, then fire with psychic and ice alone, with DEBUG on (the button now covers

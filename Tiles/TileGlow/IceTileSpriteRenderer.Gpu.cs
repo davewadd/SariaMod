@@ -76,9 +76,10 @@ namespace SariaMod.TileGlow
             float previousTopLeft, float currentTopLeft, float previousTopRight, float currentTopRight,
             float previousBottomLeft, float currentBottomLeft, float previousBottomRight, float currentBottomRight)
         {
-            float left = source.X / (float)IceFrostMaterial.AtlasWidth, top = source.Y / (float)IceFrostMaterial.AtlasHeight;
-            float right = (source.X + source.Width) / (float)IceFrostMaterial.AtlasWidth;
-            float bottom = (source.Y + source.Height) / (float)IceFrostMaterial.AtlasHeight;
+            const float inset = IceObjectFrostMath.SheetInset;
+            float left = (source.X + inset) / IceFrostMaterial.AtlasWidth, top = (source.Y + inset) / IceFrostMaterial.AtlasHeight;
+            float right = (source.X + source.Width - inset) / IceFrostMaterial.AtlasWidth;
+            float bottom = (source.Y + source.Height - inset) / IceFrostMaterial.AtlasHeight;
             FrostGpuVertex[] v = frostGpuVertices;
             v[at++] = new FrostGpuVertex { Position = new Vector2(x, y), Color = tint, TextureCoordinate = new Vector2(left, top),
                 Opacity = new Vector2(previousTopLeft, currentTopLeft) };
