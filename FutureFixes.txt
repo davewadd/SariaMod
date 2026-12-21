@@ -381,3 +381,19 @@ will not fall asleep if too far. The note does not yet say what "too far" is
 measured from (her own player, another player, or something else) or how far
 it is. Reproduce it before changing anything.
 
+29. On-ground detection differs with Link Cable on or off
+
+The on-ground detection is off depending on whether Link Cable is active or
+not. The Link Cable movement code is in Items/Strange/Saria.LinkCableMovement.cs,
+Saria.LinkCableJump.cs and Saria.LinkCableHeadCollision.cs. The note does not
+yet say which of the two cases is wrong or what the visible symptom is.
+
+30. Pathing around bends struggles in tight hotel-like areas
+
+Saria has a small behavior where she tries to path around certain passages,
+such as a tunnel shaped like an L. It works for a simple bend, but struggles in
+a tight, closely packed hotel-like area, like the one in the training area
+(Training Dimension, SubWorlds/TrainingDimension). The note does not yet
+describe the exact failure (getting stuck, turning back, or taking a wrong
+route).
+

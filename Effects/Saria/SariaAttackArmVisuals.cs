@@ -47,6 +47,10 @@ namespace SariaMod.Items.Strange
                     Texture2D body = SariaBodyComposite.GetBody(form);
                     if (body != null)
                         GetChargingBodyPrepared(body, 99, form);
+                    // A form with its own left body sheet (the zora's left tunic) gets that one ready too.
+                    Texture2D leftBody = SariaBodyComposite.GetBody(form, left: true);
+                    if (leftBody != null && leftBody != body)
+                        GetChargingBodyPrepared(leftBody, 99, form);
                 }
             });
         }

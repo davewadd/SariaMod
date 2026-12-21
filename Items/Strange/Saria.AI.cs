@@ -1632,6 +1632,7 @@ namespace SariaMod.Items.Strange
                         Projectile.netUpdate = true;
                     }
                     int frameSpeed = 30; //reduced by half due to framecounter speedup
+                    UpdateWalkStopHold();
                     Projectile.frameCounter += 2;
                     if (Projectile.frameCounter >= frameSpeed)
                     {
@@ -1654,7 +1655,9 @@ namespace SariaMod.Items.Strange
                                                                                                                                          //.Y greater than -3f and less than 4f. this DID conflict with the rising and Falling animations but this is how i fixed it.
                             { ////however you set up the attack animation, make sure that none of these other animations override it.
                               //that's easy legit just
-                                if (!eatingFrameStepped)
+                                // Stopping from a walk holds the next stop pose first (Saria.WalkStopAnimation.cs).
+                                bool holdingWalkStop = StartOrKeepWalkStopHold();
+                                if (!eatingFrameStepped && !holdingWalkStop)
                                     Projectile.frame++;
                                 if (IdleAnimator.IsActive && Projectile.frame > SariaIdleAnimator.IdleFrameMax && !IsPlayerAsleep)
                                 {
@@ -1714,7 +1717,7 @@ namespace SariaMod.Items.Strange
                                 {
                                     PlaySyncedSariaSound(SariaSoundId.Step2);
                                 }
-                                if (Projectile.frame >= 36 && Eating % 5 == 0)
+                                if (Projectile.frame >= 36 && Eating % 5 == 0 && !holdingWalkStop)
                                 {
                                     Projectile.frame = 0;
                                     Eating = 0;

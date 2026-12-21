@@ -155,7 +155,7 @@ namespace SariaMod.Items.Strange
             var parts = new SariaEatingLayout.FormParts
             {
                 Form = formNumber,
-                Body = ReadSheet(dir + "ESariaBody", SariaEatingLayout.BodySlots, formNumber),
+                Body = ReadBody(dir, formNumber),
                 Legs = ReadSheet(dir + "SariaLegs", SariaLegPoses.Poses, formNumber),
                 Head = ReadSheet(dir + "ESariaHead", SariaEatingLayout.HeadSlots, formNumber),
                 Arm = ReadSheet(dir + "ESariaArm",
@@ -164,7 +164,8 @@ namespace SariaMod.Items.Strange
                 HeadFin = formNumber == SariaEatingLayout.WaterForm ? ReadSheet(WaterFinPath, SariaEatingLayout.HeadSlots, formNumber) : null,
                 // Only forms with a wings sheet (the bug) have wings under the body.
                 Wings = ModContent.HasAsset(dir + "ESariaWings") ? ReadSheet(dir + "ESariaWings", SariaEatingLayout.BodySlots, formNumber) : null,
-                Back = ModContent.HasAsset(dir + "ESariaBody2") ? ReadSheet(dir + "ESariaBody2", SariaEatingLayout.BodySlots, formNumber) : null,
+                Back = ModContent.HasAsset(dir + "ESariaBody2")
+                    ? ReadSheet(dir + "ESariaBody2", SariaEatingLayout.BodySlots, formNumber, SariaBodyComposite.BackOpacity(formNumber - 1)) : null,
                 // Only forms with a hood sheet (the ghost) have the hood under the head.
                 Hood = ModContent.HasAsset(dir + SariaBodyComposite.HoodExtraName)
                     ? ReadSheet(dir + SariaBodyComposite.HoodExtraName, SariaEatingLayout.BodySlots, formNumber) : null,
@@ -186,7 +187,24 @@ namespace SariaMod.Items.Strange
         }
 
         // Reads a part sheet as packed RGBA; null (with a one-time log warning) when it is missing or has the wrong layout.
-        private static uint[] ReadSheet(string path, int slots, int formNumber)
+        // The body sheet with the zora's tunic laid over it, the same as the body layer (SariaBodyComposite.AddTunic).
+        private static uint[] ReadBody(string dir, int formNumber)
+        {
+            uint[] body = ReadSheet(dir + "ESariaBody", SariaEatingLayout.BodySlots, formNumber);
+            string tunicPath = dir + SariaBodyComposite.TunicExtraName;
+            if (body == null || formNumber != SariaEatingLayout.WaterForm || !ModContent.HasAsset(tunicPath))
+                return body;
+            uint[] tunic = ReadSheet(tunicPath, SariaEatingLayout.BodySlots, formNumber);
+            if (tunic == null)
+                return body;
+            for (int i = 0; i < body.Length && i < tunic.Length; i++)
+                if ((tunic[i] >> 24) != 0)
+                    body[i] = tunic[i];
+            return body;
+        }
+
+        // opacity: the sheet's pixels are drawn this see-through (the zora's back of the dress uses 0).
+        private static uint[] ReadSheet(string path, int slots, int formNumber, float opacity = 1f)
         {
             Texture2D texture = ModContent.HasAsset(path)
                 ? ModContent.Request<Texture2D>(path, AssetRequestMode.ImmediateLoad).Value : null;
@@ -201,7 +219,7 @@ namespace SariaMod.Items.Strange
             texture.GetData(pixels);
             uint[] packed = new uint[pixels.Length];
             for (int i = 0; i < pixels.Length; i++)
-                packed[i] = pixels[i].PackedValue;
+                packed[i] = (opacity >= 1f ? pixels[i] : pixels[i] * opacity).PackedValue;
             return packed;
         }
 

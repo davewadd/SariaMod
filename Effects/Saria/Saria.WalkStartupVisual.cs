@@ -47,6 +47,9 @@ namespace SariaMod.Items.Strange
                 _linkCableManual, intended, available, frameToSync);
             walkingStartupVisual = show;
             Projectile.netUpdate = true;
+            // Ending while she stops: hold the pose like a walk stop (Saria.WalkStopAnimation.cs).
+            if (!show && available)
+                StartWalkStopHoldAfterStartup();
         }
 
         private WalkingStartupDrawScope BeginWalkingStartupDraw() =>

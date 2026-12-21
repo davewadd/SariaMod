@@ -34,6 +34,8 @@ internal static partial class SariaLinkCableRuntimeTests
         void PlaySyncedSariaSound(SariaSoundId sound) { }
         void AdvanceMovementHoverSound(bool moving) => Call(saria, "AdvanceMovementHoverSound", moving);
         bool AdvanceEatingFrame() => (bool)Call(saria, "AdvanceEatingFrame");
+        void UpdateWalkStopHold() => Call(saria, "UpdateWalkStopHold");
+        bool StartOrKeepWalkStopHold() => (bool)Call(saria, "StartOrKeepWalkStopHold");
         void AssertNoPassiveHeal() => throw new InvalidOperationException("Unexpected passive heal in jump fixture.");
 '@
 $taskFixture += "`n" + $taskBody + "`n                        }`n                    }`n    }`n"

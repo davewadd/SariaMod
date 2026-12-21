@@ -101,6 +101,84 @@ namespace SariaMod.Items.Strange
         private const int WaterTransform = 1;
         private const string StrangePath = "SariaMod/Items/Strange/";
 
+        // The zora's back of the dress (2ESariaBody2) is used like every other form's, but drawn at this opacity
+        // (0 = fully see-through). Its sheet is unchanged.
+        private const float ZoraBackOpacity = 0f;
+
+        /// <summary>
+        /// How see-through a form's back of the dress ({n}ESariaBody2) is drawn: 1 for every form but the zora.
+        /// Used by the idle back pass, the built body frames and the eating frames.
+        /// </summary>
+        internal static float BackOpacity(int transform) => transform == WaterTransform ? ZoraBackOpacity : 1f;
+
+        // The back of the dress pixels at the form's opacity.
+        private static void FadeBack(Color[] back, int transform)
+        {
+            float opacity = BackOpacity(transform);
+            if (back == null || opacity >= 1f)
+                return;
+            for (int i = 0; i < back.Length; i++)
+                back[i] *= opacity;
+        }
+
+        // The zora's over the shoulder tunic (2ESariaTunicExtra): part of the body layer. Slots 1 to 12 match
+        // 2ESariaBody and are laid over the body slot wherever they have art, so they go everywhere that body slot
+        // does. Slots 13 to 26 are the attack F44 to F57, laid over the body sheet's attack frames.
+        // Facing left uses 2ESariaTunicExtraLeft (stored the way it looks facing left), in its own left body sheets:
+        // it is mirrored before it is laid on, since the body sheet is drawn flipped facing left.
+        internal const string TunicExtraName = "ESariaTunicExtra";
+        internal const string TunicExtraLeftName = "ESariaTunicExtraLeft";
+        private const int AttackTunicFirstSlot = 12;   // slot 13
+
+        // The zora's attack visuals ({n}ESariaAttackVisuals, 14 slots, F44 to F57): drawn over the attack body and its
+        // tunic, under the head. The other forms have theirs drawn into their body sheet.
+        private const string AttackVisualsName = "ESariaAttackVisuals";
+
+        /// <summary>Lays the zora's tunic for that side over its body slots (in place). Other forms are left as they are.</summary>
+        internal static void AddTunic(Color[] body, int transform, bool left = false)
+        {
+            Color[] tunic = body == null ? null : ReadTunic(transform, left);
+            if (tunic == null)
+                return;
+            for (int i = 0; i < body.Length && i < tunic.Length; i++)
+                if (tunic[i].A != 0)
+                    body[i] = tunic[i];
+        }
+
+        // The zora's tunic for that side the way its body sheet holds it (the left one mirrored), or null.
+        private static Color[] ReadTunic(int transform, bool left)
+        {
+            if (transform != WaterTransform)
+                return null;
+            Color[] tunic = ReadPart($"{StrangePath}{transform + 1}SariaAnimations/{transform + 1}{(left ? TunicExtraLeftName : TunicExtraName)}");
+            if (tunic == null || !left)
+                return tunic;
+            var mirrored = new Color[tunic.Length];
+            for (int i = 0; i < tunic.Length; i++)
+            {
+                int x = i % FrameWidth;
+                mirrored[i] = tunic[i - x + FrameWidth - 1 - x];
+            }
+            return mirrored;
+        }
+
+        // Charging with a left tunic: her chest turns the other way, so above a cut 4 lower than the body's chest cut
+        // the tunic comes from the opposite side, where the mirrored chest puts it (that side's sheet tunic mirrored at
+        // 141, the same as the chest); below it, the side's own tunic as it is. The body is cut and mirrored as usual.
+        private const int ChargingTunicCutDown = 4;
+
+        private sealed class ChargingTunic
+        {
+            public Color[] Body;    // the body without a tunic
+            public Color[] Own;     // this side's tunic, as its sheet holds it
+            public Color[] Other;   // the opposite side's tunic, as its sheet holds it
+        }
+
+        // True for a form with its own left tunic, which gets left body sheets.
+        private static bool HasLeftTunic(int transform)
+            => transform == WaterTransform
+                && ModContent.HasAsset($"{StrangePath}{transform + 1}SariaAnimations/{transform + 1}{TunicExtraLeftName}");
+
         // The ghost's hood ({n}ESariaHoodExtra, 4 slots): drawn under the head and over the body wherever the head
         // is, with the head's move, but it never turns with the head: each head slot takes the hood slot (0 based)
         // below, the same pairing the hood was first drawn with (head slots 9 to 12 used hood 3, 2, 1, 4).
@@ -248,7 +326,8 @@ namespace SariaMod.Items.Strange
             => transform >= 0 && transform < AttackPartsByForm.Length ? AttackPartsByForm[transform] : null;
 
         // Draws the head at the very front of the attack frames, with the hood under the head and over the frame.
-        private static void BuildAttackFrames(Color[] pixels, int[] parts, Color[] head, Color[] hood)
+        // A form with its attack tunic and visuals in their own sheets has them between the two: visuals, then tunic.
+        private static void BuildAttackFrames(Color[] pixels, int[] parts, Color[] head, Color[] hood, Color[] tunic, Color[] visuals)
         {
             int frames = parts.Length / AttackEntry;
             for (int k = 0; k < frames; k++)
@@ -271,6 +350,8 @@ namespace SariaMod.Items.Strange
                             int hx = x - hoodDx;
                             pixel = Sample(hood, hoodSlot, hoodMirrored ? FrameWidth - 1 - hx : hx, y - hoodDy);
                         }
+                        if (pixel.A == 0) pixel = Sample(visuals, k, x, y);
+                        if (pixel.A == 0) pixel = Sample(tunic, AttackTunicFirstSlot + k, x, y);
                         if (pixel.A != 0)
                             pixels[i] = pixel;
                     }
@@ -287,6 +368,9 @@ namespace SariaMod.Items.Strange
 
         private static readonly Texture2D[] _bodies = new Texture2D[FormCount];
         private static readonly Texture2D[] _runningBodies = new Texture2D[FormCount];
+        // Facing left, only for a form with its own left tunic (the zora); null otherwise.
+        private static readonly Texture2D[] _leftBodies = new Texture2D[FormCount];
+        private static readonly Texture2D[] _leftRunningBodies = new Texture2D[FormCount];
         private static readonly bool[] _attempted = new bool[FormCount];
         private static Texture2D _fireHair;
         private static Texture2D _runningFireHair;
@@ -300,6 +384,10 @@ namespace SariaMod.Items.Strange
         {
             Texture2D[] bodies = (Texture2D[])_bodies.Clone();
             Texture2D[] runningBodies = (Texture2D[])_runningBodies.Clone();
+            Texture2D[] leftBodies = (Texture2D[])_leftBodies.Clone();
+            Texture2D[] leftRunningBodies = (Texture2D[])_leftRunningBodies.Clone();
+            Array.Clear(_leftBodies, 0, _leftBodies.Length);
+            Array.Clear(_leftRunningBodies, 0, _leftRunningBodies.Length);
             Texture2D fireHair = _fireHair;
             Texture2D runningFireHair = _runningFireHair;
             Texture2D[] backs = (Texture2D[])_backs.Clone();
@@ -318,6 +406,10 @@ namespace SariaMod.Items.Strange
                 foreach (Texture2D body in bodies)
                     body?.Dispose();
                 foreach (Texture2D body in runningBodies)
+                    body?.Dispose();
+                foreach (Texture2D body in leftBodies)
+                    body?.Dispose();
+                foreach (Texture2D body in leftRunningBodies)
                     body?.Dispose();
                 fireHair?.Dispose();
                 runningFireHair?.Dispose();
@@ -345,6 +437,7 @@ namespace SariaMod.Items.Strange
             Color[] back = ReadPart(dir + "ESariaBody2");
             if (sheet == null || back == null)
                 return null;
+            FadeBack(back, transform);
             var pixels = new Color[sheet.Width * sheet.Height];
             for (int frame = 0; frame < IdleFrames; frame++)
                 CopySlot(pixels, frame, back, frame, 0, 0);
@@ -361,9 +454,13 @@ namespace SariaMod.Items.Strange
         internal static bool UsesRunningExtras(Projectile projectile)
             => projectile != null && Math.Abs(projectile.velocity.X) >= 4f && projectile.velocity.Y < 4f;
 
-        /// <summary>The form's body sheet with its built frames, picking the running extras for this projectile.</summary>
+        /// <summary>The form's body sheet with its built frames, picking the running extras and the side she faces for this projectile.</summary>
         internal static Texture2D GetBody(int transform, Projectile projectile)
-            => GetBody(transform, UsesRunningExtras(projectile) || transform == WaterTransform && IsFloatingWalk(projectile));
+            => GetBody(transform, projectile, projectile != null && projectile.spriteDirection == -1);
+
+        /// <summary>The same, for a given side (an afterimage keeps the side it was made facing).</summary>
+        internal static Texture2D GetBody(int transform, Projectile projectile, bool left)
+            => GetBody(transform, UsesRunningExtras(projectile) || transform == WaterTransform && IsFloatingWalk(projectile), left);
 
         /// <summary>
         /// True while the water form floats in deep water at walking speed: the water swaps her walk to F41 to F43
@@ -378,7 +475,8 @@ namespace SariaMod.Items.Strange
                 && saria.IsSubmergedToShoulders();
 
         /// <summary>The form's body sheet with the idle, charging, sneeze, sleep, walking, running, flying up and falling frames built from the parts.</summary>
-        internal static Texture2D GetBody(int transform, bool running = false)
+        /// Facing left, a form with its own left tunic gets its left sheets; every other form uses the same sheet both ways.
+        internal static Texture2D GetBody(int transform, bool running = false, bool left = false)
         {
             if (transform < 0 || transform >= FormCount)
                 return null;
@@ -392,19 +490,50 @@ namespace SariaMod.Items.Strange
                 _attempted[transform] = true;
                 Color[] head = ReadPart(dir + "ESariaHead");
                 Color[] legs = ReadPart(dir + "SariaLegs");
-                Color[] body = ReadPart(dir + "ESariaBody");
+                Color[] plainBody = ReadPart(dir + "ESariaBody");
+                Color[] body = plainBody == null ? null : (Color[])plainBody.Clone();
+                AddTunic(body, transform);
                 Color[] fin = transform == WaterTransform ? ReadPart(dir + "ESariaHeadFin") : null;
                 Color[] wings = ReadPart(dir + "ESariaWings");
                 Color[] back = ReadPart(dir + "ESariaBody2");
+                FadeBack(back, transform);
                 Color[] hood = ReadPart(dir + HoodExtraName);
                 bool needsFin = transform == WaterTransform;
                 int[] attackParts = AttackParts(transform);
+                // A form with a left tunic charges with the tunic from both sides (ChargingTunic).
+                bool hasLeftTunic = plainBody != null && HasLeftTunic(transform);
+                ChargingTunic rightCharging = null, leftCharging = null;
+                Color[] rightTunic = ReadTunic(transform, false), leftTunic = null;
+                Color[] attackVisuals = ReadPart(dir + AttackVisualsName);
+                if (hasLeftTunic)
+                {
+                    leftTunic = ReadTunic(transform, true);
+                    rightCharging = new ChargingTunic { Body = plainBody, Own = rightTunic, Other = leftTunic };
+                    leftCharging = new ChargingTunic { Body = plainBody, Own = leftTunic, Other = rightTunic };
+                }
                 _bodies[transform] = BuildFrames(sheet, head, legs, body, fin, needsFin, running: false, wings: wings, back: back, hood: hood,
-                    attackParts: attackParts);
+                    attackParts: attackParts, chargingTunic: rightCharging, attackTunic: rightTunic, attackVisuals: attackVisuals);
                 // Only a sheet with extras looks different while running.
                 if (fin != null && Slots(fin) >= ExtrasSlots)
                     _runningBodies[transform] = BuildFrames(sheet, head, legs, body, fin, needsFin, running: true, wings: wings, back: back, hood: hood,
-                        attackParts: attackParts);
+                        attackParts: attackParts, chargingTunic: rightCharging, attackTunic: rightTunic, attackVisuals: attackVisuals);
+                // The same sheets with the left tunic, for facing left.
+                if (hasLeftTunic)
+                {
+                    Color[] leftBody = (Color[])plainBody.Clone();
+                    AddTunic(leftBody, transform, left: true);
+                    _leftBodies[transform] = BuildFrames(sheet, head, legs, leftBody, fin, needsFin, running: false, wings: wings, back: back, hood: hood,
+                        attackParts: attackParts, chargingTunic: leftCharging, attackTunic: leftTunic, attackVisuals: attackVisuals);
+                    if (fin != null && Slots(fin) >= ExtrasSlots)
+                        _leftRunningBodies[transform] = BuildFrames(sheet, head, legs, leftBody, fin, needsFin, running: true, wings: wings, back: back,
+                            hood: hood, attackParts: attackParts, chargingTunic: leftCharging, attackTunic: leftTunic, attackVisuals: attackVisuals);
+                }
+            }
+            if (left && _leftBodies[transform] != null)
+            {
+                if (running && _leftRunningBodies[transform] != null)
+                    return _leftRunningBodies[transform];
+                return _leftBodies[transform];
             }
             if (running && _runningBodies[transform] != null)
                 return _runningBodies[transform];
@@ -528,20 +657,21 @@ namespace SariaMod.Items.Strange
         // The head and bottom use the head slot, the body uses the frame's bob.
         // With extrasOnly, "head" is an extras sheet (the fire hair) and its movement frames use the extras rows.
         private static Texture2D BuildFrames(Texture2D sheet, Color[] head, Color[] legs, Color[] body, Color[] bottom, bool needsBottom,
-            bool running, bool extrasOnly = false, Color[] wings = null, Color[] back = null, Color[] hood = null, int[] attackParts = null)
+            bool running, bool extrasOnly = false, Color[] wings = null, Color[] back = null, Color[] hood = null, int[] attackParts = null,
+            ChargingTunic chargingTunic = null, Color[] attackTunic = null, Color[] attackVisuals = null)
         {
             if (sheet.Width != FrameWidth)
                 return null;
             Color[] pixels = new Color[sheet.Width * sheet.Height];
             sheet.GetData(pixels);
             return BuildFrames(sheet.GraphicsDevice, pixels, head, legs, body, bottom, needsBottom, running, extrasOnly, wings, back, hood,
-                attackParts);
+                attackParts, chargingTunic, attackTunic, attackVisuals);
         }
 
         // The same, starting from frames already in memory (pixels is filled in place, 128 wide).
         private static Texture2D BuildFrames(GraphicsDevice device, Color[] pixels, Color[] head, Color[] legs, Color[] body, Color[] bottom,
             bool needsBottom, bool running, bool extrasOnly = false, Color[] wings = null, Color[] back = null, Color[] hood = null,
-            int[] attackParts = null)
+            int[] attackParts = null, ChargingTunic chargingTunic = null, Color[] attackTunic = null, Color[] attackVisuals = null)
         {
             int sheetHeight = pixels.Length / FrameWidth;
             if (sheetHeight < IdleFrames * FrameHeight || head == null || (needsBottom && bottom == null))
@@ -570,7 +700,7 @@ namespace SariaMod.Items.Strange
             {
                 for (int k = 0; k < ChargingLegs.Length; k++)
                     BuildChargingFrame(pixels, ChargingFirstFrame + k, head, body == null ? null : legs, ChargingLegs[k] - 1,
-                        body, wings, bottom, (ChargingChestRows[k] + 1) * 2, back, hood);
+                        body, wings, bottom, (ChargingChestRows[k] + 1) * 2, back, hood, chargingTunic);
             }
 
             bool hasMovementParts = !extrasOnly && body != null && back != null && legs != null
@@ -587,7 +717,7 @@ namespace SariaMod.Items.Strange
             }
 
             if (attackParts != null && !extrasOnly && Slots(head) >= HeadSlots)
-                BuildAttackFrames(pixels, attackParts, head, hood);
+                BuildAttackFrames(pixels, attackParts, head, hood, attackTunic, attackVisuals);
 
             var texture = new Texture2D(device, FrameWidth, sheetHeight);
             texture.SetData(pixels);
@@ -622,19 +752,26 @@ namespace SariaMod.Items.Strange
         // frame's bob. The frame is replaced, since the sheet's charging frames are blank.
         // For an extras sheet (the fire hair) "head" is the hair and it follows the head slot.
         private static void BuildChargingFrame(Color[] pixels, int frame, Color[] head, Color[] legs, int legsFrame,
-            Color[] body, Color[] wings, Color[] bottom, int chestEnd, Color[] back = null, Color[] hood = null)
+            Color[] body, Color[] wings, Color[] bottom, int chestEnd, Color[] back = null, Color[] hood = null, ChargingTunic tunic = null)
         {
             int target = frame * FramePixels;
             if (target + FramePixels > pixels.Length)
                 return;
             int slot = frame % IdleFrames;
+            int tunicEnd = chestEnd + ChargingTunicCutDown;
             for (int y = 0; y < FrameHeight; y++)
             {
                 for (int x = 0; x < FrameWidth; x++)
                 {
                     Color pixel = Sample(head, slot, x, y);
                     if (pixel.A == 0 && hood != null) pixel = Sample(hood, HoodSlot(slot), x, y);
-                    if (pixel.A == 0 && body != null) pixel = Sample(body, slot, y < chestEnd ? ChargingMirror - x : x, y);
+                    if (pixel.A == 0 && body != null && tunic != null)
+                    {
+                        // The tunic from both sides (ChargingTunic), over the body without one.
+                        pixel = y < tunicEnd ? Sample(tunic.Other, slot, ChargingMirror - x, y) : Sample(tunic.Own, slot, x, y);
+                        if (pixel.A == 0) pixel = Sample(tunic.Body, slot, y < chestEnd ? ChargingMirror - x : x, y);
+                    }
+                    if (pixel.A == 0 && body != null && tunic == null) pixel = Sample(body, slot, y < chestEnd ? ChargingMirror - x : x, y);
                     if (pixel.A == 0 && legs != null) pixel = SariaLegPoses.Sample(legs, legsFrame, x, y);
                     if (pixel.A == 0 && back != null) pixel = Sample(back, slot, x, y);
                     if (pixel.A == 0 && wings != null) pixel = Sample(wings, slot, ChargingMirror - x, y);

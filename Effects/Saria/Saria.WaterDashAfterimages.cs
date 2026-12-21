@@ -84,7 +84,6 @@ namespace SariaMod.Items.Strange
             foreach (WaterDashImage image in waterDashImages) any |= image.Life > 0;
             if (!any) return;
             const string root = "SariaMod/Items/Strange/";
-            Texture2D body = SariaBodyComposite.GetBody(1, Projectile);
             Texture2D face = SariaFaceColorKey.GetProcessedFace(ModContent.Request<Texture2D>(
                 root + "GlobalSariaAnimations/SariaNormalFace").Value, 1);
             Texture2D hornSheet = SariaHornComposite.GetHorn();
@@ -95,6 +94,8 @@ namespace SariaMod.Items.Strange
                 if (image.Life <= 0) continue;
                 Color tint = Projectile.GetAlpha(lightColor).MultiplyRGB(new Color(170, 215, 255))
                     * (0.22f * image.Life / 18f);
+                // The body sheet for the side the image faces (the zora's left sheets have the left tunic).
+                Texture2D body = SariaBodyComposite.GetBody(1, Projectile, image.Direction < 0);
                 DrawWaterDashImageLayer(body, image, tint, true);
                 if (horn != null)
                     DrawWaterDashImageLayer(horn, image, tint, true);

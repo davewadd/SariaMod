@@ -11,6 +11,8 @@ internal static partial class SariaLinkCableRuntimeTests
     private static void CheckWalkStartupVisual()
     {
         ResetTiles();
+        // The one hold length both walk stops use (Saria.WalkStopAnimation.cs).
+        int holdTicks = (int)typeof(Saria).GetField("WalkStopHoldTicks", All).GetValue(null);
         int Presented(Saria saria)
         {
             int logicalFrame = saria.Projectile.frame;
@@ -50,7 +52,11 @@ internal static partial class SariaLinkCableRuntimeTests
                 Update(slow, previous * direction, direction * 20);
                 previous = speed;
             }
-            Check(Presented(slow) == 0, "accumulated tiny decreases end the pose instead of retaining it throughout braking");
+            Check(Presented(slow) == 36 && slow.Projectile.frame == 36 && Get<int>(slow, "walkStopHoldTimer") == holdTicks,
+                "accumulated tiny decreases end the pose, which is then held as walking frame one like a walk stop");
+            // Back on an idle frame, so accelerating again starts a new startup pose.
+            slow.Projectile.frame = 0;
+            Set(slow, "walkStopHoldTimer", 0);
             foreach (float speed in new[] { .24999f, .25f, .25001f, .25f, .25002f, .25002f, .26f })
             {
                 slow.Projectile.velocity.X = direction * speed;
@@ -87,14 +93,25 @@ internal static partial class SariaLinkCableRuntimeTests
             saria.Projectile.netUpdate = false;
             saria.Projectile.velocity = new Vector2(.24f * direction, 0);
             Update(saria, .4f * direction, direction * 20);
-            Check(Presented(saria) == 2 && saria.Projectile.netUpdate, "slowing down immediately removes the startup pose");
+            Check(Presented(saria) == 36 && saria.Projectile.frame == 36 && saria.frameToSync == 36 && saria.Projectile.netUpdate
+                && Get<int>(saria, "walkStopHoldTimer") == holdTicks && !saria.IdleAnimator.IsActive,
+                "slowing to a stop ends the startup pose by holding walking frame one, sent with the pose ending");
             foreach (float speed in new[] { .12f, .04f, .001f, .000001f, 0f })
             {
                 saria.Projectile.velocity.X = speed * direction;
                 Update(saria, previous * direction, direction * 20);
-                Check(Presented(saria) == 2, "deceleration and residual idle velocity do not restart walking");
+                Check(Presented(saria) == 36 && !Get<bool>(saria, "walkingStartupVisual"),
+                    "deceleration and residual idle velocity keep the held pose without restarting the startup");
                 previous = speed;
             }
+            // The hold uses the same tick count as a walk stop, then goes to idle.
+            for (int tick = 1; tick < holdTicks; tick++)
+            {
+                Call(saria, "UpdateWalkStopHold");
+                Check(saria.Projectile.frame == 36, "the start pose is held for the walk stop tick count");
+            }
+            Call(saria, "UpdateWalkStopHold");
+            Check(saria.Projectile.frame == 0 && Get<int>(saria, "walkStopHoldTimer") == 0, "after the hold she goes to the idle frames");
         }
 
         foreach (Action<Saria> block in new Action<Saria>[] {
@@ -134,7 +151,8 @@ internal static partial class SariaLinkCableRuntimeTests
         Check(Presented(idle) == 36, "continued intentional slow movement keeps the same startup pose across a plateau");
         Set(idle, "_linkCableLastInput", Vector2.Zero);
         Update(idle, .08f, 0);
-        Check(Presented(idle) == 0, "released input clears the pose even before residual movement slows");
+        Check(Presented(idle) == 36 && idle.Projectile.frame == 36 && Get<int>(idle, "walkStopHoldTimer") == holdTicks,
+            "released input ends the pose by holding it like a walk stop, even before residual movement slows");
 
         var configs = (SariaDetectorConfig[])typeof(Saria).GetField("_detectorConfigs", All).GetValue(null);
         bool sampledProbe = false;
