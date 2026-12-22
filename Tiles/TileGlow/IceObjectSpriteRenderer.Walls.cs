@@ -35,6 +35,7 @@ namespace SariaMod.TileGlow
             internal bool Any => Frost > 1f / 255f || Heat > 1f / 255f || Psychic > 1f / 255f;
         }
 
+        private const int SharedWallsFrom = 1000;
         private static WallTextureCall wallTexture;
         private static bool otherModsDrawWalls;
         private static TerrainQuads wallQuads, coatQuads;
@@ -111,11 +112,15 @@ namespace SariaMod.TileGlow
         private static bool ReadWallCoats(Rectangle view)
         {
             if (!TileGlowManager.HasRetainedWallVisuals && !TileHeatManager.HasHeatCoats && !PsychicFieldTileVisuals.HasRetainedVisuals) return false;
+            int walls = CountWalls(view);
+            if (walls == 0) return false;
             using var measurement = PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating);
             int cells = view.Width * view.Height;
             if (wallCoats.Length < cells) wallCoats = new WallCoats[cells];
             TileHeatManager.PrepareSharedWallHeat();
-            SharedLoop.Run(view.Width, 16, (first, end) =>
+            // In the open there are few walls, and handing them out takes longer than reading them.
+            int shareFrom = walls < SharedWallsFrom ? int.MaxValue : 0;
+            SharedLoop.Run(view.Width, shareFrom, (first, end) =>
             {
                 for (int column = first; column < end; column++)
                 for (int row = 0; row < view.Height; row++)
@@ -123,6 +128,15 @@ namespace SariaMod.TileGlow
                         ? default : ReadWallCoat(view.X + column, view.Y + row, true);
             });
             return true;
+        }
+
+        private static int CountWalls(Rectangle view)
+        {
+            int walls = 0;
+            for (int x = view.Left; x < view.Right; x++)
+            for (int y = view.Top; y < view.Bottom; y++)
+                if (Main.tile[x, y].WallType != 0) walls++;
+            return walls;
         }
 
         private static void AddWalls(WallDrawing drawing, Rectangle view, bool coated)
