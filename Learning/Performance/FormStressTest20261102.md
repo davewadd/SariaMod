@@ -720,12 +720,17 @@ pressed every 120 ticks, so old and new drawing are measured in the same fight. 
   on one (0.3 ms to 0.5 and more a redraw). Fewer than 1,000 walls are read by the game's own thread now. The table
   was measured before that change.
 
-Two older faults showed up when reloading mods, neither of them from this work:
-- `SariaMod.Unload` and others free textures from the loading thread, which tModLoader refuses once Saria has been
-  used, and then asks for a restart (`SariaSilhouetteMaskBuilder.ClearCache` first, `RovaVisualAssets.Unload` next, and
-  nine more places that look the same). `Main.QueueMainThreadAction`, as elsewhere in the mod, is the way.
-- `SariaCloud.Unload` puts Terraria's cloud images back while a Saria or Morshu cloud may still be in the sky of the
-  menu. Its type is then past the end of the list and Terraria stops with an error in `Cloud.Update`.
+Two older faults showed up when reloading mods, neither of them from this work. Both are fixed since the same day:
+- Thirteen places freed textures or effects from the loading thread when the mod unloads, which tModLoader refuses
+  once Saria has been used, and then asks for a restart. They go through `Main.QueueMainThreadAction` now, as elsewhere
+  in the mod. The places were found in the compiled mod, by following every `Unload` to the FNA calls that check the
+  thread. Ordinary sounds may be stopped from any thread, only streamed ones may not.
+- `SariaCloud.Unload` put Terraria's cloud images back while a Saria or Morshu cloud could still be in the sky of the
+  menu. Its type is past the end of the list, and Terraria stopped with an error in `Cloud.Update`. Such a cloud becomes
+  an ordinary one now, in the same step on the game's own thread.
+- Checked with real reloads after playing in every form, with something to free in each place and a dozen Saria and
+  Morshu clouds in the sky: before, a restart message and the cloud error; after, three reloads in a row, everything
+  freed.
 
 ## Next recording
 
