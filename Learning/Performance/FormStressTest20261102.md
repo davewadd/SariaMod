@@ -605,7 +605,88 @@ a 1920x1009 view at 2x, the seam rows went from 8 to 0; at 1x the buried tiles s
 Lesson: per tile quads drawn at a zoom must not sample their frame's exact edge; the view's size parity decides
 whether the zoom adds a half pixel.
 
+## 2026-12-22: Terraria's own redraws, drawn in one go
+
+Measured in the real game this time, by itself: a small helper mod turns on the Testing Staff's tile area, times
+every part of each frame and compares pictures. 1920x1080, every tile on screen lit, Ryzen 9 5950X, RTX 3090.
+
+Where the time went with no effect on at all (ms per redraw, each once every four frames):
+
+| Place | Solid tiles | Cave background | Terraria without the mod |
+|---|---|---|---|
+| Cave | 14 to 17 | 11 to 14 | 9.9 and 9.6 |
+| Solid rock | 20 to 24 | 8 to 10 | 14.9 and 7.2 |
+
+- Terraria draws every lit tile, and every piece of cave background behind it, as up to nine sprites: about
+  100,000 for a full screen. The background was not in any of our recordings' notes; it is as heavy as the tiles.
+- Our own hooks added about 4 ms to a solid tile redraw with nothing active (switched off one at a time in the
+  running game: `SpriteBatch.PushSprite` 2.0, the three per tile detours 1.5, `Lighting.GetColor` and the tile
+  texture 0.9). With all of them off it still took 15 ms, so removing hooks alone was not the answer.
+
+What the DEBUG button now switches (`ThermalRework.Debug`, listed in `PsychicPelletFastMode.cs`):
+- Plain blocks and the cave background are one quad each, and their light is one small image with four by four
+  pixels per tile, multiplied over them once (`Tiles/TerrainRedraw/`). Terraria still draws everything special.
+- Walls and their coats go into two vertex buffers in Terraria's order, and the coats are read on several cores
+  (`IceObjectSpriteRenderer.Walls.cs`).
+- The fire's and the frost's quads are made by several cores, the haze over hot ground is one buffer, and a heat
+  sweep over more than 8,192 tiles is shared (eight players' fire, 360,000 tiles: 20 ms to 4 to 8 ms).
+
+Two runs of each, before and after by turns, 20 scenes (cave, solid rock, open cave with walls, surface; nothing,
+ice, fire, psychic, all three), 4,000 frames each:
+
+| | Before | After |
+|---|---|---|
+| Average frame | 12.6 ms | 7.7 ms |
+| Slowest 1% of frames | over 32.8 ms | over 15.7 ms |
+| Frames over 16.7 ms | 1,123 | 21 |
+
+Fire on the surface gained least (8.7 to 8.3 ms), and the surface with all three effects nothing (9.1 and 9.4). In a
+cave and in solid rock with no effect on, 95% of the frames now take under 9.4 and 8.6 ms, against 15.4 and 20.2 for
+Terraria without the mod on the same PC.
+
+The view moving 3 pixels a tick, 480 frames a scene, average and 95%: solid rock 9.9 and 21.6 ms to 4.6 and 6.6, cave
+with ice and psychic 13.6 and 24.0 to 9.2 and 11.4, open cave with all three only 14.6 and 19.4 to 13.7 and 19.1 (103
+frames over 16.7 ms to 55). Moving with fire on is what is left to improve. The whole run used less processor time than
+before, about 53 s against 59, so the shared work is not paid for with other cores.
+
+**Dedicated servers swept every heated tile on every tick.** `UpdateHeatVisualField` has nothing to do on a server, so
+it cleared the display field there each tick, and `ClearHeatVisualSweep` also restarts the heat sweep's 15 tick clock.
+Single player and hosting from the game were never affected. Fire from eight players on a real dedicated server with
+one client on it, 900 ticks a run: 15 to 18 ms a tick before (112 to 788 ticks over 16.7 ms), 2.4 to 2.8 after (at most
+one). The lists that were cleared there stay empty on a server (counted over 900 ticks), and embers fall as often.
+
+Is it the same picture? The same frame was drawn both ways in the running game and every pixel of Terraria's tile,
+wall and background images compared, on over 400 screens: a tour of the world, screens of random blocks, paints,
+slopes, liquids and walls, 100 to 200% zoom, Spelunker and Dangersense on, all effects on. Walls are identical.
+Tiles and background are at most 1 of 255 off on a few percent of the pixels, the graphics card's rounding. The
+fire's and the frost's quads are the same bytes and the haze the same pixels; how the psychic surface is made was not
+touched. The harnesses end as they did before, their known failures included.
+
+Lessons:
+- Compare whole pictures over random tiles, not a few chosen scenes. That is what found the Grate, the one block
+  that holds liquid inside itself, and that the dirt background draws unlit pieces black instead of not at all.
+- The .NET 6 that tModLoader runs on can compile `Vector128.Create(a, b, c, d)` to wrong values (see
+  `TerrainLight.cs`). Load the values from memory instead.
+- Sampling profilers blame short native calls such as `Stopwatch` for work around them. Switch a thing off, or
+  time it, before believing it.
+- A gain larger than the change explains is a finding of its own. The server's was, and led to its real cause.
+- Look into every freeze before calling it noise. One of 1.3 s, in the build from before this work, was caught with
+  the game's thread waiting on the graphics driver's lock (its `wchan`), most likely held by another program on the
+  shared test PC. One of 0.7 s in the new build looked the same (in the draw, outside every timed part) but was not
+  caught in the act, and did not come back in nine more runs.
+- Hitches at fixed places while moving are in both builds: 50 to 60 ms in solid rock (41 in Terraria without the mod),
+  30 to 50 ms where a new block type is first drawn (27 without the mod), and one of 65 to 80 ms in the open cave
+  that did not show in the one run without the mod. That last one is worth a look.
+- Sharing work between all cores made the slowest frames slower on a busy PC. Eight threads and small parts, with
+  the game's own thread helping, did not.
+
+Not changed, and now the largest that are left with all three effects on: `RunFrostStep` (1.0 ms a tick, up to 3.8),
+`UpdateHeatVisualFieldFast` (0.9, up to 3.7, mostly the walk and `StampHeatArtworkSeeds`), `UpdateAuthoritativeArtwork`
+(0.4) and the psychic surface refresh (0.4). With another mod that draws on every tile or wall, Terraria's own
+drawing is used for those, as before.
+
 ## Next recording
 
-Fire meeting ice for a minute or two, then fire with psychic and ice alone, with DEBUG on (the button now covers
-only work after this note). Group the spike log's frames by redraw as above.
+Fire meeting ice for a minute or two, then fire with psychic and ice alone, with DEBUG on and then off (the button now
+covers only the work of 2026-12-22). Group the spike log's frames by redraw as above, and look closely at blocks, cave
+background and walls while pressing the button: nothing should change but the frame rate.
