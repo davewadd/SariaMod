@@ -48,8 +48,8 @@ namespace SariaMod.Items
             On.Terraria.Cloud.addCloud -= AddCloud;
             On.Terraria.Cloud.resetClouds -= ResetClouds;
 
-            if (originalCloudAssets != null)
-                TextureAssets.Cloud = originalCloudAssets;
+            Asset<Texture2D>[] original = originalCloudAssets;
+            if (original != null) Main.QueueMainThreadAction(() => RestoreClouds(original));
 
             originalCloudAssets = null;
             customCloudAssetsInstalled = false;
@@ -58,6 +58,20 @@ namespace SariaMod.Items
             cloudBeingAdded = null;
             SariaRareCloudNetworking.Reset();
             ResetRateController();
+        }
+
+        // The menu keeps drawing its clouds while mods unload, so this runs on the game's
+        // own thread. A Morshu or Saria cloud still in the sky becomes an ordinary one:
+        // its type is past the end of Terraria's own images.
+        private static void RestoreClouds(Asset<Texture2D>[] original)
+        {
+            foreach (Cloud cloud in Main.cloud)
+            {
+                if (cloud != null && cloud.type >= CloudID.Count)
+                    cloud.type = 0;
+            }
+
+            TextureAssets.Cloud = original;
         }
 
         public override void OnWorldLoad()
