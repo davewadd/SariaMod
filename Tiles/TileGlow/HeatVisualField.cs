@@ -150,6 +150,10 @@ namespace SariaMod.TileGlow
 
         internal static void UpdateHeatVisualField()
         {
+            // DEBUG (2026-12-22): a dedicated server never builds a display field. Clearing it
+            // here every tick also restarted the heat sweep's clock (ClearHeatVisualSweep), so
+            // servers swept every heated tile every tick instead of every 15 (HeatTileSweep.cs).
+            if (Main.dedServ && Diagnostics.ThermalRework.Debug) return;
             if (Main.dedServ || Main.gameMenu || visualHeatStates == null || optimizedHeatChunks == null)
             { ClearHeatVisualField(); return; }
             if (Diagnostics.ThermalRework.Enabled)

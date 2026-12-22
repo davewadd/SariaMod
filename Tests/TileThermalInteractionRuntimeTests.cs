@@ -106,6 +106,7 @@ internal static class TileThermalInteractionRuntimeTests
             CheckOrderedPackets();
             CheckCapacityCooling();
             CheckFastUpdatePasses();
+            CheckSharedSweep();
             Console.WriteLine($"Completed {checks} thermal interaction checks (no GPU or sockets).");
         }
         finally
@@ -695,6 +696,81 @@ internal static class TileThermalInteractionRuntimeTests
     // twelfth per tick in the second round, and with the DEBUG button (2026-11-21)
     // the records split into their twelfths once a cycle and the terrain heat
     // kept in arrays for the twelve ticks of a cycle.
+    // DEBUG (2026-12-22): a sweep over many heated tiles is shared between processor
+    // cores. It must leave what one core leaves: the same tiles, the same tiles to pick
+    // embers from, and the same heat field for every player.
+    private static void CheckSharedSweep()
+    {
+        // DEBUG needs every earlier round of the rework on, and these fixtures start with them off.
+        Type rework = HeatManager.Assembly.GetType("SariaMod.Diagnostics.ThermalRework", true), button = HeatManager.Assembly.GetType("SariaMod.Diagnostics.PsychicPelletFastMode", true);
+        var switches = new[] { (rework, "Enabled", "Toggle"), (rework, "SecondEnabled", "ToggleSecond"), (rework, "ThirdEnabled", "ToggleThird"), (button, "Enabled", "Toggle") };
+        bool IsOn(int i) => (bool)switches[i].Item1.GetProperty(switches[i].Item2, All).GetValue(null);
+        void Switch(int i, bool on) { if (IsOn(i) != on) switches[i].Item1.GetMethod(switches[i].Item3, All).Invoke(null, null); }
+        bool[] savedSwitches = Enumerable.Range(0, switches.Length).Select(IsOn).ToArray();
+        void Debug(bool on) { for (int i = 0; i < switches.Length - 1; i++) Switch(i, true); Switch(switches.Length - 1, on); }
+        using var emberFixture = new MonoMod.RuntimeDetour.Hook(HeatManager.GetMethod("SpawnFallingTileEmber", All),
+            (Func<int, int, TileHeatData, bool>)((x, y, data) => false));
+        FieldInfo Static(string name) => HeatManager.GetField(name, All);
+        var fields = new[] { "heatFieldOwnerNeeded", "heatFieldBoundsByOwner", "heatFieldDamageByOwner" }.Select(Static).ToArray();
+        object[] savedFields = fields.Select(field => field.GetValue(null)).ToArray();
+        MethodInfo sweep = HeatManager.GetMethod("SweepHeatedTiles", All);
+        var savedTiles = Main.tile; Player[] savedPlayers = Main.player;
+        int savedX = Main.maxTilesX, savedY = Main.maxTilesY, savedMode = Main.netMode; bool savedServer = Main.dedServ;
+        const int width = 400, height = 300, start = 90000, owners = 5;
+        string Swept(bool shared)
+        {
+            Debug(shared); Heat.Clear(); Tick(start);
+            for (int x = 0; x < width; x++)
+            for (int y = 0; y < height; y++)
+            {
+                Tile tile = Main.tile[x, y];
+                tile.HasTile = true; tile.TileType = TileID.Stone;
+                // The last player is not in the game; every eleventh tile runs out before the sweep.
+                TileHeatManager.ApplyHeatToTile(x, y, (x + y) % 9 * 10f, 100f, (x * 7 + y) % 11 == 0 ? 20 : 5000, x / 80, 40 + x / 80 * 10);
+                if ((x * 3 + y * 5) % 17 == 0) tile.HasTile = false;
+            }
+            int before = Heat.Count;
+            Tick(start + 30);
+            sweep.Invoke(null, new object[] { start + 30 });
+            var needed = (bool[])fields[0].GetValue(null); var bounds = (Rectangle[])fields[1].GetValue(null); var damage = (int[])fields[2].GetValue(null);
+            var keys = ((ValueTuple<int, int>[])Static("heatSweepKeys").GetValue(null)).Take((int)Static("heatSweepKeyCount").GetValue(null)).OrderBy(key => key);
+            var kept = Heat.Keys.Cast<ValueTuple<int, int>>().OrderBy(key => key);
+            return before + " tiles; kept " + string.Join(" ", kept) + "; embers " + string.Join(" ", keys) + "; fields "
+                + string.Join(" ", Enumerable.Range(0, needed.Length).Select(i => $"{needed[i]} {bounds[i]} {damage[i]}"));
+        }
+        try
+        {
+            Main.maxTilesX = width; Main.maxTilesY = height;
+            Main.tile = (Tilemap)Activator.CreateInstance(typeof(Tilemap), All, null, new object[] { (ushort)width, (ushort)height }, null);
+            Main.player = Enumerable.Range(0, Main.maxPlayers + 1).Select(i => new Player { whoAmI = i, active = i < owners - 1 }).ToArray();
+            fields[0].SetValue(null, new bool[Main.maxPlayers]); fields[1].SetValue(null, new Rectangle[Main.maxPlayers]); fields[2].SetValue(null, new int[Main.maxPlayers]);
+            Role(NetmodeID.Server);
+            string one = Swept(false), all = Swept(true);
+            Assert(Environment.ProcessorCount < 4 || (int)Static("heatSweepShareCount").GetValue(null) > 1, "DEBUG: a sweep of 120,000 tiles is shared");
+            Assert(one.StartsWith("120000 tiles") && Heat.Count > 90000 && Heat.Count < 110000, "the sweep removes expired and mined tiles from a large field");
+            Assert(one == all, "DEBUG: a sweep shared between processor cores leaves the same heated tiles, ember tiles and heat fields");
+            // A dedicated server has no display field to update, and that must not restart the sweep.
+            MethodInfo updateTiles = HeatManager.GetMethod("UpdateHeatedTiles", All), updateField = HeatManager.GetMethod("UpdateHeatVisualField", All);
+            var instance = new TileHeatManager();
+            var sweeps = new HashSet<int>();
+            for (int tick = start + 100; tick < start + 160; tick++)
+            {
+                Tick(tick);
+                updateTiles.Invoke(instance, null); updateField.Invoke(null, null);
+                sweeps.Add((int)Static("lastHeatSweepTick").GetValue(null));
+            }
+            Assert(sweeps.Count == 4, $"DEBUG: a dedicated server sweeps its heated tiles every 15 ticks, not every tick ({sweeps.Count} sweeps in 60)");
+        }
+        finally
+        {
+            Heat.Clear();
+            for (int i = 0; i < switches.Length; i++) Switch(i, savedSwitches[i]);
+            for (int i = 0; i < fields.Length; i++) fields[i].SetValue(null, savedFields[i]);
+            Main.tile = savedTiles; Main.player = savedPlayers; Main.maxTilesX = savedX; Main.maxTilesY = savedY;
+            Main.netMode = savedMode; Main.dedServ = savedServer;
+        }
+    }
+
     private static void CheckInteractionCost(Action<int> side)
     {
         MethodInfo update = HeatManager.GetMethod("UpdateAuthoritativeArtwork", All);
