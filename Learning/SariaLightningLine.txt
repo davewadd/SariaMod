@@ -3,10 +3,13 @@ Saria's electric attack: the line, the strike and its branches (2026-12-22)
 How it works
 - Everything hangs on the frames of her attack, not on a timer. The line appears on frame 44 (LightningLineFrame) and the
   strike comes on frame 50 (LightningStrikeFrame), where her arm is furthest out. That is 36 ticks later.
-- SariaLightningPlanner finds the route. It takes the straight line through the most enemies on the side she faces. Only
-  when no enemy can be hit directly does it search the tiles for a way around, one search for up to three enemies.
+- SariaLightningPlanner finds the route. It takes the straight line through the most enemies. The best direction always lies
+  between the edges of two enemies, so it only has to try one for each of them, not only the lines through their middles.
+  Only when no enemy can be hit directly does it search the tiles for a way around, one search for up to three enemies.
 - Going around tiles uses up DetourValue (30): 1 for every extra tile of travel, TurnCost (3) for every turn.
   When it is used up the line ends in the tiles.
+- Past the last enemy it can reach, itself or with a branch, the line takes the nearest tile ahead within GroundRange (400).
+  Without one it goes on and looks again every GroundSearchStep (200), up to MaxLength (2000).
 - SariaLightningArc.Jag gives the route its jagged shape once, when the line appears. The strike keeps exactly that shape.
   Next to tiles the bends lean away from them. Only the way from her hand to the start of the line is added on the frame of
   the strike, because she may have moved.
@@ -27,6 +30,15 @@ Branches (SariaLightningBranches)
 - Enemy projectiles are destroyed. Every machine removes them for itself, because a kill only spreads from the owner,
   and enemy projectiles belong to the server. One that her barrier turned around belongs to a player and is left alone.
 
+Bundles (SariaLightningSpread)
+- When the bolt and its branches are through, every enemy whose hitbox touches a struck one is zapped for half the damage,
+  and passes it on to whoever touches it, still for half. Doing it afterwards keeps enemies on the bolt from getting only half.
+- The hitboxes are remembered before the damage, so an enemy that dies still passes it on.
+- All pieces of a worm count as one enemy, or one strike would run through the whole Destroyer.
+
+Every hit stops the enemy, except bosses. A client cannot stop an enemy by itself, so the owner sends it to the server with
+the hookshot's LaunchEnemy message.
+
 Lessons
 - Collision.CanHitLine also stops at tiles directly above and below the line. In a low tunnel it sees nothing, so
   every strike failed there. SariaLightningPlanner.HasSight only checks the line itself.
@@ -34,7 +46,13 @@ Lessons
   line and at corners inside it. A jagged bolt is made of short pieces, so SariaLightningPlanner.Distance measures instead.
 - A search that finds nobody costs the most (about 2 ms in a closed room). It is not repeated for LightningRetryTicks (30).
 
-Measured in the game, level 6, on Linux, one play each
+Measured in the game on Linux, one play each, with the aim for the most enemies and the end in a tile
+- All of 6 strikes at a goblin crowd ended in a tile, and 5 of them made 67 hits.
+- Half zaps are rare, 2 of those 67 hits and 4 of 66 in a dense swarm, because the bolt itself already goes through most of a
+  crowd. They need enemies piled up beside its way.
+- Two players on a server had the same strikes in every run, and destroyed projectiles were gone everywhere.
+
+Measured before that, level 6
 - Two players on a server: both players and the server had the same 10 finished strikes with the same shapes and branches,
   she faced the right way for both, and the enemy projectiles the branches took were gone on all three.
 - Strikes that hit: 5 of 6 against the Eye of Cthulhu and 4 of 6 against King Slime. When the strike still came two seconds

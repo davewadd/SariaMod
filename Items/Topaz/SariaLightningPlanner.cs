@@ -7,7 +7,7 @@ namespace SariaMod.Items.Topaz
 {
     /// <summary>
     /// Finds the preset line for Saria's electric attack: from her hand to an enemy
-    /// she can reach, then onward through whatever stands behind it.
+    /// she can reach, then onward through whatever stands behind it, and into a tile.
     /// Going around solid tiles uses up a detour value. Once that is spent the line
     /// simply runs into the tiles. Calculation only: nothing is spawned or drawn here.
     /// </summary>
@@ -20,13 +20,17 @@ namespace SariaMod.Items.Topaz
         internal const float DetourValue = 30f;
         internal const float TurnCost = 3f;
 
+        // Past its last enemy the line looks this far for a tile to end in.
+        internal const float GroundRange = 400f;
+        private const float GroundSearchStep = 200f;
+
         private const float EnemyRange = 800f;
         private const int BodySize = 12;
         private const int CurveBodySize = 4;
         private const int SightSize = 2;
         private const float CurveRadius = 24f;
         private const float StepLength = 6f;
-        private const int MaxStraightTargets = 12;
+        private const int MaxStraightLines = 60;
         private const int MaxSearchedTargets = 3;
         private const int MaxObstacleTiles = 12;
         private const int MaxExpandedTiles = 3000;
@@ -63,41 +67,28 @@ namespace SariaMod.Items.Topaz
         }
 
         /// <summary>
-        /// Plans to the best enemy near rangeOrigin. A straight line that pierces the
-        /// most enemies wins, but with a facing (-1 or 1) lines to that side come first.
+        /// Plans the straight line that pierces the most enemies, at least one of them near
+        /// rangeOrigin. With a facing (-1 or 1) lines to that side come first.
         /// Tiles are only searched when no enemy is in plain sight.
         /// </summary>
         internal static bool TryPlan(Vector2 origin, Vector2 rangeOrigin, int facing, out Route route)
         {
             route = default;
             if (!IsClear(origin, BodySize)) return false;
-            List<NPC> enemies = FindEnemies(origin, rangeOrigin);
-
-            List<Vector2> best = null;
-            Vector2 bestTarget = default;
-            (bool ahead, int hits) bestScore = default;
-            for (int i = 0; i < Math.Min(MaxStraightTargets, enemies.Count); i++)
-            {
-                if (!TryStraight(origin, enemies[i].Hitbox, out List<Vector2> line)) continue;
-                Vector2 end = FarthestClear(origin, origin + Heading(line) * MaxLength, BodySize);
-                (bool ahead, int hits) score = ((enemies[i].Center.X - origin.X) * facing > 0f, CountCrossed(origin, end, enemies));
-                if (score.CompareTo(bestScore) <= 0) continue;
-                bestScore = score;
-                best = line;
-                bestTarget = enemies[i].Center;
-            }
-
+            List<Enemy> enemies = FindEnemies(origin, rangeOrigin);
+            List<Vector2> best = FindStraight(origin, enemies, facing, out Vector2 bestTarget);
             float detourLeft = DetourValue;
             if (best == null)
             {
                 var hidden = new List<Rectangle>();
-                for (int i = 0; i < Math.Min(MaxSearchedTargets, enemies.Count); i++) hidden.Add(enemies[i].Hitbox);
+                foreach (Enemy enemy in enemies)
+                    if (enemy.InRange && hidden.Count < MaxSearchedTargets) hidden.Add(enemy.Hitbox);
                 if (!TryAround(origin, hidden, DetourValue, MaxLength, out best, out float cost, out Rectangle reached)) return false;
                 detourLeft -= cost;
                 bestTarget = reached.Center.ToVector2();
             }
 
-            route = Finish(best, bestTarget, detourLeft);
+            route = Finish(best, bestTarget, detourLeft, enemies);
             return true;
         }
 
@@ -118,7 +109,7 @@ namespace SariaMod.Items.Topaz
                 else if (mustReach) return false;
                 else line = new List<Vector2> { origin, origin + (center - origin).SafeNormalize(Vector2.UnitX) };
             }
-            route = Finish(line, center, detourLeft);
+            route = Finish(line, center, detourLeft, FindEnemies(origin, origin));
             return true;
         }
 
@@ -169,26 +160,104 @@ namespace SariaMod.Items.Topaz
         internal static bool HasSight(Vector2 from, Vector2 to)
             => IsClear(from, SightSize) && FarthestClear(from, to, SightSize) == to;
 
-        private static List<NPC> FindEnemies(Vector2 origin, Vector2 rangeOrigin)
+        private readonly struct Enemy
         {
-            var enemies = new List<NPC>();
+            internal readonly Rectangle Hitbox;
+            internal readonly bool InRange;
+            // Seen from the origin: the direction of its middle and how far it reaches to either side of that.
+            internal readonly float Direction;
+            internal readonly float Below;
+            internal readonly float Above;
+
+            internal Enemy(Rectangle hitbox, bool inRange, Vector2 origin)
+            {
+                Hitbox = hitbox;
+                InRange = inRange;
+                Direction = (hitbox.Center.ToVector2() - origin).ToRotation();
+                Below = Above = 0f;
+                if (hitbox.Contains(origin.ToPoint()))
+                {
+                    Below = -MathHelper.Pi;
+                    Above = MathHelper.Pi;
+                    return;
+                }
+                foreach (Vector2 corner in stackalloc[] { hitbox.TopLeft(), hitbox.TopRight(), hitbox.BottomLeft(), hitbox.BottomRight() })
+                {
+                    float side = MathHelper.WrapAngle((corner - origin).ToRotation() - Direction);
+                    Below = Math.Min(Below, side);
+                    Above = Math.Max(Above, side);
+                }
+            }
+
+            internal bool Covers(float direction)
+            {
+                float side = MathHelper.WrapAngle(direction - Direction);
+                return side >= Below && side <= Above;
+            }
+        }
+
+        // Everything the line could hit, nearest first. She only aims at those in range.
+        private static List<Enemy> FindEnemies(Vector2 origin, Vector2 rangeOrigin)
+        {
+            var enemies = new List<Enemy>();
             for (int i = 0; i < Main.maxNPCs; i++)
             {
                 NPC npc = Main.npc[i];
-                if (npc.active && npc.CanBeChasedBy()
-                    && Vector2.DistanceSquared(npc.Center, rangeOrigin) < EnemyRange * EnemyRange)
-                    enemies.Add(npc);
+                if (!npc.active || !npc.CanBeChasedBy()) continue;
+                bool inRange = Vector2.DistanceSquared(npc.Center, rangeOrigin) < EnemyRange * EnemyRange;
+                if (inRange || Vector2.DistanceSquared(npc.Center, origin) < MaxLength * MaxLength) enemies.Add(new Enemy(npc.Hitbox, inRange, origin));
             }
-            enemies.Sort((a, b) => Vector2.DistanceSquared(origin, a.Center).CompareTo(Vector2.DistanceSquared(origin, b.Center)));
+            enemies.Sort((a, b) => Vector2.DistanceSquared(origin, a.Hitbox.Center.ToVector2()).CompareTo(Vector2.DistanceSquared(origin, b.Hitbox.Center.ToVector2())));
             return enemies;
         }
 
-        private static int CountCrossed(Vector2 start, Vector2 end, List<NPC> enemies)
+        // The best direction always lies between the edges of two enemies. Each is rated by how many enemies it
+        // covers without tiles, and only the promising ones are followed until they run into a tile.
+        private static List<Vector2> FindStraight(Vector2 origin, List<Enemy> enemies, int facing, out Vector2 target)
         {
-            int crossed = 0;
-            foreach (NPC npc in enemies)
-                if (Crosses(start, end, npc.Hitbox)) crossed++;
-            return crossed;
+            var directions = new List<(bool ahead, int covered, int order, float direction)>();
+            foreach (Enemy enemy in enemies)
+            {
+                if (!enemy.InRange) continue;
+                Rate(enemy.Direction);
+                float edge = enemy.Direction + enemy.Below, room = enemy.Above - enemy.Below;
+                foreach (Enemy other in enemies)
+                    if (other.Covers(edge)) room = Math.Min(room, other.Above - MathHelper.WrapAngle(edge - other.Direction));
+                Rate(edge + room * 0.5f);
+            }
+            directions.Sort((a, b) => (b.ahead, b.covered, a.order).CompareTo((a.ahead, a.covered, b.order)));
+
+            target = default;
+            List<Vector2> best = null;
+            (bool ahead, int hits) bestScore = default;
+            for (int i = 0; i < Math.Min(MaxStraightLines, directions.Count); i++)
+            {
+                (bool ahead, int covered, _, float direction) = directions[i];
+                if (best != null && (ahead, covered).CompareTo(bestScore) <= 0) break;
+                Vector2 end = FarthestClear(origin, origin + direction.ToRotationVector2() * MaxLength);
+                if (end == origin) continue;
+                int hits = 0;
+                Vector2? nearest = null;
+                foreach (Enemy enemy in enemies)
+                {
+                    if (!enemy.Covers(direction) || !Crosses(origin, end, enemy.Hitbox)) continue;
+                    hits++;
+                    if (enemy.InRange) nearest ??= enemy.Hitbox.Center.ToVector2();
+                }
+                if (nearest == null || (ahead, hits).CompareTo(bestScore) <= 0) continue;
+                bestScore = (ahead, hits);
+                best = new List<Vector2> { origin, end };
+                target = nearest.Value;
+            }
+            return best;
+
+            void Rate(float direction)
+            {
+                int covered = 0;
+                foreach (Enemy enemy in enemies)
+                    if (enemy.Covers(direction)) covered++;
+                directions.Add((MathF.Cos(direction) * facing > 0.01f, covered, directions.Count, direction));
+            }
         }
 
         private static bool TryStraight(Vector2 origin, Rectangle target, out List<Vector2> line)
@@ -199,8 +268,8 @@ namespace SariaMod.Items.Topaz
             return reached != origin && Crosses(origin, reached, target);
         }
 
-        // The line goes on past its target, around what the rest of the detour value allows.
-        private static Route Finish(List<Vector2> line, Vector2 target, float detourLeft)
+        // The line goes on past its target, around what the rest of the detour value allows, until it finds a tile to end in.
+        private static Route Finish(List<Vector2> line, Vector2 target, float detourLeft, List<Enemy> enemies)
         {
             Vector2 heading = Heading(line);
             float lengthLeft = MaxLength - SariaLightningArc.LengthOf(line);
@@ -217,7 +286,79 @@ namespace SariaMod.Items.Topaz
                 detourLeft -= cost;
                 lengthLeft -= SariaLightningArc.LengthOf(detour);
             }
-            return new Route(RoundCorners(line), target);
+            return new Route(RoundCorners(EndInTile(line, target, enemies)), target);
+        }
+
+        // Past the last enemy there is nothing left to pierce, so from there it takes the nearest tile ahead.
+        // Without one in range it keeps going and looks again further on.
+        private static List<Vector2> EndInTile(List<Vector2> line, Vector2 target, List<Enemy> enemies)
+        {
+            float passed = 0f, last = 0f, targetGap = float.MaxValue, pastTarget = 0f;
+            var chosen = new Rectangle((int)target.X, (int)target.Y, 1, 1);
+            for (int i = 1; i < line.Count; i++)
+            {
+                float gap = Distance(line[i - 1], line[i], chosen);
+                if (gap < targetGap) (targetGap, pastTarget) = (gap, passed + Past(line[i - 1], line[i], chosen));
+                // Enemies just beside the line count too, its branches can reach them.
+                foreach (Enemy enemy in enemies)
+                    if (Distance(line[i - 1], line[i], enemy.Hitbox) <= StrikeWidth * 0.5f + SariaLightningBranches.BranchRange)
+                        last = Math.Max(last, passed + Past(line[i - 1], line[i], enemy.Hitbox));
+                passed += Vector2.Distance(line[i - 1], line[i]);
+            }
+            last = Math.Max(last, pastTarget);
+
+            for (float at = last; ; at += GroundSearchStep)
+            {
+                bool atEnd = at >= passed;
+                List<Vector2> cut = Cut(line, Math.Min(at, passed));
+                Vector2 from = cut[^1];
+                if (TryFindTile(from, Heading(cut), out Vector2 tile))
+                {
+                    if (tile != from) cut.Add(tile);
+                    return cut;
+                }
+                if (atEnd) return line;
+            }
+        }
+
+        // How far along this piece of the line the hitbox is left behind.
+        private static float Past(Vector2 start, Vector2 end, Rectangle hitbox)
+        {
+            Vector2 forward = (end - start).SafeNormalize(Vector2.Zero);
+            float half = (Math.Abs(forward.X) * hitbox.Width + Math.Abs(forward.Y) * hitbox.Height) * 0.5f;
+            return MathHelper.Clamp(Vector2.Dot(hitbox.Center.ToVector2() - start, forward) + half, 0f, Vector2.Distance(start, end));
+        }
+
+        private static bool TryFindTile(Vector2 from, Vector2 heading, out Vector2 tile)
+        {
+            tile = from;
+            float nearest = float.MaxValue;
+            for (int degrees = -72; degrees <= 72; degrees += 18)
+            {
+                Vector2 far = from + heading.RotatedBy(MathHelper.ToRadians(degrees)) * Math.Min(nearest, GroundRange);
+                Vector2 reached = FarthestClear(from, far, CurveBodySize);
+                if (reached == far || Vector2.Distance(from, reached) >= nearest) continue;
+                nearest = Vector2.Distance(from, reached);
+                tile = reached;
+            }
+            return nearest < float.MaxValue;
+        }
+
+        private static List<Vector2> Cut(List<Vector2> line, float length)
+        {
+            var cut = new List<Vector2> { line[0] };
+            for (int i = 1; i < line.Count; i++)
+            {
+                float piece = Vector2.Distance(line[i - 1], line[i]);
+                if (length <= piece)
+                {
+                    cut.Add(Vector2.Lerp(line[i - 1], line[i], piece <= 0f ? 1f : Math.Max(length, 1f) / piece));
+                    return cut;
+                }
+                cut.Add(line[i]);
+                length -= piece;
+            }
+            return cut;
         }
 
         private static bool TryPassObstacle(Vector2 from, Vector2 heading, float detourLeft, float lengthLeft,

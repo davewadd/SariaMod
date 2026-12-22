@@ -81,7 +81,12 @@ namespace SariaMod.Items.Topaz
             for (int i = 1; i < route.Count; i++)
             {
                 float length = Vector2.Distance(route[i - 1], route[i]);
-                if (length < 0.5f) continue;
+                if (length < 0.5f)
+                {
+                    // Too short to draw. The route still ends where it should.
+                    if (i == route.Count - 1) onRoute[^1] = route[i];
+                    continue;
+                }
                 Vector2 forward = (route[i] - route[i - 1]) / length;
                 for (float at = NextStep(); at < length - RouteEndGap; at += NextStep())
                 {

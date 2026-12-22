@@ -1,9 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using SariaMod.Buffs;
-using SariaMod.Dusts;
 using SariaMod.Items.Strange;
 using Terraria;
 using Terraria.Audio;
@@ -17,7 +17,8 @@ namespace SariaMod.Items.Topaz
     /// <summary>
     /// Saria's electric attack. While she winds up it shows the finished line, which does no
     /// damage. On the frame her arm is fully out, lightning runs from her hand to the start of
-    /// the line and along it, in the same shape. She stays turned to it meanwhile. ai[1] is her identity.
+    /// the line and along it, in the same shape. She stays turned to it meanwhile. Enemies bundled
+    /// up with those it hit are zapped for half the damage right after. ai[1] is her identity.
     /// </summary>
     public class SariaLightningStrike : ModProjectile
     {
@@ -27,6 +28,9 @@ namespace SariaMod.Items.Topaz
         private const int StrikeLifetimeTicks = 26;
         private const int BranchLifetimeTicks = 12;
         private const float BranchThickness = 0.6f;
+        private const int SparkRunTicks = 2;
+        private const int SparkLifetimeTicks = 12;
+        private const float SparkThickness = 0.35f;
         private const float JagStep = 24f;
         private const float JagWidth = 14f;
         private const float SoundRange = 2000f;
@@ -38,6 +42,13 @@ namespace SariaMod.Items.Topaz
         private Branch[] branches = Array.Empty<Branch>();
         // The strike and its branches, once she threw it.
         private SariaLightningArc[] arcs = Array.Empty<SariaLightningArc>();
+        // What the strike hit, and the enemies it was carried over to afterwards. Only the owner has these two.
+        private readonly List<SariaLightningSpread.Struck> struck = new List<SariaLightningSpread.Struck>();
+        private readonly HashSet<int> zapped = new HashSet<int>();
+        private bool hasSpread;
+        private bool zapsThisTick;
+        // The sparks between those enemies. They only show it, the damage goes to the zapped ones directly.
+        private SariaLightningArc[] sparks = Array.Empty<SariaLightningArc>();
 
         private ref float LineAge => ref Projectile.localAI[0];
         private ref float StrikeAge => ref Projectile.localAI[1];
@@ -119,6 +130,8 @@ namespace SariaMod.Items.Topaz
             WritePoints(writer, fromHand);
             writer.Write((byte)branches.Length);
             foreach (Branch branch in branches) branch.Write(writer);
+            writer.Write((byte)sparks.Length);
+            foreach (SariaLightningArc spark in sparks) WritePoints(writer, spark.Points);
         }
 
         public override void ReceiveExtraAI(BinaryReader reader)
@@ -131,7 +144,12 @@ namespace SariaMod.Items.Topaz
             branches = new Branch[reader.ReadByte()];
             for (int i = 0; i < branches.Length; i++) branches[i] = Branch.Read(reader);
             BuildArcs();
+            var received = new Vector2[reader.ReadByte()][];
+            for (int i = 0; i < received.Length; i++) received[i] = ReadPoints(reader);
+            if (sparks.Length == 0) sparks = Array.ConvertAll(received, Spark);
         }
+
+        private SariaLightningArc Spark(Vector2[] points) => new SariaLightningArc(points, SparkThickness, StrikeAge, SparkRunTicks, SparkLifetimeTicks);
 
         private static void WritePoints(BinaryWriter writer, Vector2[] points)
         {
@@ -148,14 +166,16 @@ namespace SariaMod.Items.Topaz
 
         public override bool ShouldUpdatePosition() => false;
         public override bool? CanCutTiles() => false;
-        public override bool? CanDamage() => Array.Exists(arcs, arc => arc.Damages(StrikeAge)) ? null : false;
+        public override bool? CanDamage() => zapsThisTick || IsBoltHitting ? null : false;
+        public override bool? CanHitNPC(NPC target) => zapsThisTick && !zapped.Contains(target.whoAmI) ? false : null;
+        private bool IsBoltHitting => Array.Exists(arcs, arc => arc.Damages(StrikeAge));
 
         public override void AI()
         {
             // Other players get the line with the first sync.
             if (line.Length < 2) return;
             bool isOwner = Main.myPlayer == Projectile.owner;
-            var saria = FindProjectile(Projectile.owner, (int)Projectile.ai[1])?.ModProjectile as Saria;
+            var saria = SariaElectricity.FindProjectile(Projectile.owner, (int)Projectile.ai[1])?.ModProjectile as Saria;
             saria?.FaceLightning(side);
             if (IsStriking)
             {
@@ -171,9 +191,6 @@ namespace SariaMod.Items.Topaz
             else if (LineAge < byte.MaxValue) LineAge++;
         }
 
-        private static Projectile FindProjectile(int owner, int identity)
-            => Array.Find(Main.projectile, p => p.active && p.owner == owner && p.identity == identity);
-
         private void UpdateStrike()
         {
             StrikeAge++;
@@ -184,12 +201,14 @@ namespace SariaMod.Items.Topaz
             }
             for (int i = 0; i < branches.Length; i++)
                 if (arcs[i + 1].Arrived(StrikeAge) && !arcs[i + 1].Arrived(StrikeAge - 1f)) DestroyProjectiles(branches[i]);
+            zapsThisTick = false;
+            if (Main.myPlayer == Projectile.owner && !hasSpread && !IsBoltHitting) Spread();
             if (Main.dedServ) return;
 
             bool heard = Vector2.Distance(Main.LocalPlayer.Center, Projectile.Center) < SoundRange;
             if (StrikeAge == 1f && heard) SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Lightning"));
-            (Color color, int spark, int burst) = GetCharge();
-            foreach (SariaLightningArc arc in arcs)
+            (Color color, int spark, int burst) = SariaElectricity.GetCharge(Main.player[Projectile.owner]);
+            foreach (SariaLightningArc arc in arcs.Concat(sparks))
             {
                 Vector3 light = color.ToVector3() * arc.Brightness(StrikeAge) * arc.Thickness;
                 float passed = 0f, reachedBefore = arc.Reached(StrikeAge - 1f);
@@ -211,58 +230,39 @@ namespace SariaMod.Items.Topaz
             }
         }
 
+        // Waits until the strike and its branches are through, so nobody in their way gets only half.
+        private void Spread()
+        {
+            hasSpread = true;
+            List<(int npc, Vector2[] spark)> spread = SariaLightningSpread.Find(struck, Main.rand);
+            if (spread.Count == 0) return;
+            foreach ((int npc, _) in spread) zapped.Add(npc);
+            sparks = spread.Take(byte.MaxValue).Select(zap => Spark(zap.spark)).ToArray();
+            zapsThisTick = true;
+            Projectile.netUpdate = true;
+        }
+
         // Only the machine that owns a projectile can remove it for everyone, so each one does this for itself.
         private static void DestroyProjectiles(Branch branch)
         {
             foreach ((byte owner, short identity) in branch.Projectiles)
             {
-                Projectile struck = FindProjectile(owner, identity);
+                Projectile struck = SariaElectricity.FindProjectile(owner, identity);
                 if (struck != null && FlashBarrier.IsThreat(struck)) struck.Kill();
             }
         }
 
-        // The colors her electric attack has always had for each state she can be in.
-        private (Color color, int spark, int burst) GetCharge()
-        {
-            Player player = Main.player[Projectile.owner];
-            if (player.ZoneSnow)
-                return (Color.HotPink, ModContent.DustType<StaticDustNormalPink>(), ModContent.DustType<StaticDustPink>());
-            if (player.HasBuff(ModContent.BuffType<Overcharged>()))
-                return (Color.MediumOrchid, ModContent.DustType<StaticDustNormalPurple>(), ModContent.DustType<StaticDustPurple>());
-            if (player.HasBuff(ModContent.BuffType<StatRaise>()))
-                return (Color.DeepSkyBlue, ModContent.DustType<StaticDustNormalBlue>(), ModContent.DustType<StaticDustBlue>());
-            if (player.HasBuff(ModContent.BuffType<StatLower>()))
-                return (Color.Red, ModContent.DustType<StaticDustNormalRed>(), ModContent.DustType<StaticDustRed>());
-            return (Color.Yellow, ModContent.DustType<StaticDustNormal>(), ModContent.DustType<StaticDust>());
-        }
-
-        private bool EndsAtTiles
-        {
-            get
-            {
-                Vector2 ahead = (line[^1] - line[Math.Max(0, line.Length - 4)]).SafeNormalize(Vector2.Zero) * 16f;
-                return Collision.SolidCollision(line[^1] + ahead - new Vector2(8f), 16, 16);
-            }
-        }
+        private bool EndsAtTiles => Collision.SolidCollision(line[^1] - new Vector2(10f), 20, 20);
 
         public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
-            => Array.Exists(arcs, arc => arc.Hits(StrikeAge, targetHitbox));
+            => zapsThisTick || Array.Exists(arcs, arc => arc.Hits(StrikeAge, targetHitbox));
 
         public override void ModifyHitNPC(NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)
         {
-            target.buffImmune[BuffID.CursedInferno] = false;
-            target.buffImmune[BuffID.Confused] = false;
-            target.buffImmune[BuffID.Slow] = false;
-            target.buffImmune[BuffID.ShadowFlame] = false;
-            target.buffImmune[BuffID.Ichor] = false;
-            target.buffImmune[ModContent.BuffType<Burning2>()] = false;
-            target.buffImmune[BuffID.Frostburn] = false;
-            target.buffImmune[BuffID.Poisoned] = false;
-            target.buffImmune[BuffID.Venom] = false;
-            target.buffImmune[BuffID.Electrified] = false;
-            target.AddBuff(BuffID.Electrified, 300);
-            Main.player[Projectile.owner].Fairy().AwardSariaXp(1);
-            target.velocity = Vector2.Zero;
+            SariaElectricity.Electrify(Projectile, target);
+            if (zapsThisTick) damage = Math.Max(1, damage / 2);
+            else struck.Add(new SariaLightningSpread.Struck(target));
+            SariaElectricity.Stop(target);
         }
 
         public override bool PreDraw(ref Color lightColor)
@@ -287,28 +287,7 @@ namespace SariaMod.Items.Topaz
 
         private void DrawStrike()
         {
-            Color color = GetCharge().color;
-            Color core = Color.White;
-            color.A = core.A = 0;
-            foreach (SariaLightningArc arc in arcs)
-            {
-                DrawArc(arc, 0.7f, color * 0.5f);
-                DrawArc(arc, 0.45f, Color.Lerp(color, core, 0.4f) * 0.6f);
-                DrawArc(arc, 0.2f, core * 0.9f);
-            }
-        }
-
-        private void DrawArc(SariaLightningArc arc, float scale, Color color)
-        {
-            float brightness = arc.Brightness(StrikeAge);
-            if (brightness <= 0f) return;
-            Texture2D texture = TextureAssets.Extra[33].Value;
-            float width = scale * arc.Thickness * (0.5f + 0.5f * brightness + arc.Burst(StrikeAge));
-            DelegateMethods.c_1 = color * brightness;
-            DelegateMethods.f_1 = 1f;
-            foreach ((Vector2 from, Vector2 to) in arc.Pieces(StrikeAge))
-                Utils.DrawLaser(Main.spriteBatch, texture, from - Main.screenPosition, to - Main.screenPosition,
-                    new Vector2(width), DelegateMethods.LightningLaserDraw);
+            foreach (SariaLightningArc arc in arcs.Concat(sparks)) SariaElectricity.Draw(arc, StrikeAge, Main.player[Projectile.owner]);
         }
     }
 }
