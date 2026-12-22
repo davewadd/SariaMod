@@ -311,12 +311,9 @@ namespace SariaMod.TileGlow
             platformHeatCenters = null;
             centerSlotsByHandle?.Clear();
             centerSlotsByHandle = null;
-            moltenBoundaryAtlas?.Dispose();
-            moltenBoundaryAtlas = null;
-            moltenHighlightAtlas?.Dispose();
-            moltenHighlightAtlas = null;
-            adjacentHeatSpillAtlas?.Dispose();
-            adjacentHeatSpillAtlas = null;
+            (Texture2D boundary, Texture2D highlight, Texture2D spill) = (moltenBoundaryAtlas, moltenHighlightAtlas, adjacentHeatSpillAtlas);
+            moltenBoundaryAtlas = moltenHighlightAtlas = adjacentHeatSpillAtlas = null;
+            Main.QueueMainThreadAction(() => { boundary?.Dispose(); highlight?.Dispose(); spill?.Dispose(); });
             localScreenHeatIntensity = 0f;
             heatTerrainMaterialStamps = null;
             heatTerrainMaterialStampGeneration = 0;

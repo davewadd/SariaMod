@@ -47,9 +47,10 @@ namespace SariaMod.Items.Ruby
 
         public static void Unload()
         {
-            _softGlobAtlas?.Dispose();
+            Texture2D old = _softGlobAtlas;
             _softGlobAtlas = null;
             _softGlobAtlasCreationFailed = false;
+            if (old != null) Main.QueueMainThreadAction(old.Dispose);
         }
 
         private static Texture2D CreateSoftGlobAtlas()

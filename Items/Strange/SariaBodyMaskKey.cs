@@ -52,42 +52,31 @@ namespace SariaMod.Items.Strange
 
         public void Unload()
         {
-            foreach (var kvp in _cache)
+            var old = new List<Texture2D>();
+            foreach (var cache in new[] { _cache, _mask2Cache, _mask3Cache, _form5Mask1Cache, _form5Mask2Cache })
+                old.AddRange(cache.Values);
+            Main.QueueMainThreadAction(() =>
             {
-                kvp.Value?.Dispose();
-            }
+                foreach (Texture2D texture in old)
+                    texture?.Dispose();
+            });
+
             _cache.Clear();
             _maskColors = null;
             _colorsLoaded = false;
 
-            foreach (var kvp in _mask2Cache)
-            {
-                kvp.Value?.Dispose();
-            }
             _mask2Cache.Clear();
             _mask2SwapMap = null;
             _mask2ColorsLoaded = false;
 
-            foreach (var kvp in _mask3Cache)
-            {
-                kvp.Value?.Dispose();
-            }
             _mask3Cache.Clear();
             _mask3SwapMap = null;
             _mask3ColorsLoaded = false;
 
-            foreach (var kvp in _form5Mask1Cache)
-            {
-                kvp.Value?.Dispose();
-            }
             _form5Mask1Cache.Clear();
             _form5Mask1SwapMap = null;
             _form5Mask1Loaded = false;
 
-            foreach (var kvp in _form5Mask2Cache)
-            {
-                kvp.Value?.Dispose();
-            }
             _form5Mask2Cache.Clear();
             _form5Mask2SwapMap = null;
             _form5Mask2Loaded = false;

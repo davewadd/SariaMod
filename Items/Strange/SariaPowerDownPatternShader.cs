@@ -48,8 +48,9 @@ namespace SariaMod.Items.Strange
 
         public static void Unload()
         {
-            _effect?.Dispose();
+            Effect old = _effect;
             _effect = null;
+            if (old != null) Main.QueueMainThreadAction(old.Dispose);
             _loadAttempted = false;
             _loadSucceeded = false;
         }
