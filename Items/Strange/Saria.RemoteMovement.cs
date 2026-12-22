@@ -378,7 +378,7 @@ namespace SariaMod.Items.Strange
             // Terraria from applying the received velocity a second time after AI.
             // Manual movement already integrates native tile/slope collision
             // inside AI. The server holds the owner's result between packets.
-            bool shouldUpdate = !_linkCableManual && !IsRemoteFollowClient
+            bool shouldUpdate = !_linkCableManual && !IsRemoteFollowClient && !IsInElectricBall
                 && !SubWorlds.TrainingDimensionSession.PauseActor(this);
             SariaNativeMovementDiagnostics.RecordPositionGate(this, shouldUpdate);
             return shouldUpdate;

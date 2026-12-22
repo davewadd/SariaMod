@@ -1,0 +1,44 @@
+Saria's electric form: the dash (2026-12-22)
+
+What it does
+- Hold a direction and press the Saria Electric Dash key (F by default). With "Double Tap" in the mod's settings, tapping a
+  direction twice and holding it works too. It goes straight on at 14.5 while the direction is held.
+- The direction pressed last wins, and letting go of it returns to the newest one still held. The opposite key cancels it.
+- Saria is pulled to the player's side and a ball of electricity surrounds both. She cannot attack during it and for
+  ElectricDashAttackCooldown (120) ticks after it. It works without holding the Heal Ball.
+- The ball throws enemies out of the way, from the ground up and over the player. Bosses and enemies that cannot be knocked
+  back stay. It does half of her lightning's damage. Small bolts jump from it to enemies and tiles within BoltRange (110) of
+  its edge, for a quarter of the damage and with a little knockback. Per dash each enemy is hit once by the ball and once by a bolt.
+- Running into tiles is a crash: the player hangs there for CrashTicks (90) and up to eight small bolts go to the enemies around.
+  This is meant to be harsh. It is what makes the form bad underground, where walls are everywhere.
+- The start-up (10 ticks) is immune, and 3 ticks of a crash. Both share a cooldown of 120 ticks. The dash itself has none.
+- A knockback of 11 or more ends it. The game knows two: 5.7 for a normal hit and 12.9 for a strong one.
+
+How it works
+- SariaElectricDashPlayer on the owner decides everything. SariaElectroBall carries the direction to the other machines, and
+  they move the player in the same way. The owner also sends the player's position every 6 ticks.
+- The keys are read from the raw triggers. The game hides both left and right when they are held together.
+- The player is moved in PreUpdateMovement, so the game's own collision, steps and water still apply.
+
+Lessons
+- Moving along the ground with a tiny downward speed sank the player by a tenth of a pixel, and the next bump of one block
+  became a wall: Collision.StepUp ignores a step of less than a pixel. The feet are lined up with the tiles first.
+- A vertical speed of exactly 0 counts as standing and would refresh wings and jumps in the air.
+- Holding down only slips through platforms slowly. Player.GoingDownWithGrapple lets a fast fall through.
+- Things that only one machine resets (the age of the ball in a crash) do not happen on the others. They have to follow from
+  what is synced.
+
+Measured in the game on Linux
+- Two players on a server, 18 dashes each: the same ways and ends on both sides, 6 to 14 pixels apart in the middle of a dash.
+  Ten crashes held 88 to 91 ticks on both players' machines and the server.
+- One player dashed with a pickaxe in hand and the other with the double tap only. Of 75 enemies thrown up, 70 were seen flying
+  on the server and for the other player within half a second.
+- Hits during a dash: in the start-up no damage, a normal one hurts without slowing it, the strong knockback ends it.
+
+Not built yet: the charge. Until then the dash is unlimited. A plan to discuss:
+- Its own number per player, kept like StoredPower: saved, synced and shown next to it.
+- Starting a dash costs a quarter, dashing drains the rest. A full charge lasts about 2 seconds, roughly 110 tiles.
+- It refills slowly, faster when her lightning hits, and not during a dash. Empty means no dash.
+- It can set SariaLightningBranches.BranchCount, from none when empty to three or four when full. Her normal attack always works.
+
+Tests: Tests/SariaElectricDashRuntimeHarness.csproj

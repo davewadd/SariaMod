@@ -28,6 +28,12 @@ namespace SariaMod
         [DefaultValue(1.5f)]
         public float DialogueUIScale { get; set; } = 1.5f;
 
+        [Header("Electric Dash")]
+        [Label("Double Tap")]
+        [Tooltip("Tap a direction twice and hold it to start the dash of Saria's electric form. The Saria Electric Dash key always works too.")]
+        [DefaultValue(false)]
+        public bool ElectricDashDoubleTap { get; set; } = false;
+
         [Header("Dialogue Creation Panel")]
         [Label("Active")]
         [Tooltip("When enabled, shows a small launcher box at the top-center of the screen. Clicking it opens the Dialogue Creator.")]

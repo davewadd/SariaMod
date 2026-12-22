@@ -37,7 +37,8 @@ namespace SariaMod.Items.Strange
         {
             // Test Sarias (Saria.TestSpawn.cs) use the same movement pause as the
             // Training Dimension: no steering, teleports, probes or manual control.
-            bool trainingMovementPaused = IsPinnedTestSaria || SubWorlds.TrainingDimensionSession.PauseActor(this);
+            // So does the ball of her electric dash, which carries her along.
+            bool trainingMovementPaused = IsPinnedTestSaria || IsInElectricBall || SubWorlds.TrainingDimensionSession.PauseActor(this);
             _nativeWallBlockedDirection = 0;
             using var entityTiming = PerformanceProfiler.Measure(PerformanceCategory.SariaAI);
             {
@@ -1091,7 +1092,7 @@ namespace SariaMod.Items.Strange
                 }
                 if (trainingMovementPaused)
                 {
-                    Projectile.velocity = Vector2.Zero;
+                    Projectile.velocity = IsInElectricBall ? player.velocity : Vector2.Zero;
                     _pathTeleportTimer = _idleTeleportTimer = _inWallTeleportTimer = 0;
                 }
                 else if (!_linkCableManual)
