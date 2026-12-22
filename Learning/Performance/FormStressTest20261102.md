@@ -685,6 +685,48 @@ Not changed, and now the largest that are left with all three effects on: `RunFr
 (0.4) and the psychic surface refresh (0.4). With another mod that draws on every tile or wall, Terraria's own
 drawing is used for those, as before.
 
+## 2026-12-22: the same in normal play
+
+The numbers above are for a screen with every tile lit, which is close to the worst case. These are from normal play
+in the real game: only the game's own light, Saria thrown out with the HealBall and following, attacking and charging
+in all seven forms, enemies spawning, the player running, flying, digging and placing torches. The DEBUG button was
+pressed every 120 ticks, so old and new drawing are measured in the same fight. 28 situations, three runs of each.
+
+| | Average, ms | Slowest 1%, ms | Frames over 16.7 ms |
+|---|---|---|---|
+| Exploring (11 places) | 7.6 to 5.9 | 24.7 to 15.5 | 4.7% to 0.8% |
+| Blood moon, goblin army, pumpkin moon | 8.2 to 6.9 | 20.8 to 14.8 | 3.8% to 0.7% |
+| Ten bosses, King Slime to Moon Lord | 8.5 to 7.1 | 26.3 to 17.9 | 6.1% to 1.4% |
+| Charged attacks in caves | 11.5 to 8.7 | 26.4 to 18.8 | 12.5% to 1.8% |
+| All | 8.8 to 7.0 | 25.5 to 17.3 | 3,960 of 57,994 to 707 of 58,174 |
+
+- Most gained: underworld (26% late frames to 1.8), Wall of Flesh (25.9 to 2.2), Plantera (16 to 1.6), all three charged
+  attacks in one cave (18.5 to 3.5). Least: Skeletron, Duke Fishron with the water summon and the Eye of Cthulhu, 8 to
+  10% off the average. Where late frames were already rare (jungle, King Slime, Skeletron) their number did not change.
+- Of the old late frames 78% were the solid tile redraw. What is left is mostly images used for the first time and
+  effects drawn outside of the redraws (33%), Terraria's lighting (29%) and the game update (19%).
+- In normal play the fire sentry heats about 100 tiles around itself. Heat over the whole screen, where the gain is
+  small, only happens with the Testing Staff.
+- Two real clients on a dedicated server, bosses, fire with psychic and then water with fire: 11.4 to 10.3 and 10.9 to
+  9.7 ms on average, late frames 420 to 75 of 3,360 and 215 to 42 of 2,240. The server itself: 2 ms a tick either way.
+- The build from before this work and this one, played side by side for nine minutes each: 1,063 and 200 late frames
+  of 23,100. Memory grew by about the same in both (583 to 628 MB and 585 to 616 MB) and levelled off.
+- Pictures compared in these same situations, on about 240 screens: as above, walls identical, tiles and background
+  at most 1 of 255 off, effects the same bytes. Also at the four edges of the world, at three window sizes, 100 to 200%
+  zoom, lowest and highest quality, with painted, actuated and flooded ground, after leaving and coming back, and after
+  a mod reload. In white, retro and trippy light, and with another mod that draws on every tile and wall, Terraria's own
+  drawing is used. The camera mode uses it too.
+- Found this way: with an effect on and few walls in view, reading the walls' coats on several cores took longer than
+  on one (0.3 ms to 0.5 and more a redraw). Fewer than 1,000 walls are read by the game's own thread now. The table
+  was measured before that change.
+
+Two older faults showed up when reloading mods, neither of them from this work:
+- `SariaMod.Unload` and others free textures from the loading thread, which tModLoader refuses once Saria has been
+  used, and then asks for a restart (`SariaSilhouetteMaskBuilder.ClearCache` first, `RovaVisualAssets.Unload` next, and
+  nine more places that look the same). `Main.QueueMainThreadAction`, as elsewhere in the mod, is the way.
+- `SariaCloud.Unload` puts Terraria's cloud images back while a Saria or Morshu cloud may still be in the sky of the
+  menu. Its type is then past the end of the list and Terraria stops with an error in `Cloud.Update`.
+
 ## Next recording
 
 Fire meeting ice for a minute or two, then fire with psychic and ice alone, with DEBUG on and then off (the button now
