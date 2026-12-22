@@ -96,7 +96,6 @@ namespace SariaMod
         {
             if (projectile.ModProjectile is Saria weakSaria && weakSaria.IsSummonWeakened) return;
             Player player = Main.player[projectile.owner];
-            Player player2 = Main.LocalPlayer;
             FairyPlayer modPlayer = player.Fairy();
             int owner = player.whoAmI;
             // Sentry-mode test Sarias (Saria.TestSpawn.cs) attack as if HealBall were held.
@@ -340,7 +339,6 @@ namespace SariaMod
                             }
                             else if (Transform == 3)
                             {
-                                float between3 = Vector2.Distance(projectile.Center, player2.Center);
                                 if (ChannelAttack == 1 && (projectile.frame == 50))
                                 {
                                     if (CantAttackTimer <= 0)
@@ -348,52 +346,8 @@ namespace SariaMod
                                         modProjectile.CantAttackTimer = 20;
                                     }
                                 }
-                                if (ChannelAttack == 0 && projectile.frame == 49)
-                                {
-                                    int head2 = -1;
-                                    for (int i = 0; i < Main.maxProjectiles; i++)
-                                    {
-                                        if (Main.projectile[i].active && Main.projectile[i].owner == Main.myPlayer)
-                                        {
-                                            if (head2 == -1 && Main.projectile[i].type == ModContent.ProjectileType<LightningHeadSaria>())
-                                            {
-                                                head2 = i;
-                                            }
-                                            if (head2 != -1)
-                                            {
-                                                break;
-                                            }
-                                        }
-                                    }
-                                    if (head2 == -1)
-                                    {
-                                        int tailIndex2;
-                                        {
-                                            if (player.ownedProjectileCounts[ModContent.ProjectileType<LightningHeadSaria>()] <= 0f && player.ownedProjectileCounts[ModContent.ProjectileType<LightningBodySaria>()] <= 0f && player.ownedProjectileCounts[ModContent.ProjectileType<LightningBodySaria>()] <= 0f)
-                                            {
-                                                if (between3 < 2000)
-                                                {
-                                                    SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Lightning"));
-                                                }
-                                                tailIndex2 = -1;
-                                                if (Main.myPlayer != player.whoAmI)
-                                                    return;
-                                                int curr = Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.Center, Vector2.One, ModContent.ProjectileType<LightningHeadSaria>(), (int)(projectile.damage), 0f, projectile.owner, player.whoAmI, projectile.whoAmI);
-                                                if (Main.projectile.IndexInRange(curr))
-                                                    for (int i = 0; i < 14; i++)
-                                                        curr = Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.Center, Vector2.One, ModContent.ProjectileType<LightningBodySaria>(), (int)(projectile.damage), projectile.owner, player.whoAmI, Main.projectile[curr].identity, 0f);
-                                                if (Main.projectile.IndexInRange(curr))
-                                                    Main.projectile[curr].originalDamage = projectile.damage;
-                                                int prev = curr;
-                                                curr = Projectile.NewProjectile(projectile.GetSource_FromThis(), projectile.Center, Vector2.Zero, ModContent.ProjectileType<LightningTailSaria>(), (int)(projectile.damage), projectile.owner, player.whoAmI, Main.projectile[curr].identity, 0f);
-                                                if (Main.projectile.IndexInRange(curr))
-                                                    Main.projectile[curr].originalDamage = projectile.damage;
-                                                Main.projectile[prev].localAI[1] = curr;
-                                                tailIndex2 = curr;
-                                            }
-                                        }
-                                    }
-                                }
+                                if (ChannelAttack == 0 && projectile.frame == Saria.LightningLineFrame) modProjectile.LaunchLightning();
+                                if (ChannelAttack == 0 && projectile.frame == Saria.LightningStrikeFrame) modProjectile.StrikeLightning();
                             }
                             else if (Transform == 4)
                             {
@@ -752,7 +706,8 @@ namespace SariaMod
                     }
                     else if (Transform == 3)
                     {
-                        if (CanActuallySee && player.ownedProjectileCounts[ModContent.ProjectileType<LightningHeadSaria>()] <= 0f && player.ownedProjectileCounts[ModContent.ProjectileType<LightningBodySaria>()] <= 0f)
+                        if (CanActuallySee && player.ownedProjectileCounts[ModContent.ProjectileType<SariaLightningStrike>()] <= 0f
+                            && projectile.ModProjectile is Saria electricSaria && electricSaria.PrepareLightningAttack())
                         {
                             projectile.ai[0] = 1;
                         }

@@ -168,6 +168,9 @@ namespace SariaMod.Items.Strange
             if (Projectile.spriteDirection == direction)
                 return true;
 
+            if (IsFacingLightning)
+                return false;
+
             if (AttackFacingLockTimer > 0)
                 return false;
 
@@ -182,6 +185,7 @@ namespace SariaMod.Items.Strange
         private void UpdateAttackFacing(FairyPlayer owner, bool playerIsStationary, bool holdingHealBall,
             bool foundTarget, Vector2 targetCenter)
         {
+            if (IsFacingLightning) return;
             bool autonomousLinkCable = owner.LinkCable && !holdingHealBall;
             bool isAttackFacingPhase = Projectile.ai[0] == 1 || Projectile.ai[0] == 2;
             bool canUseAttackFacing = (playerIsStationary || autonomousLinkCable)

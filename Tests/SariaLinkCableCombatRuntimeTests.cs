@@ -24,13 +24,16 @@ internal static partial class SariaLinkCableRuntimeTests
         foreach (NPC npc in GameMain.npc) npc.position = new Vector2(3000f);
         // Psychic also needs a live enemy on screen (CanBeginPsychicAttack, checked
         // in PsychicAttackRuntimeTests) and fire a planned seeker route to one
-        // (PrepareFireSeekerAttack). Stand both in here so forms 0 and 2 test only
-        // the Link Cable and Heal Ball entry rule.
+        // (PrepareFireSeekerAttack), as electric needs a line to one
+        // (PrepareLightningAttack). Stand all three in here so forms 0, 2 and 3 test
+        // only the Link Cable and Heal Ball entry rule.
         MethodInfo psychicGate = typeof(Saria).GetMethod("CanBeginPsychicAttack", All);
         MethodInfo fireGate = typeof(Saria).GetMethod("PrepareFireSeekerAttack", All);
+        MethodInfo lightningGate = typeof(Saria).GetMethod("PrepareLightningAttack", All);
         Func<Saria, bool> attackReady = _ => true;
         HookEndpointManager.Add(psychicGate, attackReady);
         HookEndpointManager.Add(fireGate, attackReady);
+        HookEndpointManager.Add(lightningGate, attackReady);
         try
         {
             foreach (bool linked in new[] { false, true })
@@ -65,6 +68,7 @@ internal static partial class SariaLinkCableRuntimeTests
         {
             HookEndpointManager.Remove(psychicGate, attackReady);
             HookEndpointManager.Remove(fireGate, attackReady);
+            HookEndpointManager.Remove(lightningGate, attackReady);
         }
         GameMain.netMode = NetmodeID.SinglePlayer;
         GameMain.myPlayer = 0;
@@ -182,8 +186,7 @@ internal static partial class SariaLinkCableRuntimeTests
     {
         var ids = new Dictionary<string, int>();
         foreach (string name in new[] { "IceBarrier", "IceBarrierDummy", "IceImbuedWaterBall",
-            "RubyPsychicSeeker", "Locator", "Locator2", "LightningHeadSaria", "LightningBodySaria",
-            "LightningTailSaria", "Shadowmelt", "RupeeXNeutral", "RupeeXNeutral2", "RupeeXNeutral3" })
+            "RubyPsychicSeeker", "Locator", "Locator2", "SariaLightningStrike", "Shadowmelt", "RupeeXNeutral", "RupeeXNeutral2", "RupeeXNeutral3" })
         {
             Type type = Array.Find(typeof(Saria).Assembly.GetTypes(), t => t.Name == name);
             var content = (ModProjectile)Activator.CreateInstance(type);
@@ -215,23 +218,29 @@ internal static partial class SariaLinkCableRuntimeTests
         MethodInfo sound = typeof(SoundEngine).GetMethod("PlaySound", All, null,
             new[] { typeof(SoundStyle).MakeByRefType(), typeof(Vector2?) }, null);
         VisualSound silent = (in SoundStyle style, Vector2? position) => default(SlotId);
-        // Psychic casts and fire seekers aim at a real enemy (checked in their own
+        // Psychic casts, fire seekers and lightning aim at a real enemy (checked in their own
         // tests); here they only record that the started attack reached its shot.
+        // Lightning has two such frames: the line at 44 and the strike at 50.
         MethodInfo psychicCast = typeof(Saria).GetMethod("BeginPsychicAttack", All);
         MethodInfo fireShot = typeof(Saria).GetMethod("TryFireRubySeeker", All);
+        MethodInfo lightning = typeof(Saria).GetMethod("LaunchLightning", All);
+        MethodInfo lightningStrike = typeof(Saria).GetMethod("StrikeLightning", All);
         Action<Saria> psychicRecord = _ => emitted.Add(ModContent.ProjectileType<Psychic>());
         Func<Saria, bool> fireRecord = _ => { emitted.Add(ids["RubyPsychicSeeker"]); return true; };
+        Action<Saria> lightningRecord = _ => emitted.Add(ids["SariaLightningStrike"]);
         HookEndpointManager.Add(vectorSpawn, vectorRecord);
         HookEndpointManager.Add(scalarSpawn, scalarRecord);
         HookEndpointManager.Add(attachmentSpawn, attachmentRecord);
         HookEndpointManager.Add(sound, silent);
         HookEndpointManager.Add(psychicCast, psychicRecord);
         HookEndpointManager.Add(fireShot, fireRecord);
+        HookEndpointManager.Add(lightning, lightningRecord);
+        HookEndpointManager.Add(lightningStrike, lightningRecord);
         try
         {
             foreach (bool linked in new[] { false, true })
             foreach (bool held in new[] { false, true })
-            foreach (var attack in new (int form, int frame)[] { (0, 47), (1, 44), (2, 47), (3, 48), (4, 43), (6, 49) })
+            foreach (var attack in new (int form, int frame)[] { (0, 47), (1, 44), (2, 47), (3, 43), (3, 49), (4, 43), (6, 49) })
             {
                 var owner = NewOwner();
                 owner.LinkCable = linked;
@@ -279,6 +288,8 @@ internal static partial class SariaLinkCableRuntimeTests
             HookEndpointManager.Remove(sound, silent);
             HookEndpointManager.Remove(psychicCast, psychicRecord);
             HookEndpointManager.Remove(fireShot, fireRecord);
+            HookEndpointManager.Remove(lightning, lightningRecord);
+            HookEndpointManager.Remove(lightningStrike, lightningRecord);
             GameMain.projectile[0] = new Projectile();
         }
         Console.WriteLine("PASS: per-form started attack emissions, item switches, natural recovery, contact damage and explicit charged attacks.");
