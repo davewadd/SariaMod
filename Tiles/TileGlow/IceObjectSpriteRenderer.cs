@@ -20,7 +20,7 @@ namespace SariaMod.TileGlow
     // Coat the native sprite silhouette, not its sixteen-pixel tile rectangle.
     // Original commands and callbacks remain intact. The second command shares
     // their exact geometry and batch, but the shader supplies ice or ember pigment.
-    public sealed class IceObjectSpriteRenderer : ModSystem
+    public sealed partial class IceObjectSpriteRenderer : ModSystem
     {
         private const BindingFlags Methods = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
         internal const int MaximumCoatingsPerFlush = 4096;
@@ -206,8 +206,9 @@ namespace SariaMod.TileGlow
 
         public override void PostSetupContent()
         {
-            if (!Main.dedServ)
-                shader = ModContent.Request<Effect>("SariaMod/Effects/IceObjectFrost", AssetRequestMode.ImmediateLoad).Value;
+            if (Main.dedServ) return;
+            LoadWalls();
+            shader = ModContent.Request<Effect>("SariaMod/Effects/IceObjectFrost", AssetRequestMode.ImmediateLoad).Value;
         }
 
         private static Func<SpriteBatch, T> Getter<T>(string name)
@@ -384,15 +385,20 @@ namespace SariaMod.TileGlow
             bool timed = !ThermalRework.Third;
             if (!timed) PerformanceProfiler.IncrementCounter(PerformanceCounter.ThermalTileLookups);
             using var measurement = timed ? PerformanceProfiler.Measure(PerformanceCategory.ThermalSpriteCoating) : default;
-            TileGlowManager.TryGetWallFrost(x, y, out float opacity);
-            TileHeatManager.TryGetWallHeat(x, y, out float heatOpacity);
-            float pink = 0f;
-            if (PinkOverThermal && (opacity > 0f || heatOpacity > 0f))
-            {
-                pink = Math.Clamp(psychicOpacity * PsychicFieldTileVisuals.ThermalPinkTurn, 0f, 1f);
-                psychicOpacity = 0f;
-            }
-            return new Context { Batch = batch, Opacity = opacity, HeatOpacity = heatOpacity, IsWall = true, PsychicOpacity = psychicOpacity, Pink = pink };
+            WallCoats coats = ReadWallCoat(x, y, false);
+            return new Context { Batch = batch, Opacity = coats.Frost, HeatOpacity = coats.Heat, IsWall = true, PsychicOpacity = coats.Psychic, Pink = coats.Pink };
+        }
+
+        // Shared: read from several threads at once (IceObjectSpriteRenderer.Walls.cs).
+        private static WallCoats ReadWallCoat(int x, int y, bool shared)
+        {
+            var coats = new WallCoats { Psychic = PsychicFieldTileVisuals.WallOpacityAt(x, y) };
+            TileGlowManager.TryGetWallFrost(x, y, out coats.Frost);
+            TileHeatManager.ReadWallHeat(x, y, shared, out coats.Heat);
+            if (!PinkOverThermal || coats.Frost <= 0f && coats.Heat <= 0f) return coats;
+            coats.Pink = Math.Clamp(coats.Psychic * PsychicFieldTileVisuals.ThermalPinkTurn, 0f, 1f);
+            coats.Psychic = 0f;
+            return coats;
         }
 
         private static void NativeWalls(Action<WallDrawing> orig, WallDrawing self)
@@ -400,6 +406,7 @@ namespace SariaMod.TileGlow
             wallPasses++;
             psychicWallPassChecked = false;
             PsychicFieldTileVisuals.PrepareWallCoverage();
+            if (TryDrawWalls(self)) return;
             Context previous = context;
             context = new Context { Batch = Main.spriteBatch, QueryCoordinates = true, IsWall = true };
             try { orig(self); }
@@ -680,8 +687,11 @@ namespace SariaMod.TileGlow
             }
             if (context.Batch != self || (context.Opacity <= 1f / 255f && context.HeatOpacity <= 1f / 255f && context.PsychicOpacity <= 1f / 255f)
                 || color == Color.Transparent || sw == 0 || sh == 0) return;
-            using var measurement = PerformanceProfiler.Measure(context.Opacity <= 1f / 255f && context.HeatOpacity <= 1f / 255f
-                ? PerformanceCategory.PsychicSpriteCoating : PerformanceCategory.ThermalSpriteCoating);
+            // DEBUG (2026-12-22): a timing scope for every coated sprite cost about as much as
+            // coating it. The coats are still counted below, and timed in the redraws they are part of.
+            bool timed = !ThermalRework.Debug;
+            using var measurement = timed ? PerformanceProfiler.Measure(context.Opacity <= 1f / 255f && context.HeatOpacity <= 1f / 255f
+                ? PerformanceCategory.PsychicSpriteCoating : PerformanceCategory.ThermalSpriteCoating) : default;
             BatchState state = batches.GetValue(self, static _ => new BatchState());
             if (state.NegativeOriginal || !(depth >= 0 && depth <= 1)
                 || getSortMode(self) != SpriteSortMode.Deferred || getBlendState(self) != BlendState.AlphaBlend
@@ -855,6 +865,7 @@ namespace SariaMod.TileGlow
             context = default;
             batches = new();
             shader = null; // The content repository owns this asset.
+            UnloadWalls();
             getBlendState = null; getSortMode = null; getDepthState = null;
             getEffect = null; setEffect = null; getTransform = null;
             getSamplerState = null; getRasterizerState = null;

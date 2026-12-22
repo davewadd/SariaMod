@@ -83,12 +83,18 @@ namespace SariaMod.TileGlow
             return opacity > 1f / 255f;
         }
 
-        internal static bool TryGetWallHeat(int x, int y, out float opacity)
+        internal static bool TryGetWallHeat(int x, int y, out float opacity) => ReadWallHeat(x, y, false, out opacity);
+
+        // Fills what the shared reads below read from.
+        internal static void PrepareSharedWallHeat() => PrepareHeatArtworkSampleViews();
+
+        // Shared: read from several threads at once, so without the sample cache, which it would write to.
+        internal static bool ReadWallHeat(int x, int y, bool shared, out float opacity)
         {
             opacity = 0f;
             if (!HasHeatCoats || !CanDrawHeatAt(x, y) || Main.tile[x, y].WallType == 0) return false;
             // Background art remains subordinate to the hotter foreground.
-            float artwork = HasRetainedArtwork ? SampleLayerHeatArtwork(x, y, true) * 0.58f : 0f;
+            float artwork = HasRetainedArtwork ? (shared ? SampleSharedWallArtwork(x, y) : SampleLayerHeatArtwork(x, y, true)) * 0.58f : 0f;
             opacity = Math.Max(artwork, WallHeatCoat(x, y));
             return opacity > 1f / 255f;
         }
