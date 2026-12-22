@@ -1,5 +1,6 @@
 using System;
 using Microsoft.Xna.Framework;
+using SariaMod.Tiles.TerrainRedraw;
 using Terraria;
 
 namespace SariaMod.TileGlow
@@ -19,9 +20,12 @@ namespace SariaMod.TileGlow
         private static int heatGlowTick = int.MinValue;
         // Decided when a walk begins, so one walk never mixes the two ways.
         private static bool heatWalkDense;
+        // Whether each grid holds any glow. With none in either there is nothing to look for.
+        private static bool heatGlowBuildLit, heatGlowCurrentLit, heatGlowPreviousLit;
 
         private static void BeginHeatGlow(int cells)
         {
+            heatGlowBuildLit = false;
             if (heatGlowBuild.Length < cells) heatGlowBuild = new float[cells];
             else Array.Clear(heatGlowBuild, 0, cells);
         }
@@ -30,6 +34,7 @@ namespace SariaMod.TileGlow
         private static void StampHeatGlow(int x, int y, float strength)
         {
             if (strength <= 1f / 255f) return;
+            heatGlowBuildLit = true;
             Rectangle area = heatWalkArea;
             int width = area.Width;
             for (int dy = -2; dy <= 2; dy++)
@@ -53,6 +58,7 @@ namespace SariaMod.TileGlow
         {
             Rectangle area = heatWalkArea;
             if (!area.Contains(x, y)) return;
+            heatGlowBuildLit = true;
             ref float cell = ref heatGlowBuild[(y - area.Top) * area.Width + x - area.Left];
             if (value > cell) cell = value;
         }
@@ -65,6 +71,7 @@ namespace SariaMod.TileGlow
             heatGlowPrevious = heatGlowCurrent; heatGlowPreviousArea = continues ? heatGlowCurrentArea : Rectangle.Empty;
             heatGlowCurrent = heatGlowBuild; heatGlowCurrentArea = heatWalkArea;
             heatGlowBuild = spare;
+            heatGlowPreviousLit = continues && heatGlowCurrentLit; heatGlowCurrentLit = heatGlowBuildLit;
             heatGlowTick = tick;
             CacheHeatMaterialCellsDense();
         }
@@ -110,6 +117,8 @@ namespace SariaMod.TileGlow
         private static void CacheHeatMaterialCellsDense()
         {
             heatMaterialCells.Clear();
+            if (!heatGlowCurrentLit && !heatGlowPreviousLit) { heatGlowCells = 0; return; }
+            if (Diagnostics.ThermalRework.Debug && SharedLoop.Shares(visualHeatStates.Count, SharedHeatCellsFrom)) { CacheHeatMaterialCellsShared(); return; }
             Rectangle area = heatGlowCurrentArea, before = heatGlowPreviousArea;
             int glowing = 0;
             for (int y = area.Top; y < area.Bottom; y++)
@@ -118,21 +127,63 @@ namespace SariaMod.TileGlow
                 for (int x = area.Left; x < area.Right; x++)
                 {
                     if (heatGlowCurrent[row + x] > 0f) glowing++;
-                    Tile tile = Main.tile[x, y];
-                    if (!IsHeatMaterialTile(tile)) continue;
-                    IceFrostMaterial.Grid current = HeatGlowGrid(heatGlowCurrent, area, x, y, out bool shows);
-                    IceFrostMaterial.Grid previous = default;
-                    if (before.Width != 0 && before.Contains(x, y))
-                    {
-                        previous = HeatGlowGrid(heatGlowPrevious, before, x, y, out bool showed);
-                        shows |= showed;
-                    }
-                    if (!shows || !CanDrawHeatAt(x, y)) continue;
-                    heatMaterialCells.Add(new HeatMaterialCell { X = x, Y = y, Shape = tile.IsHalfBlock ? 5 : (int)tile.Slope,
-                        Previous = previous, Current = current, Native = IsMoltenNativeTile(tile, x, y) });
+                    if (TryGetHeatMaterialCell(area, before, x, y, out HeatMaterialCell cell)) heatMaterialCells.Add(cell);
                 }
             }
             heatGlowCells = glowing;
+        }
+
+        private static bool TryGetHeatMaterialCell(Rectangle area, Rectangle before, int x, int y, out HeatMaterialCell cell)
+        {
+            cell = default;
+            Tile tile = Main.tile[x, y];
+            if (!IsHeatMaterialTile(tile)) return false;
+            IceFrostMaterial.Grid current = HeatGlowGrid(heatGlowCurrent, area, x, y, out bool shows);
+            IceFrostMaterial.Grid previous = default;
+            if (before.Width != 0 && before.Contains(x, y))
+            {
+                previous = HeatGlowGrid(heatGlowPrevious, before, x, y, out bool showed);
+                shows |= showed;
+            }
+            if (!shows || !CanDrawHeatAt(x, y)) return false;
+            cell = new HeatMaterialCell { X = x, Y = y, Shape = tile.IsHalfBlock ? 5 : (int)tile.Slope,
+                Previous = previous, Current = current, Native = IsMoltenNativeTile(tile, x, y) };
+            return true;
+        }
+
+        // From this many heated tiles in view the cells are gathered by several cores. A
+        // small fire is quick on one, and sharing allocates a little each time.
+        private const int SharedHeatCellsFrom = 2048;
+
+        // Each row's cells and how many it has and glow, put together in order at the end.
+        private static HeatMaterialCell[] heatMaterialRows = Array.Empty<HeatMaterialCell>();
+        private static int[] heatMaterialRowCells = Array.Empty<int>(), heatMaterialRowGlow = Array.Empty<int>();
+
+        // DEBUG (2026-12-22): the same cells, their rows shared between processor cores.
+        private static void CacheHeatMaterialCellsShared()
+        {
+            Rectangle area = heatGlowCurrentArea, before = heatGlowPreviousArea;
+            if (heatMaterialRows.Length < area.Width * area.Height) heatMaterialRows = new HeatMaterialCell[area.Width * area.Height];
+            if (heatMaterialRowCells.Length < area.Height) { heatMaterialRowCells = new int[area.Height]; heatMaterialRowGlow = new int[area.Height]; }
+            SharedLoop.Run(area.Height, 1, (first, end) =>
+            {
+                for (int row = first; row < end; row++)
+                {
+                    int start = row * area.Width, cells = 0, glowing = 0;
+                    for (int column = 0; column < area.Width; column++)
+                    {
+                        if (heatGlowCurrent[start + column] > 0f) glowing++;
+                        if (TryGetHeatMaterialCell(area, before, area.Left + column, area.Top + row, out HeatMaterialCell cell)) heatMaterialRows[start + cells++] = cell;
+                    }
+                    heatMaterialRowCells[row] = cells; heatMaterialRowGlow[row] = glowing;
+                }
+            });
+            heatGlowCells = 0;
+            for (int row = 0; row < area.Height; row++)
+            {
+                heatMaterialCells.AddRange(new ArraySegment<HeatMaterialCell>(heatMaterialRows, row * area.Width, heatMaterialRowCells[row]));
+                heatGlowCells += heatMaterialRowGlow[row];
+            }
         }
 
         private static int heatGlowCells;
@@ -141,6 +192,7 @@ namespace SariaMod.TileGlow
         {
             heatGlowCurrentArea = heatGlowPreviousArea = Rectangle.Empty;
             heatGlowTick = int.MinValue;
+            heatGlowBuildLit = heatGlowCurrentLit = heatGlowPreviousLit = false;
             heatGlowCells = 0;
         }
     }
