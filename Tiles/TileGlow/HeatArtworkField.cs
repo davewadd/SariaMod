@@ -226,6 +226,12 @@ namespace SariaMod.TileGlow
             return MathHelper.Lerp(previous, current, HeatArtworkBlend);
         }
 
+        private static float SampleSharedWallArtwork(int x, int y)
+        {
+            SampleHeatArtworkViews(x, y, TileGlowManager.GetArtworkFrostTick(x, y, true), out float previous, out float current);
+            return MathHelper.Lerp(previous, current, HeatArtworkBlend);
+        }
+
         private static void TransferHeatArtwork(int minX, int minY, int maxX, int maxY)
         {
             // Four tile centers per coarse node. Decorative coverage never seeds

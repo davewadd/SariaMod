@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Microsoft.Xna.Framework;
+using SariaMod.Diagnostics;
 using SariaMod.Performance;
+using SariaMod.Tiles.TerrainRedraw;
 using Terraria;
 using Terraria.ID;
 
@@ -60,41 +63,125 @@ namespace SariaMod.TileGlow
             }
             if (heatSweepKeys.Length < heatedTiles.Count)
                 heatSweepKeys = new (int x, int y)[Math.Max(1024, heatedTiles.Count * 2)];
-            int keys = 0;
+            // DEBUG (2026-12-22): fire from eight players at once, up to 360,000 heated tiles,
+            // took the server 19 to 22 ms on each sweep, more than its whole tick.
+            if (ThermalRework.Debug && SharedLoop.Shares(heatedTiles.Count, SharedSweepFrom))
+            {
+                SweepHeatedTilesShared(tick, bounds);
+                return;
+            }
+            int keys = 0, expired = 0;
             foreach (var kvp in heatedTiles)
             {
-                TileHeatData data = kvp.Value;
-                if (data.IsExpired(tick))
+                switch (CheckHeatedTile(kvp.Key, kvp.Value, tick))
                 {
-                    tilesToRemove.Add(kvp.Key);
-                    PerformanceProfiler.IncrementCounter(PerformanceCounter.HeatedTileExpirations);
-                    continue;
+                    case HeatedTileState.Expired: expired++; tilesToRemove.Add(kvp.Key); break;
+                    case HeatedTileState.Gone: tilesToRemove.Add(kvp.Key); break;
+                    case HeatedTileState.Heated:
+                        heatSweepKeys[keys++] = kvp.Key;
+                        if (bounds && WidensHeatField(kvp.Value, tick))
+                            WidenHeatFieldBounds(kvp.Value.Owner, kvp.Key.x, kvp.Key.y, Main.tile[kvp.Key.x, kvp.Key.y], kvp.Value.Damage);
+                        break;
                 }
-                int x = kvp.Key.x, y = kvp.Key.y;
-                if (x < 0 || x >= Main.maxTilesX || y < 0 || y >= Main.maxTilesY)
-                {
-                    tilesToRemove.Add(kvp.Key);
-                    continue;
-                }
-                // A join snapshot can arrive before distant vanilla terrain.
-                // Keep its lifetime ticking, but do not treat unloaded air as a removed tile.
-                if (!IsHeatSectionLoaded(x, y)) continue;
-                Tile tile = Main.tile[x, y];
-                if (!IsHeatSurfaceTile(tile) && !IsDoorHeatSurfaceTile(tile))
-                {
-                    tilesToRemove.Add(kvp.Key);
-                    continue;
-                }
-                heatSweepKeys[keys++] = kvp.Key;
-                if (bounds && data.Damage > 0 && data.Owner >= 0 && data.Owner < heatFieldOwnerNeeded.Length
-                    && Main.player[data.Owner].active && GetHeatIntensity(data, tick) >= HeatDamageIntensityThreshold)
-                    WidenHeatFieldBounds(data.Owner, x, y, tile, data.Damage);
             }
             heatSweepKeyCount = keys;
             foreach (var key in tilesToRemove) heatedTiles.Remove(key);
+            PerformanceProfiler.IncrementCounter(PerformanceCounter.HeatedTileExpirations, expired);
+        }
+
+        private enum HeatedTileState { Heated, NotLoaded, Expired, Gone }
+
+        private static HeatedTileState CheckHeatedTile((int x, int y) key, in TileHeatData data, int tick)
+        {
+            if (data.IsExpired(tick)) return HeatedTileState.Expired;
+            if (key.x < 0 || key.x >= Main.maxTilesX || key.y < 0 || key.y >= Main.maxTilesY) return HeatedTileState.Gone;
+            // A join snapshot can arrive before distant vanilla terrain.
+            // Keep its lifetime ticking, but do not treat unloaded air as a removed tile.
+            if (!IsHeatSectionLoaded(key.x, key.y)) return HeatedTileState.NotLoaded;
+            Tile tile = Main.tile[key.x, key.y];
+            return IsHeatSurfaceTile(tile) || IsDoorHeatSurfaceTile(tile) ? HeatedTileState.Heated : HeatedTileState.Gone;
+        }
+
+        private static bool WidensHeatField(in TileHeatData data, int tick)
+            => data.Damage > 0 && data.Owner >= 0 && data.Owner < heatFieldOwnerNeeded.Length
+                && Main.player[data.Owner].active && GetHeatIntensity(data, tick) >= HeatDamageIntensityThreshold;
+
+        // From this many tiles a sweep is shared between the processor's cores.
+        private const int SharedSweepFrom = 8192;
+
+        // One part of a shared sweep: what it found, put together once all are done.
+        private sealed class HeatSweepShare
+        {
+            internal int First, Kept, Expired;
+            internal readonly List<(int x, int y)> Gone = new();
+            internal bool[] Needed = Array.Empty<bool>();
+            internal Rectangle[] Bounds = Array.Empty<Rectangle>();
+            internal int[] Damage = Array.Empty<int>();
+
+            internal void Begin(int first, int owners)
+            {
+                First = first; Kept = Expired = 0; Gone.Clear();
+                if (Needed.Length != owners) { Needed = new bool[owners]; Bounds = new Rectangle[owners]; Damage = new int[owners]; }
+                else { Array.Clear(Needed); Array.Clear(Bounds); Array.Clear(Damage); }
+            }
+        }
+
+        private static HeatSweepShare[] heatSweepShares = Array.Empty<HeatSweepShare>();
+        private static int heatSweepShareCount;
+
+        private static void SweepHeatedTilesShared(int tick, bool bounds)
+        {
+            int count = heatedTiles.Count;
+            heatedTiles.Keys.CopyTo(heatSweepKeys, 0);
+            if (heatSweepShares.Length < SharedLoop.MostParts)
+            {
+                heatSweepShares = new HeatSweepShare[SharedLoop.MostParts];
+                for (int i = 0; i < heatSweepShares.Length; i++) heatSweepShares[i] = new HeatSweepShare();
+            }
+            heatSweepShareCount = 0;
+            SharedLoop.Run(count, SharedSweepFrom, (first, end) =>
+                SweepShare(heatSweepShares[Interlocked.Increment(ref heatSweepShareCount) - 1], first, end, tick, bounds));
+            Array.Sort(heatSweepShares, 0, heatSweepShareCount, Comparer<HeatSweepShare>.Create((a, b) => a.First.CompareTo(b.First)));
+            int keys = 0;
+            foreach (HeatSweepShare share in heatSweepShares.AsSpan(0, heatSweepShareCount))
+            {
+                Array.Copy(heatSweepKeys, share.First, heatSweepKeys, keys, share.Kept);
+                keys += share.Kept;
+                foreach (var key in share.Gone) heatedTiles.Remove(key);
+                PerformanceProfiler.IncrementCounter(PerformanceCounter.HeatedTileExpirations, share.Expired);
+                for (int owner = 0; owner < share.Needed.Length; owner++)
+                {
+                    if (!share.Needed[owner]) continue;
+                    heatFieldBoundsByOwner[owner] = heatFieldOwnerNeeded[owner]
+                        ? Rectangle.Union(heatFieldBoundsByOwner[owner], share.Bounds[owner]) : share.Bounds[owner];
+                    heatFieldDamageByOwner[owner] = Math.Max(heatFieldDamageByOwner[owner], share.Damage[owner]);
+                    heatFieldOwnerNeeded[owner] = true;
+                }
+            }
+            heatSweepKeyCount = keys;
+        }
+
+        private static void SweepShare(HeatSweepShare share, int first, int last, int tick, bool bounds)
+        {
+            share.Begin(first, bounds ? heatFieldOwnerNeeded.Length : 0);
+            for (int i = first; i < last; i++)
+            {
+                (int x, int y) key = heatSweepKeys[i];
+                ref TileHeatData data = ref CollectionsMarshal.GetValueRefOrNullRef(heatedTiles, key);
+                HeatedTileState state = CheckHeatedTile(key, data, tick);
+                if (state == HeatedTileState.Expired) share.Expired++;
+                if (state is HeatedTileState.Expired or HeatedTileState.Gone) { share.Gone.Add(key); continue; }
+                if (state == HeatedTileState.NotLoaded) continue;
+                heatSweepKeys[first + share.Kept++] = key;
+                if (bounds && WidensHeatField(data, tick))
+                    WidenBounds(share.Needed, share.Bounds, share.Damage, data.Owner, key.x, key.y, Main.tile[key.x, key.y], data.Damage);
+            }
         }
 
         private static void WidenHeatFieldBounds(int owner, int x, int y, Tile tile, int damage)
+            => WidenBounds(heatFieldOwnerNeeded, heatFieldBoundsByOwner, heatFieldDamageByOwner, owner, x, y, tile, damage);
+
+        private static void WidenBounds(bool[] needed, Rectangle[] boundsByOwner, int[] damageByOwner, int owner, int x, int y, Tile tile, int damage)
         {
             if (!TryGetTileGeometryBounds(tile, out Rectangle local)) return;
             Rectangle tileBounds = new Rectangle(
@@ -102,10 +189,9 @@ namespace SariaMod.TileGlow
                 y * 16 + local.Top - HeatCollisionOverhangPixels,
                 local.Width + HeatCollisionOverhangPixels * 2,
                 local.Height + HeatCollisionOverhangPixels * 2);
-            heatFieldBoundsByOwner[owner] = heatFieldOwnerNeeded[owner]
-                ? Rectangle.Union(heatFieldBoundsByOwner[owner], tileBounds) : tileBounds;
-            heatFieldDamageByOwner[owner] = Math.Max(heatFieldDamageByOwner[owner], Math.Max(1, damage / 5));
-            heatFieldOwnerNeeded[owner] = true;
+            boundsByOwner[owner] = needed[owner] ? Rectangle.Union(boundsByOwner[owner], tileBounds) : tileBounds;
+            damageByOwner[owner] = Math.Max(damageByOwner[owner], Math.Max(1, damage / 5));
+            needed[owner] = true;
         }
 
         // A new application reaches the heat field at once, as it did when the

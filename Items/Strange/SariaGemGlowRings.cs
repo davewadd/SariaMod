@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
@@ -50,12 +51,16 @@ namespace SariaMod.Items.Strange
 
         private static void ClearCache()
         {
-            foreach (var rings in _cache.Values)
-            {
-                rings.Pink?.Dispose();
-                rings.Cyan?.Dispose();
-            }
+            var old = _cache.Values.ToArray();
             _cache.Clear();
+            Main.QueueMainThreadAction(() =>
+            {
+                foreach (var rings in old)
+                {
+                    rings.Pink?.Dispose();
+                    rings.Cyan?.Dispose();
+                }
+            });
         }
 
         /// <summary>The cyan (hair) ring, drawn before everything else of hers so she covers it.</summary>

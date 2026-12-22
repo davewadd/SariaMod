@@ -151,12 +151,16 @@ namespace SariaMod.Items.Strange
         /// </summary>
         public static void ClearAll()
         {
-            foreach (var kvp in _cache)
-            {
-                if (kvp.Value != kvp.Key.Item1)
-                    kvp.Value?.Dispose();
-            }
+            var old = _cache.ToArray();
             _cache.Clear();
+            Main.QueueMainThreadAction(() =>
+            {
+                foreach (var kvp in old)
+                {
+                    if (kvp.Value != kvp.Key.Item1)
+                        kvp.Value?.Dispose();
+                }
+            });
         }
     }
 }

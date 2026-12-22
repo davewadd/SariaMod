@@ -2,6 +2,7 @@ using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Performance;
+using SariaMod.Tiles.TerrainRedraw;
 using Terraria;
 using Terraria.Graphics;
 using Terraria.ID;
@@ -117,6 +118,21 @@ namespace SariaMod.TileGlow
             int cells = area.Width * area.Height;
             if (moltenSkipMask.Length < cells) moltenSkipMask = new byte[cells];
             else Array.Clear(moltenSkipMask, 0, cells);
+            int count = Diagnostics.ThermalRework.Debug && TerrainLight.Available ? BuildMoltenNativesShared(area) : BuildMoltenNatives(area);
+            if (count == 0)
+            {
+                PerformanceProfiler.SetCounter(PerformanceCounter.HeatTilesDrawnInImage, 0);
+                return;
+            }
+            UploadHeatGpuVertices(HeatGpuDevice, ref heatGpuNativeBuffer, heatGpuNativeVertices, count * 4);
+            moltenNativeCount = count;
+            moltenSkipArea = area;
+            moltenSolidRebuild = true;
+            PerformanceProfiler.SetCounter(PerformanceCounter.HeatTilesDrawnInImage, count);
+        }
+
+        private static int BuildMoltenNatives(Rectangle area)
+        {
             foreach (var list in heatGpuNativeByTexture.Values) list.Clear();
             bool pink = PsychicFieldTileVisuals.ThermalTakesOver;
             int count = 0;
@@ -134,11 +150,6 @@ namespace SariaMod.TileGlow
                 moltenSkipMask[(cell.Y - area.Top) * area.Width + cell.X - area.Left] = 1;
                 count++;
             }
-            if (count == 0)
-            {
-                PerformanceProfiler.SetCounter(PerformanceCounter.HeatTilesDrawnInImage, 0);
-                return;
-            }
             int vertices = count * 4;
             if (heatGpuNativeVertices.Length < vertices) heatGpuNativeVertices = new HeatGpuVertex[Math.Max(vertices, heatGpuNativeVertices.Length * 2)];
             heatGpuNativeGroups.Clear();
@@ -150,11 +161,7 @@ namespace SariaMod.TileGlow
                 heatGpuNativeGroups.Add(new HeatGpuGroup { Texture = pair.Key, FirstQuad = at / 4, Quads = pair.Value.Count / 4 });
                 at += pair.Value.Count;
             }
-            UploadHeatGpuVertices(HeatGpuDevice, ref heatGpuNativeBuffer, heatGpuNativeVertices, at);
-            moltenNativeCount = count;
-            moltenSkipArea = area;
-            moltenSolidRebuild = true;
-            PerformanceProfiler.SetCounter(PerformanceCounter.HeatTilesDrawnInImage, count);
+            return count;
         }
 
         private static void AddHeatNativeQuad(System.Collections.Generic.List<HeatGpuVertex> list, int x, int y, Rectangle frame,

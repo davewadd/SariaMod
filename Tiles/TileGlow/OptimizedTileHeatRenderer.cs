@@ -216,8 +216,9 @@ namespace SariaMod.TileGlow
         private static void UnloadOptimizedTileHeatRenderer()
         {
             ClearHeatVisualField();
-            optimizedShapeAtlas?.Dispose();
+            Texture2D old = optimizedShapeAtlas;
             optimizedShapeAtlas = null;
+            if (old != null) Main.QueueMainThreadAction(old.Dispose);
             optimizedShapeAtlasPixels = null;
             optimizedShapeAtlasVersion = -1;
             optimizedShapeDataVersion = 0;

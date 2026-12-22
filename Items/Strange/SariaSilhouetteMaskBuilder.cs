@@ -95,12 +95,13 @@ namespace SariaMod.Items.Strange
 
         public static void ClearCache()
         {
-            _cachedMask?.Dispose();
+            Texture2D old = _cachedMask;
+            _cachedMask = null;
+            if (old != null) Main.QueueMainThreadAction(old.Dispose);
             _cachedProjectileIndex = -1;
             _cachedWidth = -1;
             _cachedHeight = -1;
             _cachedSignature = 0;
-            _cachedMask = null;
             _cachedMaskAlpha = null;
         }
 

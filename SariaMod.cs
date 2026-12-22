@@ -125,6 +125,8 @@ namespace SariaMod
             if (sendMethod != null)
                 HookEndpointManager.Add(sendMethod, (Action<SendDelegate, ModPacket, int, int>)OnModPacketSend);
         }
+        // Mods unload on a loading thread, where textures and effects may not be freed:
+        // whatever does so here or in another Unload queues it for the game's own thread.
         public override void Unload()
         {
             Items.Bands.HookshotPlayer.StopAllHookshotChainSounds();

@@ -190,8 +190,9 @@ namespace SariaMod.Items.Bands
 
         public static void Unload()
         {
-            wardenGrimEffect?.Dispose();
+            Effect old = wardenGrimEffect;
             wardenGrimEffect = null;
+            if (old != null) Main.QueueMainThreadAction(old.Dispose);
             ShaderId = -1;
             registrationAttempted = false;
         }

@@ -33,6 +33,14 @@ namespace SariaMod.TileGlow
         // DEBUG: this tile is heated (TileHeatManager.TryGetHeatRoute). Its heat
         // lights would make it 9 pieces whatever it looked like before them.
         private static bool heatRouted, heatRoutedSingle;
+
+        // What the effects did to a tile's light, and whether its piece count is then
+        // decided here (DrawsSingle) instead of by Terraria.
+        private struct Tint
+        {
+            internal bool Routed, Heat, HeatSingle;
+            internal Color Untinted;
+        }
         private delegate void SlicedBlockCall(TileDrawing self, Vector2 normalTilePosition, int tileX, int tileY, TileDrawInfo drawData);
         private static readonly MethodInfo slicedBlock = typeof(TileDrawing).GetMethod("DrawSingleTile_SlicedBlock",
             BindingFlags.Instance | BindingFlags.NonPublic);
@@ -48,18 +56,14 @@ namespace SariaMod.TileGlow
                 var field = Expression.Field(drawing, "_highQualityLightingRequirement");
                 getHighQuality = Expression.Lambda<Func<TileDrawing, Color>>(field, drawing).Compile();
                 setHighQuality = Expression.Lambda<Action<TileDrawing, Color>>(Expression.Assign(field, value), drawing, value).Compile();
-                try
-                {
-                    var medium = Expression.Field(drawing, "_mediumQualityLightingRequirement");
-                    getMediumQuality = Expression.Lambda<Func<TileDrawing, Color>>(medium, drawing).Compile();
-                    setMediumQuality = Expression.Lambda<Action<TileDrawing, Color>>(Expression.Assign(medium, value), drawing, value).Compile();
-                }
-                catch { getMediumQuality = null; setMediumQuality = null; }
+                var medium = Expression.Field(drawing, "_mediumQualityLightingRequirement");
+                getMediumQuality = Expression.Lambda<Func<TileDrawing, Color>>(medium, drawing).Compile();
+                setMediumQuality = Expression.Lambda<Action<TileDrawing, Color>>(Expression.Assign(medium, value), drawing, value).Compile();
             }
             catch
             {
                 // Missing field: keep the original 9-piece path everywhere.
-                getHighQuality = null; setHighQuality = null;
+                getHighQuality = getMediumQuality = null; setHighQuality = setMediumQuality = null;
                 return;
             }
             nativeSlicedBlock = slicedBlock.CreateDelegate<SlicedBlockCall>();
@@ -110,24 +114,60 @@ namespace SariaMod.TileGlow
 
         public override void DrawEffects(int i, int j, int type, SpriteBatch spriteBatch, ref TileDrawInfo drawData)
         {
-            heatRouted = TileHeatManager.TryGetHeatRoute(i, j, out heatRoutedSingle);
-            if (heatRouted) { tintedX = i; tintedY = j; }
-            if (!TileGlowManager.HasRetainedTileVisuals && !PsychicFieldTileVisuals.HasRetainedVisuals) return;
             // No timing scope per tile: the profiler counts these as thermal tile lookups.
-            ApplyTint(i, j, ref drawData);
+            Tint applied = Apply(i, j, ref drawData.tileLight);
+            heatRouted = applied.Heat; heatRoutedSingle = applied.HeatSingle;
+            if (applied.Routed) { tintedX = i; tintedY = j; untintedLight = applied.Untinted; }
         }
 
-        private static void ApplyTint(int i, int j, ref TileDrawInfo drawData)
+        // For the plain tiles drawn outside Terraria's loop (TerrainTileRedraw.cs).
+        internal static bool HasTints => TileHeatManager.HasHeatRoute || TileGlowManager.HasRetainedTileVisuals || PsychicFieldTileVisuals.HasRetainedVisuals;
+
+        internal static bool HasPieceLimits => getHighQuality != null;
+
+        // The light above which Terraria draws a tile as 9 pieces, and as 4.
+        internal static void GetPieceLimits(TileDrawing drawing, out Color high, out Color medium)
         {
+            high = getHighQuality(drawing);
+            medium = getMediumQuality(drawing);
+        }
+
+        // Tints a tile's light and gives how many pieces it is then drawn as: 9, 4 or 1.
+        internal static int TintAndCountPieces(int x, int y, ref Color light, Color high, Color medium)
+        {
+            Tint applied = Apply(x, y, ref light);
+            if (applied.Routed && (applied.Heat || !Brighter(applied.Untinted, high)))
+                return !DrawsSingle(applied.Heat, applied.HeatSingle, applied.Untinted, medium) && Brighter(light, medium) ? 4 : 1;
+            return CountPieces(light, high, medium);
+        }
+
+        // How many pieces Terraria draws a tile with this light as.
+        internal static int CountPieces(Color light, Color high, Color medium)
+        {
+            if (Brighter(light, high)) return 9;
+            return Brighter(light, medium) ? 4 : 1;
+        }
+
+        private static bool Brighter(Color light, Color limit) => light.R > limit.R || light.G > limit.G || light.B > limit.B;
+
+        // Aggressive mode (permanent since 2026-10-31): a tile that was too
+        // dark for even 4 pieces without the tint is drawn as 1 tinted piece.
+        private static bool DrawsSingle(bool heat, bool heatSingle, Color untinted, Color medium)
+            => heat ? heatSingle : !Brighter(untinted, medium);
+
+        private static Tint Apply(int i, int j, ref Color light)
+        {
+            var applied = new Tint();
+            applied.Routed = applied.Heat = TileHeatManager.TryGetHeatRoute(i, j, out applied.HeatSingle);
+            if (!TileGlowManager.HasRetainedTileVisuals && !PsychicFieldTileVisuals.HasRetainedVisuals) return applied;
             // DEBUG: the dense copy of the psychic strengths, and frost or heat take
             // over a psychic tile, keeping only a slight pink (PsychicFieldTileVisuals).
             bool takeover = PsychicFieldTileVisuals.ThermalTakesOver;
             float psychic = takeover ? PsychicFieldTileVisuals.FastStrengthAt(i, j) : PsychicFieldTileVisuals.StrengthAt(i, j);
-            Color native = drawData.tileLight;
-            bool routed = false;
+            applied.Untinted = light;
             if (TileGlowManager.HasRetainedTileVisuals && TileGlowManager.TryGetDrawSample(i, j, out Vector4 visual, out float crest))
             {
-                drawData.tileLight = FrostLight(drawData.tileLight, takeover ? visual : visual * (1f - psychic * .6f), crest);
+                light = FrostLight(light, takeover ? visual : visual * (1f - psychic * .6f), crest);
                 if (takeover) psychic *= PsychicFieldTileVisuals.ThermalPinkTurn;
                 TileGlowManager.NativeTintCount++;
                 if (PerformanceProfiler.Enabled)
@@ -135,22 +175,16 @@ namespace SariaMod.TileGlow
                 // A dark tile the frost tint alone brightened keeps its native
                 // piece count, the rule the psychic tint already follows,
                 // instead of becoming 9 lit pieces.
-                if (drawData.tileLight != native)
-                {
-                    tintedX = i; tintedY = j; untintedLight = native;
-                    routed = true;
-                }
+                applied.Routed |= light != applied.Untinted;
             }
-            else if (takeover && heatRouted) psychic *= PsychicFieldTileVisuals.ThermalPinkTurn;
-            if (psychic > 0f)
-            {
-                tintedX = i; tintedY = j;
-                if (!routed) untintedLight = drawData.tileLight;
-                Vector3 original = drawData.tileLight.ToVector3();
-                Color tint = new Color(Vector3.Lerp(original, Vector3.Max(original, new Vector3(.9f, .35f, .78f)), psychic * .35f));
-                tint.A = drawData.tileLight.A;
-                drawData.tileLight = tint;
-            }
+            else if (takeover && applied.Heat) psychic *= PsychicFieldTileVisuals.ThermalPinkTurn;
+            if (psychic <= 0f) return applied;
+            applied.Routed = true;
+            Vector3 original = light.ToVector3();
+            Color pink = new Color(Vector3.Lerp(original, Vector3.Max(original, new Vector3(.9f, .35f, .78f)), psychic * .35f));
+            pink.A = light.A;
+            light = pink;
+            return applied;
         }
 
         public static void SlicedBlock(TileDrawing self, Vector2 normalTilePosition, int tileX, int tileY, TileDrawInfo drawData)
@@ -166,20 +200,13 @@ namespace SariaMod.TileGlow
             heatRouted = false;
             Color high = getHighQuality(self);
             // Already bright enough for 9 pieces without the tint: unchanged.
-            if (!heat && (untintedLight.R > high.R || untintedLight.G > high.G || untintedLight.B > high.B))
+            if (!heat && Brighter(untintedLight, high))
             {
                 orig(self, normalTilePosition, tileX, tileY, drawData);
                 return;
             }
-            // Aggressive mode (permanent since 2026-10-31): a tile that was too
-            // dark for even 4 pieces without the tint is drawn as 1 tinted piece.
-            Color medium = default;
-            bool single = getMediumQuality != null;
-            if (single)
-            {
-                medium = getMediumQuality(self);
-                single = heat ? heatRoutedSingle : untintedLight.R <= medium.R && untintedLight.G <= medium.G && untintedLight.B <= medium.B;
-            }
+            Color medium = getMediumQuality(self);
+            bool single = DrawsSingle(heat, heatRoutedSingle, untintedLight, medium);
             setHighQuality(self, NoHighQualityRequirement);
             if (single) setMediumQuality(self, NoHighQualityRequirement);
             try { orig(self, normalTilePosition, tileX, tileY, drawData); }

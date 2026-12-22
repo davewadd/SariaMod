@@ -8,7 +8,18 @@ namespace SariaMod.Diagnostics
     // work of 2026-11-21 since that day's recordings (ThermalRework.Third; the
     // user: "keep the parts we need"). See ThermalRework.cs, and Learning/Performance
     // for the earlier pellet, barrier and water work.
-    // The switch covers nothing new yet: new work goes behind ThermalRework.Debug.
+    // What it switches now (ThermalRework.Debug), since 2026-12-22:
+    //  - plain solid tiles, the cave background and walls drawn in one go each, with
+    //    the light and colors Terraria gives them (Tiles/TerrainRedraw/,
+    //    Tiles/TileGlow/IceObjectSpriteRenderer.Walls.cs);
+    //  - the coats of walls read on all processor cores, and no timing scope per
+    //    coated sprite (IceObjectSpriteRenderer.cs);
+    //  - the fire's and the frost's quads made by several cores (HeatMoltenTerrain.Shared.cs,
+    //    HeatVisualDense.cs, IceTileSpriteRenderer.Gpu.cs), and the haze over hot ground
+    //    sent in one buffer (HeatHazardFogRenderer.cs);
+    //  - a heat sweep over a very large number of tiles shared between processor
+    //    cores (HeatTileSweep.cs), and on a dedicated server every 15 ticks as elsewhere,
+    //    not every tick (HeatVisualField.cs).
     internal static class PsychicPelletFastMode
     {
         internal static bool Enabled { get; private set; } = true;

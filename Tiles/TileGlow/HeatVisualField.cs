@@ -83,12 +83,18 @@ namespace SariaMod.TileGlow
             return opacity > 1f / 255f;
         }
 
-        internal static bool TryGetWallHeat(int x, int y, out float opacity)
+        internal static bool TryGetWallHeat(int x, int y, out float opacity) => ReadWallHeat(x, y, false, out opacity);
+
+        // Fills what the shared reads below read from.
+        internal static void PrepareSharedWallHeat() => PrepareHeatArtworkSampleViews();
+
+        // Shared: read from several threads at once, so without the sample cache, which it would write to.
+        internal static bool ReadWallHeat(int x, int y, bool shared, out float opacity)
         {
             opacity = 0f;
             if (!HasHeatCoats || !CanDrawHeatAt(x, y) || Main.tile[x, y].WallType == 0) return false;
             // Background art remains subordinate to the hotter foreground.
-            float artwork = HasRetainedArtwork ? SampleLayerHeatArtwork(x, y, true) * 0.58f : 0f;
+            float artwork = HasRetainedArtwork ? (shared ? SampleSharedWallArtwork(x, y) : SampleLayerHeatArtwork(x, y, true)) * 0.58f : 0f;
             opacity = Math.Max(artwork, WallHeatCoat(x, y));
             return opacity > 1f / 255f;
         }
@@ -144,6 +150,10 @@ namespace SariaMod.TileGlow
 
         internal static void UpdateHeatVisualField()
         {
+            // DEBUG (2026-12-22): a dedicated server never builds a display field. Clearing it
+            // here every tick also restarted the heat sweep's clock (ClearHeatVisualSweep), so
+            // servers swept every heated tile every tick instead of every 15 (HeatTileSweep.cs).
+            if (Main.dedServ && Diagnostics.ThermalRework.Debug) return;
             if (Main.dedServ || Main.gameMenu || visualHeatStates == null || optimizedHeatChunks == null)
             { ClearHeatVisualField(); return; }
             if (Diagnostics.ThermalRework.Enabled)

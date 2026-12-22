@@ -387,8 +387,9 @@ namespace SariaMod.Buffs
 
         internal static void Unload()
         {
-            _playerGlowTexture?.Dispose();
+            Texture2D old = _playerGlowTexture;
             _playerGlowTexture = null;
+            if (old != null) Main.QueueMainThreadAction(old.Dispose);
             _playerGlowTextureCreationFailed = false;
             _npcSplashAnimationSlots = null;
             _npcSplashSelectionTick = ulong.MaxValue;

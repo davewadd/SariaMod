@@ -1,0 +1,46 @@
+Saria's electric attack: the line, the strike and its branches (2026-12-22)
+
+How it works
+- Everything hangs on the frames of her attack, not on a timer. The line appears on frame 44 (LightningLineFrame) and the
+  strike comes on frame 50 (LightningStrikeFrame), where her arm is furthest out. That is 36 ticks later.
+- SariaLightningPlanner finds the route. It takes the straight line through the most enemies on the side she faces. Only
+  when no enemy can be hit directly does it search the tiles for a way around, one search for up to three enemies.
+- Going around tiles uses up DetourValue (30): 1 for every extra tile of travel, TurnCost (3) for every turn.
+  When it is used up the line ends in the tiles.
+- SariaLightningArc.Jag gives the route its jagged shape once, when the line appears. The strike keeps exactly that shape.
+  Next to tiles the bends lean away from them. Only the way from her hand to the start of the line is added on the frame of
+  the strike, because she may have moved.
+- The line starts at the hand on the side it goes to. She turns there and cannot turn away while the line or the strike is
+  there, about a second, also when she follows a moving player. Before that, 8 of 18 strikes left the hand that pointed away
+  from the enemy and ran back through her. Steering her with the Link Cable still turns her.
+- If tiles are between her and the start of the line at that moment, or the attack is interrupted, it fails.
+- The colors are the ones the attack always had: pink in snow, purple when overcharged, blue where she is strong (beach,
+  rain, sky), red where she is weak (underground, underworld), yellow everywhere else.
+
+Branches (SariaLightningBranches)
+- BranchCount (2) is how many one strike can have. Between two starts there is always a stretch of
+  strike length / (BranchCount * 2), and never less than MinSpacing (160), so a short strike has room for only one.
+- A branch only starts at a bend, and only for an enemy or enemy projectile within BranchRange (30) of the edge of the
+  damaging part that the strike itself does not hit. It leaves forward, out of the tip of the bend.
+- After its first target it may turn any way toward another one, until MaxBranchLength (240) is used up.
+- No two branches go for the same target, and one strike never hits an enemy twice. Damage is the same as the strike's.
+- Enemy projectiles are destroyed. Every machine removes them for itself, because a kill only spreads from the owner,
+  and enemy projectiles belong to the server. One that her barrier turned around belongs to a player and is left alone.
+
+Lessons
+- Collision.CanHitLine also stops at tiles directly above and below the line. In a low tunnel it sees nothing, so
+  every strike failed there. SariaLightningPlanner.HasSight only checks the line itself.
+- Collision.CheckAABBvLineCollision misses hitboxes when the line is short: it only looks at the two long sides of the
+  line and at corners inside it. A jagged bolt is made of short pieces, so SariaLightningPlanner.Distance measures instead.
+- A search that finds nobody costs the most (about 2 ms in a closed room). It is not repeated for LightningRetryTicks (30).
+
+Measured in the game, level 6, on Linux, one play each
+- Two players on a server: both players and the server had the same 10 finished strikes with the same shapes and branches,
+  she faced the right way for both, and the enemy projectiles the branches took were gone on all three.
+- Strikes that hit: 5 of 6 against the Eye of Cthulhu and 4 of 6 against King Slime. When the strike still came two seconds
+  after the line it was 9 of 29 and 1 of 4.
+- Branches depend on what is around: 18 of 22 strikes in five crowded scenes had one, 1 of 6 with the Eye of Cthulhu and
+  2 of 6 with King Slime.
+- When the player flies at full speed she can pass the start of the line before the strike. It then runs back to it first.
+
+Tests: Tests/SariaLightningRuntimeHarness.csproj

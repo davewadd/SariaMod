@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Content;
 using SariaMod.Performance;
+using SariaMod.Tiles.TerrainRedraw;
 using Terraria;
 using Terraria.ModLoader;
 
@@ -91,39 +93,76 @@ namespace SariaMod.TileGlow
                 Opacity = new Vector2(previousBottomRight, currentBottomRight) };
         }
 
+        private static bool ShowsFrost(in TileGlowManager.FrostDrawTile tile)
+            => tile.MaterialShape >= 0 && (tile.PreviousMaterial.Center > 1f / 255f || tile.CurrentMaterial.Center > 1f / 255f);
+
+        private static void AddFrostGpuTile(ref int at, in TileGlowManager.FrostDrawTile tile, Color tint)
+        {
+            IceFrostMaterial.Grid previous = tile.PreviousMaterial, current = tile.CurrentMaterial;
+            float worldX = tile.X * 16f, worldY = tile.Y * 16f;
+            Rectangle source = tile.MaterialSource;
+            if (tile.MaterialShape == 0 && Smooth(in previous) && Smooth(in current))
+            {
+                AddFrostGpuQuad(ref at, worldX, worldY, 16f, new Rectangle(source.X, source.Y, 16, 16), tint,
+                    previous.At(0, 0), current.At(0, 0), previous.At(2, 0), current.At(2, 0),
+                    previous.At(0, 2), current.At(0, 2), previous.At(2, 2), current.At(2, 2));
+                return;
+            }
+            for (int y = 0; y < 2; y++)
+            for (int x = 0; x < 2; x++)
+            {
+                if (!TileMaterialDraw.HasArtwork(tile.MaterialShape, x, y)) continue;
+                AddFrostGpuQuad(ref at, worldX + x * 8, worldY + y * 8, 8f,
+                    new Rectangle(source.X + x * 8, source.Y + y * 8, 8, 8), tint,
+                    previous.At(x, y), current.At(x, y), previous.At(x + 1, y), current.At(x + 1, y),
+                    previous.At(x, y + 1), current.At(x, y + 1), previous.At(x + 1, y + 1), current.At(x + 1, y + 1));
+            }
+        }
+
+        private const int MostVerticesPerTile = 16;
+        private static Color[] frostGpuTints = Array.Empty<Color>();
+        private static readonly List<(int First, int End)> frostGpuParts = new();
+
+        // DEBUG (2026-12-22): the same quads in the same order, shared between processor
+        // cores. Each part writes where its first tile's quads could start at the
+        // earliest, and the parts are then moved together. Returns the vertices written.
+        private static int AddFrostGpuTilesShared(List<TileGlowManager.FrostDrawTile> tiles)
+        {
+            if (frostGpuTints.Length < tiles.Count) frostGpuTints = new Color[Math.Max(tiles.Count, frostGpuTints.Length * 2)];
+            Span<TileGlowManager.FrostDrawTile> all = CollectionsMarshal.AsSpan(tiles);
+            for (int i = 0; i < all.Length; i++)
+                if (ShowsFrost(all[i])) frostGpuTints[i] = PsychicFieldTileVisuals.FrostTint(all[i].X, all[i].Y);
+            frostGpuParts.Clear();
+            SharedLoop.Run(tiles.Count, 1024, (first, end) =>
+            {
+                Span<TileGlowManager.FrostDrawTile> part = CollectionsMarshal.AsSpan(tiles);
+                int at = first * MostVerticesPerTile;
+                for (int i = first; i < end; i++)
+                    if (ShowsFrost(part[i])) AddFrostGpuTile(ref at, part[i], frostGpuTints[i]);
+                lock (frostGpuParts) frostGpuParts.Add((first * MostVerticesPerTile, at));
+            });
+            frostGpuParts.Sort();
+            int written = 0;
+            foreach ((int first, int end) in frostGpuParts)
+            {
+                if (first != written) Array.Copy(frostGpuVertices, first, frostGpuVertices, written, end - first);
+                written += end - first;
+            }
+            return written;
+        }
+
         // The quads DrawFrostMaterial submits for this picture, for any blend between
         // its previous and current frost.
         private static void BuildFrostGpu(GraphicsDevice device, IReadOnlyList<TileGlowManager.FrostDrawTile> tiles)
         {
-            int needed = tiles.Count * 16;
+            int needed = tiles.Count * MostVerticesPerTile;
             if (frostGpuVertices.Length < needed) frostGpuVertices = new FrostGpuVertex[Math.Max(needed, frostGpuVertices.Length * 2)];
             int at = 0;
-            const float faint = 1f / 255f;
-            for (int i = 0; i < tiles.Count; i++)
+            if (Diagnostics.ThermalRework.Debug && tiles is List<TileGlowManager.FrostDrawTile> list) at = AddFrostGpuTilesShared(list);
+            else for (int i = 0; i < tiles.Count; i++)
             {
                 TileGlowManager.FrostDrawTile tile = tiles[i];
-                if (tile.MaterialShape < 0) continue;
-                IceFrostMaterial.Grid previous = tile.PreviousMaterial, current = tile.CurrentMaterial;
-                if (previous.Center <= faint && current.Center <= faint) continue;
-                Color tint = PsychicFieldTileVisuals.FrostTint(tile.X, tile.Y);
-                float worldX = tile.X * 16f, worldY = tile.Y * 16f;
-                Rectangle source = tile.MaterialSource;
-                if (tile.MaterialShape == 0 && Smooth(in previous) && Smooth(in current))
-                {
-                    AddFrostGpuQuad(ref at, worldX, worldY, 16f, new Rectangle(source.X, source.Y, 16, 16), tint,
-                        previous.At(0, 0), current.At(0, 0), previous.At(2, 0), current.At(2, 0),
-                        previous.At(0, 2), current.At(0, 2), previous.At(2, 2), current.At(2, 2));
-                    continue;
-                }
-                for (int y = 0; y < 2; y++)
-                for (int x = 0; x < 2; x++)
-                {
-                    if (!TileMaterialDraw.HasArtwork(tile.MaterialShape, x, y)) continue;
-                    AddFrostGpuQuad(ref at, worldX + x * 8, worldY + y * 8, 8f,
-                        new Rectangle(source.X + x * 8, source.Y + y * 8, 8, 8), tint,
-                        previous.At(x, y), current.At(x, y), previous.At(x + 1, y), current.At(x + 1, y),
-                        previous.At(x, y + 1), current.At(x, y + 1), previous.At(x + 1, y + 1), current.At(x + 1, y + 1));
-                }
+                if (ShowsFrost(tile)) AddFrostGpuTile(ref at, tile, PsychicFieldTileVisuals.FrostTint(tile.X, tile.Y));
             }
             frostGpuQuads = at / 4;
             if (at == 0) return;

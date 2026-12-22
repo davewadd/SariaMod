@@ -272,8 +272,9 @@ namespace SariaMod.Items.Ruby
             RovaBeamSpriteVisual.Unload();
             for (int layer = 0; layer < SoftenedLayers.Length; layer++)
             {
-                SoftenedLayers[layer]?.Dispose();
+                Texture2D old = SoftenedLayers[layer];
                 SoftenedLayers[layer] = null;
+                if (old != null) Main.QueueMainThreadAction(old.Dispose);
             }
         }
 

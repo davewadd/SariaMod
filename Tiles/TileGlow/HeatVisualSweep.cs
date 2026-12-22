@@ -95,6 +95,8 @@ namespace SariaMod.TileGlow
 
         private static byte[] heatRouteMask = Array.Empty<byte>(), heatRouteBack = Array.Empty<byte>();
         private static int heatRouteLeft, heatRouteTop, heatRouteWidth, heatRouteHeight;
+        // Whether the walk marked any tile in each mask.
+        private static bool heatRouteUsed, heatRouteBackUsed;
         private static int heatArtworkTick = int.MinValue, heatBandTick = int.MinValue;
 
         private static List<T>[] CreateHeatWalkGroups<T>()
@@ -122,13 +124,15 @@ namespace SariaMod.TileGlow
             return heatShownCells[(int)row * area.Width + (int)column].Strength;
         }
 
+        internal static bool HasHeatRoute => heatRouteUsed && heatRouteWidth != 0 && Diagnostics.ThermalRework.Enabled;
+
         // True for a heated tile the last walk saw. Buried tiles draw as one lit
         // piece, surface tiles as four. Terraria would draw both as nine once the
         // heat lights brighten them, the largest cost of its tile redraw.
         internal static bool TryGetHeatRoute(int x, int y, out bool buried)
         {
             buried = false;
-            if (heatRouteWidth == 0 || !Diagnostics.ThermalRework.Enabled) return false;
+            if (!HasHeatRoute) return false;
             uint column = unchecked((uint)(x - heatRouteLeft)), row = unchecked((uint)(y - heatRouteTop));
             if (column >= (uint)heatRouteWidth || row >= (uint)heatRouteHeight) return false;
             byte route = heatRouteMask[(int)row * heatRouteWidth + (int)column];
@@ -195,6 +199,7 @@ namespace SariaMod.TileGlow
             else Array.Clear(heatWalkCells, 0, cells);
             if (heatRouteBack.Length < cells) heatRouteBack = new byte[cells];
             else Array.Clear(heatRouteBack, 0, cells);
+            heatRouteBackUsed = false;
             heatWalkDense = Diagnostics.ThermalRework.Second;
             if (heatWalkDense) BeginHeatGlow(cells);
         }
@@ -238,6 +243,7 @@ namespace SariaMod.TileGlow
             int index = (y - heatWalkArea.Top) * heatWalkArea.Width + x - heatWalkArea.Left;
             // 1 at the surface, then one more per tile of burial, up to 4.
             heatRouteBack[index] = (byte)(Math.Min(depth, 3) + 1);
+            heatRouteBackUsed = true;
             CollectHeatLight(x, y, data, target, depth, group, tick);
             ref HeatWalkCell cell = ref heatWalkCells[index];
             cell.Stamp = data.ArtworkStamp;
@@ -318,6 +324,7 @@ namespace SariaMod.TileGlow
             heatVisualCamera = new Point((int)Main.screenPosition.X / 16, (int)Main.screenPosition.Y / 16);
             Rectangle area = heatVisualBuilt = heatWalkArea;
             (heatRouteMask, heatRouteBack) = (heatRouteBack, heatRouteMask);
+            heatRouteUsed = heatRouteBackUsed;
             heatRouteLeft = area.Left; heatRouteTop = area.Top; heatRouteWidth = area.Width; heatRouteHeight = area.Height;
             PrepareHeatSeeds(area);
             pendingHeatHazardSources.Clear();
@@ -356,12 +363,13 @@ namespace SariaMod.TileGlow
             heatVisualCamera = new Point((int)Main.screenPosition.X / 16, (int)Main.screenPosition.Y / 16);
             Rectangle area = heatVisualBuilt = heatWalkArea;
             (heatRouteMask, heatRouteBack) = (heatRouteBack, heatRouteMask);
+            heatRouteUsed = heatRouteBackUsed;
             heatRouteLeft = area.Left; heatRouteTop = area.Top; heatRouteWidth = area.Width; heatRouteHeight = area.Height;
             PrepareHeatSeeds(area);
             pendingHeatHazardSources.Clear();
             // The hazard sources and artwork seeds still have limits, so they
             // still fill outward from the player.
-            ForEachRing(area, heatWalkCenter, publishHeatCell);
+            if (heatedTiles?.Count > 0 || visualHeatStates.Count != 0) ForEachRing(area, heatWalkCenter, publishHeatCell);
             if (allLayers)
             {
                 BeginHeatArtworkStamp();

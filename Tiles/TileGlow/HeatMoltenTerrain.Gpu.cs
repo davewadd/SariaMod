@@ -239,6 +239,7 @@ namespace SariaMod.TileGlow
         // these cells: a full tile as one quad, any other shape by its runs.
         private static void BuildHeatGpuGlow(GraphicsDevice device)
         {
+            if (Diagnostics.ThermalRework.Debug) { BuildHeatGpuGlowShared(device); return; }
             heatGpuFoundation.Clear();
             foreach (var list in heatGpuReliefByTexture.Values) list.Clear();
             bool pink = PsychicFieldTileVisuals.ThermalTakesOver;

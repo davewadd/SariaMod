@@ -89,27 +89,23 @@ namespace SariaMod.Items.Strange
 
         public override void Unload()
         {
-            foreach (var tex in _eyeOverlayCache.Values)
-                tex?.Dispose();
-            _eyeOverlayCache.Clear();
-
-            foreach (var tex in _eyeOverlayCacheForm6.Values)
-                tex?.Dispose();
-            _eyeOverlayCacheForm6.Clear();
-
-            foreach (var tex in _eyeOverlayCacheForm7.Values)
-                tex?.Dispose();
-            _eyeOverlayCacheForm7.Clear();
+            var old = new List<Texture2D>();
+            foreach (var cache in new[] { _eyeOverlayCache, _eyeOverlayCacheForm6, _eyeOverlayCacheForm7, _bloodSneezeOverlayCache })
+            {
+                old.AddRange(cache.Values);
+                cache.Clear();
+            }
+            Main.QueueMainThreadAction(() =>
+            {
+                foreach (Texture2D texture in old)
+                    texture?.Dispose();
+            });
             _form7EyeMap = null;
 
             _eyeOpacity.Clear();
             _flashBarrierSetupActive.Clear();
             _trailFade.Clear();
             _pulseTimer.Clear();
-
-            foreach (var tex in _bloodSneezeOverlayCache.Values)
-                tex?.Dispose();
-            _bloodSneezeOverlayCache.Clear();
         }
 
         /// <summary>

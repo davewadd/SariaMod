@@ -693,6 +693,7 @@ namespace SariaMod.Items.Strange
                 }
                 SelectFireSeekerTarget(hasZtargetReal, ref foundTarget, ref targetCenter, ref CanSee);
                 SelectPsychicBaseTarget(hasZtargetReal, ref foundTarget, ref targetCenter, ref CanSee);
+                SelectLightningTarget(hasZtargetReal, ref foundTarget, ref targetCenter, ref CanSee);
                 // Biome weakness forced sneeze — suppress targeting so she can't
                 // start new attacks while the sneeze is pending or playing.
                 // Current attacks finish naturally, but no new ones begin.

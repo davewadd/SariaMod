@@ -61,8 +61,9 @@ namespace SariaMod.Items.Ruby
         {
             for (int i = 0; i < Masks.Length; i++)
             {
-                Masks[i]?.Dispose();
+                Texture2D old = Masks[i];
                 Masks[i] = null;
+                if (old != null) Main.QueueMainThreadAction(old.Dispose);
                 Sources[i] = null;
             }
         }
