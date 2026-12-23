@@ -207,7 +207,7 @@ namespace SariaMod.Items.Topaz
 
             bool heard = Vector2.Distance(Main.LocalPlayer.Center, Projectile.Center) < SoundRange;
             if (StrikeAge == 1f && heard) SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Lightning"));
-            (Color color, int spark, int burst) = SariaElectricity.GetCharge(Main.player[Projectile.owner]);
+            (Color color, int spark, int burst) = SariaElectricity.GetColors(Main.player[Projectile.owner]);
             foreach (SariaLightningArc arc in arcs.Concat(sparks))
             {
                 Vector3 light = color.ToVector3() * arc.Brightness(StrikeAge) * arc.Thickness;
@@ -287,7 +287,8 @@ namespace SariaMod.Items.Topaz
 
         private void DrawStrike()
         {
-            foreach (SariaLightningArc arc in arcs.Concat(sparks)) SariaElectricity.Draw(arc, StrikeAge, Main.player[Projectile.owner]);
+            Color color = SariaElectricity.GetColors(Main.player[Projectile.owner]).color;
+            foreach (SariaLightningArc arc in arcs.Concat(sparks)) SariaElectricity.Draw(arc, StrikeAge, color);
         }
     }
 }

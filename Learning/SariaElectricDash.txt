@@ -1,44 +1,87 @@
-Saria's electric form: the dash (2026-12-22)
+Saria's electric form: the dash, her charge and the bolt of her touch (2026-12-22, second and third round 2026-12-23)
 
-What it does
+The dash
 - Hold a direction and press the Saria Electric Dash key (F by default). With "Double Tap" in the mod's settings, tapping a
-  direction twice and holding it works too. It goes straight on at 14.5 while the direction is held.
-- The direction pressed last wins, and letting go of it returns to the newest one still held. The opposite key cancels it.
-- Saria is pulled to the player's side and a ball of electricity surrounds both. She cannot attack during it and for
-  ElectricDashAttackCooldown (120) ticks after it. It works without holding the Heal Ball.
-- The ball throws enemies out of the way, from the ground up and over the player. Bosses and enemies that cannot be knocked
-  back stay. It does half of her lightning's damage. Small bolts jump from it to enemies and tiles within BoltRange (110) of
-  its edge, for a quarter of the damage and with a little knockback. Per dash each enemy is hit once by the ball and once by a bolt.
-- Running into tiles is a crash: the player hangs there for CrashTicks (90) and up to eight small bolts go to the enemies around.
-  This is meant to be harsh. It is what makes the form bad underground, where walls are everywhere.
-- The start-up (10 ticks) is immune, and 3 ticks of a crash. Both share a cooldown of 120 ticks. The dash itself has none.
+  direction twice and holding it works too. It goes on for as long as the direction is held.
+- It starts at BurstSpeed (44) for the 10 ticks in which the player is immune, then slows down to DashSpeed (32). That is one
+  screen of 1920 pixels a second, tuned by feel to be like the Crystal Heart in Hollow Knight.
+- The direction pressed last wins, and letting go of it returns to the newest one still held.
+- It cannot stop on the spot. Letting go or the opposite key makes it glide: it loses 18% of its speed every tick, cannot be
+  steered any more and ends at 5. That is about 8 tiles from full speed, and even a short tap travels about 11.
+- However it ends, the next one has to wait for CooldownTicks (120) after the player is free again.
+- Saria is in front of the player, in the direction of the dash, and swings around when it turns. She cannot attack during it
+  and for ElectricDashAttackCooldown (120) ticks after it. It works without holding the Heal Ball.
+- The ball (Radius 40) throws enemies out of the way, from the ground up and over the player. Bosses and enemies that cannot be
+  knocked back stay. It does half of her lightning's damage. Small bolts jump from it to enemies and tiles within BoltRange (110)
+  of its edge, for a quarter of the damage and with a little knockback. Each enemy is hit once by the ball and once by a bolt.
+- The ball bends with its inertia: its rear is dragged behind and swings out the old way after a turn. Layers inside it cover the
+  player and Saria, and it is drawn over both.
+- Images of the player, Saria and the ball stay behind and fade. Sparks and small bolts fly on in the old direction in a turn.
+- When it ends without a crash, the ball comes apart: its layers fly outward at different speeds, slow down and fade, like the
+  smoke of an eruption but small. That only shows and hurts nobody.
 - A knockback of 11 or more ends it. The game knows two: 5.7 for a normal hit and 12.9 for a strong one.
 
+The crash (SariaCrashLightning)
+- Running into tiles, also while gliding, brings a thick bolt from behind: moving right it comes from the left, moving up from
+  below. It comes out of nothing, gets brighter on its way and hits the player after 6 ticks.
+- Then five flashes follow, each there for 3 ticks and gone for 2, like the sparks on her body. Every one is larger and in another
+  shape, up to the whole area that is hurt (Radius 168). They are layers of pieces that run sideways around the player and make up
+  a sphere (SariaElectricShell). Everybody they reach is hit once for a quarter of the damage, and so is whoever stands on the
+  bolt. Tiles stop all of it.
+- The player hangs there for CrashTicks (90). This is meant to be harsh. It is what makes the form bad underground.
+- Where tiles leave the bolt no room straight behind, it leans aside, up to 75 degrees. If it still cannot start outside the
+  player there is no crash and the dash just ends. That takes a pocket hardly bigger than the player.
+- 3 ticks of a crash are immune, but only if the dash lasted 120 ticks. It shares that cooldown with the immunity at the start.
+
+Her charge
+- Every sparkle adds one, up to MaxElectricCharge (6): red, orange, yellow, green, blue, purple. The sparkle comes on its own
+  random cycle, 1 in 550 every tick, about every 10 seconds, and no longer when she sees an enemy.
+- Starting a dash takes ElectricDashCharge (3). It never needs any: without charge the dash works all the same.
+- It belongs to Saria, is not saved and starts at 0 when she is called. The owner decides it, the others get it with her.
+
+Her touch
+- In this form it does not knock back but stops the enemy, except bosses. In the ball of her dash it leaves them alone.
+- First upgrade (SariaUpgrade13, "Elec Upg 1" in the debug panel): a small bolt goes through the enemy she touches (SariaContactBolt).
+  It is 80 pixels long and 40 more for every charge. It hits everybody it touches and everybody touching those, for a quarter of her
+  lightning's damage, and stops them. An enemy can be hit by it as often as by her touch, every 50 ticks.
+
+Colors
+- They come from the biome she is in, not from the buffs it gives: red where the form is weak, blue where it is strong, pink in
+  snow, yellow elsewhere. Overcharged is still purple. The charged thundercloud still goes by the buffs.
+
 How it works
-- SariaElectricDashPlayer on the owner decides everything. SariaElectroBall carries the direction to the other machines, and
-  they move the player in the same way. The owner also sends the player's position every 6 ticks.
+- SariaElectricDashPlayer on the owner decides everything. SariaElectroBall carries the direction and the phase to the other
+  machines, and they move the player in the same way. The owner also sends the player's position every 6 ticks.
 - The keys are read from the raw triggers. The game hides both left and right when they are held together.
-- The player is moved in PreUpdateMovement, so the game's own collision, steps and water still apply.
+- The player is moved in PreUpdateMovement in steps of at most 14 pixels, so the game's own collision, steps and water still apply.
 
 Lessons
 - Moving along the ground with a tiny downward speed sank the player by a tenth of a pixel, and the next bump of one block
   became a wall: Collision.StepUp ignores a step of less than a pixel. The feet are lined up with the tiles first.
+- StepUp and TileCollision only look about one tile ahead. Above 16 pixels a tick a dash misses bumps, so it moves in steps.
+- Slopes right above or below push the player back without a reported hit, and a dash hung there until the key was let go.
+  So a dash that has not moved for a tick counts as a crash. The test finds such spots with random tiles around the player.
 - A vertical speed of exactly 0 counts as standing and would refresh wings and jumps in the air.
 - Holding down only slips through platforms slowly. Player.GoingDownWithGrapple lets a fast fall through.
 - Things that only one machine resets (the age of the ball in a crash) do not happen on the others. They have to follow from
   what is synced.
+- A small bolt can land just after the ball has thrown its target. Its nudge must not replace the throw.
+- She floats above the enemies she touches, so a straight bolt through them ended in the ground after 35 to 85 pixels, whatever
+  her charge was. It bends in the enemy and follows the ground from there.
+- Dust flies through tiles. It gets only as much speed as takes it to the next one.
+- Lightning that has not started yet is as dark as lightning that is over. The list of what is shown must only drop the latter, or
+  all flashes but the first are lost.
+- With a jag that grows with the radius, large layers no longer look sideways. It is limited to 5 pixels.
+- Every second picture of the sparkle's sheet is empty. Pictures taken every 6 ticks can miss it completely.
 
 Measured in the game on Linux
-- Two players on a server, 18 dashes each: the same ways and ends on both sides, 6 to 14 pixels apart in the middle of a dash.
-  Ten crashes held 88 to 91 ticks on both players' machines and the server.
-- One player dashed with a pickaxe in hand and the other with the double tap only. Of 75 enemies thrown up, 70 were seen flying
-  on the server and for the other player within half a second.
-- Hits during a dash: in the start-up no damage, a normal one hurts without slowing it, the strong knockback ends it.
-
-Not built yet: the charge. Until then the dash is unlimited. A plan to discuss:
-- Its own number per player, kept like StoredPower: saved, synced and shown next to it.
-- Starting a dash costs a quarter, dashing drains the rest. A full charge lasts about 2 seconds, roughly 110 tiles.
-- It refills slowly, faster when her lightning hits, and not during a dash. Empty means no dash.
-- It can set SariaLightningBranches.BranchCount, from none when empty to three or four when full. Her normal attack always works.
+- A dash of 50 ticks covers 1800 pixels, 112 tiles. A tap goes 173 to 179 pixels.
+- With the speed of the second round (30, then 17): hits at the start do no damage, a normal one hurts without slowing it, the
+  strong knockback ends it. Every crash held 90 ticks.
+- Two players on a server, 16 dashes: the same ways and ends on both sides and the server, about 20 pixels apart for the other
+  player and 35 for the server in the middle of a dash, up to 114 in the burst. All eight crashes were downward and out of flight.
+  They held 88 to 90 ticks and their bolt came from above everywhere. Both games ran on one PC, so without real network delay.
+  In the second round charge and touch bolts were compared too, and were the same on all three.
+- Touch bolts reached 119 pixels with one charge, 159 with two and 319 with all six, less where tiles were in the way.
 
 Tests: Tests/SariaElectricDashRuntimeHarness.csproj

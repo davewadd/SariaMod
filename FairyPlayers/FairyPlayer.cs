@@ -132,6 +132,7 @@ namespace SariaMod
         public bool SariaUpgrade23;
         public bool SariaUpgrade24;
         public bool HasEruptionClusterUpgrade => SariaUpgrade10;
+        public bool HasContactBoltUpgrade => SariaUpgrade13;
         public bool HasRovaSentryPersistenceUpgrade => SariaUpgrade11;
         public bool CalmMind;
         public bool CorruptMind;

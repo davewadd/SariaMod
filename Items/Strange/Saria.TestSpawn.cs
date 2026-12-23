@@ -96,6 +96,7 @@ namespace SariaMod.Items.Strange
         {
             RaiseRequestedTeleportSync();
             HoldInElectricBall();
+            UpdateElectricDashEchoes();
             if (!IsPinnedTestSaria) return;
             Projectile.Center = testAnchor;
             Projectile.velocity = Vector2.Zero;

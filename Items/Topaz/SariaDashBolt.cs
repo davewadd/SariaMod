@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -20,11 +19,12 @@ namespace SariaMod.Items.Topaz
         internal const int TileGap = 2;
         // Part of the damage her lightning does.
         internal const float DamageShare = 0.25f;
-        internal const float Push = 3f;
         private const float JagStep = 13f;
         private const float JagWidth = 7f;
 
         private SariaLightningArc arc;
+        // Only the owner has it.
+        private SariaElectroBall ball;
         private ref float Age => ref Projectile.localAI[0];
 
         public override string Texture => "Terraria/Images/Extra_33";
@@ -48,19 +48,21 @@ namespace SariaMod.Items.Topaz
             Projectile.DamageType = DamageClass.Summon;
         }
 
-        internal static void Launch(Projectile ball, NPC target, int damage)
+        internal static void Launch(SariaElectroBall source, NPC target, int damage)
         {
+            Projectile ball = source.Projectile;
             Vector2 center = ball.Center, outward = (target.Center - center).SafeNormalize(-Vector2.UnitY);
             float edge = Math.Min(SariaElectroBall.Radius * 0.9f, Vector2.Distance(center, target.Center) * 0.5f);
             int index = Projectile.NewProjectile(ball.GetSource_FromThis(), center + outward * edge, Vector2.Zero, ModContent.ProjectileType<SariaDashBolt>(),
                 damage, 0f, ball.owner, target.whoAmI);
             if (index < Main.maxProjectiles && Main.projectile[index].ModProjectile is SariaDashBolt bolt)
-                bolt.SetShape(Shape(bolt.Projectile.Center, target.Center, Vector2.Zero));
+            {
+                bolt.ball = source;
+                bolt.SetShape(Shape(bolt.Projectile.Center, target.Center));
+            }
         }
 
-        // The jagged way between two spots. They may be relative to an anchor, which places them in the world.
-        internal static Vector2[] Shape(Vector2 from, Vector2 to, Vector2 anchor)
-            => SariaLightningArc.Jag(new[] { from + anchor, to + anchor }, Main.rand, JagStep, JagWidth).Select(point => point - anchor).ToArray();
+        internal static Vector2[] Shape(params Vector2[] way) => SariaLightningArc.Jag(way, Main.rand, JagStep, JagWidth);
 
         private void SetShape(Vector2[] points) => arc = new SariaLightningArc(points, Thickness, 0f, RunTicks, LifetimeTicks);
 
@@ -90,21 +92,20 @@ namespace SariaMod.Items.Topaz
             if (Age == 0f && Main.myPlayer == Projectile.owner) Projectile.netUpdate = true;
             Age++;
             if (Main.dedServ || arc == null || Age > RunTicks) return;
-            int spark = SariaElectricity.GetCharge(Main.player[Projectile.owner]).spark;
-            foreach ((Vector2 from, _) in arc.Pieces(Age)) Dust.NewDustPerfect(from, spark, Main.rand.NextVector2Circular(1f, 1f));
+            int spark = SariaElectricity.GetColors(Main.player[Projectile.owner]).spark;
+            foreach ((Vector2 from, _) in arc.Pieces(Age)) SariaElectricity.ThrowSpark(from, spark, Main.rand.NextVector2Circular(1f, 1f));
         }
 
         public override void ModifyHitNPC(NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)
         {
             SariaElectricity.Electrify(Projectile, target);
-            // Stops the enemy like every electric hit and nudges it away from the ball.
-            Vector2 away = (target.Center - Main.player[Projectile.owner].Center).SafeNormalize(-Vector2.UnitY);
-            SariaElectricity.Push(target, target.knockBackResist > 0f ? away * Push : Vector2.Zero);
+            // The ball is fast. If it was there first, the enemy keeps flying.
+            if (ball?.HasThrown(target) != true) SariaElectricity.Nudge(target, Main.player[Projectile.owner].Center);
         }
 
         public override bool PreDraw(ref Color lightColor)
         {
-            if (arc != null) SariaElectricity.Draw(arc, Age, Main.player[Projectile.owner]);
+            if (arc != null) SariaElectricity.Draw(arc, Age, SariaElectricity.GetColors(Main.player[Projectile.owner]).color);
             return false;
         }
     }

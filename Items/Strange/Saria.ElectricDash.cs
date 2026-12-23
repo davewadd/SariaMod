@@ -1,5 +1,6 @@
 using System;
 using Microsoft.Xna.Framework;
+using SariaMod.Items.Topaz;
 using Terraria;
 
 namespace SariaMod.Items.Strange
@@ -10,13 +11,17 @@ namespace SariaMod.Items.Strange
         internal const int ElectricDashAttackCooldown = 120;
         private const float ElectricDashReach = 1000f;
         private const float ElectricBallPull = 0.35f;
-        private const int ElectricBallArrivalTicks = 8;
+        // How far in front of the player she is.
+        private static readonly Vector2 ElectricBallAhead = new Vector2(26f, 28f);
+        private const float ElectricBallLift = -10f;
+        private const int ElectricBallBody = 20;
 
-        private ulong electricBallTick;
-        private int electricBallAge;
+        private ulong electricBallTick = ulong.MaxValue;
+        private Vector2 electricBallHeading;
+        private Vector2 electricBallOffset;
 
         // The ball calls StayInElectricBall in every one of its updates.
-        internal bool IsInElectricBall => electricBallAge > 0 && Main.GameUpdateCount - electricBallTick <= 1;
+        internal bool IsInElectricBall => Main.GameUpdateCount - electricBallTick <= 1;
 
         internal bool CanElectricDash(Player player)
             => Transform == 3 && !IsTransforming && !IsTestSaria && !IsSummonWeakened && !Sleep && !Cursed && !CursedValue && Eating <= 0
@@ -32,24 +37,28 @@ namespace SariaMod.Items.Strange
                 Projectile.frame = Projectile.frameCounter = 0;
             }
             CantAttackTimer = Math.Max(CantAttackTimer, ElectricDashAttackCooldown);
+            SpendElectricCharge(ElectricDashCharge);
             Projectile.netUpdate = true;
         }
 
-        internal void StayInElectricBall()
+        internal void StayInElectricBall(Vector2 heading)
         {
-            if (!IsInElectricBall) electricBallAge = 0;
-            electricBallAge++;
+            if (!IsInElectricBall) electricBallOffset = Projectile.Center - Main.player[Projectile.owner].Center;
+            electricBallHeading = heading;
             electricBallTick = Main.GameUpdateCount;
             if (Main.myPlayer == Projectile.owner) CantAttackTimer = Math.Max(CantAttackTimer, ElectricDashAttackCooldown);
         }
 
-        // Right behind the player, after all of her own movement. She gets there within the first few ticks.
+        // In front of the player, after all of her own movement. She swings around when the dash turns, and tiles keep her close.
         private void HoldInElectricBall()
         {
             if (!IsInElectricBall) return;
             Player player = Main.player[Projectile.owner];
-            Vector2 spot = player.Center + new Vector2(player.direction * -26f, -10f + player.gfxOffY);
-            Projectile.Center = electricBallAge < ElectricBallArrivalTicks ? Vector2.Lerp(Projectile.Center, spot, ElectricBallPull) : spot;
+            Vector2 ahead = electricBallHeading * ElectricBallAhead;
+            if (electricBallHeading.Y == 0f) ahead.Y = ElectricBallLift;
+            electricBallOffset = Vector2.Lerp(electricBallOffset, ahead, ElectricBallPull);
+            Projectile.Center = SariaLightningPlanner.FarthestClear(player.Center, player.Center + electricBallOffset, ElectricBallBody)
+                + new Vector2(0f, player.gfxOffY);
             Projectile.velocity = player.velocity;
             Projectile.spriteDirection = player.direction;
         }

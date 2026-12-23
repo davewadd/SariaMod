@@ -18,7 +18,8 @@ How it works
   from the enemy and ran back through her. Steering her with the Link Cable still turns her.
 - If tiles are between her and the start of the line at that moment, or the attack is interrupted, it fails.
 - The colors are the ones the attack always had: pink in snow, purple when overcharged, blue where she is strong (beach,
-  rain, sky), red where she is weak (underground, underworld), yellow everywhere else.
+  rain, sky), red where she is weak (underground, underworld), yellow everywhere else. They come from the biome she is in and
+  not from the buffs it gives.
 
 Branches (SariaLightningBranches)
 - BranchCount (2) is how many one strike can have. Between two starts there is always a stretch of

@@ -3,6 +3,8 @@ using Microsoft.Xna.Framework;
 namespace SariaMod
 {
     internal enum DashDirection : byte { None, Left, Right, Up, Down }
+    // Gliding is the end of a dash: it cannot be steered any more and slows down.
+    internal enum DashPhase : byte { None, Dashing, Gliding, Crashed }
 
     /// <summary>
     /// Turns the held direction keys into the one direction of Saria's electric dash:

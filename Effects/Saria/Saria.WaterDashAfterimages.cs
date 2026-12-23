@@ -8,14 +8,15 @@ namespace SariaMod.Items.Strange
 {
     public partial class Saria
     {
-        private struct WaterDashImage
+        private struct DashImage
         {
             public Vector2 Position;
             public float Rotation, Scale;
             public int Frame, Direction, Life;
         }
 
-        private readonly WaterDashImage[] waterDashImages = new WaterDashImage[6];
+        private const int DashImageTicks = 18;
+        private readonly DashImage[] waterDashImages = new DashImage[6];
         private int waterDashImageIndex, waterDashVisualAge;
         private byte waterDashPreviousVisual;
 
@@ -48,12 +49,17 @@ namespace SariaMod.Items.Strange
             if ((waterDashVisual & 56) == 0) return;
             int age = waterDashVisualAge++;
             if (age % 3 != 0 || Projectile.velocity.LengthSquared() < 0.25f) return;
-            waterDashImages[waterDashImageIndex] = new WaterDashImage {
+            AddDashImage(waterDashImages, ref waterDashImageIndex, WaterDashDrawFrame);
+        }
+
+        private void AddDashImage(DashImage[] images, ref int index, int frame)
+        {
+            images[index] = new DashImage {
                 Position = Projectile.Center + new Vector2(0, Projectile.gfxOffY + 1f),
                 Rotation = Projectile.rotation, Scale = Projectile.scale,
-                Frame = WaterDashDrawFrame, Direction = Projectile.spriteDirection, Life = 18
+                Frame = frame, Direction = Projectile.spriteDirection, Life = DashImageTicks
             };
-            waterDashImageIndex = (waterDashImageIndex + 1) % waterDashImages.Length;
+            index = (index + 1) % images.Length;
         }
 
         private WaterDashDrawScope BeginWaterDashDraw()
@@ -80,34 +86,37 @@ namespace SariaMod.Items.Strange
         private void DrawWaterDashAfterimages(Color lightColor)
         {
             if (!CanDrawWaterDash) return;
-            bool any = false;
-            foreach (WaterDashImage image in waterDashImages) any |= image.Life > 0;
-            if (!any) return;
+            DrawDashImages(waterDashImages, waterDashImageIndex, 1, Projectile.GetAlpha(lightColor).MultiplyRGB(new Color(170, 215, 255)) * 0.22f);
+        }
+
+        // Oldest first. They fade with their age.
+        private void DrawDashImages(DashImage[] images, int oldest, int form, Color color)
+        {
+            if (!Array.Exists(images, image => image.Life > 0)) return;
             const string root = "SariaMod/Items/Strange/";
-            Texture2D body = SariaBodyComposite.GetBody(1, Projectile);
+            Texture2D body = SariaBodyComposite.GetBody(form, Projectile);
             Texture2D face = SariaFaceColorKey.GetProcessedFace(ModContent.Request<Texture2D>(
-                root + "GlobalSariaAnimations/SariaNormalFace").Value, 1);
+                root + "GlobalSariaAnimations/SariaNormalFace").Value, form);
             Texture2D hornSheet = SariaHornComposite.GetHorn();
-            Texture2D horn = hornSheet == null ? null : SariaFaceColorKey.GetProcessedFace(hornSheet, 1);
-            for (int offset = 0; offset < waterDashImages.Length; offset++)
+            Texture2D horn = hornSheet == null ? null : SariaFaceColorKey.GetProcessedFace(hornSheet, form);
+            for (int offset = 0; offset < images.Length; offset++)
             {
-                WaterDashImage image = waterDashImages[(waterDashImageIndex + offset) % waterDashImages.Length];
+                DashImage image = images[(oldest + offset) % images.Length];
                 if (image.Life <= 0) continue;
-                Color tint = Projectile.GetAlpha(lightColor).MultiplyRGB(new Color(170, 215, 255))
-                    * (0.22f * image.Life / 18f);
-                DrawWaterDashImageLayer(body, image, tint, true);
+                Color tint = color * ((float)image.Life / DashImageTicks);
+                DrawDashImageLayer(body, image, tint, true);
                 if (horn != null)
-                    DrawWaterDashImageLayer(horn, image, tint, true);
-                DrawWaterDashImageLayer(face, image, tint, true);
+                    DrawDashImageLayer(horn, image, tint, true);
+                DrawDashImageLayer(face, image, tint, true);
                 // The arm layer (SariaArmComposite), drawn the way the old direction arm sheets were.
-                Texture2D armLayer = SariaArmComposite.IsArmLayerFrame(1, image.Frame)
-                    ? SariaArmComposite.GetArmLayer(1, image.Direction >= 0) : null;
+                Texture2D armLayer = SariaArmComposite.IsArmLayerFrame(form, image.Frame)
+                    ? SariaArmComposite.GetArmLayer(form, image.Direction >= 0) : null;
                 if (armLayer != null)
-                    DrawWaterDashImageLayer(armLayer, image, tint, false, image.Direction < 0 ? -2 : 0);
+                    DrawDashImageLayer(armLayer, image, tint, false, image.Direction < 0 ? -2 : 0);
             }
         }
 
-        private void DrawWaterDashImageLayer(Texture2D texture, WaterDashImage image, Color tint, bool flip, int x = 0)
+        private void DrawDashImageLayer(Texture2D texture, DashImage image, Color tint, bool flip, int x = 0)
         {
             int height = texture.Height / Main.projFrames[Projectile.type];
             Rectangle frame = new Rectangle(0, height * image.Frame, texture.Width, height);

@@ -4,8 +4,7 @@ using Terraria.ModLoader;
 namespace SariaMod.Buffs
 {
     /// <summary>
-    /// Cooldown for the immunity of Saria's electric dash. The dash itself still works
-    /// while it is active, only without the protection at its start and in a crash.
+    /// Cooldown of Saria's electric dash. It starts when the dash has ended, in whatever way.
     /// </summary>
     public class ElectricDashDeBuff : ModBuff
     {
@@ -14,7 +13,7 @@ namespace SariaMod.Buffs
         public override void SetStaticDefaults()
         {
             DisplayName.SetDefault("Electric Dash Cooldown");
-            Description.SetDefault("The immunity of Saria's electric dash is recharging");
+            Description.SetDefault("Saria's electric dash is recharging");
             Main.debuff[Type] = true;
             Main.pvpBuff[Type] = false;
             Main.buffNoSave[Type] = true;

@@ -303,10 +303,12 @@ namespace SariaMod
         /// Draws animated sparks with layered electric effects:
         /// shimmer copies for crackling discharge, additive glow for
         /// luminance, and dynamic flickering electric light emission.
+        /// The color shows how much charge she has.
         /// </summary>
-        public static void SariaSparksDraw(Projectile projectile, Texture2D texture, Color lightColor)
+        public static void SariaSparksDraw(Projectile projectile, Texture2D sparks, Color color)
         {
             UpdateAlphaCounters();
+            Texture2D texture = SariaChargeSparks.WithoutColor(sparks);
 
             Vector2 startPos = projectile.Center - Main.screenPosition + new Vector2(0f, projectile.gfxOffY);
             Rectangle rectangle = texture.Frame(verticalFrames: 14, frameY: (int)Main.GameUpdateCount / 3 % 14);
@@ -321,8 +323,7 @@ namespace SariaMod
             startPos.Y += 1;
 
             // --- 1) Base spark draw (bright, glow-enabled) ---
-            Color baseColor = Color.Lerp(lightColor, Color.GhostWhite, 20f);
-            Main.spriteBatch.Draw(texture, startPos, rectangle, projectile.GetAlpha(baseColor), rotation, origin, scale, spriteEffects, 0f);
+            Main.spriteBatch.Draw(texture, startPos, rectangle, projectile.GetAlpha(color), rotation, origin, scale, spriteEffects, 0f);
 
             // --- 2) Shimmer copies: electric crackling flicker ---
             // Multiple offset copies with electric tint and alpha=0 (pseudo-additive)
@@ -333,17 +334,18 @@ namespace SariaMod
                 float shakeX = Utils.RandomInt(ref randSeed, -12, 13) * 0.15f;
                 float shakeY = Utils.RandomInt(ref randSeed, -12, 13) * 0.15f;
                 Vector2 shimmerPos = startPos + new Vector2(shakeX, shakeY);
-                Color shimmerColor = new Color(40, 100, 140, 0);
+                Color shimmerColor = color * 0.4f;
+                shimmerColor.A = 0;
                 Main.spriteBatch.Draw(texture, shimmerPos, rectangle, projectile.GetAlpha(shimmerColor), rotation, origin, scale, spriteEffects, 0f);
             }
 
             // --- 3) Additive glow pass: bright electric core ---
-            // Pulsating intensity makes the sparks crackle. Color shifts cyan→blue.
+            // Pulsating intensity makes the sparks crackle.
             Main.spriteBatch.End();
             Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.Additive, Main.DefaultSamplerState, DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
 
             float glowIntensity = MathHelper.Lerp(0.15f, 0.4f, 1f - alpha1);
-            Color glowColor = Color.Lerp(Color.DeepSkyBlue, Color.Cyan, 1f - alpha2) * glowIntensity;
+            Color glowColor = Color.Lerp(color, Color.White, 0.4f * (1f - alpha2)) * glowIntensity;
             Main.spriteBatch.Draw(texture, startPos, rectangle, projectile.GetAlpha(glowColor), rotation, origin, scale * 1.03f, spriteEffects, 0f);
 
             Main.spriteBatch.End();

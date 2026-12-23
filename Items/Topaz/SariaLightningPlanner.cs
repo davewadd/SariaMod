@@ -30,6 +30,7 @@ namespace SariaMod.Items.Topaz
         private const int SightSize = 2;
         private const float CurveRadius = 24f;
         private const float StepLength = 6f;
+        private const float LeanStep = 15f;
         private const int MaxStraightLines = 60;
         private const int MaxSearchedTargets = 3;
         private const int MaxObstacleTiles = 12;
@@ -159,6 +160,25 @@ namespace SariaMod.Items.Topaz
         // so in a low tunnel it never sees anything. This only asks for the line itself.
         internal static bool HasSight(Vector2 from, Vector2 to)
             => IsClear(from, SightSize) && FarthestClear(from, to, SightSize) == to;
+
+        /// <summary>
+        /// The end of a straight line that leans aside as little as possible, up to widestLean
+        /// degrees, until tiles leave it enoughLength. If they never do it is the longest one.
+        /// </summary>
+        internal static Vector2 LeanClear(Vector2 from, Vector2 heading, float length, float enoughLength, float widestLean, int bodySize = BodySize)
+        {
+            Vector2 longest = from;
+            for (int i = 0; ; i++)
+            {
+                // Straight first, then to both sides in turn: 0, 15, -15, 30, -30 and so on.
+                float lean = (i + 1) / 2 * LeanStep;
+                if (lean > widestLean) return longest;
+                float side = i % 2 == 0 ? -lean : lean;
+                Vector2 end = FarthestClear(from, from + heading.RotatedBy(MathHelper.ToRadians(side)) * length, bodySize);
+                if (Vector2.Distance(from, end) > Vector2.Distance(from, longest)) longest = end;
+                if (Vector2.Distance(from, longest) >= enoughLength - 0.5f) return longest;
+            }
+        }
 
         private readonly struct Enemy
         {

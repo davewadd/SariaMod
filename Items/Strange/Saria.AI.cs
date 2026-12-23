@@ -723,10 +723,11 @@ namespace SariaMod.Items.Strange
 
                 if (isOwnerAuthority)
                 {
-                    if ((Main.rand.NextBool(550) || foundTarget)
+                    if (Main.rand.NextBool(550)
                         && SpecialAnimate <= 0)
                     {
                         SpecialAnimate = 60;
+                        RaiseElectricCharge();
                         Projectile.netUpdate = true;
                     }
                     if (SpecialAnimate > 0)

@@ -154,11 +154,11 @@ namespace SariaMod
                 }
                 if (transform == 3)
                 {
-                    if (!scarfImmune && (saria.SariaZoneUndergroundDesert || saria.SariaZoneUnderworld || saria.SariaZoneRockLayer || saria.SariaZoneDirtLayer || saria.SariaZoneUnderground))
+                    if (!scarfImmune && saria.IsWeakElectricPlace)
                     {
                         projectile.SariaStatLower();
                     }
-                    if ((saria.SariaZoneBeach || saria.SariaZoneRain || saria.SariaZoneSkyHeight) && (!player.HasBuff(ModContent.BuffType<StatLower>())))
+                    if (saria.IsStrongElectricPlace && (!player.HasBuff(ModContent.BuffType<StatLower>())))
                     {
                         projectile.SariaStatRaise();
                     }
@@ -301,32 +301,9 @@ namespace SariaMod
 
         public static void AttackDust2(Projectile projectile)
         {
-            Player player = Main.player[projectile.owner];
-            if ((player.HasBuff(ModContent.BuffType<Overcharged>())) && !player.ZoneSnow)
-            {
-                projectile.AttackDust(ModContent.DustType<StaticDustNormalPurple>(), 1, 34);
-                Lighting.AddLight(projectile.Center, Color.Purple.ToVector3());
-            }
-            else if (player.ZoneSnow)
-            {
-                projectile.AttackDust(ModContent.DustType<StaticDustNormalPink>(), 1, 34);
-                Lighting.AddLight(projectile.Center, Color.Pink.ToVector3());
-            }
-            else if ((player.HasBuff(ModContent.BuffType<StatRaise>())))
-            {
-                projectile.AttackDust(ModContent.DustType<StaticDustNormalBlue>(), 1, 34);
-                Lighting.AddLight(projectile.Center, Color.Blue.ToVector3());
-            }
-            else if (player.HasBuff(ModContent.BuffType<StatLower>()))
-            {
-                projectile.AttackDust(ModContent.DustType<StaticDustNormalRed>(), 1, 34);
-                Lighting.AddLight(projectile.Center, Color.Red.ToVector3());
-            }
-            else
-            {
-                projectile.AttackDust(ModContent.DustType<StaticDustNormal>(), 1, 34);
-                Lighting.AddLight(projectile.Center, Color.Yellow.ToVector3());
-            }
+            (Color color, int spark, _) = SariaElectricity.GetColors(Main.player[projectile.owner]);
+            projectile.AttackDust(spark, 1, 34);
+            Lighting.AddLight(projectile.Center, color.ToVector3());
         }
 
         public static void RockDust(Projectile projectile, int dusttype, int Severity, int Range1, int Range2, int dustspotY, int sneezespotGreater, int sneezespotLesser)
