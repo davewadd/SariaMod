@@ -64,6 +64,10 @@ namespace SariaMod.Items.Strange
         public bool SariaHasCalmMindCandle;  // Calming Candle tile nearby
         public bool SariaHasReajCandle;      // Reaj Candle tile nearby
 
+        // Where her electric form is weak or strong. Weak wins. The colors of her electricity follow this too.
+        internal bool IsWeakElectricPlace => SariaZoneUndergroundDesert || SariaZoneUnderworld || SariaZoneRockLayer || SariaZoneDirtLayer || SariaZoneUnderground;
+        internal bool IsStrongElectricPlace => SariaZoneBeach || SariaZoneRain || SariaZoneSkyHeight;
+
         // Modded biomes active at Saria's location.
         // Populated each scan by temporarily relocating the owner to Saria's center and
         // calling ModBiome.IsBiomeActive(player) for every registered ModBiome.

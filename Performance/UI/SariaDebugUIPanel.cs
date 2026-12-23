@@ -43,6 +43,7 @@ namespace SariaMod.Items.Strange
             9,  // Water upgrade 3: full-reserve healing bubbles seek enemies.
             10, // Fire upgrade 1: clustered eruption.
             11, // Fire upgrade 2: persistent Rova sentry.
+            13, // Electric upgrade 1: a small bolt through the enemies she touches.
         };
         // ── Toggle / eye button constants ─────────────────────────────────────────
         private const int ButtonWidth        = 80;

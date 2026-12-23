@@ -135,6 +135,7 @@ namespace SariaMod.Items.Strange
             WriteWaterDashState(writer);
             WriteEatingState(writer);
             WriteTestState(writer);
+            writer.Write((byte)ElectricCharge);
         }
 
         public override void ReceiveExtraAI(BinaryReader reader)
@@ -272,6 +273,7 @@ namespace SariaMod.Items.Strange
             ReadWaterDashState(reader);
             ReadEatingState(reader);
             ReadTestState(reader);
+            ElectricCharge = reader.ReadByte();
 
             RecordRemoteFollowSnapshot();
         }

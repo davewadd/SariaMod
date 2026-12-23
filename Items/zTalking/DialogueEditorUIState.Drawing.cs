@@ -95,13 +95,14 @@ namespace SariaMod.Items.zTalking
             else if (_transformPreviewIndex == 3)
             {
                 bool sparksActive = false;
+                int sparksCharge = 0;
                 int sariaType = ModContent.ProjectileType<Saria>();
                 for (int i = 0; i < Main.maxProjectiles; i++)
                 {
                     Projectile proj = Main.projectile[i];
                     if (proj != null && proj.active && proj.type == sariaType && proj.owner == Main.myPlayer && proj.ModProjectile is Saria sparksSaria)
                     {
-                        sparksActive = sparksSaria.SpecialAnimateValue > 0;
+                        (sparksActive, sparksCharge) = (sparksSaria.SpecialAnimateValue > 0, sparksSaria.ElectricCharge);
                         break;
                     }
                 }
@@ -110,7 +111,7 @@ namespace SariaMod.Items.zTalking
                 {
                     string sparksPath = "SariaMod/Items/zTalking/SariaSparksPortrait";
                     Texture2D sparksTexture;
-                    try { sparksTexture = ModContent.Request<Texture2D>(sparksPath).Value; }
+                    try { sparksTexture = SariaChargeSparks.WithoutColor(ModContent.Request<Texture2D>(sparksPath).Value); }
                     catch { sparksTexture = null; }
 
                     if (sparksTexture != null)
@@ -120,7 +121,7 @@ namespace SariaMod.Items.zTalking
                         Vector2 sparksOrigin = sparksRect.Size() / 2f;
                         Vector2 sparksPos = panelPos + DialogueUIState.SparksPortraitOffset * scale;
 
-                        Color sparksColor = Color.Lerp(Color.White, Color.LightBlue, 2f);
+                        Color sparksColor = SariaChargeSparks.ColorOf(sparksCharge);
                         sparksColor *= 0.85f;
 
                         spriteBatch.End();
@@ -755,13 +756,14 @@ namespace SariaMod.Items.zTalking
             if (_transformPreviewIndex != 3) return;
 
             bool sparksActive = false;
+            int sparksCharge = 0;
             int sariaType = ModContent.ProjectileType<Saria>();
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
                 Projectile proj = Main.projectile[i];
                 if (proj != null && proj.active && proj.type == sariaType && proj.owner == Main.myPlayer && proj.ModProjectile is Saria sparksSaria)
                 {
-                    sparksActive = sparksSaria.SpecialAnimateValue > 0;
+                    (sparksActive, sparksCharge) = (sparksSaria.SpecialAnimateValue > 0, sparksSaria.ElectricCharge);
                     break;
                 }
             }
@@ -770,7 +772,7 @@ namespace SariaMod.Items.zTalking
 
             string sparksPath = "SariaMod/Items/zTalking/SariaSparksPortrait";
             Texture2D sparksTexture;
-            try { sparksTexture = ModContent.Request<Texture2D>(sparksPath).Value; }
+            try { sparksTexture = SariaChargeSparks.WithoutColor(ModContent.Request<Texture2D>(sparksPath).Value); }
             catch { sparksTexture = null; }
 
             if (sparksTexture == null) return;
@@ -780,7 +782,7 @@ namespace SariaMod.Items.zTalking
             Vector2 sparksOrigin = sparksRect.Size() / 2f;
             Vector2 sparksPos = panelPos + DialogueUIState.SparksPortraitOffset * scale;
 
-            Color sparksColor = Color.Lerp(Color.White, Color.LightBlue, 2f);
+            Color sparksColor = SariaChargeSparks.ColorOf(sparksCharge);
             sparksColor *= 0.85f;
 
             spriteBatch.End();

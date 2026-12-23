@@ -513,8 +513,11 @@ namespace SariaMod.Items.Strange
                 case 2:
                     target.AddBuff(ModContent.BuffType<Burning2>(), 200);
                     break;
-                // Cases 3 and 4 are identical, so they can be combined.
                 case 3:
+                    target.AddBuff(BuffID.Electrified, 300);
+                    knockback = 0f;
+                    TouchWithElectricity(target);
+                    break;
                 case 4:
                     target.AddBuff(BuffID.Electrified, 300);
                     break;

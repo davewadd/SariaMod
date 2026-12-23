@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -138,6 +139,74 @@ internal static class SariaLightningRuntimeTests
         var arrow = new Projectile { whoAmI = slot, active = true, hostile = true, owner = 255, identity = slot + 40, width = 10, height = 10, velocity = velocity };
         arrow.Center = new Vector2(x, y);
         return GameMain.projectile[slot] = arrow;
+    }
+
+    private static int CountHits(Vector2[] line) => GameMain.npc.Count(n => n.active && Hits(line, n));
+
+    // No direction in a fine fan may reach more enemies than the one the planner takes.
+    private static void CheckMostEnemies(Vector2 origin)
+    {
+        MethodInfo clear = Planner.GetMethod("FarthestClear", All);
+        var random = new Random(11);
+        int better = 0, several = 0, scenes = 0;
+        for (int scene = 0; scene < 80; scene++)
+        {
+            World();
+            if (scene % 2 == 1)
+                for (int i = 0; i < 60; i++) { int x = random.Next(66, 130), y = random.Next(30, 95); if (x < 62 || y < 55 || y > 70 || x > 72) Block(x, y, x + random.Next(0, 5), y + random.Next(0, 3)); }
+            for (int i = 0; i < 24; i++) Enemy(i, 1000f + random.Next(-700, 700), 1000f + random.Next(-350, 350), random.Next(16, 60));
+            int best = 0;
+            for (int step = 0; step < 720; step++)
+            {
+                Vector2 end = origin + (step * MathF.PI / 360f).ToRotationVector2() * MaxLength;
+                end = (Vector2)clear.Invoke(null, new object[] { origin, end, 12 });
+                best = Math.Max(best, GameMain.npc.Count(n => n.active && (float)Planner.GetMethod("Distance", All).Invoke(null, new object[] { origin, end, n.Hitbox }) <= 0f));
+            }
+            if (best == 0) continue;
+            scenes++;
+            Vector2[] line = Plan(origin);
+            int hits = line == null ? 0 : CountHits(line);
+            Check(hits >= best, $"scene {scene}: a line through {best} enemies exists, not only {hits}");
+            if (hits > 1) several++;
+            int throughMiddle = GameMain.npc.Where(n => n.active).Select(n => { Vector2 end = (Vector2)clear.Invoke(null, new object[] { origin, origin + Vector2.Normalize(n.Center - origin) * MaxLength, 12 }); return GameMain.npc.Count(m => m.active && (float)Planner.GetMethod("Distance", All).Invoke(null, new object[] { origin, end, m.Hitbox }) <= 0f); }).Max();
+            if (best > throughMiddle) better++;
+        }
+        Check(scenes > 60 && several > 50, $"the scenes really test it: {scenes}, {several} with more than one enemy hit");
+        Console.WriteLine($"Aim: {scenes} scenes, no better direction found. In {better} of them aiming at the middle of an enemy would have hit fewer.");
+    }
+
+    // Past its last enemy the line ends in a tile.
+    private static void CheckEnd(Vector2 origin)
+    {
+        float range = (float)Planner.GetField("GroundRange", All).GetRawConstantValue();
+        World();
+        Block(40, 69, 200, 80);
+        NPC enemy = Enemy(0, 1300f, 1000f), beside = Enemy(1, 1500f, 950f);
+        Vector2[] line = Plan(origin);
+        Check(EndsAtTiles(line) && StaysOutOfTiles(line) && Hits(line, enemy) && !Hits(line, beside), "the line ends in the ground");
+        Check(line[^1].X > beside.Right.X && line[^1].X < beside.Right.X + 250f, "right after the last enemy it can reach, one just beside it included");
+        beside.active = false;
+        Check(Plan(origin)[^1].X < 1500f, "without that one it ends sooner");
+
+        World();
+        Enemy(0, 1300f, 1000f);
+        Block(40, 62 + (int)(range / 16f) + 6, 230, 160);
+        Check(Math.Abs(Length(Plan(origin)) - MaxLength) < 1f, "ground out of range does not pull it down");
+        Block(150, 40, 152, 100);
+        line = Plan(origin);
+        Check(EndsAtTiles(line) && line[^1].X < 150 * 16f && line[^1].X > 150 * 16f - 20f, "it goes on until a tile comes in range, and takes that");
+
+        World();
+        enemy = Enemy(0, 1300f, 1000f);
+        Block(84, 60, 86, 61);
+        line = Plan(origin);
+        Check(EndsAtTiles(line) && line[^1].X > enemy.Right.X && line[^1].X < 86 * 16f, "a tile right behind the enemy ends it there");
+        Block(40, 50, 60, 70);
+        World();
+        Enemy(0, 1300f, 1000f);
+        Block(66, 64, 74, 64);
+        line = Plan(origin);
+        Check(Hits(line, GameMain.npc[0]) && line[^1].X > 1300f, "a tile before the enemy does not stop it");
     }
 
     // Compares the distance from a piece of lightning to a hitbox with one measured in small steps.
@@ -406,11 +475,87 @@ internal static class SariaLightningRuntimeTests
         }
         Check(destroyed >= 12, $"branches destroy enemy projectiles: {destroyed} of 20");
 
+        CheckSpread();
+
+        void CheckSpread()
+        {
+            // The bolt runs along y = 1000. Two hang on to an enemy on it, one behind the other. One more stands apart.
+            Tick(10);
+            World();
+            NPC onBolt = Enemy(0, 1400f, 1000f, 40), touching = Enemy(1, 1405f, 965f, 40), behindIt = Enemy(2, 1410f, 930f, 40), apart = Enemy(3, 1410f, 860f, 40);
+            NPC later = Enemy(4, 1430f, 1000f, 40), boss = Enemy(5, 1395f, 1034f, 40);
+            boss.boss = true;
+            foreach (NPC npc in new[] { onBolt, touching, behindIt, later, boss }) npc.velocity = new Vector2(3f, -2f);
+            // A fixed straight bolt, so this does not depend on bends or branches.
+            line = Line(44);
+            typeof(SariaLightningStrike).GetField("line", All).SetValue(line, new[] { new Vector2(1050f, 1000f), new Vector2(1900f, 1000f) });
+            Call("StrikeLightning");
+            typeof(SariaLightningStrike).GetField("branches", All).SetValue(line, Array.CreateInstance(Get<Array>(line, "branches").GetType().GetElementType(), 0));
+            typeof(SariaLightningStrike).GetMethod("BuildArcs", All).Invoke(line, null);
+            var taken = new Dictionary<int, List<int>>();
+            int zapTick = 0, lastDirect = 0;
+            for (int tick = 1; tick < 26; tick++)
+            {
+                Tick(1);
+                line.AI();
+                if (line.CanDamage() == false) continue;
+                foreach (NPC npc in GameMain.npc.Where(n => n.active && !taken.ContainsKey(n.whoAmI)).ToArray())
+                {
+                    if (line.CanHitNPC(npc) == false || line.Colliding(default, npc.Hitbox) != true) continue;
+                    int damage = 100, side = 1; float push = 0f; bool crit = false;
+                    line.ModifyHitNPC(npc, ref damage, ref push, ref crit, ref side);
+                    taken[npc.whoAmI] = new List<int> { damage };
+                    if (damage == 100) lastDirect = tick; else zapTick = tick;
+                    // Dying from the hit must not save the ones holding on to it.
+                    if (npc == onBolt) npc.active = false;
+                }
+            }
+            int Damage(NPC npc) => taken.TryGetValue(npc.whoAmI, out List<int> hits) ? hits.Single() : 0;
+            Check(Damage(onBolt) == 100 && Damage(later) == 100, "enemies on the bolt take full damage, also when they touch each other");
+            Check(Damage(touching) == 50 && Damage(boss) == 50, "whoever touches one takes half, also when that one died");
+            Check(Damage(behindIt) == 50, "and it runs on through the bundle, still half");
+            Check(Damage(apart) == 0, "an enemy that touches nobody is left alone");
+            Check(zapTick > lastDirect, "the bolt always comes first");
+            Check(onBolt.velocity == Vector2.Zero && touching.velocity == Vector2.Zero && behindIt.velocity == Vector2.Zero, "all of them are stopped");
+            Check(boss.velocity == new Vector2(3f, -2f), "but not a boss");
+            Check(Get<Array>(line, "sparks").Length == 3, "each zap shows a spark");
+
+            // A worm counts as one enemy.
+            World();
+            NPC head = Enemy(0, 1400f, 1000f, 30);
+            for (int i = 0; i < 12; i++) Enemy(i, 1400f, 1000f + i * 20f, 30);
+            for (int i = 0; i < 12; i++)
+            {
+                NPC piece = GameMain.npc[i];
+                piece.aiStyle = 6; piece.type = NPCID.DevourerBody;
+                piece.ai[1] = i - 1; piece.ai[0] = i + 1;
+            }
+            GameMain.npc[0].ai[1] = 0;
+            NPC friend = Enemy(20, 1425f, 1080f, 30);
+            Type spread = Planner.Assembly.GetType("SariaMod.Items.Topaz.SariaLightningSpread", true), record = spread.GetNestedType("Struck", All);
+            var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(record));
+            list.Add(Activator.CreateInstance(record, All, null, new object[] { GameMain.npc[4] }, null));
+            int others = ((System.Collections.ICollection)spread.GetMethod("Find", All).Invoke(null, new object[] { list, new UnifiedRandom(1) })).Count;
+            Check(others == 1, $"a struck worm passes it to the enemy next to it, not to its own body: {others}");
+
+            World();
+            for (int i = 0; i < 200; i++) Enemy(i, 1400f + i % 20 * 12f, 1000f + i / 20 * 12f, 30);
+            list.Clear();
+            list.Add(Activator.CreateInstance(record, All, null, new object[] { GameMain.npc[0] }, null));
+            var time = Stopwatch.StartNew();
+            for (int i = 0; i < 20; i++) spread.GetMethod("Find", All).Invoke(null, new object[] { list, new UnifiedRandom(1) });
+            Console.WriteLine($"A bundle of 200 enemies: {time.Elapsed.TotalMilliseconds / 20:F2} ms.");
+        }
+
         // What the other players get.
         World();
         for (int i = 0; i < 20; i++) Enemy(i, 1100f + i * 45f, i % 2 == 0 ? 958f : 1000f, 24);
         line = Line(44);
         Call("StrikeLightning");
+        FieldInfo sparks = typeof(SariaLightningStrike).GetField("sparks", All);
+        Array spark = Array.CreateInstance(Arc, 1);
+        spark.SetValue(typeof(SariaLightningStrike).GetMethod("Spark", All).Invoke(line, new object[] { new[] { origin, origin + Vector2.One * 20f } }), 0);
+        sparks.SetValue(line, spark);
         var stream = new MemoryStream();
         line.SendExtraAI(new BinaryWriter(stream));
         var copy = new SariaLightningStrike();
@@ -420,6 +565,7 @@ internal static class SariaLightningRuntimeTests
         copy.ReceiveExtraAI(new BinaryReader(stream));
         Array mine = Get<Array>(line, "arcs"), theirs = Get<Array>(copy, "arcs");
         Check(stream.Position == sent && mine.Length == theirs.Length && mine.Length > 1, "other players read exactly what was sent, branches too");
+        Check(((Array)sparks.GetValue(copy)).Length == 1 && Get<Vector2[]>(((Array)sparks.GetValue(copy)).GetValue(0), "Points")[1] == origin + Vector2.One * 20f, "and the sparks of a bundle");
         Check(Get<int>(line, "side") == Get<int>(copy, "side") && Get<int>(line, "side") == 1, "and the side she faces");
         for (int i = 0; i < mine.Length; i++)
             Check(Get<Vector2[]>(mine.GetValue(i), "Points").SequenceEqual(Get<Vector2[]>(theirs.GetValue(i), "Points")), "and see the same shape");
@@ -560,7 +706,11 @@ internal static class SariaLightningRuntimeTests
 
         World();
         near = Enemy(0, 1200f, 1000f);
-        for (int pillar = 0; pillar < 6; pillar++) Block(85 + pillar * 8, 59, 86 + pillar * 8, 65);
+        for (int pillar = 0; pillar < 6; pillar++)
+        {
+            Block(85 + pillar * 8, 59, 86 + pillar * 8, 65);
+            Enemy(1 + pillar, (91 + pillar * 8) * 16f, 1000f, 24);
+        }
         line = Plan(origin);
         Check(Hits(line, near) && line.Length > 2 && line[^1].X > 87 * 16f, "past the enemy the line still goes around a first pillar");
         Check(EndsAtTiles(line) && line[^1].X < (85 + 5 * 8) * 16f, "each detour uses up the value until the line ends in a pillar");
@@ -606,6 +756,8 @@ internal static class SariaLightningRuntimeTests
         CheckAttackDecisions(origin);
         GameMain.dedServ = false;
         CheckHitTest();
+        CheckMostEnemies(origin);
+        CheckEnd(origin);
         CheckBranches();
 
         // No way out at all: the most tiles a failed search ever looks at.

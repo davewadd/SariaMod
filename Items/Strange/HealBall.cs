@@ -130,7 +130,7 @@ namespace SariaMod.Items.Strange
         }
         public override bool CanUseItem(Player player)
         {
-            if (player.Fairy().HealBallMouseInputBlocked)
+            if (player.Fairy().HealBallMouseInputBlocked || player.GetModPlayer<SariaElectricDashPlayer>().IsDashing)
                 return false;
             // Left click still opens the shared form/dialogue menu when weak.
             if (player.altFunctionUse == 2

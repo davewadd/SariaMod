@@ -23,6 +23,9 @@ namespace SariaMod.Items.Topaz
         private readonly int runTicks;
         private readonly int lifetimeTicks;
 
+        /// <summary>Whether it comes out of nothing: invisible where it starts and bright where it ends.</summary>
+        internal bool FadesIn { get; init; }
+
         internal SariaLightningArc(Vector2[] points, float thickness, float startAge, int runTicks, int lifetimeTicks)
         {
             Points = points;
@@ -33,6 +36,11 @@ namespace SariaMod.Items.Topaz
             this.lifetimeTicks = lifetimeTicks;
         }
 
+        /// <summary>The same arc in another place or shape.</summary>
+        internal SariaLightningArc Reshape(Converter<Vector2, Vector2> change)
+            => new SariaLightningArc(Array.ConvertAll(Points, change), Thickness, startAge, runTicks, lifetimeTicks) { FadesIn = FadesIn };
+
+        internal bool IsOver(float age) => age >= startAge + lifetimeTicks;
         internal bool Arrived(float age) => age >= startAge + runTicks;
         internal bool Damages(float age) => age > startAge && age <= startAge + runTicks + 1;
         internal float Burst(float age) => Math.Max(0f, 1f - (age - startAge) / BurstTicks);
@@ -81,7 +89,12 @@ namespace SariaMod.Items.Topaz
             for (int i = 1; i < route.Count; i++)
             {
                 float length = Vector2.Distance(route[i - 1], route[i]);
-                if (length < 0.5f) continue;
+                if (length < 0.5f)
+                {
+                    // Too short to draw. The route still ends where it should.
+                    if (i == route.Count - 1) onRoute[^1] = route[i];
+                    continue;
+                }
                 Vector2 forward = (route[i] - route[i - 1]) / length;
                 for (float at = NextStep(); at < length - RouteEndGap; at += NextStep())
                 {

@@ -253,6 +253,7 @@ namespace SariaMod.Items.Strange
                     using var waterDashDraw = BeginWaterDashDraw();
                     Color sariaLightColor = ApplyColdWaterFormChilledVisuals(lightColor);
                     DrawWaterDashAfterimages(sariaLightColor);
+                    DrawElectricDashEchoes();
                     DrawPsychicHeadVisual(front: false);
                     DrawPsychicPelletOrbits(front: false);
                     DrawPsychicArmVisual(front: false);
@@ -346,7 +347,7 @@ namespace SariaMod.Items.Strange
                     // masks, arms, faces, and other overlays.
                     if (Transform == 3 && SpecialAnimate > 0)
                     {
-                        Projectile.SariaSparksDraw(TextureAssets.Projectile[ModContent.ProjectileType<SariaSparks>()].Value, sariaLightColor);
+                        Projectile.SariaSparksDraw(TextureAssets.Projectile[ModContent.ProjectileType<SariaSparks>()].Value, SariaChargeSparks.ColorOf(ElectricCharge));
                     }
 
                     float statLowerOpacity = GetStatLowerVisualOpacity();

@@ -95,6 +95,8 @@ namespace SariaMod.Items.Strange
         public override void PostAI()
         {
             RaiseRequestedTeleportSync();
+            HoldInElectricBall();
+            UpdateElectricDashEchoes();
             if (!IsPinnedTestSaria) return;
             Projectile.Center = testAnchor;
             Projectile.velocity = Vector2.Zero;
