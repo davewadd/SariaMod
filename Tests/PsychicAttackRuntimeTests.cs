@@ -822,7 +822,7 @@ internal static partial class SariaLinkCableRuntimeTests
             }
             fairy.LinkCable = false;
             Check((Vector2)typeof(PsychicPelletGroup).GetMethod("GetDestination", All)
-                .Invoke(null, new object[] { fairy.Player, saria.Projectile.Center }) == GameMain.MouseWorld,
+                .Invoke(null, new object[] { fairy.Player, saria }) == GameMain.MouseWorld,
                 "returning to ordinary summon control restores the cursor-centered group");
             Console.WriteLine("Psychic modes: put-away recovery, unattended LinkCable nearest-enemy shots, direct Saria cursor shots and observer anchoring verified.");
 

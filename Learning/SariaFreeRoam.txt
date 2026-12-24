@@ -18,9 +18,11 @@ Her sickness meter (Items/Strange/Saria.Condition.cs)
 - Cursed form: when the meter is empty. The bar turns grey. She cannot be hurt, steered, talked to, called back or lost with the buff, and
   she stays while you are dead. She walks after you without a pause. Each kill of her whips fills 2.5 percent, a boss 25, a player all of
   it. At 75 percent she is herself again, and does what she was told before.
-- Six whips (SariaCurseWhip): two above her head, two at her sides, two near her feet, drawn with the Cool Whip. They move like the game's
-  whips, but from her body, the game's own need a player's arm. Reach 11 tiles. They go for enemies, and one time in five for a player.
-  A hit costs every player a fifth of her owner's full life, past armor and damage reduction. Townspeople are left alone.
+- Six whips (SariaCurseWhip) grow out of her horn and are drawn behind her: two rise above her head, two reach to her sides, two down to
+  her feet, with the picture of the Cool Whip. SariaHornComposite.PositionOn knows where the horn is in each frame, on charging and attack
+  frames they start where it is while she stands. They move like the game's whips, the game's own need a player's arm. Reach 11 tiles.
+  They go for enemies, and one time in five for a player. A hit costs every player a fifth of her owner's full life, past armor and
+  damage reduction. Townspeople are left alone.
 - Within 9 tiles of her your gravity turns over now and then, for one second (SariaFreeRoamPlayer).
 - A blood moon or eclipse makes her look cursed as before. That is not this form.
 
@@ -71,6 +73,7 @@ How she behaves
 - Shots: she notices one after 7 ticks, in front of her or within 18 tiles behind her, and sees by its path whether it falls or slows down.
 - Ground that changes: she looks at the next few steps and at the place she will land on. When they are gone, or a wall is there, she
   stops and finds another way. Where only one jump of a way is too far, she flies that one and goes on on foot.
+- While she is on her own her psychic pellets circle her and not your cursor, and on guard or wounded they do not need the Heal Ball either.
 - Roaming around she attacks only while you hold the Heal Ball. In front of a boss or under fire she keeps moving while she attacks.
 - Getting out of the way: being hit later counts nearly as much as being hit now, and running ahead of a charge in its line does not count
   as a way out. Right after a charge has passed she turns around.

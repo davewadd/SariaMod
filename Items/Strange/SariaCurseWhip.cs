@@ -12,15 +12,15 @@ using Terraria.ModLoader;
 namespace SariaMod.Items.Strange
 {
     /// <summary>
-    /// One of the six limbs of her cursed form: two above her head, two at her sides, two near her feet. They sway until
-    /// something comes near, then lash out like the game's whips. Her owner's game aims them, every game moves them by itself
-    /// and hurts only its own player.
+    /// One of the six limbs of her cursed form. All of them grow out of her horn, behind her: two rise above her head, two reach
+    /// to her sides, two down to her feet. They sway until something comes near, then lash out like the game's whips. Her owner's
+    /// game aims them, every game moves them by itself and hurts only its own player.
     /// </summary>
     public class SariaCurseWhip : ModProjectile
     {
         internal const int Count = 6;
         private const int Segments = 20, SwingTicks = 32, GrowTicks = 14;
-        private const float Reach = 11f * 16f, SwayLength = 46f, Thickness = 26f;
+        private const float Reach = 11f * 16f, Thickness = 26f;
         // Whips lash out one after the other, not all at once.
         private const int BetweenSwings = 7, RestTicks = 26, RestTicksForPlayers = 90;
         // Near her the world turns over now and then.
@@ -29,11 +29,11 @@ namespace SariaMod.Items.Strange
         // Her owner loses a fifth of their life to a hit, everybody else the same amount.
         private const int PartOfOwnersLife = 5;
 
-        private static readonly Vector2[] Roots =
+        // Where their tips are while they only sway, seen from the horn.
+        private static readonly Vector2[] RestingTips =
         {
-            new(-9f, -30f), new(9f, -30f), new(-12f, -6f), new(12f, -6f), new(-9f, 14f), new(9f, 14f),
+            new(-36f, -63f), new(36f, -63f), new(-57f, -11f), new(57f, -11f), new(-48f, 42f), new(48f, 42f),
         };
-        private static readonly float[] RestingAngles = { -2.2f, -0.95f, 3.35f, -0.21f, 2.6f, 0.54f };
 
         private readonly List<Vector2> points = new List<Vector2>(Segments + 1);
         private int rest, seenSwing;
@@ -62,6 +62,7 @@ namespace SariaMod.Items.Strange
             Projectile.tileCollide = false;
             Projectile.ignoreWater = true;
             Projectile.netImportant = true;
+            Projectile.hide = true;  // drawn in DrawBehind
             Projectile.penetrate = -1;
             Projectile.timeLeft = 60;
             Projectile.DamageType = DamageClass.Summon;
@@ -78,7 +79,7 @@ namespace SariaMod.Items.Strange
             foreach (Projectile whip in Main.projectile)
                 if (whip.active && whip.type == type && whip.owner == her.owner) grown |= 1 << (int)whip.ai[0];
             for (int limb = 0; limb < Count; limb++)
-                if ((grown >> limb & 1) == 0) Projectile.NewProjectile(her.GetSource_FromThis(), her.Center + Roots[limb], Vector2.Zero, type,
+                if ((grown >> limb & 1) == 0) Projectile.NewProjectile(her.GetSource_FromThis(), SariaHornComposite.PositionOn(her), Vector2.Zero, type,
                     her.damage, 2f, her.owner, limb);
         }
 
@@ -94,7 +95,7 @@ namespace SariaMod.Items.Strange
                 return;
             }
             Projectile.timeLeft = 60;
-            Projectile.Center = her.Center + Roots[Limb];
+            Projectile.Center = SariaHornComposite.PositionOn(her);
             Age++;
             if (Swings != seenSwing) BeginSwing();
             if (Swing > 0 && ++Swing > SwingTicks) { Swing = 0; Age = 0; }
@@ -176,14 +177,14 @@ namespace SariaMod.Items.Strange
         {
             points.Clear();
             if (Swing > 0) FillSwing(points, Projectile.Center, Projectile.velocity, Swing / SwingTicks);
-            else FillSway(points, Projectile.Center, RestingAngles[Limb], Main.GameUpdateCount * 0.045f + Limb * 1.7f, SwayLength * Math.Min(1f, Age / GrowTicks));
+            else FillSway(points, Projectile.Center, RestingTips[Limb] * Math.Min(1f, Age / GrowTicks), Main.GameUpdateCount * 0.045f + Limb * 1.7f);
         }
 
-        // Points up and outward and winds a little, each limb in its own time.
-        private static void FillSway(List<Vector2> points, Vector2 root, float angle, float phase, float length)
+        // Reaches from the horn towards its tip and winds a little, each limb in its own time.
+        private static void FillSway(List<Vector2> points, Vector2 root, Vector2 tip, float phase)
         {
             Vector2 at = root;
-            float step = length / Segments;
+            float step = tip.Length() / Segments, angle = tip.ToRotation();
             for (int i = 0; i <= Segments; i++)
             {
                 points.Add(at);
@@ -262,18 +263,24 @@ namespace SariaMod.Items.Strange
 
         // --- Drawing ---
 
+        // Her own picture covers the place where they grow out of her.
+        public override void DrawBehind(int index, List<int> behindNPCsAndTiles, List<int> behindNPCs, List<int> behindProjectiles,
+            List<int> overPlayers, List<int> overWiresUI) => behindProjectiles.Add(index);
+
         // The parts of the Cool Whip in the order the game puts them together (Main.DrawWhip_CoolWhip).
         private static int PartAt(int segment) => segment switch { 0 => 0, 3 or 5 or 7 => 1, 9 or 11 or 13 => 2, 15 or 17 => 3, 19 => 4, _ => -1 };
 
         public override bool PreDraw(ref Color lightColor)
         {
-            if (points.Count < 2) return false;
+            if (points.Count < 2 || !Main.player[Projectile.owner].Fairy().TryGetOwnedSaria(out _, out Projectile her)) return false;
+            // She may have moved after this whip did. It still has to start at her horn.
+            Vector2 toScreen = SariaHornComposite.PositionOn(her) - Projectile.Center - Main.screenPosition;
             Texture2D line = TextureAssets.FishingLine.Value, parts = TextureAssets.Projectile[Projectile.type].Value;
             int height = parts.Height / 5;
             for (int i = 0; i < points.Count - 1; i++)
             {
                 Vector2 step = points[i + 1] - points[i];
-                Main.EntitySpriteDraw(line, points[i] - Main.screenPosition, null, Lighting.GetColor(points[i].ToTileCoordinates(), Color.LightBlue),
+                Main.EntitySpriteDraw(line, points[i] + toScreen, null, Lighting.GetColor(points[i].ToTileCoordinates(), Color.LightBlue),
                     step.ToRotation() - MathHelper.PiOver2, new Vector2(line.Width / 2, 2f), new Vector2(1f, (step.Length() + 2f) / line.Height), SpriteEffects.None, 0);
             }
             for (int i = 0; i < points.Count - 1; i++)
@@ -283,7 +290,7 @@ namespace SariaMod.Items.Strange
                 if (part < 0 || Swing == 0 && part is not (0 or 4) && i % 6 != 3) continue;
                 var frame = new Rectangle(0, height * part, parts.Width, height - 2);
                 Vector2 origin = frame.Size() / 2f - new Vector2(0f, part == 0 ? 4f : 0f);
-                Main.EntitySpriteDraw(parts, points[i] - Main.screenPosition, frame, Lighting.GetColor(points[i].ToTileCoordinates()),
+                Main.EntitySpriteDraw(parts, points[i] + toScreen, frame, Lighting.GetColor(points[i].ToTileCoordinates()),
                     (points[i + 1] - points[i]).ToRotation() - MathHelper.PiOver2, origin, 1f, SpriteEffects.None, 0);
             }
             return false;

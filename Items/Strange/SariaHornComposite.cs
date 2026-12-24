@@ -37,6 +37,28 @@ namespace SariaMod.Items.Strange
         private static readonly int[] MoveSlots = { 5, 6, 7, 8, 10, 9, 10, 11, 12 };
         private static readonly int[] MoveDown = { 0, 0, 0, 0, 2, 0, 0, 0, 0 };
 
+        // Where the horn is in slots 1 to 12, measured in the picture (full size).
+        private static readonly Vector2[] SlotCenters =
+        {
+            new(72f, 33f), new(72f, 35f), new(72f, 37f), new(72f, 35f), new(72f, 33f), new(72f, 37f),
+            new(72f, 35f), new(74f, 37f), new(76f, 35f), new(76f, 35f), new(74f, 37f), new(74f, 37f),
+        };
+
+        /// <summary>
+        /// Where the horn sits in the world, for things that come out of it. It moves with her bob, her steps and her side.
+        /// Charging and attack frames, which have horns of their own, count as standing.
+        /// </summary>
+        internal static Vector2 PositionOn(Projectile saria)
+        {
+            int moving = Array.IndexOf(MoveFrames, saria.frame);
+            Vector2 inPicture = SlotCenters[saria.frame % 4];
+            if (moving >= 0) inPicture = SlotCenters[MoveSlots[moving] - 1] + new Vector2(0f, MoveDown[moving]);
+            // Drawn one pixel lower than her middle, see SariaExtensions1.SariaHornDraw.
+            Vector2 offset = inPicture - new Vector2(FrameWidth, FrameHeight) * 0.5f + new Vector2(0f, 1f);
+            if (saria.spriteDirection == -1) offset.X = -offset.X;
+            return saria.Center + offset + new Vector2(0f, saria.gfxOffY);
+        }
+
         private static Texture2D _horn;
         private static bool _attempted;
 

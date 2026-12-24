@@ -79,14 +79,19 @@ namespace SariaMod.Items.Strange
         private bool Authority => Main.myPlayer == Projectile.owner;
         private Saria cachedSaria;
         private Saria Saria => Psychic.FindSaria(Projectile.owner, SariaIdentity, ref cachedSaria);
-        internal bool CenterOnSaria => manual || ShouldStow(Main.player[Projectile.owner])
-            || Main.player[Projectile.owner].Fairy().LinkCable;
+        internal bool CenterOnSaria => manual || StaysWithSaria(Main.player[Projectile.owner], Saria);
         private Vector2 Destination => CenterOnSaria
             || !SariaCursorNetworking.TryGetCursor(Projectile.owner, out Vector2 cursor)
             ? Saria?.Projectile.Center ?? Main.player[Projectile.owner].Center : cursor;
 
-        internal static bool ShouldStow(Player owner)
-            => !owner.Fairy().LinkCable && owner.HeldItem.type != ModContent.ItemType<HealBall>();
+        // On guard or left behind she fights without the Heal Ball, so her pellets do not wait for it either.
+        internal static bool ShouldStow(Player owner, Saria saria)
+            => !owner.Fairy().LinkCable && owner.HeldItem.type != ModContent.ItemType<HealBall>()
+                && saria is not { AttacksOnHerOwn: true };
+
+        /// <summary>The pellets circle Saria and not the cursor. While she moves on her own the cursor can be anywhere.</summary>
+        internal static bool StaysWithSaria(Player owner, Saria saria)
+            => ShouldStow(owner, saria) || owner.Fairy().LinkCable || saria is { FreeRoaming: true };
 
         internal static bool UsesCursorAim(Player owner)
             => owner.Fairy().LinkCable ? owner.Fairy().LinkCableControlActive : IsManual(owner);
@@ -101,10 +106,10 @@ namespace SariaMod.Items.Strange
             return false;
         }
 
-        internal static Vector2 GetDestination(Player owner, Vector2 sariaCenter)
-            => ShouldStow(owner) || owner.Fairy().LinkCable || IsManual(owner)
+        internal static Vector2 GetDestination(Player owner, Saria saria)
+            => StaysWithSaria(owner, saria) || IsManual(owner)
                 || !SariaCursorNetworking.TryGetCursor(owner.whoAmI, out Vector2 cursor)
-                ? sariaCenter : cursor;
+                ? saria.Projectile.Center : cursor;
 
         public override void SetDefaults()
         {
@@ -148,7 +153,7 @@ namespace SariaMod.Items.Strange
         {
             if (!Authority) return;
             Player owner = Main.player[Projectile.owner];
-            bool nextManual = !ShouldStow(owner) && IsManual(owner);
+            bool nextManual = !ShouldStow(owner, Saria) && IsManual(owner);
             if (initialized && nextManual && !manual && count > 0)
             {
                 firing = false;
@@ -164,7 +169,7 @@ namespace SariaMod.Items.Strange
         internal void BeginVolley()
         {
             RefreshControlMode();
-            if (!Authority || firing || ShouldStow(Main.player[Projectile.owner]) || !ReadyToRelease) return;
+            if (!Authority || firing || ShouldStow(Main.player[Projectile.owner], Saria) || !ReadyToRelease) return;
             if (!HasLaunchTarget(true)) return;
             Player owner = Main.player[Projectile.owner];
             if (owner.Fairy().LinkCable && !owner.Fairy().LinkCableControlActive) FillAutomaticReserve();
@@ -335,7 +340,7 @@ namespace SariaMod.Items.Strange
             previousCenterOnSaria = CenterOnSaria;
             hasDestination = true;
             Projectile.Center += destinationMovement;
-            Projectile.Center = Main.player[Projectile.owner].Fairy().LinkCable
+            Projectile.Center = Main.player[Projectile.owner].Fairy().LinkCable || saria.FreeRoaming
                 ? destination : Approach(Projectile.Center, destination);
             rotation = MathHelper.WrapAngle(rotation + 0.035f);
             orbitRotation = MathHelper.WrapAngle(orbitRotation + LocatorPellet.OrbitStep);
@@ -398,7 +403,7 @@ namespace SariaMod.Items.Strange
             if (count == 0) { firing = false; hasIncoming = false; noTargetTicks = 0; return; }
             Player owner = Main.player[Projectile.owner];
             bool idleLinkCable = owner.Fairy().LinkCable && (!firing || waitingForBatch);
-            if (ShouldStow(owner) || idleLinkCable
+            if (ShouldStow(owner, saria) || idleLinkCable
                 || !HasLaunchTarget(firing))
             {
                 if (hasIncoming) { noTargetTicks = 0; return; }

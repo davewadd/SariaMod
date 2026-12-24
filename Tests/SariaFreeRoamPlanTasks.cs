@@ -22,6 +22,7 @@ internal static partial class SariaFreeRoamRuntimeTests
         if (Wants("wounded")) WoundedLife();
         if (Wants("cursed")) CursedLife();
         if (Wants("whip")) Whips();
+        if (Wants("pellets")) Pellets();
         if (Wants("reflect")) Reflecting();
         if (Wants("stroll")) Strolling();
         if (Wants("taste")) Tastes();
@@ -366,6 +367,8 @@ internal static partial class SariaFreeRoamRuntimeTests
         return points;
     }
 
+    private static Vector2[] Tips => (Vector2[])Whip.GetField("RestingTips", All).GetValue(null);
+
     private static void Whips()
     {
         Begin("whip", "Six whips move like the game's own, reach what they aim at, and always cost a fifth of her owner's life.");
@@ -380,11 +383,27 @@ internal static partial class SariaFreeRoamRuntimeTests
                 float left = SwingAt(root, toward, 1f).Max(point => Vector2.Distance(point, root));
                 return nearest > 16f ? $"misses it by {nearest:F0} px" : longest > 300f ? $"reaches {longest:F0} px" : left > 4f ? $"is still {left:F0} px long at the end" : null;
             });
-        Task("she grows six of them", () => (int)Whip.GetField("Count", All).GetRawConstantValue() == 6 && ((Vector2[])Whip.GetField("Roots", All).GetValue(null)).Distinct().Count() == 6 ? null : "not six");
-        Task("two above her head, two at her sides, two near her feet", () =>
+        Task("she grows six of them, with six different places for their tips", () => (int)Whip.GetField("Count", All).GetRawConstantValue() == 6 && Tips.Distinct().Count() == 6 ? null : "not six");
+        Task("two rise above her head, two reach to her sides, two down to her feet", () =>
         {
-            var roots = (Vector2[])Whip.GetField("Roots", All).GetValue(null);
-            return roots.Count(r => r.Y < -20f) == 2 && roots.Count(r => Math.Abs(r.Y) < 12f) == 2 && roots.Count(r => r.Y > 10f) == 2 && roots.Sum(r => r.X) == 0f ? null : "in the wrong places";
+            float head = -45f, feet = 30f;
+            return Tips.Count(t => t.Y < head) == 2 && Tips.Count(t => Math.Abs(t.Y) < 15f && Math.Abs(t.X) > 40f) == 2 && Tips.Count(t => t.Y > feet) == 2 && Tips.Sum(t => t.X) == 0f ? null : "in the wrong places";
+        });
+        foreach (int side in new[] { 1, -1 })
+            foreach ((int frame, float x, float y) in new[] { (0, 72f, 33f), (2, 72f, 37f), (13, 72f, 35f), (36, 72f, 33f), (40, 76f, 37f), (42, 76f, 35f), (97, 74f, 37f) })
+                Task($"frame {frame + 1}, facing {(side > 0 ? "right" : "left")}: they start at her horn", () =>
+                {
+                    // Where the horn's own pixels are in her 128 by 80 picture, which is drawn around her middle and one pixel lower.
+                    Flat(); Together(200, 197, 100, facing: side); body.frame = frame; body.spriteDirection = side;
+                    var horn = (Vector2)Inside("SariaHornComposite").GetMethod("PositionOn", All).Invoke(null, new object[] { body });
+                    Vector2 expected = body.Center + new Vector2((x - 64f) * side, y - 40f + 1f);
+                    return Vector2.Distance(horn, expected) > 0.5f ? $"starts {horn - body.Center} from her middle, the horn is at {expected - body.Center}" : null;
+                });
+        Task("they are drawn behind her, not over her", () =>
+        {
+            var whip = new SariaCurseWhip(); var projectile = new Projectile { whoAmI = 7 }; typeof(ModProjectile).GetProperty("Entity", All).SetValue(whip, projectile); whip.SetDefaults();
+            var lists = Enumerable.Range(0, 5).Select(_ => new List<int>()).ToArray(); whip.DrawBehind(7, lists[0], lists[1], lists[2], lists[3], lists[4]);
+            return projectile.hide && lists[2].SequenceEqual(new[] { 7 }) && lists.Sum(l => l.Count) == 1 ? null : "are drawn somewhere else";
         });
         foreach ((float endurance, int amount) in new[] { (0f, 20), (0.25f, 20), (0.5f, 200) })
             Task($"{amount} of life is what it costs, with {endurance:P0} damage reduction", () =>
@@ -403,6 +422,31 @@ internal static partial class SariaFreeRoamRuntimeTests
             }
             return Exact(ProjectileID.WoodenArrowHostile) ? "always" : Exact(902) ? null : "not even then";
         });
+    }
+
+    // --- Her psychic pellets ---
+
+    private static void Pellets()
+    {
+        Begin("pellets", "Her psychic pellets circle Saria while she is on her own, and do not wait for the Heal Ball where she fights without it.");
+        Type group = Inside("PsychicPelletGroup");
+        bool Ask(string what) => (bool)group.GetMethod(what, All).Invoke(null, new object[] { player, saria });
+        void Hold(bool ball) { player.inventory[0].type = ball ? ModContent.ItemType<HealBall>() : ItemID.DirtBlock; player.inventory[0].stack = 1; player.selectedItem = 0; }
+        foreach ((string state, bool ball, bool circlesHer, bool stows) in new[]
+        {
+            ("Off", true, false, false), ("Off", false, true, true),          // following: at the cursor, and put away without the ball
+            ("OnHerOwn", true, true, false), ("OnHerOwn", false, true, true), // roaming she only fights with the ball
+            ("Guard", true, true, false), ("Guard", false, true, false),
+            ("wounded", true, true, false), ("wounded", false, true, false),
+        })
+            Task($"{state}, {(ball ? "with" : "without")} the Heal Ball in hand: they circle {(circlesHer ? "Saria" : "the cursor")} and {(stows ? "are called back" : "stay out")}", () =>
+            {
+                Flat(); Together(200, 150, 100, order: state == "wounded" ? "Off" : state); if (state == "wounded") Wound(); Hold(ball);
+                (GameMain.screenPosition, GameMain.mouseX, GameMain.mouseY) = (new Vector2(5000f, 900f), 300, 200);
+                if (Ask("StaysWithSaria") != circlesHer) return "circle the wrong one"; if (Ask("ShouldStow") != stows) return stows ? "stay out" : "are called back";
+                var center = (Vector2)group.GetMethod("GetDestination", All).Invoke(null, new object[] { player, saria });
+                return center == body.Center == circlesHer ? null : $"their middle is at {center}, she is at {body.Center}";
+            });
     }
 
     // --- Her barrier ---

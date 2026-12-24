@@ -173,10 +173,10 @@ namespace SariaMod.Items.Strange
                 Projectile.timeLeft = PelletLifetime;
                 PsychicPelletGroup group = saria.FindPsychicGroup();
                 Vector2 destination = group?.RecallDestination
-                    ?? PsychicPelletGroup.GetDestination(Main.player[Projectile.owner], saria.Projectile.Center);
+                    ?? PsychicPelletGroup.GetDestination(Main.player[Projectile.owner], saria);
                 Player owner = Main.player[Projectile.owner];
-                bool centerOnSaria = group?.CenterOnSaria ?? (PsychicPelletGroup.ShouldStow(owner)
-                    || owner.Fairy().LinkCable || PsychicPelletGroup.IsManual(owner));
+                bool centerOnSaria = group?.CenterOnSaria ?? (PsychicPelletGroup.StaysWithSaria(owner, saria)
+                    || PsychicPelletGroup.IsManual(owner));
                 if (hasRecallDestination && previousRecallCenterOnSaria == centerOnSaria)
                     Projectile.Center += destination - previousRecallDestination;
                 previousRecallDestination = destination;
