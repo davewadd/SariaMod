@@ -654,6 +654,7 @@ namespace SariaMod.Items.zTalking
 
         // Apply sequence token side effects
         ApplySequenceTokenOnEnter(nextNode);
+        SariaDialogueActions.Run(nextNode.ActionOnEnter, _sariaProjectile);
 
         ResetTypewriter();
         _fullText = nextNode.DialogueText;

@@ -47,7 +47,7 @@ namespace SariaMod.Items.Strange
         {
             // Read the actual mirrored foot node at the final manual position,
             // using the same contact query as jump reset and head suppression.
-            bool groundedNow = _linkCableManual
+            bool groundedNow = MovesByKeys
                 ? SariaLinkCableMotion.IsGrounded(Projectile.position, Projectile.width,
                     _linkCableLastInput.Y > 0f, Projectile.spriteDirection, Projectile.velocity.X)
                 : _dbgGroundTouching || Collision.SolidCollision(

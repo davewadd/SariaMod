@@ -12,7 +12,13 @@ namespace SariaMod.Items.Strange
         private bool IsTrainingObservation => trainingObservation && TrainingDimensionTravel.InTraining
             && TrainingDimensionSession.Observing && Main.netMode == Terraria.ID.NetmodeID.SinglePlayer;
         internal IReadOnlyList<Vector2> TrainingFollowRoute => _followPath;
-        internal void CopyTrainingFollowOrder(Saria previous) => SetRelaxedFollow(previous.RelaxedFollowEnabled);
+        internal void CopyTrainingFollowOrder(Saria previous)
+        {
+            SetRelaxedFollow(previous.RelaxedFollowEnabled);
+            SetRoamOrder(previous.RoamOrder);
+            SicknessBar = previous.SicknessBar;
+            condition = previous.condition;
+        }
         private Player GetFollowTargetPlayer(Player owner) => IsTrainingObservation
             ? TrainingDimensionSession.FollowTarget(owner) : owner;
 
@@ -23,6 +29,7 @@ namespace SariaMod.Items.Strange
             trainingObservation = true;
             _linkCableManual = _linkCableFollow = false;
             Main.player[Projectile.owner].Fairy().LinkCableTarget = Vector2.Zero;
+            if (FreeRoaming) return;  // the course tries out whichever way of following she has been given
             SetRelaxedFollow(true);
             Follow = true;
         }
@@ -42,6 +49,7 @@ namespace SariaMod.Items.Strange
             _linkCableManual = _linkCableFollow = false;
             ResetFollowTrail();
             ResetLinkCableJump();
+            roamMind?.Rest();
             Projectile.netUpdate = true;
         }
 

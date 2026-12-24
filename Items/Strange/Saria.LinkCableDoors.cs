@@ -11,7 +11,7 @@ namespace SariaMod.Items.Strange
         // the original probe footprint, hinge tracking and close-behind rules.
         private void UpdateTraversalDoors()
         {
-            bool traversing = _followPath.Count > 0 || _linkCableManual;
+            bool traversing = _followPath.Count > 0 || MovesByKeys;
             if (Main.myPlayer != Projectile.owner || (!traversing && _sariaOpenedDoors.Count == 0))
                 return;
             // Use the orange hitbox — the bounding rect of the two pink wall-probe
@@ -94,7 +94,7 @@ namespace SariaMod.Items.Strange
                             // usually a client, so gating on Server alone never synced. Action 0 = open.
                             if (Main.netMode != NetmodeID.SinglePlayer)
                                 NetMessage.SendData(MessageID.ToggleDoorState, -1, -1, null, tallGate ? 4 : 0, tx, ty, usedDir);
-                            if (_linkCableManual)
+                            if (MovesByKeys)
                             {
                                 PsychicInteractionProjectile.Spawn(Projectile, new Vector2(tx * 16 + 8, ty * 16 + 8));
                             }

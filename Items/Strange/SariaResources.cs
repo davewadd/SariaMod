@@ -100,7 +100,7 @@ namespace SariaMod
             int owner = player.whoAmI;
             // Sentry-mode test Sarias (Saria.TestSpawn.cs) attack as if HealBall were held.
             bool holdingHealBall = player.HeldItem.type == ModContent.ItemType<HealBall>()
-                || projectile.ModProjectile is Saria { TestSariaAttacksFreely: true };
+                || projectile.ModProjectile is Saria { TestSariaAttacksFreely: true } or Saria { AttacksOnHerOwn: true };
             for (int U = 0; U < 1000; U++)
             {
                 if (Main.projectile[U].active && Main.projectile[U].ModProjectile is Saria modProjectile && U == projectile.whoAmI && ((Main.projectile[U].owner == owner)))
@@ -620,7 +620,7 @@ namespace SariaMod
 
        public static void SariaAI(this Projectile projectile, int Transform, int ChannelTime, bool NotActive, bool foundTarget, bool Sleep, bool HoldingHealBall, int CantAttackTimer, int ChannelState, int Eating, bool CanActuallySee, bool allowLinkCableTarget = false)
         {
-            if (projectile.ModProjectile is Saria weakSaria && weakSaria.IsSummonWeakened) return;
+            if (projectile.ModProjectile is Saria weakSaria && (weakSaria.IsSummonWeakened || weakSaria.InCursedForm)) return;
             Player player = Main.player[projectile.owner];
             bool sariaInSnowBiome = projectile.ModProjectile is Saria saria
                 && saria.SariaZoneSnow;

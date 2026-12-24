@@ -26,7 +26,7 @@ namespace SariaMod.Items.Strange
         {
             byte pose = 0;
             Player owner = Main.player[Projectile.owner];
-            bool followingJump = !_linkCableManual && !Follow && !_linkCableFollow && !_followSight
+            bool followingJump = !MovesByKeys && !Follow && !_linkCableFollow && !_followSight
                 && _idleTeleportTimer <= 0 && _inWallTeleportTimer <= 0 && _pathTeleportTimer <= 0
                 && owner.active && !owner.dead && !owner.Fairy().LinkCable
                 && (Math.Abs(owner.velocity.Y) > 0.01f
@@ -35,7 +35,7 @@ namespace SariaMod.Items.Strange
                         && (_lastProbeApplyDiagnostics.YellowCorrectionMask & 1) == 0));
             jumpPeakPreviousOwnerVelocityY = owner.velocity.Y;
             bool jumping = CanShowJumpPeakVisual
-                && ((_linkCableManual && _linkCableGravity && _linkCableJumpsUsed > 0) || followingJump);
+                && ((MovesByKeys && _linkCableGravity && _linkCableJumpsUsed > 0) || followingJump);
             bool landed = false;
             if (jumping)
             {
@@ -68,7 +68,7 @@ namespace SariaMod.Items.Strange
             if (!jumping) jumpPeakLastFlightFrame = -1;
             if (pose != jumpPeakVisualPose || (IsJumpIdleFrame(Projectile.frame) && IsJumpFlightFrame(frameToSync)))
                 SariaJumpPeakDiagnostics.RecordTransition(Projectile, pose, frameToSync, followingJump,
-                    _linkCableManual, landed, owner.velocity.Y, _debugIdlePosition.Y - Projectile.Center.Y);
+                    MovesByKeys, landed, owner.velocity.Y, _debugIdlePosition.Y - Projectile.Center.Y);
             if (pose == jumpPeakVisualPose) return;
             jumpPeakVisualPose = pose;
             Projectile.netUpdate = true;

@@ -158,7 +158,7 @@ namespace SariaMod.Items.Strange
                     }
 
                     // Test Sarias never take part in the form change wheel or its talk click.
-                    if (ChangeForm > 0 && !IsTestSaria && (Main.myPlayer == Projectile.owner) && !modPlayer.HealBallMouseInputBlocked)
+                    if (ChangeForm > 0 && !IsTestSaria && !InCursedForm && (Main.myPlayer == Projectile.owner) && !modPlayer.HealBallMouseInputBlocked)
                     {
                         if (between <= 30 && (Main.myPlayer == Projectile.owner))
                         {

@@ -11,7 +11,7 @@ namespace SariaMod.Items.Strange
         private ulong waterPlanTick = ulong.MaxValue;
         private Vector2 waterPlanOrigin;
 
-        internal Vector2 WaterAimRangeOrigin => _linkCableFollow
+        internal Vector2 WaterAimRangeOrigin => RangesFromHerself
             ? Projectile.Center : Main.player[Projectile.owner].Center;
 
         // Moving 48 px replans at most every 8 ticks instead of every tick while

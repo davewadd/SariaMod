@@ -175,6 +175,9 @@ namespace SariaMod.Items.zTalking
             return 1f; // default full when Saria not present
         }
 
+        // In her cursed form the meter only shows how far she is from coming back.
+        private static bool IsGreyedOut() => Main.LocalPlayer.Fairy().TryGetOwnedSaria(out Saria saria, out _) && saria.InCursedForm;
+
         private static int GetSicknessDecayChange()
         {
             int sariaType = ModContent.ProjectileType<Saria>();
@@ -293,6 +296,8 @@ namespace SariaMod.Items.zTalking
                 ? Color.Lerp(Color.Red, Color.Yellow, fill * 2f)
                 : Color.Lerp(Color.Yellow, Color.LimeGreen, (fill - 0.5f) * 2f);
 
+            bool grey = IsGreyedOut();
+
             // 1. Underlay (background) — drawn first, behind everything
             sb.Draw(tex, origin, underlayRect, Color.White, 0f, Vector2.Zero, Scale, SpriteEffects.None, 0f);
 
@@ -307,7 +312,9 @@ namespace SariaMod.Items.zTalking
                 int   fillW      = (int)(totalFillW * fill);
                 var   fillSrc    = new Rectangle(14, frameH * 2 + 14, 2, 12);
                 var   fillDest   = new Rectangle((int)(origin.X + 16), (int)(origin.Y + 14), fillW, 12);
-                sb.Draw(tex, fillDest, fillSrc, fillColor);
+                // The bar's own picture is reddish, so grey needs a plain one.
+                if (grey) sb.Draw(TextureAssets.MagicPixel.Value, fillDest, new Rectangle(0, 0, 1, 1), Color.Gray);
+                else sb.Draw(tex, fillDest, fillSrc, fillColor);
             }
 
             // 4. Percentage text centred over the whole panel
@@ -315,13 +322,14 @@ namespace SariaMod.Items.zTalking
             string            text     = $"{percent}%";
             Vector2           textSize = font.MeasureString(text);
             Vector2           textPos  = origin + new Vector2(frameW * Scale / 2f, frameH * Scale / 2f) - textSize / 2f;
-            sb.DrawString(font, text, textPos, Color.White);
+            sb.DrawString(font, text, textPos, grey ? Color.DarkGray : Color.White);
 
             // 5. Hover tooltip — show label and current decay/recovery rate
             if (_isHovered && !_isDragging)
             {
                 int   change    = GetSicknessDecayChange();
                 string rateStr  = change >= 0 ? $"+{change} per 6s" : $"{change} per 6s";
+                if (grey) rateStr = "Fills up with what she kills";
                 Main.hoverItemName = $"{TooltipLabel}\n{rateStr}";
             }
         }

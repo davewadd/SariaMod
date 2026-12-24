@@ -199,9 +199,9 @@ namespace SariaMod.Items.Strange
                 // Test Sarias ignore the owner's HealBall clicks: no charging,
                 // form wheel or charge markers alongside the owner's real Saria.
                 bool sariaLeftControlDown =
-                    isOwnerAuthority && !IsTestSaria && modPlayer.SariaLeftControlDown;
+                    isOwnerAuthority && !IsTestSaria && !InCursedForm && modPlayer.SariaLeftControlDown;
                 bool ownerRightMouseDown =
-                    isOwnerAuthority && !IsTestSaria && modPlayer.SariaRightControlDown;
+                    isOwnerAuthority && !IsTestSaria && !InCursedForm && modPlayer.SariaRightControlDown;
                 bool rightMouseBlocksCharge = ownerRightMouseDown
                     && Transform != 0 && Transform != 1;
 
@@ -288,7 +288,7 @@ namespace SariaMod.Items.Strange
                 if (!modPlayer.LinkCable && player.HeldItem.type != ModContent.ItemType<HealBall>()
                     && Transform != 1
                     && CantAttackTimer < 100
-                    && !TestSariaAttacksFreely)
+                    && !TestSariaAttacksFreely && !AttacksOnHerOwn)
                 {
                     CantAttackTimer = 100;
                 }
@@ -365,7 +365,7 @@ namespace SariaMod.Items.Strange
                     if (_sicknessDecayTimer >= 360)
                     {
                         _sicknessDecayTimer = 0;
-                        SicknessBar = Math.Clamp(SicknessBar + SicknessDecayChange, 0, SicknessBarMax);
+                        ChangeSickness(SicknessDecayChange);
                         Projectile.netUpdate = true;
                     }
 
@@ -397,7 +397,9 @@ namespace SariaMod.Items.Strange
                         Projectile.netUpdate = true;
                     }
                 }
-                if (SicknessBar <= SicknessBarMax / 5)
+                TakeHits(player, isOwnerAuthority);
+                UpdateCondition(player, isOwnerAuthority);
+                if (SicknessBar <= WoundedAt && !InCursedForm)
                 {
                     if (!player.HasBuff(ModContent.BuffType<Soothing>()) && !player.HasBuff(ModContent.BuffType<Sickness>()))
                     {
@@ -420,21 +422,22 @@ namespace SariaMod.Items.Strange
                 }
                 bool newCursed = player.HasBuff(ModContent.BuffType<BloodmoonBuff>())
                     || player.HasBuff(ModContent.BuffType<EclipseBuff>())
-                    || Mood == (int)MoodState.Cursed;
+                    || Mood == (int)MoodState.Cursed || InCursedForm;
                 if (Cursed != newCursed)
                 {
                     Cursed = newCursed;
                     Projectile.netUpdate = true;
                 }
-                Follow = Cursed || RelaxedFollowing;
+                UpdateStroll(player, modPlayer, isOwnerAuthority);
+                Follow = FollowsByRoute;
                 if (!trainingMovementPaused) UpdateLinkCableManualControl(modPlayer, isOwnerAuthority);
-                if (_linkCableManual && isOwnerAuthority)
+                if (MovesByKeys && isOwnerAuthority)
                     SetFollowPlatformDrop(-1);
 
                 UpdateLinkCableFollowTarget(modPlayer, isOwnerAuthority);
 
                 // Follow trail: track the player's path when they are out of Saria's sight.
-                Follow = Cursed || RelaxedFollowing;
+                Follow = FollowsByRoute;
                 UpdateFollowTrail(IsPinnedTestSaria ? testAnchor : followPlayer.Center);
                 if (player.HasBuff(ModContent.BuffType<Soothing>()) && player.HasBuff(ModContent.BuffType<Sickness>()))
                 {
@@ -511,9 +514,10 @@ namespace SariaMod.Items.Strange
                     Projectile.SneezeDust(ModContent.DustType<ShadowFlameDust>(), 30, 100, -10, 3, -12);
                 }
                 // Dark shadow aura when mood is Cursed
+                if ((Mood == (int)MoodState.Cursed || InCursedForm) && Main.netMode != NetmodeID.Server)
+                    Projectile.SneezeDust(ModContent.DustType<ShadowFlameDust>(), 60, 2, -10, 3, -12);
                 if (Mood == (int)MoodState.Cursed && Main.netMode != NetmodeID.Server)
                 {
-                    Projectile.SneezeDust(ModContent.DustType<ShadowFlameDust>(), 60, 2, -10, 3, -12);
                     Lighting.AddLight(Projectile.Center, new Vector3(0.25f, 0f, 0.3f));
                 }
                 UpdateNormalSneezeVisuals(Projectile.frame == 22 && (Eating % 5 == 0) && (!Sleep) && !BloodSneeze && (!player.HasBuff(ModContent.BuffType<StatLower>()) && !player.HasBuff(ModContent.BuffType<Sickness>()) && !player.HasBuff(ModContent.BuffType<BloodmoonBuff>()) && !player.HasBuff(ModContent.BuffType<EclipseBuff>())));
@@ -565,12 +569,13 @@ namespace SariaMod.Items.Strange
                 using (PerformanceProfiler.Measure(PerformanceCategory.SariaZtargets))
                     Projectile.Ztargets((int)ChannelState, (int)Transform);
                 ///
-                if (player.dead && modPlayer.HasLocalSariaProgressionAuthority)
+                // In her cursed form she stays while her owner is dead, so this would go on until nothing is left.
+                if (player.dead && !InCursedForm && modPlayer.HasLocalSariaProgressionAuthority)
                 {
                     modPlayer.SariaXp /= 2;
                 }
                 // Test Sarias live until "Remove all" or the owner leaves.
-                bool hasSariaBuff = IsTestSaria || player.HasBuff(ModContent.BuffType<SariaBuff>());
+                bool hasSariaBuff = IsTestSaria || InCursedForm || player.HasBuff(ModContent.BuffType<SariaBuff>());
                 bool lifetimeAuthority = Main.netMode == NetmodeID.SinglePlayer
                     || (Main.netMode == NetmodeID.MultiplayerClient
                         && Main.myPlayer == Projectile.owner);
@@ -677,12 +682,12 @@ namespace SariaMod.Items.Strange
                             if (!npc.CanBeChasedBy())
                                 continue;
 
-                            float between = _linkCableFollow || IsPinnedTestSaria
+                            float between = AimsFromHerself
                                 ? Vector2.Distance(npc.Center, Projectile.Center)
                                 : Vector2.Distance(npc.Center, followPlayer.Center);
                             if (between >= 800f)
                                 continue;
-                            bool closest = Vector2.Distance(_linkCableFollow || IsPinnedTestSaria ? Projectile.Center : followPlayer.Center, targetCenter) > between;
+                            bool closest = Vector2.Distance(AimsFromHerself ? Projectile.Center : followPlayer.Center, targetCenter) > between;
                             if (closest || !foundTarget)
                             {
                                 targetCenter = npc.Center;
@@ -708,7 +713,8 @@ namespace SariaMod.Items.Strange
                 {
                     foundTarget = false;
                 }
-                if (IsTestSaria && TestMode == TestSariaMode.Stand)
+                // Her cursed form only has its whips.
+                if (IsTestSaria && TestMode == TestSariaMode.Stand || InCursedForm)
                     foundTarget = false;
                 HasEnemyAttackTarget = foundTarget && !hasZtargetReal;
                 if (foundTarget && hasZtargetReal)
@@ -717,7 +723,7 @@ namespace SariaMod.Items.Strange
                         { HasEnemyAttackTarget = true; break; }
                 targetingTiming.Dispose();
                 // Sentry-mode test Sarias start attacks as if the owner held HealBall.
-                bool attackHeldBall = TestSariaAttacksFreely ? !modPlayer.LinkCable : HoldingHealBall;
+                bool attackHeldBall = TestSariaAttacksFreely || AttacksOnHerOwn ? !modPlayer.LinkCable : HoldingHealBall;
                 using (PerformanceProfiler.Measure(PerformanceCategory.SariaCombat))
                     Projectile.SariaAI((int)Transform, (int)ChannelTime, (bool)NotActive, (bool)foundTarget, (bool)Sleep, attackHeldBall, (int)CantAttackTimer, (int)ChannelState, (int)Eating, (bool)CanSee, hasZtargetReal);
 
@@ -851,13 +857,13 @@ namespace SariaMod.Items.Strange
                 Vector2 vectorToIdlePosition = idlePosition - Projectile.Center;
                 float distanceToIdlePosition = vectorToIdlePosition.Length();
                 bool _oneWallGreen = _detectorResults[2].Green ^ _detectorResults[3].Green;
-                if (!_linkCableManual && _oneWallGreen && Vector2.Distance(Projectile.Center, followPlayer.Center) <= 19f && followPlayer.velocity.Length() < 1f && !Sleep && Eating <= 0)
+                if (!MovesByKeys && _oneWallGreen && Vector2.Distance(Projectile.Center, followPlayer.Center) <= 19f && followPlayer.velocity.Length() < 1f && !Sleep && Eating <= 0)
                 {
                     if (!_followSight)
                         _lockedIdlePosition = idlePosition; // snapshot position on rising edge
                     _followSight = true;
                 }
-                else if (_linkCableManual || Vector2.Distance(Projectile.Center, followPlayer.Center) > 20 || Sleep || Eating > 0)
+                else if (MovesByKeys || Vector2.Distance(Projectile.Center, followPlayer.Center) > 20 || Sleep || Eating > 0)
                 {
                     _followSight = false;
                 }
@@ -921,9 +927,9 @@ namespace SariaMod.Items.Strange
                 }
                 Vector2 direction = idlePosition - Projectile.Center;
 
-                if (_linkCableManual)
+                if (MovesByKeys)
                 {
-                    // Manual hover has no idle target or automatic return route.
+                    // Manual hover has no idle target or automatic return route, and free roam finds its own way.
                     direction = Vector2.Zero;
                 }
                 else if (Follow || _linkCableFollow)
@@ -1028,7 +1034,7 @@ namespace SariaMod.Items.Strange
                     if (_idleTeleportTimer > 0)
                         direction = Vector2.Zero;
                 }
-                if (foundTarget && !_linkCableManual)
+                if (foundTarget && !MovesByKeys)
                 {
                 {
                         speed = 2;
@@ -1043,8 +1049,10 @@ namespace SariaMod.Items.Strange
                             Projectile.velocity = (((Projectile.velocity * (13 - speed) + gatedDirection) / 20) * CanMove);
                     }
                 }
+                UpdateFreeRoam(player, followPlayer, modPlayer, isOwnerAuthority, trainingMovementPaused, foundTarget && attackHeldBall, targetCenter);
+                PaceWoundedAttacks(isOwnerAuthority);
                 int newCanMove;
-                if ((_linkCableManual) ? IsLinkCableMovementStateBlocked()
+                if (MovesByKeys ? IsKeyMovementBlocked()
                     : Sleep || Eating == 3 || Eating == 4 || Eating == 5 || Sneezing
                         || (ChannelState > 0 && (IsCharging <= 0 || Projectile.frame <= 8)))
                 {
@@ -1083,7 +1091,8 @@ namespace SariaMod.Items.Strange
                 {
                     CanMove = newCanMove;
                 }
-                if (Sleep && (distanceToIdlePosition > 280))
+                // Told to stay, or left behind, she sleeps without her owner.
+                if (Sleep && (distanceToIdlePosition > 280) && !StaysApart)
                 {
                     MoveTimer = 0;
                 }
@@ -1096,7 +1105,7 @@ namespace SariaMod.Items.Strange
                     Projectile.velocity = IsInElectricBall ? player.velocity : Vector2.Zero;
                     _pathTeleportTimer = _idleTeleportTimer = _inWallTeleportTimer = 0;
                 }
-                else if (!_linkCableManual)
+                else if (!MovesByKeys)
                 {
                     Vector2 gatedDir = direction;
                     if (_followPath.Count == 0)
@@ -1112,13 +1121,17 @@ namespace SariaMod.Items.Strange
                     if (isOwnerAuthority || !OwnerDrivenMovement)
                         Projectile.velocity = ((Projectile.velocity * (13 - speed) + gatedDir) / 20) * CanMove;
                 }
-                else
+                else if (_linkCableManual)
                 {
                     ApplyLinkCableManualMovement(player, modPlayer, isOwnerAuthority);
                 }
+                else
+                {
+                    ApplyFreeRoamMovement(player, modPlayer, isOwnerAuthority);
+                }
                 // Follow / LinkCable mode: cap speed on both axes, scaled by _cursedSpeedScale.
                 // Decays to 0 when separated (natural halt), ramps up when rejoining player.
-                if (!trainingMovementPaused && !_linkCableManual && (Follow || _linkCableFollow))
+                if (!trainingMovementPaused && !MovesByKeys && (Follow || _linkCableFollow))
                 {
                     float maxSpeedX = (2.25f + 0.30f * MathF.Sin(Main.GameUpdateCount * (MathF.PI * 2f / 300f))) * _cursedSpeedScale;
                     float maxSpeedY = 4.5f * _cursedSpeedScale;
@@ -1161,7 +1174,7 @@ namespace SariaMod.Items.Strange
                 //   If ground line is clear but tile is close, and she's not sleeping → settle down.
                 // Platforms, half-tiles, and slopes are included via acceptTopSurfaces=true.
                 // X velocity is never touched. Settle-down is skipped while sleeping.
-                if (!trainingMovementPaused && !_linkCableManual)
+                if (!trainingMovementPaused && !MovesByKeys)
                 {
                     // Ground-probe corrections only apply when Saria is within TileCollisionRadius
                     // of the player (non-Follow modes). Outside that range she floats freely.
@@ -1267,7 +1280,7 @@ namespace SariaMod.Items.Strange
                 }
 
 
-                if (_linkCableManual)
+                if (MovesByKeys)
                 {
                     RefreshLinkCableProbeContacts();
                 }
@@ -1312,7 +1325,7 @@ namespace SariaMod.Items.Strange
                 }
 
                 UpdateTraversalDoors();
-                if (isOwnerAuthority && !IsTestSaria && Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<FrozenYogurtSignal>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
+                if (isOwnerAuthority && !IsTestSaria && !InCursedForm && Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<FrozenYogurtSignal>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
                 {
                     SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Healpulse"), player.Center);
                     player.AddBuff(ModContent.BuffType<Soothing>(), 18000);
@@ -1321,7 +1334,7 @@ namespace SariaMod.Items.Strange
                     Projectile.frame = 0;
                     EatingFrame = 1;
                 }
-                if (isOwnerAuthority && !IsTestSaria && Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<Competitivetime>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
+                if (isOwnerAuthority && !IsTestSaria && !InCursedForm && Eating <= 0 && !Sneezing && !Sleep && player.ownedProjectileCounts[ModContent.ProjectileType<Competitivetime>()] > 0f && distanceToIdlePosition <= 20 && Projectile.frame < 36)
                 {
                     player.AddBuff(ModContent.BuffType<Overcharged>(), 45000);
                     SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/StatRaise"), Projectile.Center);
@@ -1335,7 +1348,7 @@ namespace SariaMod.Items.Strange
                 {
                     Projectile.spriteDirection = 1;
                 }
-                if (isOwnerAuthority && !SariaZoneSnow && player.statLife < (player.statLifeMax2) / 4 && !player.HasBuff(ModContent.BuffType<HealpulseBuff>()) && !player.HasBuff(ModContent.BuffType<Sickness>()) && !player.HasBuff(ModContent.BuffType<BloodmoonBuff>()) && !player.HasBuff(ModContent.BuffType<EclipseBuff>()))
+                if (isOwnerAuthority && !InCursedForm && !SariaZoneSnow && player.statLife < (player.statLifeMax2) / 4 && !player.HasBuff(ModContent.BuffType<HealpulseBuff>()) && !player.HasBuff(ModContent.BuffType<Sickness>()) && !player.HasBuff(ModContent.BuffType<BloodmoonBuff>()) && !player.HasBuff(ModContent.BuffType<EclipseBuff>()))
                 {
                     SetMoodFor(MoodState.Sad, 420, priority: 1);
                     player.statLife += 500;
@@ -1427,7 +1440,7 @@ namespace SariaMod.Items.Strange
                     if (MoveTimer >= 10000)
                     {
                         player.AddBuff(ModContent.BuffType<Overcharged>(), 30000);
-                        SicknessBar = SicknessBarMax;
+                        ChangeSickness(SicknessBarMax);
                         if (SoundTimer <= 0)
                         {
                             SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/StatRaise"), Projectile.Center);
@@ -1736,7 +1749,7 @@ namespace SariaMod.Items.Strange
                                 }
                                 ////this is the random heal timer for when player is standng still. this one will need to be reworked to be on a seperate timer during idle animation.
                                 // Test Sarias idle far from their owner, so they skip this idle heal.
-                                if (!SariaZoneSnow && !IsTestSaria && Projectile.frame == 18 && player.statLife < ((player.statLifeMax2) - (player.statLifeMax2 / 4)) && !player.HasBuff(ModContent.BuffType<Healpulse2Buff>()))
+                                if (!SariaZoneSnow && !IsTestSaria && !InCursedForm && Projectile.frame == 18 && player.statLife < ((player.statLifeMax2) - (player.statLifeMax2 / 4)) && !player.HasBuff(ModContent.BuffType<Healpulse2Buff>()))
                                                 {
                                                     SetMoodFor(MoodState.Sad, 420, priority: 1);
                                                     player.statLife += 500;
@@ -1825,8 +1838,8 @@ namespace SariaMod.Items.Strange
                         }
                         Projectile.SariaAttacks((int)Transform, (int)CantAttackTimer, (int)ChannelAttack, (bool)foundTarget, (Vector2)targetCenter);
                         // Pinned test Sarias are always stationary; Sentry mode faces targets without HealBall.
-                        UpdateAttackFacing(modPlayer, playerIsStationary || IsPinnedTestSaria,
-                            IsTestSaria ? attackHeldBall : HoldingHealBall, foundTarget, targetCenter);
+                        UpdateAttackFacing(modPlayer, playerIsStationary || IsPinnedTestSaria || FreeRoaming,
+                            IsTestSaria || AttacksOnHerOwn ? attackHeldBall : HoldingHealBall, foundTarget, targetCenter);
                     }
                     // --- Sneeze Timer (ticks constantly, not just during idle) ---
                     // Biome rates with indoor/outdoor distinction

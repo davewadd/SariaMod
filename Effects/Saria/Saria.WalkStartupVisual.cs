@@ -18,7 +18,7 @@ namespace SariaMod.Items.Strange
             bool available = CanMove > 0 && !Sleep && !IsPlayerAsleep && Eating <= 0
                 && !Sneezing && ChannelState <= 0 && !IsTransforming
                 && (Projectile.ai[0] == 0f || Projectile.ai[0] == 3f || Projectile.ai[0] == 4f);
-            bool intended = _linkCableManual
+            bool intended = MovesByKeys
                 ? _linkCableLastInput.X * Projectile.velocity.X > 0f
                 : Math.Abs(goalDirectionX) > 1f && goalDirectionX * Projectile.velocity.X > 0f;
             bool show = available && intended
@@ -44,7 +44,7 @@ namespace SariaMod.Items.Strange
             if (show == walkingStartupVisual) return;
             SariaWalkStartupDiagnostics.RecordTransition(
                 Projectile, show, previousVelocityX, previousPeakSpeed, goalDirectionX,
-                _linkCableManual, intended, available, frameToSync);
+                MovesByKeys, intended, available, frameToSync);
             walkingStartupVisual = show;
             Projectile.netUpdate = true;
         }

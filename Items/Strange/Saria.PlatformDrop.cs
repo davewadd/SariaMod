@@ -13,7 +13,7 @@ namespace SariaMod.Items.Strange
 
         private int UpdateFollowPlatformDrop(Vector2 idlePosition, bool probesEnabled, bool ownerAuthority, bool movingToThreatSide)
         {
-            bool allowed = probesEnabled && !_linkCableManual && !_linkCableFollow && !Follow
+            bool allowed = probesEnabled && !MovesByKeys && !_linkCableFollow && !Follow
                 && !Cursed && !_cursedSeparated && !_inWall && !_followSight && _followPath.Count == 0
                 && CanMove > 0 && !Sleep && !IsPlayerAsleep && Eating <= 0 && !Sneezing
                 && ChannelState <= 0 && !IsTransforming

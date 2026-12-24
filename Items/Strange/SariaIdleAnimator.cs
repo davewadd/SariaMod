@@ -294,7 +294,37 @@ namespace SariaMod.Items.Strange
         public bool IsActive { get; set; }
 
         /// <summary>True while Saria's eyes are in free-roaming mode (smoothly tracking the player).</summary>
-        public bool IsEyeFreeMode => _eyeFreeMode;
+        public bool IsEyeFreeMode => _eyeFreeMode && !_gazes;
+
+        // What she looks at in free roam instead of the player: an NPC, or a spot in the world.
+        private bool _gazes, _observes;
+        private short _gazeNpc = -1;
+        private Point _gazeTile;
+
+        private Vector2 GazePoint => _gazeNpc >= 0 && Main.npc[_gazeNpc].active ? Main.npc[_gazeNpc].Center : _gazeTile.ToWorldCoordinates();
+
+        /// <summary>
+        /// Free roam: her eyes follow something. While she observes it she also stands there with one arm up and her legs proper.
+        /// Only the owner's game calls this. True when the others have to hear of it.
+        /// </summary>
+        internal bool Gaze(Vector2? at, short npc, bool observes)
+        {
+            // A sneeze needs her arms down and her eyes straight ahead.
+            bool gazes = at != null && !_sneezeQueued && IsActive;
+            observes &= gazes;
+            if (!gazes) npc = -1;
+            Point tile = gazes ? at.Value.ToTileCoordinates() : _gazeTile;
+            bool moved = npc < 0 && Math.Abs(tile.X - _gazeTile.X) + Math.Abs(tile.Y - _gazeTile.Y) > 2;
+            bool changed = gazes != _gazes || observes != _observes || npc != _gazeNpc || gazes && moved;
+            if (!changed) return false;
+            if (gazes) { _eyeFreeMode = true; _eyeFreeReturning = false; _eyeLookingBack = false; }
+            else if (_gazes) _eyeFreeReturning = true;
+            _gazes = gazes;
+            _observes = observes;
+            _gazeNpc = npc;
+            _gazeTile = tile;
+            return true;
+        }
 
         // =====================================================================
         //  PUBLIC API
@@ -656,6 +686,9 @@ namespace SariaMod.Items.Strange
             _pendingMood = 0;
             _hasPendingMood = false;
 
+            _gazes = _observes = false;
+            _gazeNpc = -1;
+
             IsActive = false;
         }
 
@@ -815,6 +848,10 @@ namespace SariaMod.Items.Strange
             writer.Write(_displayedMood);
             writer.Write(_pendingMood);
             writer.Write(_hasPendingMood);
+            writer.Write((byte)((_gazes ? 1 : 0) | (_observes ? 2 : 0)));
+            writer.Write(_gazeNpc);
+            writer.Write((ushort)_gazeTile.X);
+            writer.Write((ushort)_gazeTile.Y);
         }
 
         public void Read(System.IO.BinaryReader reader)
@@ -846,6 +883,12 @@ namespace SariaMod.Items.Strange
             _displayedMood = reader.ReadInt32();
             _pendingMood = reader.ReadInt32();
             _hasPendingMood = reader.ReadBoolean();
+            byte gaze = reader.ReadByte();
+            _gazes = (gaze & 1) != 0;
+            _observes = (gaze & 2) != 0;
+            short gazedAt = reader.ReadInt16();
+            _gazeNpc = gazedAt < Main.maxNPCs ? gazedAt : (short)-1;
+            _gazeTile = new Point(reader.ReadUInt16(), reader.ReadUInt16());
         }
 
         // =====================================================================
@@ -864,6 +907,12 @@ namespace SariaMod.Items.Strange
 
             if (isLooping)
             {
+                if (_observes && !_sneezeQueued)
+                {
+                    if (CurrentLegState != LegState.Proper) AdvanceLegState();
+                    return;
+                }
+
                 // WARMUP GATE: count cycles, block transitions until done
                 if (!_legWarmedUp)
                 {
@@ -920,6 +969,12 @@ namespace SariaMod.Items.Strange
 
             if (isLooping)
             {
+                if (_observes && !_sneezeQueued)
+                {
+                    if (CurrentArmState != ArmState.Up) AdvanceArmState();
+                    return;
+                }
+
                 // WARMUP GATE: count cycles, block transitions until done
                 if (!_armWarmedUp)
                 {
@@ -1068,7 +1123,7 @@ namespace SariaMod.Items.Strange
                 if (_eyeFreeMode)
                 {
                     // Count completed blinks toward free eye duration
-                    if (!_eyeFreeReturning)
+                    if (!_eyeFreeReturning && !_gazes)
                     {
                         _eyeFreeCycles++;
                         if (_eyeFreeCycles >= _eyeFreeTarget)
@@ -1171,12 +1226,13 @@ namespace SariaMod.Items.Strange
             float sneezeX = projectile.spriteDirection > 0 ? 10f : -17f;
             Vector2 eyeOrigin = projectile.Center + new Vector2(sneezeX, -12f);
 
-            Vector2 toPlayer = player.Center - eyeOrigin;
+            Vector2 focus = _gazes ? GazePoint : player.Center;
+            Vector2 toPlayer = focus - eyeOrigin;
             if (toPlayer != Vector2.Zero)
                 toPlayer.Normalize();
 
-            bool playerBehind = (projectile.spriteDirection == 1 && player.Center.X < projectile.Center.X)
-                             || (projectile.spriteDirection == -1 && player.Center.X > projectile.Center.X);
+            bool playerBehind = (projectile.spriteDirection == 1 && focus.X < projectile.Center.X)
+                             || (projectile.spriteDirection == -1 && focus.X > projectile.Center.X);
             _eyeFreeFlipped = playerBehind;
 
             Vector2 targetOffset = new Vector2(

@@ -10,7 +10,7 @@ namespace SariaMod.Items.Strange
         private void UpdateFollowTrail(Vector2 playerCenter)
         {
             // Owner-only; dots are purely local draw-side data.
-            if (Main.myPlayer == Projectile.owner && !_linkCableManual)
+            if (Main.myPlayer == Projectile.owner && !MovesByKeys)
             {
                 if (!Follow && !_linkCableFollow)
                 {

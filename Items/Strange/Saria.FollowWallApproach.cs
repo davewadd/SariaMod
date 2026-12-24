@@ -24,7 +24,7 @@ namespace SariaMod.Items.Strange
 
         private void StopDescendingFollowWallApproach(Vector2 idlePosition, bool probesEnabled, int platformRow)
         {
-            if (!probesEnabled || _linkCableManual || _linkCableFollow || Follow
+            if (!probesEnabled || MovesByKeys || _linkCableFollow || Follow
                 || _followPath.Count != 0 || _followSight || _inWall || _cursedSeparated || Cursed
                 || CanMove <= 0 || Sleep || IsPlayerAsleep || Eating > 0 || Sneezing
                 || ChannelState > 0 || IsTransforming

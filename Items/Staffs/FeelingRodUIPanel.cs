@@ -50,6 +50,9 @@ namespace SariaMod.Items.Strange
             MoodState.Cursed,
         };
 
+        private static readonly string[] RoamNames = { "", "Roam here", "Wait here", "Wounded", "Cursed form" };
+        private static readonly string[] RoamTexts = { "", "Does her own thing around here.", "Stands guard on this spot.", "Sets her meter to 20 percent.", "Empties her meter." };
+
         public override void Draw(SpriteBatch sb)
         {
             if (!FeelingRodUISystem.IsOpen)
@@ -76,11 +79,12 @@ namespace SariaMod.Items.Strange
                 TitleColor, 0.75f);
 
             // ── Row 1: Mood ──────────────────────────────────────────────────────
-            // States after the moods: Relaxed, Sneeze, Sleep
-            const int ExtraStates = 3;
+            // States after the moods: Relaxed, Sneeze, Sleep, then the four for free roam
+            const int ExtraStates = 7;
             int moodIdx = FeelingRodUISystem.SelectedRelaxed ? Moods.Length
                 : FeelingRodUISystem.SelectedSneeze ? Moods.Length + 1
                 : FeelingRodUISystem.SelectedSleep ? Moods.Length + 2
+                : FeelingRodUISystem.SelectedRoam != FeelingRodRoam.None ? Moods.Length + 2 + (int)FeelingRodUISystem.SelectedRoam
                 : Array.IndexOf(Moods, FeelingRodUISystem.SelectedMood);
             if (moodIdx < 0) moodIdx = 0;
 
@@ -98,6 +102,7 @@ namespace SariaMod.Items.Strange
             string moodName = FeelingRodUISystem.SelectedRelaxed ? "Relaxed"
                 : FeelingRodUISystem.SelectedSneeze ? "Sneeze"
                 : FeelingRodUISystem.SelectedSleep ? "Sleep"
+                : FeelingRodUISystem.SelectedRoam != FeelingRodRoam.None ? RoamNames[(int)FeelingRodUISystem.SelectedRoam]
                 : FeelingRodUISystem.SelectedMood.ToString();
             Rectangle moodBox = new Rectangle(moodLeft.Right + 2, py + Row1Y, 100, ArrowH);
             DrawRect(sb, moodBox, new Color(20, 20, 25, 200), PanelBorder);
@@ -129,6 +134,11 @@ namespace SariaMod.Items.Strange
             {
                 DrawLabel(sb, px + 10, py + Row2Y, "Sets the move timer to 5000.", ValueColor);
                 DrawLabel(sb, px + 10, py + Row3Y, "Sleeps when she normally can", LabelColor);
+            }
+            else if (FeelingRodUISystem.SelectedRoam != FeelingRodRoam.None)
+            {
+                DrawLabel(sb, px + 10, py + Row2Y, RoamTexts[(int)FeelingRodUISystem.SelectedRoam], ValueColor);
+                DrawLabel(sb, px + 10, py + Row3Y, "Use it again to take it back", LabelColor);
             }
             else
             {
@@ -222,6 +232,7 @@ namespace SariaMod.Items.Strange
             FeelingRodUISystem.SelectedRelaxed = index == Moods.Length;
             FeelingRodUISystem.SelectedSneeze = index == Moods.Length + 1;
             FeelingRodUISystem.SelectedSleep = index == Moods.Length + 2;
+            FeelingRodUISystem.SelectedRoam = index > Moods.Length + 2 ? (FeelingRodRoam)(index - Moods.Length - 2) : FeelingRodRoam.None;
             if (index < Moods.Length)
                 FeelingRodUISystem.SelectedMood = Moods[index];
         }

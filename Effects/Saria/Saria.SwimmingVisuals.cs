@@ -25,7 +25,7 @@ namespace SariaMod.Items.Strange
             // Share the liquid-walking shoulder rule and the support result already
             // sampled by the feet effects. This never changes movement or frames.
             bool shouldersSubmerged = IsSubmergedToShoulders();
-            bool surfaceResting = _linkCableManual && !grounded
+            bool surfaceResting = MovesByKeys && !grounded
                 && Math.Abs(Projectile.velocity.Y) < 0.01f && IsAtSwimmingSurface(Projectile.position);
             if (surfaceResting && !swimmingSurfaceWasResting) swimmingSurfaceWobble = WaterSurfaceSettleTicks;
             else if (swimmingSurfaceWobble > 0) swimmingSurfaceWobble--;

@@ -24,6 +24,7 @@ namespace SariaMod.Items.zTalking
 
         public bool DisableBackButton { get; set; } = false;
         public bool DisableExitButton { get; set; } = false;
+        /// <summary>Something Saria does when this screen opens, see SariaDialogueActions.</summary>
         public string ActionOnEnter { get; set; } = "";
 
         // // Is this a panic/emergency node? (fast exit)
@@ -155,8 +156,8 @@ namespace SariaMod.Items.zTalking
                 "[color:LightBlue]Hey there![color:White][wait:20] How can I help you today?",
                 "Normal")
             {
-                Button1Label = "Chat",
-                Button1Target = "chat_menu",
+                Button1Label = "Talk",
+                Button1Target = "orders_menu",
                 Button2Label = "Skills",
                 Button2Target = "skills_menu",
                 Button3Label = "Status",
@@ -172,8 +173,8 @@ namespace SariaMod.Items.zTalking
                 "Normal")
             {
                 AnimateMouth = false,
-                Button1Label = "Chat",
-                Button1Target = "chat_menu",
+                Button1Label = "Talk",
+                Button1Target = "orders_menu",
                 Button2Label = "???", // Will be replaced dynamically
                 Button2Target = "",
                 Button3Label = "Status",
@@ -191,6 +192,42 @@ namespace SariaMod.Items.zTalking
                 DisableBackButton = true,
                 DisableExitButton = true,
                 IsPanicNode = true
+            });
+
+            // ============================================================
+            // WHAT SHE SHOULD DO
+            // ============================================================
+            RegisterNode(new DialogueNode("orders_menu",
+                "What should I do?[wait:15] [color:LightBlue]Look around here[color:White], come with you, or keep watch?",
+                "Normal")
+            {
+                Button1Label = "Roam here",
+                Button1Target = "orders_roam",
+                Button2Label = "Follow me",
+                Button2Target = "orders_follow",
+                Button3Label = "Wait here",
+                Button3Target = "orders_guard"
+            });
+
+            RegisterNode(new DialogueNode("orders_roam",
+                "[color:LightBlue]Okay![color:White][wait:15] I'll have a look around here. Come and get me when you need me!",
+                "Happy")
+            {
+                ActionOnEnter = SariaDialogueActions.RoamHere
+            });
+
+            RegisterNode(new DialogueNode("orders_follow",
+                "[color:LightBlue]Right behind you![color:White]",
+                "Happy")
+            {
+                ActionOnEnter = SariaDialogueActions.FollowMe
+            });
+
+            RegisterNode(new DialogueNode("orders_guard",
+                "I'll stay right here.[wait:15] [color:Yellow]Nothing gets past me![color:White]",
+                "Normal")
+            {
+                ActionOnEnter = SariaDialogueActions.StandGuard
             });
 
             // ============================================================

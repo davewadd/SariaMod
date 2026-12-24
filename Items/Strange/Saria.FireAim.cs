@@ -55,7 +55,7 @@ namespace SariaMod.Items.Strange
                 if (seeker != null) { origin = seeker.Projectile.Center; hasOrigin = true; }
                 fireShot = default;
                 if (hasOrigin && SariaFireShotPlanner.TryPlan(origin, seeker?.Projectile.velocity ?? Vector2.Zero,
-                    _linkCableFollow ? Projectile.Center : player.Center,
+                    RangesFromHerself ? Projectile.Center : player.Center,
                     seeker?.Projectile.timeLeft ?? RubyPsychicSeeker.LifetimeTicks,
                     RubyPsychicSeeker.GetSteeringSpeed(player), command, out fireShot) && seeker != null)
                     seeker.SetDestination(Projectile, fireShot.Destination, !fireHasManualGuide);
@@ -72,7 +72,7 @@ namespace SariaMod.Items.Strange
             Player player = Main.player[Projectile.owner];
             committedFireManual = fireHasManualGuide;
             return SariaFireShotPlanner.TryPlan(origin, Vector2.Zero,
-                _linkCableFollow ? Projectile.Center : player.Center,
+                RangesFromHerself ? Projectile.Center : player.Center,
                 RubyPsychicSeeker.LifetimeTicks, RubyPsychicSeeker.GetSteeringSpeed(player),
                 fireCommandedPoint, out committedFireShot);
         }
@@ -90,7 +90,7 @@ namespace SariaMod.Items.Strange
             bool manual = fireHasManualGuide;
             // Revalidate at the actual firing frame, after facing and hand motion.
             if (!SariaFireShotPlanner.TryPlan(origin, Vector2.Zero,
-                _linkCableFollow ? Projectile.Center : player.Center,
+                RangesFromHerself ? Projectile.Center : player.Center,
                 RubyPsychicSeeker.LifetimeTicks, RubyPsychicSeeker.GetSteeringSpeed(player), fireCommandedPoint, out var shot))
             {
                 // An enemy can leave acquisition range during the windup. Finish

@@ -71,7 +71,7 @@ namespace SariaMod.Items.Strange
             // Link Cable input is captured by FairyPlayer.SetControls, which still runs
             // while frozen, webbed, stoned, or otherwise blocked from using this item.
             if (fairyPlayer.HealBallMouseInputBlocked || fairyPlayer.LinkCable
-                || (fairyPlayer.TryGetOwnedSaria(out Saria heldSaria, out _) && heldSaria.IsSummonWeakened))
+                || (fairyPlayer.TryGetOwnedSaria(out Saria heldSaria, out _) && (heldSaria.IsSummonWeakened || heldSaria.InCursedForm)))
             {
                 ResetRightClickState();
                 return;
@@ -130,7 +130,7 @@ namespace SariaMod.Items.Strange
         }
         public override bool CanUseItem(Player player)
         {
-            if (player.Fairy().HealBallMouseInputBlocked || player.GetModPlayer<SariaElectricDashPlayer>().IsDashing)
+            if (player.Fairy().HealBallMouseInputBlocked || player.GetModPlayer<SariaElectricDashPlayer>().IsDashing || Saria.IgnoresHealBallOf(player))
                 return false;
             // Left click still opens the shared form/dialogue menu when weak.
             if (player.altFunctionUse == 2

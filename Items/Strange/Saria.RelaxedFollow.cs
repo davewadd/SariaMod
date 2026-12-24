@@ -7,10 +7,10 @@ namespace SariaMod.Items.Strange
     {
         internal static bool IsIndependentWorldAnchor(Projectile projectile, Player owner) =>
             owner.TryGetModPlayer(out FairyPlayer controls)
-            && (controls.LinkCable || projectile.ModProjectile is Saria saria && saria.RelaxedFollowing);
+            && (controls.LinkCable || projectile.ModProjectile is Saria saria && (saria.RelaxedFollowing || saria.FreeRoaming));
 
         public bool RelaxedFollowEnabled { get; private set; }
-        internal bool RelaxedFollowing => RelaxedFollowEnabled && !Cursed && !_linkCableManual && !_linkCableFollow;
+        internal bool RelaxedFollowing => RelaxedFollowEnabled && !Cursed && !_linkCableManual && !_linkCableFollow && !FreeRoaming;
 
         internal void ToggleRelaxedFollow()
         {
@@ -20,6 +20,7 @@ namespace SariaMod.Items.Strange
                 Main.player[Projectile.owner].Fairy().LinkCableTarget = Vector2.Zero;
                 _linkCableFollow = _linkCableManual = false;
             }
+            if (!RelaxedFollowEnabled) SetRoamOrder(SariaRoamOrder.Off);
             SetRelaxedFollow(!RelaxedFollowEnabled);
         }
 

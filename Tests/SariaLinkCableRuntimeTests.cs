@@ -98,8 +98,13 @@ internal static partial class SariaLinkCableRuntimeTests
             accRunSpeed = 6f, runAcceleration = 0.08f, runSlowdown = 0.2f, maxFallSpeed = 10f };
         var fairy = new FairyPlayer { LinkCable = true };
         typeof(ModPlayer).GetProperty("Entity", All).SetValue(fairy, player);
-        typeof(Player).GetField("modPlayers", All).SetValue(player, new ModPlayer[] { fairy });
+        // HealBall asks both, see SariaElectricDashPlayer.IsDashing. The index is the place in this list.
+        var dash = new SariaElectricDashPlayer();
+        typeof(ModPlayer).GetProperty("Entity", All).SetValue(dash, player);
+        typeof(ModPlayer).GetProperty("Index", All).SetValue(dash, (ushort)1);
+        typeof(Player).GetField("modPlayers", All).SetValue(player, new ModPlayer[] { fairy, dash });
         Register(fairy);
+        Register(dash);
         player.inventory[0].type = ItemID.Wood;
         player.ownedProjectileCounts[100] = 1;
         GameMain.player[0] = player;
@@ -2287,8 +2292,8 @@ internal static partial class SariaLinkCableRuntimeTests
         Check(echoOwner.EatingFrame == 30, "echoed packet does not rewind the owner's eating counter");
         // Clamp: an out-of-range counter byte reads as F38.
         byte[] clamped = (byte[])relay.Clone();
-        int counterByte = clamped.Length - 2; // eating byte, then the IsTestSaria flag
-        Check(clamped[counterByte] == 26, "eating counter byte sits just before the test state");
+        int counterByte = clamped.Length - 4; // eating byte, then the IsTestSaria flag, the electric charge and the free roam byte
+        Check(clamped[counterByte] == 26, "eating counter byte sits before the test state, the charge and free roam");
         clamped[counterByte] = 200;
         Saria clampObserver = NewSaria();
         GameMain.myPlayer = 1;

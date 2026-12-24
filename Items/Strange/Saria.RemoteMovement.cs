@@ -65,7 +65,7 @@ namespace SariaMod.Items.Strange
             IsRemoteClient && OwnerDrivenMovement;
 
         private string RemoteFollowMode =>
-            GetFollowMode(Follow, _linkCableFollow, _linkCableManual);
+            GetFollowMode(Follow, _linkCableFollow, MovesByKeys);
 
         private static string GetFollowMode(bool follow, bool linkCable, bool manual)
         {
@@ -378,7 +378,7 @@ namespace SariaMod.Items.Strange
             // Terraria from applying the received velocity a second time after AI.
             // Manual movement already integrates native tile/slope collision
             // inside AI. The server holds the owner's result between packets.
-            bool shouldUpdate = !_linkCableManual && !IsRemoteFollowClient && !IsInElectricBall
+            bool shouldUpdate = !MovesByKeys && !IsRemoteFollowClient && !IsInElectricBall
                 && !SubWorlds.TrainingDimensionSession.PauseActor(this);
             SariaNativeMovementDiagnostics.RecordPositionGate(this, shouldUpdate);
             return shouldUpdate;

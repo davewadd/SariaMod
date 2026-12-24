@@ -13,7 +13,7 @@ namespace SariaMod.Items.Strange
         private Vector2 _linkCableLastVelocity;
         private bool _linkCableChargeMovementReady;
         private bool _linkCableWakeRequested;
-        private bool OwnerDrivenMovement => Follow || _linkCableFollow || _linkCableManual;
+        private bool OwnerDrivenMovement => Follow || _linkCableFollow || _linkCableManual || FreeRoaming;
 
         private void UpdateLinkCableManualControl(FairyPlayer owner, bool isOwnerAuthority)
         {
@@ -86,7 +86,7 @@ namespace SariaMod.Items.Strange
                 Vector2 before = Projectile.position;
                 Projectile.position = RecoverLinkCableWallOverlap(before, Projectile.width, Projectile.spriteDirection);
             }
-            if (!manual)
+            if (!manual && !FreeRoaming)
             {
                 ResetLinkCableJump();
                 _linkCableChargeMovementReady = false;
@@ -104,7 +104,7 @@ namespace SariaMod.Items.Strange
             if (Main.myPlayer == Projectile.owner)
             {
                 bool prevLinkCableFollow = _linkCableFollow;
-                _linkCableFollow = !IsTrainingObservation && !IsTestSaria && !_linkCableManual && controls.LinkCable && !Cursed
+                _linkCableFollow = !IsTrainingObservation && !IsTestSaria && !_linkCableManual && controls.LinkCable && !Cursed && !IsWounded
                     && controls.LinkCableTarget != Vector2.Zero;
                 if (_linkCableFollow != prevLinkCableFollow)
                     Projectile.netUpdate = true;
@@ -134,6 +134,14 @@ namespace SariaMod.Items.Strange
                 Projectile.velocity = Vector2.Zero;
                 return;
             }
+            if (IsWounded && !_waterSurfaceHeld && !IsSwimmingDepth(Projectile.position))
+            {
+                // Badly wounded she can only walk, whoever steers her. Only out of water she still gets by herself.
+                if (isOwnerAuthority) _linkCableGravity = true;
+                ApplyControlledMovement(owner, controls, isOwnerAuthority, new Vector2(controls.LinkCableMovementInput.X, Math.Max(0f, controls.LinkCableMovementInput.Y)),
+                    false, false, false, Math.Max(1f, controls.GetLinkCableRunStats().Speed * SariaRoamNature.Wounded.Speed));
+                return;
+            }
             ApplyControlledMovement(owner, controls, isOwnerAuthority, controls.LinkCableMovementInput,
                 controls.LinkCableJumpHeld, controls.LinkCableJumpPressed, controls.LinkCableUpHeld);
         }
@@ -146,7 +154,8 @@ namespace SariaMod.Items.Strange
 
             Vector2 rawInput = input;
             bool rawUp = upHeld;
-            bool movementBlocked = CanMove <= 0 || IsLinkCableMovementStateBlocked();
+            // In free roam a blocked state only lets go of the keys, so she still lands from a jump.
+            bool movementBlocked = !FreeRoaming && (CanMove <= 0 || IsLinkCableMovementStateBlocked());
             if (movementBlocked)
             {
                 ResetWaterDash();
@@ -161,7 +170,7 @@ namespace SariaMod.Items.Strange
                     PrepareWaterDashLaunch(ref input, ref upHeld, jumpPressed && !_linkCableJumpWasHeld);
                 if (_linkCableManual)
                     PrepareWaterShoreExit(ref input, ref upHeld);
-                if (_linkCableManual)
+                if (MovesByKeys)
                     PrepareLinkCableWaterSurface(ref input, jumpPressed && !_linkCableJumpWasHeld, ref upHeld);
                 Vector2? waterDashVelocity = _linkCableManual
                     ? PrepareWaterDash(input, jumpPressed && !_linkCableJumpWasHeld) : null;
@@ -196,16 +205,16 @@ namespace SariaMod.Items.Strange
                 Vector2 position = previousPosition;
                 Vector2 velocity = Projectile.velocity;
                 if (_linkCableManual) LimitWaterShoreExit(ref velocity);
-                bool waterStop = _linkCableManual && LimitLinkCableWaterSurface(position, ref velocity, out _waterSurfaceCandidateY, rawInput.Y > 0f);
+                bool waterStop = MovesByKeys && LimitLinkCableWaterSurface(position, ref velocity, out _waterSurfaceCandidateY, rawInput.Y > 0f);
                 SariaLinkCableMotion.MoveWithCollision(ref position, ref velocity,
                     Projectile.width, input.Y > 0f, Projectile.spriteDirection);
-                if (_linkCableManual && (!waterStop || Math.Abs(position.Y - _waterSurfaceCandidateY) > 0.1f))
+                if (MovesByKeys && (!waterStop || Math.Abs(position.Y - _waterSurfaceCandidateY) > 0.1f))
                     waterStop = CatchWaterSurfaceAfterCollision(previousPosition, ref position, ref velocity, rawInput.Y > 0f);
                 if (Projectile.velocity.Y < 0f && velocity.Y >= 0f)
                     _linkCableJumpHoldRemaining = 0;
                 Projectile.position = position;
                 Projectile.velocity = velocity;
-                if (_linkCableManual) FinishLinkCableWaterSurface(waterStop);
+                if (MovesByKeys) FinishLinkCableWaterSurface(waterStop);
                 if (_linkCableManual) FinishWaterDash(previousPosition, jumpHeld);
             }
 
@@ -283,12 +292,13 @@ namespace SariaMod.Items.Strange
         {
             // This is also called by the late AI facing override. Recheck the
             // current state so a newly started protected animation cannot turn.
-            if (CanMove <= 0 || IsLinkCableMovementStateBlocked())
+            if (CanMove <= 0 || IsKeyMovementBlocked())
                 return;
             direction = direction < 0 ? -1 : 1;
             // Brake first. A brief opposite tap must not leave her walking
             // backward after release; turn as horizontal motion actually reverses.
             if (Projectile.velocity.X * direction < -0.05f) return;
+            if (HoldsRoamFacing(direction)) return;
             AttackFacingLockTimer = 0;
             UniversalDirectionFlipCooldownTimer = 0;
             if (Projectile.spriteDirection != direction)

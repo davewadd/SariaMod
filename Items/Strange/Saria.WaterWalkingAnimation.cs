@@ -14,7 +14,7 @@ namespace SariaMod.Items.Strange
                 || ChannelState > 0 || IsTransforming || Projectile.velocity.Y < -1f)
                 return;
 
-            bool grounded = _linkCableManual
+            bool grounded = MovesByKeys
                 ? SariaLinkCableMotion.IsGrounded(Projectile.position, Projectile.width,
                     _linkCableLastInput.Y > 0f, Projectile.spriteDirection, Projectile.velocity.X)
                 : _dbgGroundTouching || Collision.SolidCollision(

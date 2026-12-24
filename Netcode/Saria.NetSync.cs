@@ -136,6 +136,7 @@ namespace SariaMod.Items.Strange
             WriteEatingState(writer);
             WriteTestState(writer);
             writer.Write((byte)ElectricCharge);
+            WriteRoamState(writer);
         }
 
         public override void ReceiveExtraAI(BinaryReader reader)
@@ -190,7 +191,7 @@ namespace SariaMod.Items.Strange
             _moodOverrideTimer = reader.ReadInt32();
             _moodOverrideTarget = reader.ReadInt32();
             _moodPriority = reader.ReadInt32();
-            SicknessBar = reader.ReadInt32();
+            ReceiveSickness(reader.ReadInt32());
             _smileActive = reader.ReadBoolean();
             _smileInteractionUsed = reader.ReadBoolean();
             _smileInteractionActive = reader.ReadBoolean();
@@ -274,6 +275,7 @@ namespace SariaMod.Items.Strange
             ReadEatingState(reader);
             ReadTestState(reader);
             ElectricCharge = reader.ReadByte();
+            ReadRoamState(reader);
 
             RecordRemoteFollowSnapshot();
         }

@@ -47,6 +47,8 @@ namespace SariaMod
                 if (p.active && p.owner == Main.myPlayer && p.ModProjectile is Saria saria)
                 {
                     saria.UpdateSummonCapacity(Main.player[p.owner], true);
+                    // The game only counts the slots anew for the living. Without this her cursed form would be gone the moment its owner dies.
+                    if (Main.player[p.owner].dead && saria.InCursedForm) Main.player[p.owner].slotsMinions = 0f;
                     float total = 0f;
                     for (int j = 0; j < Main.maxProjectiles; j++)
                     {

@@ -1,0 +1,142 @@
+Saria's free roam: she moves and thinks like a player (2026-12-23)
+
+What she can be told
+- Talk to her, "Talk", then one of three (Items/zTalking/DialogueNode.cs, orders_menu):
+  Roam here: she goes about her own day around that place (32 tiles by day, 22 at night), wherever you are.
+  Follow me: her normal following. She moves as before and nothing can hurt her there. Her meter still sinks slowly by itself as it always did,
+  and that now counts too: at 20 percent she stays behind wounded, at 0 she turns.
+  Wait here: she stands guard on that spot, attacks without the Heal Ball, steps out of the way and comes back.
+- By herself: after three quiet minutes, the last of them in about one place, she strolls around you. Any fight, a strong enemy, a blood
+  moon or you walking 45 tiles away brings her back to following. Strong is a boss, or a hit that costs you a tenth of your life or more.
+- The Feeling Rod has the same states for testing: Roam here, Wait here, Wounded, Cursed form.
+
+Her sickness meter (Items/Strange/Saria.Condition.cs)
+- Roaming, on guard or steered with the Link Cable she can be hit by enemies and shots. A hit costs her 60 percent of the share of life it
+  would have cost you, after your armor. She is safe for 40 ticks after it. ChangeSickness and RefillByKill are the only ways to move it.
+- Wounded: from 20 percent on, the point where she gives you the sickness, until she is above 25 or gets Soothing. She stays behind where
+  it happened, only walks (steered too), attacks by herself with 8 seconds between two attacks, comes for yogurt, and sleeping heals her.
+- Cursed form: when the meter is empty. The bar turns grey. She cannot be hurt, steered, talked to, called back or lost with the buff, and
+  she stays while you are dead. She walks after you without a pause. Each kill of her whips fills 2.5 percent, a boss 25, a player all of
+  it. At 75 percent she is herself again, and does what she was told before.
+- Six whips (SariaCurseWhip): two above her head, two at her sides, two near her feet, drawn with the Cool Whip. They move like the game's
+  whips, but from her body, the game's own need a player's arm. Reach 11 tiles. They go for enemies, and one time in five for a player.
+  A hit costs every player a fifth of her owner's full life, past armor and damage reduction. Townspeople are left alone.
+- Within 9 tiles of her your gravity turns over now and then, for one second (SariaFreeRoamPlayer).
+- A blood moon or eclipse makes her look cursed as before. That is not this form.
+
+Her barrier
+- While she is on her own or steered it is around her instead of you. When it is ready or active she lets shots come. She still gets out of
+  the way of enemies themselves, and in front of a boss she keeps moving.
+
+What fits her form (Items/Strange/SariaRoamTaste.cs)
+- Rain sends her under a roof, but not the water, electric and ghost forms. Water does not care for a campfire and likes fish bowls, fire
+  loves it, insects like flowers, the rock form gems, the ghost tombstones.
+- What she looks at she observes: one arm up, legs proper, her eyes follow it (SariaIdleAnimator.Gaze). A sneeze that is due ends that.
+
+How it is built: a person at the keyboard
+- Eyes and ears (SariaRoamSenses): she only knows what she can see or hear. In front of her up to 44 tiles, not through walls, behind her
+  only within 9 tiles. In a fight she watches all around, and a boss she always sees. She needs 12 ticks to notice something, remembers where she last saw it and forgets it after 7 seconds.
+- Mind (SariaRoamMind, places in SariaRoamMind.Places): 11 wishes. Rest, KeepUp, GoHome, Hunt, LookForOwner, GetAway, KeepMoving, TakeCover, Treat, Visit, Explore.
+  Each has a strength that comes from a cause (distance, an enemy, rain, how long she has been standing around, how tired she is). The
+  strongest wins, and the one she has gets a bonus and a minimum time, so she does not waver.
+- Way (SariaRoamPlanner): a search over places she can stand on, joined by what her body can do: walk, one step, jumps of one to three,
+  drops, platforms. It plays every jump ahead of time with her real numbers (SariaRoamJump). Flying is a second search, only used where
+  no jump leads.
+- Reflexes (SariaRoamReflexes): when something she has noticed is about to hit her, or the ground is gone, she plays about twenty moves
+  half a second ahead with her real physics (stay, run, hop, jump, double jump, drop, fly) and takes the one that turns out best. Four
+  ticks later she looks again. It knows no enemies and no attacks: a shot, a charging boss and a lava pit are all just places not to be.
+- Hands (SariaRoamHands): press left, right, down and jump. Everything after the keys is the Link Cable movement that was there already
+  (ApplyControlledMovement). SariaRoamTravel puts planning and moving together.
+- Temperament (SariaRoamNature): all numbers that make her healthy, wounded or cursed are in this one file.
+
+Where the ideas come from
+- Halo (Butcher and Griesemer, GDC 2002): an enemy may only know what it could have seen, its limits have to be easy to guess, a few clear
+  behaviours beat many subtle ones, and chance is rarely good. They took a delay before reacting out again because it looked broken, so she
+  reacts to steering at once and only needs a moment to notice something new.
+- Ellie in The Last of Us (Dyckhoff, Game AI Pro 2, chapter 35): same room as the player, not at a wall, no short corrections, not past the
+  player to the other side, speed may differ by a quarter to stay together, no cheating.
+- Studies with Mario bots (Morita and Hosobe 2023): people stop before a gap and jump with room to spare. Perfect jumps and never standing
+  still look like a machine.
+
+How she behaves
+- Her company on foot ("with you", WithOwner in the code) is what the first round was about. Players cannot choose it any more, her
+  cursed form and the tests still use it: standing, she picks a place 3 to 4 tiles away, on your floor, not on an edge. Walking, she aims
+  well ahead and only changes her pace. You can move about 4 tiles without her following.
+- Out of sight she goes where she last saw you, looks around, and after that her tie to you tells her where you are.
+- On stairs and ropes she lets you get somewhere first. If you fly for longer she comes up and floats beside you.
+- Enemies: she makes room, watches it, comes back. At the last moment she jumps, over it if that is best. Her ways lead around enemies,
+  and over a crowd she flies. Far from you she would rather run past one than stay behind.
+- Bosses: while one that charges is about (it moved faster than 5.5 pixels a tick) she never stands still but runs up and down near you.
+  What moves through the ground is drawn in front of it, so she sees it there, as a player does.
+- Shots: she notices one after 7 ticks, in front of her or within 18 tiles behind her, and sees by its path whether it falls or slows down.
+- Ground that changes: she looks at the next few steps and at the place she will land on. When they are gone, or a wall is there, she
+  stops and finds another way. Where only one jump of a way is too far, she flies that one and goes on on foot.
+- Roaming around she attacks only while you hold the Heal Ball. In front of a boss or under fire she keeps moving while she attacks.
+- Getting out of the way: being hit later counts nearly as much as being hit now, and running ahead of a charge in its line does not count
+  as a way out. Right after a charge has passed she turns around.
+- Tables, benches and shelves are no floor for her, unless there is nothing else. She does not hop towards them either.
+- Calm: she does not turn around for a step or two but takes them backward (30 ticks). Wounded, after two turns in vain in
+  front of something as fast as she is, she stops running to and fro.
+- Alone she looks for places she has not been to and for things worth a look: campfires, hearts, flowers, music boxes, animals, town
+  people. Once seen they are boring for five minutes.
+- Water: the water form swims and dives, the others stay on top, the fire form stays dry and floats above wide water.
+- Before a wide gap or a high ledge she stops and looks. On long runs she sometimes hops.
+- If she gets nowhere for 7 seconds and is more than 11 tiles away, or 2000 pixels away, she uses the teleports she already had.
+
+Cost
+- In the real game deciding and moving takes 17 microseconds a tick on a walk, 20 to 40 in a fight, on guard, wounded or cursed.
+  Ordinary following takes about 6, Relaxed following about 36. A tick has 16,667. It makes 290 to 370 bytes of garbage a tick, Relaxed
+  following about 8,600.
+- In the test program (no drawing, no other mods' hooks) it is 4 to 8 microseconds, 16 with twelve enemies after her.
+- Planning is cut into slices (WorkPerTick), a slice takes about 0.1 ms. The planner reuses its arrays. The reflexes only calculate when
+  something is on its way to her.
+
+Multiplayer
+- Only her owner's game thinks. The others get her position and frames through the same channel as with the Link Cable, plus one byte
+  for the order, her condition and a stroll, and 7 bytes for what she looks at. Her owner's game aims the whips, every game hurts only its
+  own player, and a death tells every game what caused it, so no message of its own is needed to fill the meter. Tried with two players.
+
+Lessons
+- Her head needs two more tiles than her body in open air, but not in a passage of four tiles (IsInLowPassage). The planner has to know both.
+- The game counts half blocks and slopes as full tiles in SolidCollision. That is no sign of being stuck.
+- Aim flights a few pixels above the floor. One pixel too low and the corner of the next tile holds her.
+- The jump numbers read while she is in water are the ones for water. Plans need the dry ones.
+- When her owner hangs over a chasm, the place to go to is where they last stood, not the ground far below.
+- Terraria's own hills are slopes and half blocks. From one half block to the next is a normal step, and the low end of a slope carries her
+  when the ground goes on beside it. Before the planner knew that, she leapt over every hill instead of walking up.
+- A route that was still being worked out when she took off starts where she took off. It has to be thrown away, or she lands, walks all the
+  way back and jumps again.
+- Catching her breath is not being stuck.
+- A reflex has to know what she is in the middle of. At the top of a good jump it only saw lava below and grabbed for flying, until it
+  was given the way she steers in the air.
+- The mod halves her XP in every tick in which her owner is dead and she is still there. In a normal death that was two ticks, 158 became 39.
+  In her cursed form she stays the whole time and nothing would be left, so it is skipped then.
+- Turning her cursed for a moment to see it: the Feeling Rod, State: Cursed form.
+- Blood moon: BloodmoonBuff takes itself off again when there is no blood moon. To see her cursed in a test, start a real one.
+
+Tests
+- Tests/SariaFreeRoamRuntimeHarness.csproj, 731 tasks. Your training course is in it twice: every place reached by her body alone, and
+  followed with her mind. The hard ones are the groups bullets, boss, ruin (bridges that break, walls that appear) and gauntlet (islands
+  over lava, mazes). Every attack is played twice, once with her standing still, so a hit rate means something. ROAM_TASKS=follow,boss
+  picks groups, ROAM_SEED another dice, ROAM_TRACE=1 with ROAM_NAME shows one task tick by tick, ROAM_DUMP writes her way down.
+- The groups order, meter, wounded, cursed, whip, reflect, stroll, taste and furniture are the plan of 2026-12-23. They pass with any dice.
+  The lines CALM count how often she turns, stops or looks the other way too quickly.
+- About 710 pass with any dice. The rest are close calls in the hardest places (a turn too quick, a few pixels too far), and two real
+  limits: something that keeps homing in on her as fast as she runs, and a boss with six small ones around it, which drives her further
+  from you than it should.
+- SariaLinkCableRuntimeTests: the eating byte moved when the electric charge and this byte were added to the packet, and the test player
+  now has the electric dash part, which HealBall asks for. NetworkProfiler counts the packet as it is now, 307 bytes and 120 fields.
+
+Open
+- With nothing to kill nearby the curse does not end by itself.
+- Without a hit the meter needs about four hours to sink to 20 percent, 80 minutes in a biome that weakens her. Should that alone be able to
+  wound and curse her while she follows? Sleep, yogurt and treats stop it as before.
+- A fifth of the owner's health is taken as a fifth of their full life, or the whips could never kill.
+- Calling her back and throwing her out again still fills her meter, when she is wounded too. Leaving the world ends the curse.
+- The other effects near her cursed form. Only the gravity is there.
+- Her form does not matter yet for lava (she keeps out of it as fire too, although it does not hurt her), for snow, sandstorms and biomes that
+  strengthen or weaken her, and for attacks of her own element. Only rain, water and what interests her follow the form.
+- Shots of bosses still hit her about as often as before the dodging was reworked, roughly one in fourteen. Being touched got rarer.
+- Not tried on Windows.
+- May she attack without the Heal Ball while roaming around? Now only on guard and when wounded.
+- The old Chat screens (weather, adventure) are still there but no button leads to them.

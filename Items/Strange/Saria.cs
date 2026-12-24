@@ -159,7 +159,7 @@ namespace SariaMod.Items.Strange
 
         private bool TrySetSariaDirection(int direction)
         {
-            if ((_linkCableManual) && Main.myPlayer == Projectile.owner && _linkCableLastInput.X != 0f)
+            if (MovesByKeys && Main.myPlayer == Projectile.owner && _linkCableLastInput.X != 0f)
             {
                 ApplyLinkCableInputFacing((int)_linkCableLastInput.X);
                 return Projectile.spriteDirection == (direction < 0 ? -1 : 1);
@@ -189,7 +189,7 @@ namespace SariaMod.Items.Strange
             bool autonomousLinkCable = owner.LinkCable && !holdingHealBall;
             bool isAttackFacingPhase = Projectile.ai[0] == 1 || Projectile.ai[0] == 2;
             bool canUseAttackFacing = (playerIsStationary || autonomousLinkCable)
-                && !(_linkCableManual && _linkCableLastInput.X != 0f)
+                && !(MovesByKeys && _linkCableLastInput.X != 0f)
                 && !Sleep
                 && !IsPlayerAsleep
                 && !Sneezing
@@ -472,7 +472,7 @@ namespace SariaMod.Items.Strange
         private bool hasContactTarget;
         public override bool? CanHitNPC(NPC target)
         {
-            if (IsSummonWeakened) return false;
+            if (IsSummonWeakened || InCursedForm) return false;
             if (contactTargetTick != Main.GameUpdateCount)
             {
                 contactTargetTick = Main.GameUpdateCount;

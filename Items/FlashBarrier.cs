@@ -442,8 +442,7 @@ namespace SariaMod.Items
             // synchronized age also ends protection on dedicated servers.
             int diameter = phase == 1 || IsFinishing ? (int)BarrierDiameter : CoreDiameter;
             Projectile.width = Projectile.height = diameter;
-            Projectile.Center = controls.LinkCable && owner.HeldItem.type == ModContent.ItemType<Strange.HealBall>()
-                ? parent.Center : owner.Center;
+            Projectile.Center = saria.CarriesBarrier(owner, controls) ? parent.Center : owner.Center;
             if (phase != visualPhase || visualRevision != phaseRevision)
             {
                 // A predicted observer finish can precede the owner's phase

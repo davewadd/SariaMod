@@ -19,7 +19,7 @@ namespace SariaMod.Items.Strange
         private uint _waterSurfaceCatchTick;
         private const int WaterSurfaceSettleTicks = 90;
 
-        internal bool HasWaterSurfaceExtinguishGrace => _linkCableManual && _waterSurfaceHeld
+        internal bool HasWaterSurfaceExtinguishGrace => MovesByKeys && _waterSurfaceHeld
             && unchecked(Main.GameUpdateCount - _waterSurfaceCatchTick) < WaterSurfaceSettleTicks
             && IsAtSwimmingSurface(Projectile.position);
 

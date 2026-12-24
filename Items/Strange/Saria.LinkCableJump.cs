@@ -42,7 +42,7 @@ namespace SariaMod.Items.Strange
             SariaLinkCableMotion.GetJumpPhysics(owner, body,
                 out float jumpSpeed, out int jumpHoldTicks, out float gravity, out float downwardSpeed);
             bool startedJump = false;
-            if (_linkCableManual && IsSwimmingDepth(Projectile.position))
+            if (MovesByKeys && IsSwimmingDepth(Projectile.position))
                 _linkCableJumpsUsed = 0;
             if (_linkCableJumpsUsed > 0 && Projectile.velocity.Y >= 0f
                 && (SariaLinkCableMotion.IsGrounded(Projectile.position, Projectile.width, input.Y > 0f,

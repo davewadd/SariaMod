@@ -42,7 +42,7 @@ namespace SariaMod.Items.Strange
         {
             lightningSide = side;
             lightningSideTick = Main.GameUpdateCount;
-            bool steered = _linkCableManual && _linkCableLastInput.X != 0f;
+            bool steered = MovesByKeys && _linkCableLastInput.X != 0f;
             if (Main.myPlayer == Projectile.owner && !steered) Projectile.spriteDirection = side;
         }
 
@@ -81,7 +81,7 @@ namespace SariaMod.Items.Strange
 
         private bool TryPlanLightning(int handSide, int preferredSide, out SariaLightningPlanner.Route route)
         {
-            Vector2 rangeOrigin = _linkCableFollow || IsPinnedTestSaria ? Projectile.Center : Main.player[Projectile.owner].Center;
+            Vector2 rangeOrigin = AimsFromHerself ? Projectile.Center : Main.player[Projectile.owner].Center;
             return lightningCommandedTarget is Rectangle target
                 ? SariaLightningPlanner.TryPlanTo(LightningHand(handSide), target, mustReach: lightningCommandIsEnemy, out route)
                 : SariaLightningPlanner.TryPlan(LightningHand(handSide), rangeOrigin, preferredSide, out route);

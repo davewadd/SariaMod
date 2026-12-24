@@ -456,13 +456,17 @@ namespace SariaMod.Items.Strange
             if (head == null || head.whoAmI == target || !head.CanBeChasedBy()
                 || Vector2.DistanceSquared(origin, head.Center) > TargetRange * TargetRange)
                 return target;
-            bool checkView = owner.whoAmI == Main.myPlayer && Main.netMode != NetmodeID.Server;
+            bool checkView = owner.whoAmI == Main.myPlayer && Main.netMode != NetmodeID.Server && !DefendsHerself(owner);
             return !checkView || GetMaximumAttackView().Intersects(head.Hitbox) ? head.whoAmI : target;
         }
 
+        // On guard or left behind she fights where her owner may not be looking, and not where they point.
+        private static bool DefendsHerself(Player owner) => owner.Fairy().TryGetOwnedSaria(out Saria saria, out _) && saria.AttacksOnHerOwn;
+
         internal static int FindTarget(Player owner, Vector2 origin)
         {
-            bool checkView = owner.whoAmI == Main.myPlayer && Main.netMode != NetmodeID.Server;
+            bool defends = DefendsHerself(owner);
+            bool checkView = owner.whoAmI == Main.myPlayer && Main.netMode != NetmodeID.Server && !defends;
             Rectangle view = GetMaximumAttackView();
             bool Eligible(NPC npc) => npc != null && npc.active && npc.life > 0 && npc.CanBeChasedBy()
                 && Vector2.DistanceSquared(origin, npc.Center) <= TargetRange * TargetRange
@@ -470,7 +474,7 @@ namespace SariaMod.Items.Strange
             bool automaticLinkCable = owner.Fairy().LinkCable && !owner.Fairy().LinkCableControlActive;
             if (!automaticLinkCable && owner.HasMinionAttackTargetNPC && Main.npc.IndexInRange(owner.MinionAttackTargetNPC)
                 && Eligible(Main.npc[owner.MinionAttackTargetNPC])) return owner.MinionAttackTargetNPC;
-            Vector2 cursor = !automaticLinkCable && SariaCursorNetworking.TryGetCursor(owner.whoAmI, out Vector2 position)
+            Vector2 cursor = !automaticLinkCable && !defends && SariaCursorNetworking.TryGetCursor(owner.whoAmI, out Vector2 position)
                 ? position : origin;
             int result = -1;
             float closest = float.MaxValue;

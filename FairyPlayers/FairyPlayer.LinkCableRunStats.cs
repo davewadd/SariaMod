@@ -7,6 +7,7 @@ namespace SariaMod
         private LinkCableRunStats linkCableRunStats;
         private uint linkCableRunStatsTick;
         private bool hasLinkCableRunStats;
+        private uint sariaNeedsRunStatsTick = uint.MaxValue - 10;
 
         internal readonly struct LinkCableRunStats
         {
@@ -21,10 +22,13 @@ namespace SariaMod
             }
         }
 
+        /// <summary>A freely roaming Saria runs with the same equipment, so the numbers are kept for her too.</summary>
+        internal void KeepRunStatsForSaria() => sariaNeedsRunStatsTick = (uint)Main.GameUpdateCount;
+
         internal void CaptureLinkCableRunStats()
         {
             hasLinkCableRunStats = Player.active && !Player.dead
-                && LinkCableControlActive;
+                && (LinkCableControlActive || unchecked((uint)Main.GameUpdateCount - sariaNeedsRunStatsTick) <= 2);
             if (!hasLinkCableRunStats) return;
             linkCableRunStats = new LinkCableRunStats(Player);
             linkCableRunStatsTick = (uint)Main.GameUpdateCount;

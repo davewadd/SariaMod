@@ -6,6 +6,9 @@ using Terraria.UI;
 
 namespace SariaMod.Items.Strange
 {
+    /// <summary>What the Feeling Rod changes about Saria's free roam.</summary>
+    public enum FeelingRodRoam { None, RoamHere, WaitHere, Wounded, CursedForm }
+
     /// <summary>
     /// Registers the FeelingRod UI layer and holds the shared settings state.
     /// Only active in dev builds (TestItemRecipes must exist in the assembly).
@@ -20,6 +23,7 @@ namespace SariaMod.Items.Strange
         public static bool        SelectedRelaxed  { get; set; }
         public static bool        SelectedSneeze   { get; set; }
         public static bool        SelectedSleep    { get; set; }
+        public static FeelingRodRoam SelectedRoam  { get; set; }
 
         private static bool _enabled;
         private static FeelingRodUIPanel _panel;
@@ -80,6 +84,21 @@ namespace SariaMod.Items.Strange
 
         public static void ToggleUI() => IsOpen = !IsOpen;
 
+        // Used again, it takes the state back.
+        private static void ApplyRoam(Saria saria)
+        {
+            switch (SelectedRoam)
+            {
+                case FeelingRodRoam.RoamHere: ToggleOrder(saria, SariaRoamOrder.OnHerOwn); break;
+                case FeelingRodRoam.WaitHere: ToggleOrder(saria, SariaRoamOrder.Guard); break;
+                case FeelingRodRoam.Wounded: saria.SetConditionForTesting(SariaCondition.Wounded); break;
+                case FeelingRodRoam.CursedForm: saria.SetConditionForTesting(SariaCondition.CursedForm); break;
+            }
+            Main.NewText($"[FeelingRod] Order: {saria.RoamOrder}, condition: {saria.Condition}", new Color(255, 180, 220));
+        }
+
+        private static void ToggleOrder(Saria saria, SariaRoamOrder order) => saria.SetRoamOrder(saria.RoamOrder == order ? SariaRoamOrder.Off : order);
+
         /// <summary>
         /// Finds the local player's Saria projectile and calls SetMoodFor with
         /// the currently configured settings.
@@ -102,6 +121,11 @@ namespace SariaMod.Items.Strange
                         saria.ToggleRelaxedFollow();
                         Main.NewText($"[FeelingRod] Relaxed: {(saria.RelaxedFollowEnabled ? "on" : "off")}",
                             new Color(255, 180, 220));
+                        return;
+                    }
+                    if (SelectedRoam != FeelingRodRoam.None)
+                    {
+                        ApplyRoam(saria);
                         return;
                     }
                     if (SelectedSneeze)

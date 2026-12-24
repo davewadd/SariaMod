@@ -331,7 +331,7 @@ namespace SariaMod.UI
         };
 
         private static bool IsOpenFor(Saria saria) =>
-            saria != null && saria.ChangeForm >= 1 && !saria.SariaTalking;
+            saria != null && saria.ChangeForm >= 1 && !saria.SariaTalking && !saria.InCursedForm;
 
         // One anchor for drawing and hit testing: the world point under the screen
         // centre. Main.MouseWorld is in world zoom here (set by the local Player.Update),

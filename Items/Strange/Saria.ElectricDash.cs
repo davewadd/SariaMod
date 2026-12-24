@@ -26,6 +26,7 @@ namespace SariaMod.Items.Strange
         internal bool CanElectricDash(Player player)
             => Transform == 3 && !IsTransforming && !IsTestSaria && !IsSummonWeakened && !Sleep && !Cursed && !CursedValue && Eating <= 0
                 && ChannelState <= 0 && IsCharging <= 0 && ChannelAttack == 0 && !_linkCableManual && !_linkCableFollow
+                && !IsWounded && roamOrder is not (SariaRoamOrder.OnHerOwn or SariaRoamOrder.Guard)
                 && Vector2.Distance(Projectile.Center, player.Center) < ElectricDashReach;
 
         // Whatever she was attacking with is dropped.

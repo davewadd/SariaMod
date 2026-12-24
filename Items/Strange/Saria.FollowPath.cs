@@ -281,52 +281,7 @@ namespace SariaMod.Items.Strange
             {
                 if (_inWallTeleportTimer > 0)
                 {
-                    // ── Teleport phase: target is locked, count down ──
-                    _inWallTeleportTimer--;
-
-                    if (_inWallTeleportTimer == 0)
-                    {
-                        // Execute teleport.
-                        if (_inWallEscapeTarget != Vector2.Zero)
-                        {
-                            // Align body-fit box bottom (spritePos.Y + 76) with the footprint bottom.
-                            const float bBottomOffset     = 76f;
-                            float footprintHalfPx = FollowPathFootprintHeight * 8f; // 3 * 8 = 24
-                            Projectile.position = new Vector2(
-                                _inWallEscapeTarget.X - Projectile.width  * 0.5f,
-                                _inWallEscapeTarget.Y + footprintHalfPx - bBottomOffset);
-                            Projectile.velocity  = Vector2.Zero;
-                            Projectile.netUpdate = true;
-                        }
-                        // Reset all in-wall escape state.
-                        bool wasInWallEscape = _pathTeleportTimer <= 0 && _idleTeleportTimer <= 0;
-                        _inWallEscapeTarget = Vector2.Zero;
-                        _inWallStuckTimer   = 0;
-                        _tpActiveDuration   = 0;
-
-                        // Re-enable probes after a pure in-wall escape teleport so she
-                        // snaps back to normal collision handling at the new position.
-                        if (wasInWallEscape)
-                            ProbesActive = true;
-
-                        // If this was a path-teleport, clear the path so she replans from
-                        // the new position rather than resuming the old broken path.
-                        if (_pathTeleportTimer > 0)
-                        {
-                            _pathTeleportTimer    = 0;
-                            _pathTeleportTarget   = Vector2.Zero;
-                            _followPath.Clear();
-                            _followPathLastGoal   = Vector2.Zero;
-                            Projectile.netUpdate  = true;
-                        }
-
-                        // If this was an idle far-teleport, clear its state.
-                        if (_idleTeleportTimer > 0)
-                        {
-                            _idleTeleportTimer  = 0;
-                            _idleTeleportTarget = Vector2.Zero;
-                        }
-                    }
+                    UpdateTeleportWindUp();
                 }
                 else if (_inWall)
                 {
@@ -368,6 +323,56 @@ namespace SariaMod.Items.Strange
                     _inWallEscapeTarget = Vector2.Zero;
                     // Note: _inWallTeleportTimer is NOT reset here; once teleport is
                     // committed it runs to completion even if _inWall briefly clears.
+                }
+            }
+        }
+
+        // ── Teleport phase: target is locked, count down ──
+        private void UpdateTeleportWindUp()
+        {
+            _inWallTeleportTimer--;
+
+            if (_inWallTeleportTimer == 0)
+            {
+                // Execute teleport.
+                if (_inWallEscapeTarget != Vector2.Zero)
+                {
+                    // Align body-fit box bottom (spritePos.Y + 76) with the footprint bottom.
+                    const float bBottomOffset     = 76f;
+                    float footprintHalfPx = FollowPathFootprintHeight * 8f; // 3 * 8 = 24
+                    Projectile.position = new Vector2(
+                        _inWallEscapeTarget.X - Projectile.width  * 0.5f,
+                        _inWallEscapeTarget.Y + footprintHalfPx - bBottomOffset);
+                    Projectile.velocity  = Vector2.Zero;
+                    Projectile.netUpdate = true;
+                }
+                // Reset all in-wall escape state.
+                bool wasInWallEscape = _pathTeleportTimer <= 0 && _idleTeleportTimer <= 0;
+                _inWallEscapeTarget = Vector2.Zero;
+                _inWallStuckTimer   = 0;
+                _tpActiveDuration   = 0;
+
+                // Re-enable probes after a pure in-wall escape teleport so she
+                // snaps back to normal collision handling at the new position.
+                if (wasInWallEscape)
+                    ProbesActive = true;
+
+                // If this was a path-teleport, clear the path so she replans from
+                // the new position rather than resuming the old broken path.
+                if (_pathTeleportTimer > 0)
+                {
+                    _pathTeleportTimer    = 0;
+                    _pathTeleportTarget   = Vector2.Zero;
+                    _followPath.Clear();
+                    _followPathLastGoal   = Vector2.Zero;
+                    Projectile.netUpdate  = true;
+                }
+
+                // If this was an idle far-teleport, clear its state.
+                if (_idleTeleportTimer > 0)
+                {
+                    _idleTeleportTimer  = 0;
+                    _idleTeleportTarget = Vector2.Zero;
                 }
             }
         }

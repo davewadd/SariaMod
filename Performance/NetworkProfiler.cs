@@ -275,10 +275,10 @@ namespace SariaMod.Diagnostics
         /// Fixed bytes written by <c>SendExtraAI</c> per sync. A followed
         /// path adds four bytes per serialized node after this base payload.
         /// </summary>
-        public const int SariaExtraAIPayloadBytes = 294;
+        public const int SariaExtraAIPayloadBytes = 307;
 
         /// <summary>Fixed serialized fields, including animator fields and packed flags.</summary>
-        public const int SariaExtraAISyncedVarCount = 113;
+        public const int SariaExtraAISyncedVarCount = 120;
 
         /// <summary>
         /// Per-frame snapshot of one active Saria projectile instance with all cost metrics.
