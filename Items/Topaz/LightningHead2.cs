@@ -1,5 +1,4 @@
 ﻿using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Buffs;
 using SariaMod.Dusts;
 using System.IO;
@@ -26,14 +25,12 @@ namespace SariaMod.Items.Topaz
         public int hitground2;
         public int Search;
         public int Contact;
-        public int Colar;
         public override void ReceiveExtraAI(BinaryReader reader)
         {
             hitground = (int)reader.ReadInt32();
             hitground2 = (int)reader.ReadInt32();
             Search = (int)reader.ReadInt32();
             Contact = (int)reader.ReadInt32();
-            Colar = (int)reader.ReadInt32();
         }
         public override void SendExtraAI(BinaryWriter writer)
         {
@@ -41,7 +38,6 @@ namespace SariaMod.Items.Topaz
             writer.Write(hitground2);
             writer.Write(Search);
             writer.Write(Contact);
-            writer.Write(Colar);
         }
         public override void SetStaticDefaults()
         {
@@ -100,15 +96,12 @@ namespace SariaMod.Items.Topaz
             Player player2 = Main.LocalPlayer;
             FairyPlayer modPlayer = player.Fairy();
             Projectile.SariaBaseDamage();
+            SariaElectricColors colors = SariaElectricity.GetColors(player);
             for (int i = 0; i < 20; i++)
             {
                 if (Math.Abs(Projectile.velocity.X) >= 10 || Math.Abs(Projectile.velocity.Y) >= 10)
                 {
-                    if (Colar == 4) Projectile.AttackDust(ModContent.DustType<StaticDustNormalPurple>(), 1, 34);
-                    if (Colar == 3) Projectile.AttackDust(ModContent.DustType<StaticDustNormalPink>(), 1, 34);
-                    if (Colar == 2) Projectile.AttackDust(ModContent.DustType<StaticDustNormalBlue>(), 1, 34);
-                    if (Colar == 1) Projectile.AttackDust(ModContent.DustType<StaticDustNormalRed>(), 1, 34);
-                    if (Colar == 0) Projectile.AttackDust(ModContent.DustType<StaticDustNormal>(), 1, 34);
+                    Projectile.AttackDust(colors.Spark, 1, 34);
                 }
             }
             if ((player.HasBuff(ModContent.BuffType<Overcharged>())))
@@ -136,31 +129,7 @@ namespace SariaMod.Items.Topaz
             {
                 Ap = 5;
             }
-            if ((player.HasBuff(ModContent.BuffType<Overcharged>())) && !Main.player[Main.myPlayer].ZoneSnow)
-            {
-                Lighting.AddLight(Projectile.Center, Color.White.ToVector3());
-                Colar = 4;
-            }
-            else if (Main.player[Main.myPlayer].ZoneSnow)
-            {
-                Lighting.AddLight(Projectile.Center, Color.LightPink.ToVector3());
-                Colar = 3;
-            }
-            else if ((player.HasBuff(ModContent.BuffType<StatRaise>())))
-            {
-                Lighting.AddLight(Projectile.Center, Color.LightBlue.ToVector3());
-                Colar = 2;
-            }
-            else if (player.HasBuff(ModContent.BuffType<StatLower>()))
-            {
-                Lighting.AddLight(Projectile.Center, Color.White.ToVector3());
-                Colar = 1;
-            }
-            else
-            {
-                Lighting.AddLight(Projectile.Center, Color.White.ToVector3());
-                Colar = 0;
-            }
+            Lighting.AddLight(Projectile.Center, colors.PaleColor.ToVector3());
             if (Projectile.timeLeft <= 499)
             {
                 Projectile.tileCollide = true;
@@ -181,50 +150,12 @@ namespace SariaMod.Items.Topaz
                 for (int i = 0; i < 100; i++)
                 {
                     Vector2 speed = Main.rand.NextVector2CircularEdge(7f, 1f);
-                    if (Colar == 0)
-                    {
-                        Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<StaticDust>(), speed * -.5f, Scale: 1f);
-                    }
-                    if (Colar == 1)
-                    {
-                        Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<StaticDustRed>(), speed * -.5f, Scale: 1f);
-                    }
-                    if (Colar == 2)
-                    {
-                        Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<StaticDustBlue>(), speed * -.5f, Scale: 1f);
-                    }
-                    if (Colar == 3)
-                    {
-                        Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<StaticDustPink>(), speed * -.5f, Scale: 1f);
-                    }
-                    if (Colar == 4)
-                    {
-                        Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<StaticDustPurple>(), speed * -.5f, Scale: 1f);
-                    }
+                    Dust.NewDustPerfect(Projectile.Center, colors.Burst, speed * -.5f, Scale: 1f);
                 }
                 for (int b = 0; b < 100; b++)
                 {
                     Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 7f);
-                    if (Colar == 0)
-                    {
-                        Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<StaticDust>(), speed * -.5f, Scale: 1f);
-                    }
-                    if (Colar == 1)
-                    {
-                        Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<StaticDustRed>(), speed * -.5f, Scale: 1f);
-                    }
-                    if (Colar == 2)
-                    {
-                        Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<StaticDustBlue>(), speed * -.5f, Scale: 1f);
-                    }
-                    if (Colar == 3)
-                    {
-                        Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<StaticDustPink>(), speed * -.5f, Scale: 1f);
-                    }
-                    if (Colar == 4)
-                    {
-                        Dust d = Dust.NewDustPerfect(Projectile.Center, ModContent.DustType<StaticDustPurple>(), speed * -.5f, Scale: 1f);
-                    }
+                    Dust.NewDustPerfect(Projectile.Center, colors.Burst, speed * -.5f, Scale: 1f);
                 }
                 hitground += 2;
             }
@@ -497,76 +428,6 @@ namespace SariaMod.Items.Topaz
             }
         }
         public override void PostDraw(Color lightColor)
-        {
-            Player player = Main.player[base.Projectile.owner];
-            FairyPlayer modPlayer = player.Fairy();
-            {
-                if ((player.HasBuff(ModContent.BuffType<Overcharged>())) && !Main.player[Main.myPlayer].ZoneSnow)
-                {
-                    Texture2D texture = (Texture2D)ModContent.Request<Texture2D>("SariaMod/Items/Topaz/LightningPurple");
-                    Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
-                    int frameHeight = texture.Height / Main.projFrames[base.Projectile.type];
-                    int frameY = frameHeight * base.Projectile.frame;
-                    Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
-                    Vector2 origin = rectangle.Size() / 2f;
-                    float rotation = base.Projectile.rotation;
-                    float scale = base.Projectile.scale;
-                    SpriteEffects spriteEffects = SpriteEffects.None;
-                    Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(lightColor), rotation, origin, scale, spriteEffects, 0f);
-                }
-                else if (Main.player[Main.myPlayer].ZoneSnow)
-                {
-                    Texture2D texture = (Texture2D)ModContent.Request<Texture2D>("SariaMod/Items/Topaz/LightningPink");
-                    Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
-                    int frameHeight = texture.Height / Main.projFrames[base.Projectile.type];
-                    int frameY = frameHeight * base.Projectile.frame;
-                    Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
-                    Vector2 origin = rectangle.Size() / 2f;
-                    float rotation = base.Projectile.rotation;
-                    float scale = base.Projectile.scale;
-                    SpriteEffects spriteEffects = SpriteEffects.None;
-                    Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(lightColor), rotation, origin, scale, spriteEffects, 0f);
-                }
-                else if ((player.HasBuff(ModContent.BuffType<StatRaise>())))
-                {
-                    Texture2D texture = (Texture2D)ModContent.Request<Texture2D>("SariaMod/Items/Topaz/LightningBlue");
-                    Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
-                    int frameHeight = texture.Height / Main.projFrames[base.Projectile.type];
-                    int frameY = frameHeight * base.Projectile.frame;
-                    Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
-                    Vector2 origin = rectangle.Size() / 2f;
-                    float rotation = base.Projectile.rotation;
-                    float scale = base.Projectile.scale;
-                    SpriteEffects spriteEffects = SpriteEffects.None;
-                    Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(lightColor), rotation, origin, scale, spriteEffects, 0f);
-                }
-                else if (player.HasBuff(ModContent.BuffType<StatLower>()))
-                {
-                    Texture2D texture = (Texture2D)ModContent.Request<Texture2D>("SariaMod/Items/Topaz/LightningRed");
-                    Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
-                    int frameHeight = texture.Height / Main.projFrames[base.Projectile.type];
-                    int frameY = frameHeight * base.Projectile.frame;
-                    Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
-                    Vector2 origin = rectangle.Size() / 2f;
-                    float rotation = base.Projectile.rotation;
-                    float scale = base.Projectile.scale;
-                    SpriteEffects spriteEffects = SpriteEffects.None;
-                    Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(lightColor), rotation, origin, scale, spriteEffects, 0f);
-                }
-                else
-                {
-                    Texture2D texture = (Texture2D)ModContent.Request<Texture2D>("SariaMod/Items/Topaz/LightningBody3");
-                    Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
-                    int frameHeight = texture.Height / Main.projFrames[base.Projectile.type];
-                    int frameY = frameHeight * base.Projectile.frame;
-                    Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
-                    Vector2 origin = rectangle.Size() / 2f;
-                    float rotation = base.Projectile.rotation;
-                    float scale = base.Projectile.scale;
-                    SpriteEffects spriteEffects = SpriteEffects.None;
-                    Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(lightColor), rotation, origin, scale, spriteEffects, 0f);
-                }
-            }
-        }
+            => SariaElectricity.GetColors(Main.player[Projectile.owner]).DrawBolt(Projectile, isLarge: true, lightColor);
     }
 }

@@ -1,8 +1,8 @@
 Saria's electric form: the dash, her charge and the bolt of her touch (2026-12-22, second and third round 2026-12-23)
 
 The dash
-- Hold a direction and press the Saria Electric Dash key (F by default). With "Double Tap" in the mod's settings, tapping a
-  direction twice and holding it works too. It goes on for as long as the direction is held.
+- Hold a direction and press the Saria Electric Dash key (F by default). Its row in the mod controls can also be set to
+  Double Tap, which takes the place of the key: tap a direction twice and hold it. It goes on for as long as the direction is held.
 - It starts at BurstSpeed (44) for the 10 ticks in which the player is immune, then slows down to DashSpeed (32). That is one
   screen of 1920 pixels a second, tuned by feel to be like the Crystal Heart in Hollow Knight.
 - The direction pressed last wins, and letting go of it returns to the newest one still held.
@@ -34,20 +34,24 @@ The crash (SariaCrashLightning)
 - 3 ticks of a crash are immune, but only if the dash lasted 120 ticks. It shares that cooldown with the immunity at the start.
 
 Her charge
-- Every sparkle adds one, up to MaxElectricCharge (6): red, orange, yellow, green, blue, purple. The sparkle comes on its own
+- Every sparkle adds one, up to MaxElectricCharge (6), and changes the color (see Colors). The sparkle comes on its own
   random cycle, 1 in 550 every tick, about every 10 seconds, and no longer when she sees an enemy.
 - Starting a dash takes ElectricDashCharge (3). It never needs any: without charge the dash works all the same.
 - It belongs to Saria, is not saved and starts at 0 when she is called. The owner decides it, the others get it with her.
 
 Her touch
 - In this form it does not knock back but stops the enemy, except bosses. In the ball of her dash it leaves them alone.
+- Every touch crackles (SariaSoundId.ElectricTouch), also in the ball, at most once every 10 ticks. Other players hear it.
 - First upgrade (SariaUpgrade13, "Elec Upg 1" in the debug panel): a small bolt goes through the enemy she touches (SariaContactBolt).
   It is 80 pixels long and 40 more for every charge. It hits everybody it touches and everybody touching those, for a quarter of her
   lightning's damage, and stops them. An enemy can be hit by it as often as by her touch, every 50 ticks.
 
 Colors
-- They come from the biome she is in, not from the buffs it gives: red where the form is weak, blue where it is strong, pink in
-  snow, yellow elsewhere. Overcharged is still purple. The charged thundercloud still goes by the buffs.
+- All her electric attacks take their color from her charge (SariaElectricColors): red with 0 and 1, yellow with 2 and 3, green
+  with 4, light blue with 5, purple with 6. In snow it is always pink. Other biomes and buffs do not change it, also not for the
+  thundercloud. Her sparkles show the charge and never turn pink.
+- The shown color follows in about a second and goes past the colors in between. Every machine does that for itself.
+- Green has no sprites. The bolts are the yellow ones with four colors swapped in memory, the dust is the palest yellow tinted.
 
 How it works
 - SariaElectricDashPlayer on the owner decides everything. SariaElectroBall carries the direction and the phase to the other

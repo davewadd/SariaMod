@@ -25,7 +25,7 @@ namespace SariaMod.Items.Strange
         private void DrawElectricDashEchoes()
         {
             if (!Array.Exists(electricDashEchoes, echo => echo.Life > 0)) return;
-            Color color = SariaElectricity.GetColors(Main.player[Projectile.owner]).color * ElectricDashEchoStrength;
+            Color color = SariaElectricity.GetColors(Main.player[Projectile.owner]).Color * ElectricDashEchoStrength;
             color.A = 0;
             DrawDashImages(electricDashEchoes, electricDashEchoIndex, Transform, color);
         }

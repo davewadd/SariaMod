@@ -41,6 +41,11 @@ namespace SariaMod.Items.Topaz
         private const float BreakThickness = 0.4f;
         private const int BreakSparks = 30;
 
+        // A crackle while it travels, much quieter than the thunder of the launch and the crash. Cut from StaticFast without its silent ends.
+        private const float TravelVolume = 0.7f;
+        private readonly FadingSoundPlayer travelSound = new FadingSoundPlayer(fadeSpeed: 0.1f, fadeOutSpeed: 0.05f) { TargetVolume = TravelVolume };
+        private bool IsTravelling => Phase is DashPhase.Dashing or DashPhase.Gliding;
+
         // Points relative to the ball, which moves on while they are visible.
         private readonly List<(SariaLightningArc arc, float start)> ballArcs = new List<(SariaLightningArc, float)>();
         // Bolts, echoes and the crash stay where they appeared.
@@ -54,17 +59,17 @@ namespace SariaMod.Items.Topaz
         {
             RemoveFaded(ballArcs);
             RemoveFaded(worldArcs);
-            (Color color, int spark, int burst) = SariaElectricity.GetColors(Owner);
+            SariaElectricColors colors = SariaElectricity.GetColors(Owner);
             switch (Phase)
             {
                 case DashPhase.None:
-                    UpdateBreakLook(color, spark);
+                    UpdateBreakLook(colors);
                     break;
                 case DashPhase.Crashed:
-                    UpdateCrashLook(color, burst);
+                    UpdateCrashLook(colors);
                     break;
                 default:
-                    UpdateBallLook(color, spark);
+                    UpdateBallLook(colors);
                     break;
             }
         }
@@ -72,19 +77,21 @@ namespace SariaMod.Items.Topaz
         private void RemoveFaded(List<(SariaLightningArc arc, float start)> arcs)
             => arcs.RemoveAll(shown => shown.arc.IsOver(Age - shown.start));
 
-        private void UpdateBallLook(Color color, int spark)
+        private void UpdateBallLook(SariaElectricColors colors)
         {
             if (Age == 1f) SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Lightning"), Projectile.Center);
-            if (shownDirection != Direction && shownDirection != DashDirection.None) ShowTurn(SariaElectricDashInput.VectorOf(shownDirection), spark);
+            if (shownDirection != Direction && shownDirection != DashDirection.None) ShowTurn(SariaElectricDashInput.VectorOf(shownDirection), colors);
             shownDirection = Direction;
+            travelSound.SetSpatialSource(Projectile.Center);
+            if (!travelSound.IsPlaying) travelSound.PlayManaged("SariaMod/Sounds/ElectricDashLoop",() => IsAlive && IsTravelling);
             inertia = Vector2.Lerp(inertia, Heading * Owner.GetModPlayer<SariaElectricDashPlayer>().Speed, InertiaPull);
-            Lighting.AddLight(Projectile.Center, color.ToVector3());
+            Lighting.AddLight(Projectile.Center, colors.Color.ToVector3());
             if (Age % RingTicks == 1f) AddBallArcs();
             if (Age % EchoTicks == 0f) worldArcs.Add((Place(Ring(EchoThickness, EchoLifetimeTicks), Vector2.Zero), Age - 1f));
             // Trailing: mostly to the back and the sides.
             if (Age % 2f == 0f) TryBoltToTile((-Heading).RotatedByRandom(MathHelper.ToRadians(110f)));
             Vector2 edge = Fit(Bend(Main.rand.NextVector2CircularEdge(Radius, Radius)));
-            SariaElectricity.ThrowSpark(edge, spark, (edge - Projectile.Center).RotatedBy(MathHelper.PiOver2) * 0.05f);
+            SariaElectricity.ThrowSpark(edge, colors.Spark, (edge - Projectile.Center).RotatedBy(MathHelper.PiOver2) * 0.05f);
         }
 
         private void AddBallArcs()
@@ -97,12 +104,12 @@ namespace SariaMod.Items.Topaz
         }
 
         // Sparks fly on in the direction the ball was going until now.
-        private void ShowTurn(Vector2 before, int spark)
+        private void ShowTurn(Vector2 before, SariaElectricColors colors)
         {
             for (int i = 0; i < TurnSparks; i++)
             {
                 Vector2 onward = before.RotatedByRandom(0.8f);
-                SariaElectricity.ThrowSpark(Fit(onward * Radius), spark, onward * Main.rand.NextFloat(1.5f, 6f));
+                SariaElectricity.ThrowSpark(Fit(onward * Radius), colors.Spark, onward * Main.rand.NextFloat(1.5f, 6f));
             }
             for (int i = 0; i < TurnBolts; i++)
             {
@@ -119,24 +126,24 @@ namespace SariaMod.Items.Topaz
             worldArcs = worldArcs.ConvertAll(shown => (shown.arc, shown.start - Age));
         }
 
-        private void UpdateCrashLook(Color color, int burst)
+        private void UpdateCrashLook(SariaElectricColors colors)
         {
             if (Age == 1f)
             {
                 worldArcs.Add((strike, 0f));
                 SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Lightning"), Projectile.Center);
             }
-            if (Age <= SariaCrashLightning.LifetimeTicks) Lighting.AddLight(Projectile.Center, color.ToVector3() * 2f);
+            if (Age <= SariaCrashLightning.LifetimeTicks) Lighting.AddLight(Projectile.Center, colors.Color.ToVector3() * 2f);
             if (Age != SariaCrashLightning.StrikeRunTicks) return;
 
             foreach (SariaLightningArc flash in SariaCrashLightning.Flashes(Projectile.Center, Main.rand)) worldArcs.Add((flash, 0f));
             SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Lightning2"), Projectile.Center);
-            for (int i = 0; i < CrashDust; i++) SariaElectricity.ThrowBurst(Projectile.Center, burst, Main.rand.NextVector2CircularEdge(7f, 7f));
+            for (int i = 0; i < CrashDust; i++) SariaElectricity.ThrowBurst(Projectile.Center, colors.Burst, Main.rand.NextVector2CircularEdge(7f, 7f));
         }
 
-        private void UpdateBreakLook(Color color, int spark)
+        private void UpdateBreakLook(SariaElectricColors colors)
         {
-            Lighting.AddLight(Projectile.Center, color.ToVector3() * Math.Max(0f, 1f - Age / BreakTicks));
+            Lighting.AddLight(Projectile.Center, colors.Color.ToVector3() * Math.Max(0f, 1f - Age / BreakTicks));
             if (Age != 1f) return;
 
             Vector2 drift = inertia * BreakDrift;
@@ -150,7 +157,7 @@ namespace SariaMod.Items.Topaz
             for (int i = 0; i < BreakSparks; i++)
             {
                 Vector2 outward = (MathHelper.TwoPi * i / BreakSparks).ToRotationVector2();
-                SariaElectricity.ThrowSpark(Fit(outward * Radius * 0.8f), spark, outward * Main.rand.NextFloat(0.8f, 2.6f) + drift * 0.2f);
+                SariaElectricity.ThrowSpark(Fit(outward * Radius * 0.8f), colors.Spark, outward * Main.rand.NextFloat(0.8f, 2.6f) + drift * 0.2f);
             }
         }
 
@@ -201,7 +208,7 @@ namespace SariaMod.Items.Topaz
 
         public override bool PreDraw(ref Color lightColor)
         {
-            Color color = SariaElectricity.GetColors(Owner).color;
+            Color color = SariaElectricity.GetColors(Owner).Color;
             foreach ((SariaLightningArc arc, float start) in worldArcs) SariaElectricity.Draw(arc, Age - start, color);
             var step = new Vector2(0f, Owner.gfxOffY);
             foreach ((SariaLightningArc arc, float start) in ballArcs) SariaElectricity.Draw(Place(arc, step), Age - start, color);

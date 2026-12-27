@@ -26,6 +26,38 @@ namespace SariaMod.Items.Strange
             hasUntargetedThisHold = false;
         }
 
+        // Using the HealBall only turns the player towards the cursor when it throws
+        // the ball to summon Saria. Once she is out, the item still swings but the
+        // player keeps facing the same way (on a rope, turning also changes sides).
+        private static bool usingWithSariaOut;
+
+        public override void Load()
+        {
+            On.Terraria.Player.ItemCheck_Shoot += ShootWithoutTurning;
+            On.Terraria.Player.ChangeDir += ChangeDirUnlessSariaOut;
+        }
+
+        private static void ShootWithoutTurning(On.Terraria.Player.orig_ItemCheck_Shoot orig,
+            Player self, int i, Item sItem, int weaponDamage)
+        {
+            usingWithSariaOut = sItem.ModItem is HealBall
+                && self.GetModPlayer<FairyPlayer>().TryGetOwnedSaria(out _, out _);
+            try
+            {
+                orig(self, i, sItem, weaponDamage);
+            }
+            finally
+            {
+                usingWithSariaOut = false;
+            }
+        }
+
+        private static void ChangeDirUnlessSariaOut(On.Terraria.Player.orig_ChangeDir orig, Player self, int dir)
+        {
+            if (!usingWithSariaOut)
+                orig(self, dir);
+        }
+
         public override void SetStaticDefaults()
         {
             DisplayName.SetDefault("HealBall");

@@ -301,9 +301,9 @@ namespace SariaMod
 
         public static void AttackDust2(Projectile projectile)
         {
-            (Color color, int spark, _) = SariaElectricity.GetColors(Main.player[projectile.owner]);
-            projectile.AttackDust(spark, 1, 34);
-            Lighting.AddLight(projectile.Center, color.ToVector3());
+            SariaElectricColors colors = SariaElectricity.GetColors(Main.player[projectile.owner]);
+            projectile.AttackDust(colors.Spark, 1, 34);
+            Lighting.AddLight(projectile.Center, colors.Color.ToVector3());
         }
 
         public static void RockDust(Projectile projectile, int dusttype, int Severity, int Range1, int Range2, int dustspotY, int sneezespotGreater, int sneezespotLesser)
@@ -492,14 +492,15 @@ namespace SariaMod
             {
                 if (Main.rand.NextBool(30))
                 {
+                    SariaElectricColors colors = SariaElectricity.GetColors(Main.player[projectile.owner]);
                     for (int i = 0; i < 50; i++)
                     {
                         Vector2 speed = Main.rand.NextVector2CircularEdge(1f, 1f);
-                        Dust d = Dust.NewDustPerfect(ToSpot, ModContent.DustType<StaticDustRing>(), speed * -6, Scale: 2.7f);
+                        Dust d = Dust.NewDustPerfect(ToSpot, colors.Ring, speed * -6, Scale: 2.7f);
                         d.noGravity = true;
                     }
                     SoundEngine.PlaySound(SoundID.NPCHit34, projectile.Center);
-                    Lighting.AddLight(projectile.Center, Color.LightYellow.ToVector3() * 4f);
+                    Lighting.AddLight(projectile.Center, colors.PaleColor.ToVector3() * 4f);
                 }
             }
             if (transform == 4)

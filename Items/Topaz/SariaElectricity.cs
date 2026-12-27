@@ -2,7 +2,6 @@ using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Buffs;
-using SariaMod.Dusts;
 using SariaMod.Items.Strange;
 using SariaMod.Netcode.HookshotNetworking;
 using Terraria;
@@ -25,22 +24,11 @@ namespace SariaMod.Items.Topaz
         private const float BurstSpeed = 0.4f;
 
         /// <summary>
-        /// The colors of her electricity, which come from the biome she is in and not from the buffs it gives.
+        /// The colors of her electricity, which come from her charge and from snow, not from buffs.
         /// This looks for her, so ask once for each attack and not for each of its pieces.
         /// </summary>
-        internal static (Color color, int spark, int burst) GetColors(Player player)
-        {
-            player.Fairy().TryGetOwnedSaria(out Saria saria, out _);
-            if (saria?.SariaZoneSnow == true)
-                return (Color.HotPink, ModContent.DustType<StaticDustNormalPink>(), ModContent.DustType<StaticDustPink>());
-            if (player.HasBuff(ModContent.BuffType<Overcharged>()))
-                return (Color.MediumOrchid, ModContent.DustType<StaticDustNormalPurple>(), ModContent.DustType<StaticDustPurple>());
-            if (saria?.IsWeakElectricPlace == true)
-                return (Color.Red, ModContent.DustType<StaticDustNormalRed>(), ModContent.DustType<StaticDustRed>());
-            if (saria?.IsStrongElectricPlace == true)
-                return (Color.DeepSkyBlue, ModContent.DustType<StaticDustNormalBlue>(), ModContent.DustType<StaticDustBlue>());
-            return (Color.Yellow, ModContent.DustType<StaticDustNormal>(), ModContent.DustType<StaticDust>());
-        }
+        internal static SariaElectricColors GetColors(Player player)
+            => player.Fairy().TryGetOwnedSaria(out Saria saria, out _) ? saria.ElectricColors : new SariaElectricColors(SariaElectricColors.Yellow, 0f);
 
         internal static void ThrowSpark(Vector2 position, int spark, Vector2 velocity) => ThrowDust(position, spark, velocity, SparkTicks * SparkSpeed);
         internal static void ThrowBurst(Vector2 position, int burst, Vector2 velocity) => ThrowDust(position, burst, velocity, BurstTicks * BurstSpeed);

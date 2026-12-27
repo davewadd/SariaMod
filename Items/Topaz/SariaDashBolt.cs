@@ -92,8 +92,8 @@ namespace SariaMod.Items.Topaz
             if (Age == 0f && Main.myPlayer == Projectile.owner) Projectile.netUpdate = true;
             Age++;
             if (Main.dedServ || arc == null || Age > RunTicks) return;
-            int spark = SariaElectricity.GetColors(Main.player[Projectile.owner]).spark;
-            foreach ((Vector2 from, _) in arc.Pieces(Age)) SariaElectricity.ThrowSpark(from, spark, Main.rand.NextVector2Circular(1f, 1f));
+            SariaElectricColors colors = SariaElectricity.GetColors(Main.player[Projectile.owner]);
+            foreach ((Vector2 from, _) in arc.Pieces(Age)) SariaElectricity.ThrowSpark(from, colors.Spark, Main.rand.NextVector2Circular(1f, 1f));
         }
 
         public override void ModifyHitNPC(NPC target, ref int damage, ref float knockback, ref bool crit, ref int hitDirection)
@@ -105,7 +105,7 @@ namespace SariaMod.Items.Topaz
 
         public override bool PreDraw(ref Color lightColor)
         {
-            if (arc != null) SariaElectricity.Draw(arc, Age, SariaElectricity.GetColors(Main.player[Projectile.owner]).color);
+            if (arc != null) SariaElectricity.Draw(arc, Age, SariaElectricity.GetColors(Main.player[Projectile.owner]).Color);
             return false;
         }
     }

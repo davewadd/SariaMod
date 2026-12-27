@@ -145,6 +145,12 @@ internal static partial class SariaLinkCableRuntimeTests
             Console.WriteLine($"PASS: {checks} arm glow fade assertions.");
             return;
         }
+        if (Environment.GetEnvironmentVariable("SARIA_TEST_FILTER") == "formwheel")
+        {
+            CheckFormChangeWheel();
+            Console.WriteLine($"PASS: {checks} form change wheel size, click and facing assertions.");
+            return;
+        }
         if (Environment.GetEnvironmentVariable("SARIA_TEST_FILTER") == "passage")
         {
             CheckManualHeadCollision();

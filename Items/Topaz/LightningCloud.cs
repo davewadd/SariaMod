@@ -236,7 +236,7 @@ namespace SariaMod.Items.Topaz
                 if (Main.rand.NextBool(30) && player.ownedProjectileCounts[ModContent.ProjectileType<LightningHead1>()] > 0f)
                 {
                     SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/StaticSlow"), Projectile.Center);
-                    Lighting.AddLight(Projectile.Center, Color.LightYellow.ToVector3() * 4f);
+                    Lighting.AddLight(Projectile.Center, SariaElectricity.GetColors(player).PaleColor.ToVector3() * 4f);
                 }
                 int SeeCloud = 125;
                 if (Projectile.alpha > SeeCloud)

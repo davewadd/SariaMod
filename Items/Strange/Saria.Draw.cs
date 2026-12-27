@@ -347,7 +347,7 @@ namespace SariaMod.Items.Strange
                     // masks, arms, faces, and other overlays.
                     if (Transform == 3 && SpecialAnimate > 0)
                     {
-                        Projectile.SariaSparksDraw(TextureAssets.Projectile[ModContent.ProjectileType<SariaSparks>()].Value, SariaChargeSparks.ColorOf(ElectricCharge));
+                        Projectile.SariaSparksDraw(TextureAssets.Projectile[ModContent.ProjectileType<SariaSparks>()].Value, ElectricChargeColor);
                     }
 
                     float statLowerOpacity = GetStatLowerVisualOpacity();

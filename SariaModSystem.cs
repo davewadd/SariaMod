@@ -212,6 +212,18 @@ namespace SariaMod
             }
         }
 
+        /// <summary>
+        /// Older builds left a half block platform saved at tile (0,0). Terraria's
+        /// waterfall scan reads the tile above every half block, so it crashed near
+        /// that corner. Runs after the world's tiles are loaded.
+        /// </summary>
+        public override void OnWorldLoad()
+        {
+            Tile corner = Main.tile[0, 0];
+            if (corner.HasTile && corner.TileType == TileID.Platforms && corner.IsHalfBlock)
+                corner.ClearTile();
+        }
+
         public override void OnWorldUnload()
         {
             HookshotPlayer.StopAllHookshotChainSounds();

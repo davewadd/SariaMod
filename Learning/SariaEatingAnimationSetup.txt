@@ -344,6 +344,8 @@ Ghost idle arms condensed (7SariaArmRight/Left, 16 frames -> 10 each, in the mod
   Right sheet F1 to F10 are old F1, F2, F3, F4, F5, F6, F11 up 1, F9, F10, F14.
   Art pixels lost on the right: F7 2, F8 2, F12 4, F13 2, F15 2, F16 1.
 
+NOTE 2026-12-26: the bug's own moves below are gone. Its sheet frame 17 was moved up 1 art pixel on both sides, and now every
+form and both sides use the same idle table and the same sneeze table (SariaArmComposite). The rest of this section is history.
 Bug idle arms condensed (6SariaArmRight/Left, 16 frames -> 10 each, in the mod). Same 10 slots and the same groups of old frames as the other forms, but the
 bug's pairs are spaced differently, so the bug needs its own moves (the other forms' table does not fit it).
   Right sheet F1 to F10 are old F1, F2, F3, F4, F5, F6, F8, F9, F10, F7 (David picked F6, F5 and F7).
@@ -445,6 +447,13 @@ Every arm in the arm sheets, direction arm sheets removed (every form, in the mo
 Every arm sheet ({n}SariaArmRight and {n}SariaArmLeft) has 41 frames: right after frame 4, frames 5 to 8 are the walking arms F37 to F40 and frames 9 to 11 the flying arms F41 to F43, then the 10 shared frames' 5 to 10 sit at 12 to 17, then frames 18 and 19 are the falling arms F98 and F99, frames 20 to 27 the charging arms F5 to F12 and frames 28 to 41 the attack arms F44 to F57. The flying, falling, charging and attack frames are the old direction arm frames copied in as they were, one to one, with no condensing; a side with no art on a frame (the left has no charging arm) has it blank. In frames 5 to 8 sit the old walking frames of the direction arm sheets copied in as they were (right ones into the Right sheets, left ones into the Left sheets). David edited fire right frames 7 and 8 (F39 and F40) after that. Every other table counts the 10 shared frames and skips frames 5 to 11 (SariaArmComposite.SheetFrame, MiddleFrames), so idle and sneeze read the same art as before.
 The direction arm sheets ({n}SariaRight and {n}SariaLeft) are removed from the mod (backed up outside it); Saria, the water dash afterimages, the outline and the ghost's head over arm all draw the arm layer instead. The arm layer (SariaArmComposite.GetArmLayer, which also holds the sneeze) puts frames 20 to 27 on F5 to F12, 5 to 8 on F37 to F40, 9 to 11 on F41 to F43, 28 to 41 on F44 to F57 and 18, 19 on F98, F99, unchanged: no moves, and not mirrored facing left (the left art is already drawn facing left), so it draws exactly like the old direction arm, left side 2 to the left.
 An earlier try built walking from idle frames 1 and 2 plus two edited walking frames, with moves; it was dropped for this. The 12 frame sheets from before frames 5 to 8 were added are backed up outside the mod, and so are the sheets from that earlier try.
+
+Fourth arm up frame (every form, both sides, in the mod)
+Every arm sheet now has 42 frames. The arm up idle loop is sheet frames 15 to 18 in order, used as they are drawn, with no moves in the code, so each form can have its own four arms there.
+Against the 41 frame layout above: 14 is the old 17 (only used going up and down, and in the sneeze), 15 and 16 are the same, 17 is the old 14 drawn 2 full size pixels lower (4 on the bug), 18 is new and used by nothing else, and the falling, charging and attack arms are each one frame later (19 and 20, 21 to 28, 29 to 42).
+Going up, the sneeze and sleep still use frame 17, moved back up by the tables in SariaArmComposite. The tables now count 11 shared frames: 1 to 4, then 5 to 11 at sheet frames 12 to 18.
+Frame 18 started as a copy of what the loop showed there before (frame 16), so every form looks the same as it did, on both sides. The water form uses the frame 17 arm instead (David's pick). Its left sheet has the same arm on every loop frame, so only its right side changed.
+Compared by running the old and new SariaArmComposite on the old and new sheets: all 16 idle arms and the whole arm layer match for every form and side except the water form's last loop frame facing right.
 
 Charging masks (every form, in the mod)
 Every charging mask ({n}SariaChargingRightMask1 and {n}SariaChargingLeftMask1: the charging glow, the attack glow and the attack arm) holds only the 31 frames that have art, the same layout on both sides: frames 1 to 8 are charging F5 to F12, 9 to 29 are walking and flying while charging plus the attack, F37 to F57, and 30 and 31 are falling while charging, F98 and F99. Nothing else on the old 99 frame sheets had art.

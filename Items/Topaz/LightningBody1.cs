@@ -1,5 +1,4 @@
 ﻿using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using SariaMod.Buffs;
 using System.Collections.Generic;
 using System.IO;
@@ -8,7 +7,6 @@ using Terraria;
 using Terraria.ID;
 using Terraria.ModLoader;
 using SariaMod.Items.Topaz;
-using SariaMod.Dusts;
 using SariaMod;
 namespace SariaMod.Items.Topaz
 {
@@ -77,31 +75,9 @@ namespace SariaMod.Items.Topaz
             Player owner = Main.player[projectile.owner];
             Player player = Main.player[projectile.owner];
             FairyPlayer modPlayer = owner.Fairy();
-            if ((player.HasBuff(ModContent.BuffType<Overcharged>())) && !Main.player[Main.myPlayer].ZoneSnow)
-            {
-                projectile.AttackDust(ModContent.DustType<StaticDustNormalPurple>(), 20, 34);
-                Lighting.AddLight(projectile.Center, Color.Purple.ToVector3());
-            }
-            else if (Main.player[Main.myPlayer].ZoneSnow)
-            {
-                projectile.AttackDust(ModContent.DustType<StaticDustNormalPink>(), 20, 34);
-                Lighting.AddLight(projectile.Center, Color.Pink.ToVector3());
-            }
-            else if ((player.HasBuff(ModContent.BuffType<StatRaise>())))
-            {
-                projectile.AttackDust(ModContent.DustType<StaticDustNormalBlue>(), 20, 34);
-                Lighting.AddLight(projectile.Center, Color.Blue.ToVector3());
-            }
-            else if (player.HasBuff(ModContent.BuffType<StatLower>()))
-            {
-                projectile.AttackDust(ModContent.DustType<StaticDustNormalRed>(), 20, 34);
-                Lighting.AddLight(projectile.Center, Color.Red.ToVector3());
-            }
-            else
-            {
-                projectile.AttackDust(ModContent.DustType<StaticDustNormal>(), 20, 34);
-                Lighting.AddLight(projectile.Center, Color.Yellow.ToVector3());
-            }
+            SariaElectricColors colors = SariaElectricity.GetColors(player);
+            projectile.AttackDust(colors.Spark, 20, 34);
+            Lighting.AddLight(projectile.Center, colors.Color.ToVector3());
             int headProjType = ModContent.ProjectileType<LightningHead1>();
             int bodyProjType = ModContent.ProjectileType<LightningBody1>();
             ref float segmentAheadIdentity = ref projectile.ai[0];
@@ -212,76 +188,6 @@ namespace SariaMod.Items.Topaz
         }
         public override bool ShouldUpdatePosition() => false;
         public override void PostDraw(Color lightColor)
-        {
-            Player player = Main.player[base.Projectile.owner];
-            FairyPlayer modPlayer = player.Fairy();
-            {
-                if ((player.HasBuff(ModContent.BuffType<Overcharged>())) && !Main.player[Main.myPlayer].ZoneSnow)
-                {
-                    Texture2D texture = (Texture2D)ModContent.Request<Texture2D>("SariaMod/Items/Topaz/LightningPurple1");
-                    Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
-                    int frameHeight = texture.Height / Main.projFrames[base.Projectile.type];
-                    int frameY = frameHeight * base.Projectile.frame;
-                    Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
-                    Vector2 origin = rectangle.Size() / 2f;
-                    float rotation = base.Projectile.rotation;
-                    float scale = base.Projectile.scale;
-                    SpriteEffects spriteEffects = SpriteEffects.None;
-                    Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(lightColor), rotation, origin, scale, spriteEffects, 0f);
-                }
-                else if (Main.player[Main.myPlayer].ZoneSnow)
-                {
-                    Texture2D texture = (Texture2D)ModContent.Request<Texture2D>("SariaMod/Items/Topaz/LightningPink1");
-                    Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
-                    int frameHeight = texture.Height / Main.projFrames[base.Projectile.type];
-                    int frameY = frameHeight * base.Projectile.frame;
-                    Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
-                    Vector2 origin = rectangle.Size() / 2f;
-                    float rotation = base.Projectile.rotation;
-                    float scale = base.Projectile.scale;
-                    SpriteEffects spriteEffects = SpriteEffects.None;
-                    Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(lightColor), rotation, origin, scale, spriteEffects, 0f);
-                }
-                else if ((player.HasBuff(ModContent.BuffType<StatRaise>())))
-                {
-                    Texture2D texture = (Texture2D)ModContent.Request<Texture2D>("SariaMod/Items/Topaz/LightningBlue1");
-                    Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
-                    int frameHeight = texture.Height / Main.projFrames[base.Projectile.type];
-                    int frameY = frameHeight * base.Projectile.frame;
-                    Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
-                    Vector2 origin = rectangle.Size() / 2f;
-                    float rotation = base.Projectile.rotation;
-                    float scale = base.Projectile.scale;
-                    SpriteEffects spriteEffects = SpriteEffects.None;
-                    Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(lightColor), rotation, origin, scale, spriteEffects, 0f);
-                }
-                else if (player.HasBuff(ModContent.BuffType<StatLower>()))
-                {
-                    Texture2D texture = (Texture2D)ModContent.Request<Texture2D>("SariaMod/Items/Topaz/LightningRed1");
-                    Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
-                    int frameHeight = texture.Height / Main.projFrames[base.Projectile.type];
-                    int frameY = frameHeight * base.Projectile.frame;
-                    Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
-                    Vector2 origin = rectangle.Size() / 2f;
-                    float rotation = base.Projectile.rotation;
-                    float scale = base.Projectile.scale;
-                    SpriteEffects spriteEffects = SpriteEffects.None;
-                    Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(lightColor), rotation, origin, scale, spriteEffects, 0f);
-                }
-                else
-                {
-                    Texture2D texture = (Texture2D)ModContent.Request<Texture2D>("SariaMod/Items/Topaz/LightningBody");
-                    Vector2 startPos = base.Projectile.Center - Main.screenPosition + new Vector2(0f, base.Projectile.gfxOffY);
-                    int frameHeight = texture.Height / Main.projFrames[base.Projectile.type];
-                    int frameY = frameHeight * base.Projectile.frame;
-                    Rectangle rectangle = new Rectangle(0, frameY, texture.Width, frameHeight);
-                    Vector2 origin = rectangle.Size() / 2f;
-                    float rotation = base.Projectile.rotation;
-                    float scale = base.Projectile.scale;
-                    SpriteEffects spriteEffects = SpriteEffects.None;
-                    Main.spriteBatch.Draw(texture, startPos, rectangle, base.Projectile.GetAlpha(lightColor), rotation, origin, scale, spriteEffects, 0f);
-                }
-            }
-        }
+            => SariaElectricity.GetColors(Main.player[Projectile.owner]).DrawBolt(Projectile, isLarge: false, lightColor);
     }
 }

@@ -1,3 +1,5 @@
+using ReLogic.Utilities;
+using Terraria.Audio;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -50,7 +52,7 @@ internal static class SariaElectricDashRuntimeTests
     private static SariaElectricDashPlayer dash;
     private static Saria saria;
     private static Projectile body;
-    private static bool left, right, up, down, key;
+    private static bool left, right, up, down, key, usesDoubleTap;
 
     private static void Check(bool value, string message)
     {
@@ -135,7 +137,7 @@ internal static class SariaElectricDashRuntimeTests
         for (int i = 0; i < ticks; i++)
         {
             typeof(GameMain).GetField("_gameUpdateCount", All).SetValue(null, (uint)GameMain.GameUpdateCount + 1u);
-            typeof(SariaElectricDashPlayer).GetMethod("Steer", All).Invoke(dash, new object[] { left, right, up, down, key });
+            typeof(SariaElectricDashPlayer).GetMethod("Steer", All).Invoke(dash, new object[] { left, right, up, down, key, usesDoubleTap });
             key = false;
             if (player.immuneTime > 0 && --player.immuneTime == 0) player.immune = false;
             for (int buff = 0; buff < player.buffTime.Length; buff++)
@@ -308,6 +310,120 @@ internal static class SariaElectricDashRuntimeTests
         Reset();
         key = true; Tick();
         Check(!Dashing, "the key alone, without a direction, does nothing");
+    }
+
+    // Chosen in the controls, two taps start it in place of a button. From then on only holding counts.
+    private static void CheckDoubleTap()
+    {
+        void Tap(string keys, int ticks) { Hold(keys); Tick(ticks); }
+        try
+        {
+            foreach ((string keys, Vector2 heading) in new[] { ("L", -Vector2.UnitX), ("R", Vector2.UnitX), ("U", -Vector2.UnitY), ("D", Vector2.UnitY) })
+            {
+                usesDoubleTap = false;
+                Reset(); Tap(keys, 3); Tap("", 3); Tap(keys, 3);
+                Check(!Dashing, $"only if it is chosen: {keys}");
+
+                usesDoubleTap = true;
+                Reset(); Tap(keys, 3); Tap("", 3);
+                Check(!Dashing, $"one tap is not enough: {keys}");
+                Tap(keys, 1);
+                Check(Dashing, $"the second one starts it: {keys}");
+                Tick(40);
+                Check(Phase == "Dashing" && Math.Abs(Vector2.Dot(Step(), heading) - Speed) < 0.6f, $"holding it keeps it going: {keys}");
+                string other = heading.X != 0f ? "U" : "R";
+                Tap(keys + other, 1);
+                Check(Phase == "Dashing" && Math.Abs(Vector2.Dot(Step(), heading)) < 0.6f, $"one press turns it: {keys}");
+                Tap("", 1);
+                Check(Phase == "Gliding", $"letting go ends it: {keys}");
+            }
+        }
+        finally { usesDoubleTap = false; }
+    }
+
+    // The game itself says how a grappled player looks.
+    private static void CheckPose()
+    {
+        int row = (int)(Start.Y / 16f);
+        foreach (float gravity in new[] { 1f, -1f })
+        foreach ((string keys, Vector2 heading) in new[] { ("L", -Vector2.UnitX), ("R", Vector2.UnitX), ("U", -Vector2.UnitY), ("D", Vector2.UnitY) })
+        {
+            Reset();
+            player.gravDir = gravity;
+            GameMain.projectile[5].Center = player.Center + heading * 200f;
+            player.grappling[0] = 5; player.grapCount = 1;
+            player.PlayerFrame();
+            (int legs, int arm) grappled = (player.legFrame.Y / player.legFrame.Height, player.bodyFrame.Y / player.bodyFrame.Height);
+            player.grappling[0] = -1; player.grapCount = 0;
+
+            Reset();
+            player.gravDir = gravity;
+            Begin(keys); Tick(3);
+            foreach (float fall in new[] { 0f, 0.00005f })
+            {
+                player.legFrame.Y = player.bodyFrame.Y = 0;
+                player.compositeFrontArm.enabled = false;
+                player.direction = heading.X != 0f ? -Math.Sign(heading.X) : player.direction;
+                player.velocity = new Vector2(heading.X * 14f, heading.Y != 0f ? heading.Y * 14f : fall);
+                player.PlayerFrame();
+                dash.PostUpdate();
+                (int legs, int arm) shown = (player.legFrame.Y / player.legFrame.Height, player.bodyFrame.Y / player.bodyFrame.Height);
+                Check(shown == grappled, $"the dash looks like a grapple: {keys} {gravity} {fall}, {shown} instead of {grappled}");
+                // Without a turn the arm hangs down, or up when gravity is reversed.
+                Vector2 points = (player.compositeFrontArm.rotation + MathHelper.PiOver2 * gravity).ToRotationVector2();
+                Check(player.compositeFrontArm.enabled && Vector2.Distance(points, heading) < 0.001f, $"with the arm straight along it: {keys} {gravity} {points}");
+                Check(heading.X == 0f || player.direction == Math.Sign(heading.X), "and the player faces that way");
+            }
+        }
+
+        Reset();
+        Begin("R"); Tick(20); Hold("RU"); Tick();
+        Check(Vector2.Distance((player.compositeFrontArm.rotation + MathHelper.PiOver2).ToRotationVector2(), -Vector2.UnitY) < 0.001f, "a turn moves the arm at once");
+        Hold(""); Tick();
+        Check(Phase == "Gliding" && player.compositeFrontArm.enabled, "it stays while the dash glides on");
+        player.itemAnimation = 10; player.bodyFrame.Y = 0; player.compositeFrontArm.enabled = false; Tick();
+        Check(player.bodyFrame.Y == 0 && !player.compositeFrontArm.enabled, "but an item in use keeps its own");
+
+        Reset();
+        Block((int)(Start.X / 16f) + 30, row - 20, (int)(Start.X / 16f) + 34, row + 20);
+        Begin("R");
+        while (!Crashed) Tick();
+        player.bodyFrame.Y = 0; player.compositeFrontArm.enabled = false; Tick(3);
+        Check(Crashed && player.bodyFrame.Y == 0 && !player.compositeFrontArm.enabled, "a crash lets go of it");
+        Tick(100);
+        Check(Phase == "None" && !player.compositeFrontArm.enabled, "and so does the end");
+    }
+
+    // The crackle lasts exactly as long as the ball travels.
+    private static void CheckTravelSound()
+    {
+        var started = new List<(string path, Func<bool> lasts)>();
+        MethodInfo play = typeof(FadingSoundPlayer).GetMethod("PlayManaged", new[] { typeof(string), typeof(Func<bool>), typeof(bool) });
+        Action<FadingSoundPlayer, string, Func<bool>, bool> record = (_, path, lasts, _) => started.Add((path, lasts));
+        MethodInfo light = typeof(Lighting).GetMethod("AddLight", new[] { typeof(Vector2), typeof(Vector3) });
+        Action<Vector2, Vector3> dark = (_, _) => { };
+        MethodInfo dust = typeof(Dust).GetMethod("NewDustPerfect", All);
+        Func<Vector2, int, Vector2?, int, Color, float, Dust> noDust = (_, _, _, _, _, _) => new Dust();
+        void Look() => typeof(SariaElectroBall).GetMethod("UpdateLook", All).Invoke(Ball, null);
+        HookEndpointManager.Add(play, record); HookEndpointManager.Add(light, dark); HookEndpointManager.Add(dust, noDust);
+        try
+        {
+            Reset();
+            Begin("R"); Tick(); Look();
+            Check(started.Count == 1 && started[0].path == "SariaMod/Sounds/ElectricDashLoop", "it starts with the dash");
+            Check(File.Exists(Path.Combine("Sounds", "ElectricDashLoop.wav")), "and the sound is there");
+            Tick(60); Check(started[0].lasts(), "goes on while the dash is held");
+            Hold(""); Tick(); Check(Phase == "Gliding" && started[0].lasts(), "and while it glides");
+            while (Dashing) Tick();
+            Tick(); Check(!started[0].lasts(), "and ends with it");
+
+            Reset(); started.Clear();
+            Block((int)(Start.X / 16f) + 30, (int)(Start.Y / 16f) - 20, (int)(Start.X / 16f) + 34, (int)(Start.Y / 16f) + 20);
+            Begin("R"); Tick(); Look();
+            while (!Crashed) Tick();
+            Check(!started[0].lasts(), "a crash ends it too");
+        }
+        finally { HookEndpointManager.Remove(play, record); HookEndpointManager.Remove(light, dark); HookEndpointManager.Remove(dust, noDust); }
     }
 
     private static void CheckTerrain()
@@ -569,6 +685,13 @@ internal static class SariaElectricDashRuntimeTests
         Check(flying.velocity.Y == -11f, "an enemy she touches in the ball keeps flying");
     }
 
+    private static void Wait(int ticks) => typeof(GameMain).GetField("_gameUpdateCount", All).SetValue(null, (uint)GameMain.GameUpdateCount + (uint)ticks);
+
+    // Everything the game is asked to play.
+    private static readonly List<string> played = new List<string>();
+    private delegate SlotId PlaySound(in SoundStyle style, Vector2? position);
+    private static SlotId RecordSound(in SoundStyle style, Vector2? position) { played.Add(style.SoundPath); return default; }
+    private static int TouchSounds => played.Count(path => path == "SariaMod/Sounds/StaticFast");
     private static void Touch(NPC npc) => typeof(Saria).GetMethod("TouchWithElectricity", All).Invoke(saria, new object[] { npc });
 
     private static bool FindStart(Vector2 center, Vector2 heading, out Vector2 start)
@@ -678,11 +801,34 @@ internal static class SariaElectricDashRuntimeTests
         Check(timesHit.Values.Sum() == after, "once");
     }
 
+    private static void CheckTouchSound()
+    {
+        Reset(); Wait(50); played.Clear();
+        body.Center = Start;
+        int damage = 100, side = 1; float knockback = 10f; bool crit = false;
+        void Hit(int slot) => saria.ModifyHitNPC(Enemy(slot, Start + new Vector2(30f, 0f)), ref damage, ref knockback, ref crit, ref side);
+        Hit(1); Hit(2);
+        Check(TouchSounds == 1, "her touch crackles, once for several enemies");
+        Check(File.Exists(Path.Combine("Sounds", "StaticFast.wav")), "and the sound is there");
+        Wait(50); Hit(1);
+        Check(TouchSounds == 2, "again with the next touch");
+        Wait(50); typeof(Saria).GetMethod("StayInElectricBall", All).Invoke(saria, new object[] { Vector2.UnitX }); Hit(1);
+        Check(TouchSounds == 3, "in her dash too");
+        Wait(50); saria.Transform = 4; Hit(1);
+        Check(TouchSounds == 3, "but not in her other forms");
+    }
+
     private static void CheckTouch()
     {
         void Charge(int charge) => typeof(Saria).GetProperty("ElectricCharge", All).SetValue(saria, charge);
         int row = (int)(Start.Y / 16f);
 
+        MethodInfo play = typeof(SoundEngine).GetMethods(All).Single(m => m.Name == "PlaySound" && m.GetParameters().Length == 2
+            && m.GetParameters()[0].ParameterType == typeof(SoundStyle).MakeByRefType());
+        var recordSound = new PlaySound(RecordSound);
+        HookEndpointManager.Add(play, recordSound);
+        try { CheckTouchSound(); }
+        finally { HookEndpointManager.Remove(play, recordSound); }
         Reset();
         body.Center = Start;
         NPC touched = Enemy(1, Start + new Vector2(30f, 0f)), boss = Enemy(2, Start + new Vector2(30f, 0f));
@@ -764,22 +910,48 @@ internal static class SariaElectricDashRuntimeTests
         Check(Dashing && ElectricCharge == 0, "but works without any");
         saria.Transform = 2; raise.Invoke(saria, null);
         Check(ElectricCharge == 0, "she only charges in this form");
-        MethodInfo colorOf = Mod.GetType("SariaMod.Items.Strange.SariaChargeSparks", true).GetMethod("ColorOf", All);
-        Color[] colors = Enumerable.Range(1, 6).Select(charge => (Color)colorOf.Invoke(null, new object[] { charge })).ToArray();
-        Check(colors.Distinct().Count() == 6 && colors[0] is { R: > 200, G: < 80, B: < 80 } && colors[5] is { B: > 200, G: < 100, R: > 150 and < 220 }, "from red to purple");
     }
 
     private static void CheckBiomes()
     {
         MethodInfo colors = Mod.GetType("SariaMod.Items.Topaz.SariaElectricity", true).GetMethod("GetColors", All);
-        Color Now() => ((ValueTuple<Color, int, int>)colors.Invoke(null, new object[] { player })).Item1;
-        Reset();
-        Check(Now() == Color.Yellow, "yellow by default");
-        foreach (string zone in new[] { "UndergroundDesert", "Underworld", "RockLayer", "DirtLayer", "Underground" }) { Reset(); Set(saria, "SariaZone" + zone, true); Check(Now() == Color.Red, $"red where she is weak: {zone}"); }
-        foreach (string zone in new[] { "Beach", "Rain", "SkyHeight" }) { Reset(); Set(saria, "SariaZone" + zone, true); Check(Now() == Color.DeepSkyBlue, $"blue where she is strong: {zone}"); }
-        Reset(); saria.SariaZoneSnow = saria.SariaZoneRockLayer = true;
-        Check(Now() == Color.HotPink, "pink in snow, also below the ground");
-        Reset(); body.active = false;
+        T Ask<T>(string name) { object now = colors.Invoke(null, new object[] { player }); return (T)now.GetType().GetProperty(name, All).GetValue(now); }
+        Color Now() => Ask<Color>("Color");
+        MethodInfo ease = typeof(Saria).GetMethod("UpdateElectricColors", All);
+        void Ease(int ticks) { for (int i = 0; i < ticks; i++) ease.Invoke(saria, null); }
+        void Charge(int charge) => typeof(Saria).GetProperty("ElectricCharge", All).SetValue(saria, charge);
+        void Fresh() { Reset(); Set(saria, "shownElectricStep", 0f); Set(saria, "shownElectricSnow", 0f); Charge(0); }
+        int Apart(Color a, Color b) => Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
+
+        Color green = new Color(50, 235, 70);
+        Color[] byCharge = { Color.Red, Color.Red, Color.Yellow, Color.Yellow, green, Color.DeepSkyBlue, Color.MediumOrchid };
+        Fresh();
+        for (int charge = 0; charge <= 6; charge++) { Charge(charge); Ease(200); Check(Now() == byCharge[charge], $"her charge decides the color: {charge} {Now()}"); }
+        foreach (string zone in new[] { "UndergroundDesert", "Underworld", "RockLayer", "DirtLayer", "Underground", "Beach", "Rain", "SkyHeight" })
+        { Fresh(); Set(saria, "SariaZone" + zone, true); Charge(2); Ease(200); Check(Now() == Color.Yellow, $"and no biome: {zone}"); }
+
+        // From full to half, as in a dash.
+        Fresh(); Charge(6); Ease(200); Charge(3);
+        Color shown = Now(); int largest = 0; bool sawBlue = false, sawGreen = false;
+        for (int i = 0; i < 200; i++)
+        {
+            Ease(1);
+            largest = Math.Max(largest, Apart(shown, Now())); shown = Now();
+            sawBlue |= Apart(shown, Color.DeepSkyBlue) < 30; sawGreen |= Apart(shown, green) < 30;
+            if (i == 20) Check(shown != Color.Yellow, "it takes a while");
+        }
+        Check(largest < 45, $"the color never jumps: {largest}");
+        Check(sawBlue && sawGreen && shown == Color.Yellow, "it goes past the colors in between and arrives");
+
+        for (int charge = 0; charge <= 6; charge++)
+        {
+            Fresh(); Charge(charge); Ease(200); saria.SariaZoneSnow = saria.SariaZoneRockLayer = true;
+            Ease(1); Check(Now() != Color.HotPink, "snow does not come at once either"); Ease(200);
+            Check(Now() == Color.HotPink, $"but always ends in pink: {charge}");
+            Check((Color)typeof(Saria).GetProperty("ElectricChargeColor", All).GetValue(saria) == byCharge[charge], "her sparkles still show the charge");
+            saria.SariaZoneSnow = false; Ease(200); Check(Now() == byCharge[charge], "and pink is gone outside");
+        }
+        Fresh(); body.active = false;
         Check(Now() == Color.Yellow, "and still a color without her");
 
         // Dust slows down in front of tiles instead of flying through them.
@@ -922,6 +1094,9 @@ internal static class SariaElectricDashRuntimeTests
         {
             CheckInput();
             CheckDirections();
+            CheckDoubleTap();
+            CheckPose();
+            CheckTravelSound();
             CheckTerrain();
             CheckImmunityAndKnockback();
             CheckSaria();

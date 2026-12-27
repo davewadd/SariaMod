@@ -95,14 +95,14 @@ namespace SariaMod.Items.zTalking
             else if (_transformPreviewIndex == 3)
             {
                 bool sparksActive = false;
-                int sparksCharge = 0;
+                Color sparksColor = default;
                 int sariaType = ModContent.ProjectileType<Saria>();
                 for (int i = 0; i < Main.maxProjectiles; i++)
                 {
                     Projectile proj = Main.projectile[i];
                     if (proj != null && proj.active && proj.type == sariaType && proj.owner == Main.myPlayer && proj.ModProjectile is Saria sparksSaria)
                     {
-                        (sparksActive, sparksCharge) = (sparksSaria.SpecialAnimateValue > 0, sparksSaria.ElectricCharge);
+                        (sparksActive, sparksColor) = (sparksSaria.SpecialAnimateValue > 0, sparksSaria.ElectricChargeColor);
                         break;
                     }
                 }
@@ -121,7 +121,6 @@ namespace SariaMod.Items.zTalking
                         Vector2 sparksOrigin = sparksRect.Size() / 2f;
                         Vector2 sparksPos = panelPos + DialogueUIState.SparksPortraitOffset * scale;
 
-                        Color sparksColor = SariaChargeSparks.ColorOf(sparksCharge);
                         sparksColor *= 0.85f;
 
                         spriteBatch.End();
@@ -756,14 +755,14 @@ namespace SariaMod.Items.zTalking
             if (_transformPreviewIndex != 3) return;
 
             bool sparksActive = false;
-            int sparksCharge = 0;
+            Color sparksColor = default;
             int sariaType = ModContent.ProjectileType<Saria>();
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
                 Projectile proj = Main.projectile[i];
                 if (proj != null && proj.active && proj.type == sariaType && proj.owner == Main.myPlayer && proj.ModProjectile is Saria sparksSaria)
                 {
-                    (sparksActive, sparksCharge) = (sparksSaria.SpecialAnimateValue > 0, sparksSaria.ElectricCharge);
+                    (sparksActive, sparksColor) = (sparksSaria.SpecialAnimateValue > 0, sparksSaria.ElectricChargeColor);
                     break;
                 }
             }
@@ -782,7 +781,6 @@ namespace SariaMod.Items.zTalking
             Vector2 sparksOrigin = sparksRect.Size() / 2f;
             Vector2 sparksPos = panelPos + DialogueUIState.SparksPortraitOffset * scale;
 
-            Color sparksColor = SariaChargeSparks.ColorOf(sparksCharge);
             sparksColor *= 0.85f;
 
             spriteBatch.End();

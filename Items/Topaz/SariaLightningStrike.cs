@@ -207,16 +207,16 @@ namespace SariaMod.Items.Topaz
 
             bool heard = Vector2.Distance(Main.LocalPlayer.Center, Projectile.Center) < SoundRange;
             if (StrikeAge == 1f && heard) SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Lightning"));
-            (Color color, int spark, int burst) = SariaElectricity.GetColors(Main.player[Projectile.owner]);
+            SariaElectricColors colors = SariaElectricity.GetColors(Main.player[Projectile.owner]);
             foreach (SariaLightningArc arc in arcs.Concat(sparks))
             {
-                Vector3 light = color.ToVector3() * arc.Brightness(StrikeAge) * arc.Thickness;
+                Vector3 light = colors.Color.ToVector3() * arc.Brightness(StrikeAge) * arc.Thickness;
                 float passed = 0f, reachedBefore = arc.Reached(StrikeAge - 1f);
                 foreach ((Vector2 from, Vector2 to) in arc.Pieces(StrikeAge))
                 {
                     Lighting.AddLight(from, light);
                     if (passed >= reachedBefore && arc.Damages(StrikeAge))
-                        Dust.NewDustPerfect(from + Main.rand.NextVector2Circular(8f, 8f), spark, Main.rand.NextVector2Circular(2f, 2f));
+                        Dust.NewDustPerfect(from + Main.rand.NextVector2Circular(8f, 8f), colors.Spark, Main.rand.NextVector2Circular(2f, 2f));
                     passed += Vector2.Distance(from, to);
                 }
             }
@@ -225,8 +225,8 @@ namespace SariaMod.Items.Topaz
             if (heard) SoundEngine.PlaySound(new SoundStyle("SariaMod/Sounds/Lightning2"));
             for (int i = 0; i < 100; i++)
             {
-                Dust.NewDustPerfect(line[^1], burst, Main.rand.NextVector2CircularEdge(7f, 1f) * -0.5f);
-                Dust.NewDustPerfect(line[^1], burst, Main.rand.NextVector2CircularEdge(1f, 7f) * -0.5f);
+                Dust.NewDustPerfect(line[^1], colors.Burst, Main.rand.NextVector2CircularEdge(7f, 1f) * -0.5f);
+                Dust.NewDustPerfect(line[^1], colors.Burst, Main.rand.NextVector2CircularEdge(1f, 7f) * -0.5f);
             }
         }
 
@@ -287,7 +287,7 @@ namespace SariaMod.Items.Topaz
 
         private void DrawStrike()
         {
-            Color color = SariaElectricity.GetColors(Main.player[Projectile.owner]).color;
+            Color color = SariaElectricity.GetColors(Main.player[Projectile.owner]).Color;
             foreach (SariaLightningArc arc in arcs.Concat(sparks)) SariaElectricity.Draw(arc, StrikeAge, color);
         }
     }

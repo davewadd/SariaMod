@@ -42,6 +42,7 @@ namespace SariaMod.Items.Strange
             30,  // 6 IceBarrier2
             20,  // 7 WaterDash
             20,  // 8 WaterLeap
+            10,  // 9 ElectricTouch (several enemies at once make one sound)
         };
 
         private readonly int[] _lastSoundTick = new int[SoundCooldownTicks.Length];
@@ -144,6 +145,7 @@ namespace SariaMod.Items.Strange
                     SariaSoundId.Step2 => new SoundStyle("SariaMod/Sounds/Step2"),
                     SariaSoundId.WaterDash => new SoundStyle("SariaMod/Sounds/Water2") { Volume = 0.55f, Pitch = 0.15f },
                     SariaSoundId.WaterLeap => SoundID.Splash,
+                    SariaSoundId.ElectricTouch => SariaSoundSyncMessage.ElectricTouch,
                     _ => default
                 };
 
@@ -164,6 +166,7 @@ namespace SariaMod.Items.Strange
                     SariaSoundId.Step2 => new SoundStyle("SariaMod/Sounds/Step2"),
                     SariaSoundId.WaterDash => new SoundStyle("SariaMod/Sounds/Water2") { Volume = 0.55f, Pitch = 0.15f },
                     SariaSoundId.WaterLeap => SoundID.Splash,
+                    SariaSoundId.ElectricTouch => SariaSoundSyncMessage.ElectricTouch,
                     _ => default
                 };
 

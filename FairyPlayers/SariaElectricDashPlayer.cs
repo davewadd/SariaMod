@@ -41,6 +41,11 @@ namespace SariaMod
         private const float LongestStep = 14f;
         // Exactly 0 counts as standing on the ground and would refresh wings and jumps. This is too little to move anything.
         private const float AirborneSpeed = 0.00005f;
+        // The game's frames of a grappled player.
+        private const int HangingLegs = 5;
+        private const int ArmUp = 2;
+        private const int ArmForward = 3;
+        private const int ArmDown = 4;
 
         private readonly SariaElectricDashInput input = new SariaElectricDashInput();
         private DashPhase phase;
@@ -67,7 +72,7 @@ namespace SariaMod
             bool canRead = Main.hasFocus && !Main.drawingPlayerChat && !Main.editSign && !Main.editChest && !Main.blockInput
                 && !Main.mapFullscreen && !UI.SariaSentryUISystem.BlocksKeyboard && !Performance.TrainingDimensionOverlay.BlocksKeyboard;
             Steer(canRead && keys.Left, canRead && keys.Right, canRead && keys.Up, canRead && keys.Down,
-                canRead && SariaElectricDashKeybind.Dash?.JustPressed == true);
+                canRead && SariaElectricDashKeybind.Dash?.JustPressed == true, SariaElectricDashKeybind.UsesDoubleTap);
             if (phase == DashPhase.None) return;
 
             Player.controlLeft = Player.controlRight = Player.controlUp = Player.controlJump = false;
@@ -76,12 +81,12 @@ namespace SariaMod
             Player.controlDown = IsDashing && direction == DashDirection.Down;
         }
 
-        internal void Steer(bool left, bool right, bool up, bool down, bool keyPressed)
+        internal void Steer(bool left, bool right, bool up, bool down, bool keyPressed, bool usesDoubleTap)
         {
             input.Update(left, right, up, down);
             if (phase == DashPhase.None)
             {
-                bool wanted = keyPressed || FairyConfig.Instance?.ElectricDashDoubleTap == true && input.DoubleTapped != DashDirection.None;
+                bool wanted = keyPressed || usesDoubleTap && input.DoubleTapped != DashDirection.None;
                 if (wanted && input.Newest != DashDirection.None && CanDash(out Saria saria)) Begin(saria);
                 return;
             }
@@ -242,9 +247,26 @@ namespace SariaMod
             Player.SlopingCollision(isDown, isDown);
         }
 
+        // How the game shows a player on a grapple, but with the front arm straight along the dash.
+        // This comes after the game has chosen its frames, which already fit in the air.
+        private void PoseLikeGrappled()
+        {
+            if (Player.velocity.Y == 0f && Player.legs != ArmorIDs.Legs.DjinnsCurse) Player.legFrame.Y = Player.legFrame.Height * HangingLegs;
+            // An item in use moves the arm, on a grapple too.
+            if (Player.itemAnimation > 0) return;
+
+            Vector2 heading = Heading;
+            if (heading.X != 0f) Player.direction = Math.Sign(heading.X);
+            int body = heading.X != 0f ? ArmForward : heading.Y * Player.gravDir < 0f ? ArmUp : ArmDown;
+            Player.bodyFrame.Y = Player.bodyFrame.Height * body;
+            // The game mirrors this angle itself when gravity is reversed.
+            Player.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, heading.ToRotation() * Player.gravDir - MathHelper.PiOver2);
+        }
+
         public override void PostUpdate()
         {
             if (phase == DashPhase.None) return;
+            if (IsDashing) PoseLikeGrappled();
             Player.fallStart = Player.fallStart2 = (int)(Player.position.Y / 16f);
             age++;
             if (!IsOwner) return;

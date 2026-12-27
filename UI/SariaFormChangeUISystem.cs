@@ -39,9 +39,16 @@ namespace SariaMod.UI
             "PowerGem", "AttackOrder", "ShadowBall", "MoonBlast",
         };
 
-        // The whole wheel (spacing, orbs, icons, highlight, hit circles) is drawn
-        // this much larger than the old overlay.
-        internal const float WheelScale = 1.15f;
+        // The wheel keeps the size it had at 188% zoom in a 1009 pixel tall window
+        // (scale 1.15): about 83% of the window's shorter side, at any zoom and on
+        // any monitor. The game view matrix multiplies by zoom, so it is divided out.
+        // Spacing, orbs, icons, highlight, vignette and hit circles all use this.
+        private const float WheelScalePerPixel = 1.15f * 1.88f / 1009f;
+        internal static float WheelScale =>
+            GetWheelScale(Main.screenWidth, Main.screenHeight, Main.GameViewMatrix.Zoom.X);
+
+        internal static float GetWheelScale(int width, int height, float zoom) =>
+            WheelScalePerPixel * Math.Min(width, height) / zoom;
 
         // Opening: the orbs ease out from the centre to their slots and fade in.
         // Closing: they move back to the centre and fade out. The wheel only takes
@@ -54,7 +61,7 @@ namespace SariaMod.UI
         internal const float OrbScale = 1.25f;
         internal const float OrbOffsetX = 1.5f;
         private const float OrbTextureRadius = 15f;
-        private const float HitRadius = OrbTextureRadius * OrbScale * WheelScale;
+        private const float HitRadius = OrbTextureRadius * OrbScale; // times WheelScale
         private static readonly Color LabelColor = new Color(135, 206, 180);
 
         // The wheel is screen space, so all of its sounds are UI sounds.
@@ -339,12 +346,14 @@ namespace SariaMod.UI
         // Only when fully open. The cursor must be inside a drawn orb circle.
         private static int FindHoveredSlot()
         {
+            float scale = WheelScale;
+            float hitRadius = HitRadius * scale;
             Vector2 mouse = Main.MouseWorld;
             Vector2 anchor = Main.screenPosition + new Vector2(Main.screenWidth, Main.screenHeight) * 0.5f
-                + new Vector2(OrbOffsetX * WheelScale, 0f);
+                + new Vector2(OrbOffsetX * scale, 0f);
             for (int i = 0; i < SlotCount; i++)
             {
-                if (Vector2.DistanceSquared(mouse, anchor + SlotOffsets[i] * WheelScale) < HitRadius * HitRadius)
+                if (Vector2.DistanceSquared(mouse, anchor + SlotOffsets[i] * scale) < hitRadius * hitRadius)
                     return i;
             }
             return -1;

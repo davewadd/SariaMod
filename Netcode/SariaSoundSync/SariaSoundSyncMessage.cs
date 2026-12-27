@@ -18,11 +18,14 @@ namespace SariaMod.Netcode.SariaSoundSync
         IceBarrier2 = 6,
         WaterDash = 7,
         WaterLeap = 8,
+        ElectricTouch = 9,
     }
 
     public static class SariaSoundSyncMessage
     {
         internal const byte PacketId = 250;
+        // Quieter than her lightning, because she touches enemies all the time.
+        internal static readonly SoundStyle ElectricTouch = new SoundStyle("SariaMod/Sounds/StaticFast") { Volume = 0.6f, PitchVariance = 0.2f };
 
         internal static void Write(ModPacket packet, Projectile projectile, SariaSoundId soundId)
         {
@@ -66,6 +69,7 @@ namespace SariaMod.Netcode.SariaSoundSync
                 SariaSoundId.IceBarrier2 => SoundID.Item28,
                 SariaSoundId.WaterDash => new SoundStyle("SariaMod/Sounds/Water2") { Volume = 0.55f, Pitch = 0.15f },
                 SariaSoundId.WaterLeap => SoundID.Splash,
+                SariaSoundId.ElectricTouch => ElectricTouch,
                 _ => default
             };
 

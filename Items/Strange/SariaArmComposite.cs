@@ -8,42 +8,42 @@ using Terraria.ModLoader;
 namespace SariaMod.Items.Strange
 {
     /// <summary>
-    /// Saria's arms ({n}SariaArmRight and {n}SariaArmLeft) are 41 frames on disk: the 10 shared idle frames plus,
+    /// Saria's arms ({n}SariaArmRight and {n}SariaArmLeft) are 42 frames on disk: the 11 shared idle frames plus,
     /// right after frame 4, the walking arms F37 to F40 (frames 5 to 8, see FirstWalkingSheetFrame) and the flying
-    /// arms F41 to F43 (frames 9 to 11), and after the shared frames the falling arms F98 and F99 (frames 18 and 19),
-    /// the charging arms F5 to F12 (frames 20 to 27) and the attack arms F44 to F57 (frames 28 to 41).
+    /// arms F41 to F43 (frames 9 to 11), and after the shared frames the falling arms F98 and F99 (frames 19 and 20),
+    /// the charging arms F5 to F12 (frames 21 to 28) and the attack arms F44 to F57 (frames 29 to 42).
     /// The idle animation still uses 16 arm frames (4 arm states of 4), so the full 16 frame sheet is
-    /// built from the 10 frames once per form and side, the same way SariaBodyComposite builds the
+    /// built from the 11 frames once per form and side, the same way SariaBodyComposite builds the
     /// body sheet, and everything that draws the idle arms (the arm, its glows, the ghost's head over
-    /// the arm, the outline) uses that. Each old frame takes one of the 10 frames, moved by the table
-    /// below. Forms 1 to 5 and the ghost share one table; the bug's pairs sit differently, so it has
-    /// its own moves (and its right and left arms differ for old frames 7 and 14).
+    /// the arm, the outline) uses that. Each old frame takes one of the 11 frames, moved by the table
+    /// below. Every form and both sides use the same tables, so an arm has to sit at the same height on every sheet.
+    /// While her arm is held up the idle loop is sheet frames 15 to 18 in order, with no moves: what is drawn there is
+    /// what shows, at the height it is drawn. Frame 18 is used by nothing else.
     /// Built textures are disposed on unload.
     /// See Learning/SariaEatingAnimationSetup.txt, "Fire idle right arm condensed" and the sections after it.
     /// </summary>
     public class SariaArmComposite : ILoadable
     {
         private const int FormCount = 7;
-        private const int BugTransform = 5;
         private const int FrameWidth = 128;
         private const int FrameHeight = 80;
         private const int FramePixels = FrameWidth * FrameHeight;
         private const int IdleArmFrames = 16;
-        private const int CondensedFrames = 10;
-        // The sheets have more frames than the 10 shared ones: right after frame 4, frames 5 to 8 are the walking
-        // arms F37 to F40 and frames 9 to 11 the flying arms F41 to F43, so frames 5 to 10 of the tables below sit
-        // seven lower, at 12 to 17; after them come the falling arms F98 and F99 (18 and 19), the charging arms
-        // F5 to F12 (20 to 27) and the attack arms F44 to F57 (28 to 41). Every table counts the 10 shared frames;
-        // an older sheet with only middle frames (14 or 16) is still read by how many it has.
-        private const int WalkingSheetFrames = 14;   // the fewest frames a sheet with the walking arms has
-        private const int MovementSheetFrames = 19;  // the fewest frames a sheet with the flying and falling arms has
-        private const int FullSheetFrames = 41;
+        private const int CondensedFrames = 11;
+        // The sheets have more frames than the 11 shared ones: right after frame 4, frames 5 to 8 are the walking
+        // arms F37 to F40 and frames 9 to 11 the flying arms F41 to F43, so frames 5 to 11 of the tables below sit
+        // seven lower, at 12 to 18; after them come the falling arms F98 and F99 (19 and 20), the charging arms
+        // F5 to F12 (21 to 28) and the attack arms F44 to F57 (29 to 42). Every table counts the 11 shared frames;
+        // an older sheet with only middle frames (15 or 17) is still read by how many it has.
+        private const int WalkingSheetFrames = 15;   // the fewest frames a sheet with the walking arms has
+        private const int MovementSheetFrames = 20;  // the fewest frames a sheet with the flying and falling arms has
+        private const int FullSheetFrames = 42;
         private const int FirstExtraFrame = 5;
         private const int FirstWalkingSheetFrame = 5;
         private const int FirstFlyingSheetFrame = 9;     // F41 to F43
-        private const int FirstFallingSheetFrame = 18;   // F98, F99
-        private const int FirstChargingSheetFrame = 20;  // F5 to F12
-        private const int FirstAttackSheetFrame = 28;    // F44 to F57
+        private const int FirstFallingSheetFrame = 19;   // F98, F99
+        private const int FirstChargingSheetFrame = 21;  // F5 to F12
+        private const int FirstAttackSheetFrame = 29;    // F44 to F57
         private const int MovementMiddleFrames = 7;      // walking and flying, between frame 4 and the shared frames
 
         private static int SheetFrames(Texture2D sheet) => sheet.Height / FrameHeight;
@@ -56,25 +56,21 @@ namespace SariaMod.Items.Strange
             => sheet.Width == FrameWidth && sheet.Height % FrameHeight == 0
                 && SheetFrames(sheet) >= CondensedFrames && SheetFrames(sheet) <= FullSheetFrames;
 
-        // How many frames sit between frame 4 and the shared frames 5 to 10.
+        // How many frames sit between frame 4 and the shared frames 5 to 11.
         private static int MiddleFrames(Texture2D sheet)
             => HasMovementArms(sheet) ? MovementMiddleFrames : SheetFrames(sheet) - CondensedFrames;
 
-        // A table's frame (1 based, of the 10 shared frames) as a 0 based frame on this sheet.
+        // A table's frame (1 based, of the 11 shared frames) as a 0 based frame on this sheet.
         private static int SheetFrame(int tableFrame, Texture2D sheet)
             => tableFrame >= FirstExtraFrame ? tableFrame - 1 + MiddleFrames(sheet) : tableFrame - 1;
         private const string StrangePath = "SariaMod/Items/Strange/";
 
         // One entry per old idle arm frame (1 to 16): the condensed frame (1 based) and how far it
-        // is moved right and down, in full size pixels (a negative down moves it up).
-        private static readonly int[] SharedFrame = { 1, 2, 3, 4, 5, 6, 10, 7, 8, 9, 7, 9, 9, 10, 6, 5 };
-        private static readonly int[] SharedRight = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
-        private static readonly int[] SharedDown = { 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2, 0, -2, 0, 2, 2 };
-
-        private static readonly int[] BugRightRight = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0 };
-        private static readonly int[] BugRightDown = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, -2, 0, 0, 0 };
-        private static readonly int[] BugLeftRight = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0 };
-        private static readonly int[] BugLeftDown = { 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 4, 0, -2, 0, 0, 0 };
+        // is moved down, in full size pixels (a negative down moves it up). Frames 9 to 12, the arm held up, are 8 to
+        // 11 in order and never moved. Frame 10 is drawn 2 lower on the sheet for that loop, so everything else that
+        // uses it moves it back up.
+        private static readonly int[] SharedFrame = { 1, 2, 3, 4, 5, 6, 7, 10, 8, 9, 10, 11, 9, 7, 6, 5 };
+        private static readonly int[] SharedDown = { 0, 0, 0, 0, 0, 0, 2, -2, 0, 0, 0, 0, -2, 0, 2, 2 };
 
         // The arm layer: every arm that is not the idle arm (charging, the sneeze F13 to F36 with sleep inside it,
         // walking, flying, attack and falling) comes from the arm sheet, drawn as its own 99 frame layer the way the
@@ -84,43 +80,26 @@ namespace SariaMod.Items.Strange
         private const int SneezeFrames = 24;       // F13 to F36
         private const int MainFrames = 99;
 
-        // Facing right: per form (1 to 7), per sneeze frame F13 to F36: the condensed idle arm frame (1 based),
-        // then how far it is moved right and down (full size pixels, a negative down moves it up).
-        private static readonly int[][] SneezeRight =
-        {
-            new[] { 1, 0, 0,  2, 0, 0,  3, 0, 0,  2, 0, 0,  1, 0, 0,  2, 0, 0,  3, 0, 0,  5, 0, 2,  6, 0, -2,  10, 0, 0,  7, 0, 2,  7, 0, 0,  8, 0, 0,  7, 0, 0,  7, 0, 2,  7, 0, 0,  8, 0, 0,  7, 0, 0,  7, 0, 2,  7, 0, 0,  10, 0, -2,  6, 0, 0,  5, 0, 4,  2, 0, 0 },   // form 1
-            new[] { 1, 0, 0,  2, 0, 0,  3, 0, 0,  2, 0, 0,  1, 0, 0,  2, 0, 0,  3, 0, 0,  5, 0, 2,  6, 0, -2,  10, 0, 0,  7, 0, 2,  7, 0, 0,  8, 0, 0,  7, 0, 0,  7, 0, 2,  7, 0, 0,  8, 0, 0,  7, 0, 0,  7, 0, 2,  7, 0, 0,  10, 0, -2,  6, 0, 0,  5, 0, 4,  2, 0, 0 },   // form 2
-            new[] { 1, 0, 0,  2, 0, 0,  3, 0, 0,  1, 0, 2,  1, 0, 0,  2, 0, 0,  3, 0, 0,  5, 0, 2,  6, 0, -2,  10, 0, 0,  7, 0, 2,  9, 0, 0,  8, 0, 0,  9, 0, 0,  7, 0, 2,  9, 0, 0,  8, 0, 0,  9, 0, 0,  7, 0, 2,  9, 0, 0,  10, 0, -2,  6, 0, 0,  5, 0, 4,  1, 0, 2 },   // form 3
-            new[] { 1, 0, 0,  2, 0, 0,  3, 0, 0,  2, 0, 0,  1, 0, 0,  2, 0, 0,  3, 0, 0,  5, 0, 2,  6, 0, -2,  10, 0, 0,  7, 0, 2,  7, 0, 0,  8, 0, 0,  7, 0, 0,  7, 0, 2,  7, 0, 0,  8, 0, 0,  7, 0, 0,  7, 0, 2,  7, 0, 0,  10, 0, -2,  6, 0, 0,  5, 0, 4,  2, 0, 0 },   // form 4
-            new[] { 1, 0, 0,  2, 0, 0,  3, 0, 0,  2, 0, 0,  1, 0, 0,  2, 0, 0,  3, 0, 0,  5, 0, 2,  6, 0, -2,  10, 0, 0,  7, 0, 2,  7, 0, 0,  8, 0, 0,  7, 0, 0,  7, 0, 2,  7, 0, 0,  8, 0, 0,  7, 0, 0,  7, 0, 2,  7, 0, 0,  10, 0, -2,  6, 0, 0,  5, 0, 4,  2, 0, 0 },   // form 5
-            new[] { 1, 0, 0,  2, 0, 0,  3, 0, 0,  2, 0, 0,  1, 0, 0,  2, 0, 0,  3, 0, 0,  5, 0, 2,  6, 0, -2,  10, 0, -2,  7, 0, 2,  7, 0, 0,  8, 0, 0,  7, 0, 0,  7, 0, 4,  7, 0, 0,  8, 0, 0,  7, 0, 0,  7, 0, 4,  7, 0, 0,  8, 2, 0,  7, 0, 0,  7, -2, 4,  2, 0, 0 },   // form 6
-            new[] { 1, 0, 0,  2, 0, 0,  3, 0, 0,  3, 0, 0,  1, 0, 0,  2, 0, 0,  3, 0, 0,  5, 0, 2,  8, 0, 0,  7, 0, 0,  7, 0, 2,  7, 0, 0,  8, 0, 0,  7, 0, 0,  7, 0, 2,  7, 0, 0,  8, 0, 0,  7, 0, 0,  7, 0, 2,  7, 0, 0,  8, 0, 0,  6, 0, 0,  5, 0, 4,  3, 0, 0 },   // form 7
-        };
-        // Facing left: per form (1 to 7), per sneeze frame F13 to F36: the condensed idle arm frame (1 based),
-        // then how far it is moved right and down. Right moves are for the mirrored arm and include the 2 the left draw takes off.
-        private static readonly int[][] SneezeLeft =
-        {
-            new[] { 1, 2, 0,  2, 2, 0,  3, 2, 0,  2, 2, 0,  1, 2, 0,  2, 2, 0,  3, 2, 0,  5, 2, 2,  6, 2, -2,  10, 2, 0,  7, 2, 2,  7, 2, 0,  8, 2, 0,  7, 2, 0,  7, 2, 2,  7, 2, 0,  8, 2, 0,  7, 2, 0,  7, 2, 2,  7, 2, 0,  10, 2, -2,  6, 2, 0,  5, 2, 4,  2, 2, 0 },   // form 1
-            new[] { 1, 2, 0,  2, 2, 0,  3, 2, 0,  2, 2, 0,  1, 2, 0,  2, 2, 0,  3, 2, 0,  5, 2, 2,  6, 2, -2,  10, 2, 0,  7, 2, 2,  7, 2, 0,  8, 2, 0,  7, 2, 0,  7, 2, 2,  7, 2, 0,  8, 2, 0,  7, 2, 0,  7, 2, 2,  7, 2, 0,  10, 2, -2,  6, 2, 0,  5, 2, 4,  2, 2, 0 },   // form 2
-            new[] { 1, 2, 0,  2, 2, 0,  3, 2, 0,  4, 2, 0,  1, 2, 0,  2, 2, 0,  3, 2, 0,  5, 2, 2,  6, 2, -2,  10, 2, 0,  7, 2, 2,  8, 2, 2,  8, 2, 0,  7, 2, 0,  7, 2, 2,  8, 2, 2,  8, 2, 0,  7, 2, 0,  7, 2, 2,  8, 2, 2,  10, 2, -2,  6, 2, 0,  5, 2, 4,  4, 2, 0 },   // form 3
-            new[] { 1, 2, 0,  2, 2, 0,  3, 2, 0,  2, 2, 0,  1, 2, 0,  2, 2, 0,  3, 2, 0,  5, 2, 2,  6, 2, -2,  10, 2, 0,  7, 2, 2,  7, 2, 0,  8, 2, 0,  7, 2, 0,  7, 2, 2,  7, 2, 0,  8, 2, 0,  7, 2, 0,  7, 2, 2,  7, 2, 0,  10, 2, -2,  6, 2, 0,  5, 2, 4,  2, 2, 0 },   // form 4
-            new[] { 1, 2, 0,  2, 2, 0,  3, 2, 0,  2, 2, 0,  1, 2, 0,  2, 2, 0,  3, 2, 0,  5, 2, 2,  6, 2, -2,  10, 2, 0,  7, 2, 2,  7, 2, 0,  8, 2, 0,  7, 2, 0,  7, 2, 2,  7, 2, 0,  8, 2, 0,  7, 2, 0,  7, 2, 2,  7, 2, 0,  10, 2, -2,  6, 2, 0,  5, 2, 4,  2, 2, 0 },   // form 5
-            new[] { 1, 2, 0,  2, 2, 0,  3, 2, 0,  1, 2, 2,  1, 2, 0,  2, 2, 0,  3, 2, 0,  5, 2, 2,  7, 2, 0,  7, 4, 0,  6, 2, 0,  7, 2, 0,  8, 2, 0,  7, 2, 0,  5, 4, 2,  7, 2, 0,  8, 2, 0,  7, 2, 0,  6, 2, 2,  7, 2, 0,  8, 2, 0,  7, 0, 0,  5, 2, 2,  1, 2, 2 },   // form 6
-            new[] { 1, 2, 0,  1, 2, 2,  3, 2, 0,  1, 2, 2,  1, 2, 0,  1, 2, 2,  3, 2, 0,  5, 2, 2,  6, 2, -2,  10, 2, 0,  7, 2, 2,  7, 2, 0,  8, 2, 0,  7, 2, 0,  7, 2, 2,  7, 2, 0,  8, 2, 0,  7, 2, 0,  7, 2, 2,  7, 2, 0,  8, 2, 0,  6, 2, 0,  5, 2, 4,  1, 2, 2 },   // form 7
-        };
+        // One entry per sneeze frame F13 to F36, every form and both sides: the condensed idle arm frame (1 based) and
+        // how far it is moved down (full size pixels, a negative down moves it up).
+        // F23 to F32, the arm held up, are the idle loop's four arms (10, 11, 8, 9) on their own bobs, never moved.
+        private static readonly int[] SneezeFrame = { 1, 2, 3, 2, 1, 2, 3, 5, 6, 7, 10, 11, 8, 9, 10, 11, 8, 9, 10, 11, 7, 6, 5, 2 };
+        private static readonly int[] SneezeDown = { 0, 0, 0, 0, 0, 0, 0, 2, -2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -2, 0, 4, 0 };
+        // Facing left the arm layer is drawn 2 left, so its sneeze arms are moved the same 2 right.
+        private const int LeftLayerShift = 2;
 
         // Walking F37 to F40, every form: the walking arms are sheet frames 5 to 8 (F37 to F40 in order), the old
         // walking frames of the direction arm sheets, used as they are (not moved, and not mirrored facing left, where
         // the art is already drawn facing left, exactly like the left direction arm).
         private const int FirstWalkingFrame = 36;   // F37
         private const int WalkingFrames = 4;        // F37 to F40
-        // Flying F41 to F43 (sheet frames 9 to 11) and falling F98, F99 (sheet frames 18 and 19), every form, used
+        // Flying F41 to F43 (sheet frames 9 to 11) and falling F98, F99 (sheet frames 19 and 20), every form, used
         // as they are the same way as walking.
         private const int FirstFlyingFrame = 40;    // F41
         private const int FlyingFrames = 3;         // F41 to F43
         private const int FirstFallingFrame = 97;   // F98
         private const int FallingFrames = 2;        // F98, F99
-        // Charging F5 to F12 (sheet frames 20 to 27) and attack F44 to F57 (sheet frames 28 to 41), every form, used
+        // Charging F5 to F12 (sheet frames 21 to 28) and attack F44 to F57 (sheet frames 29 to 42), every form, used
         // as they are; a side with no art on a frame has it blank.
         private const int FirstChargingFrame = 4;   // F5
         private const int ChargingFrames = 8;       // F5 to F12
@@ -182,24 +161,23 @@ namespace SariaMod.Items.Strange
                 _layerAttempted[transform, side] = true;
                 string path = SheetPath(transform, right);
                 if (ModContent.HasAsset(path))
-                    _layers[transform, side] = BuildLayer(ModContent.Request<Texture2D>(path, AssetRequestMode.ImmediateLoad).Value, transform, right);
+                    _layers[transform, side] = BuildLayer(ModContent.Request<Texture2D>(path, AssetRequestMode.ImmediateLoad).Value, right);
             }
             return _layers[transform, side];
         }
 
         // Each frame takes its idle arm frame, moved by the table. Facing left the idle arm is drawn flipped, while
         // this layer is drawn like the left direction arm (not flipped, 2 left), so the frame is mirrored here and
-        // the table's moves already include the 2.
-        private static Texture2D BuildLayer(Texture2D sheet, int transform, bool right)
+        // moved the 2 back (LeftLayerShift).
+        private static Texture2D BuildLayer(Texture2D sheet, bool right)
         {
             if (!IsCondensed(sheet))
                 return null;
             var source = new Color[sheet.Width * sheet.Height];
             sheet.GetData(source);
             var pixels = new Color[MainFrames * FramePixels];
-            int[] sneeze = (right ? SneezeRight : SneezeLeft)[transform];
             for (int k = 0; k < SneezeFrames; k++)
-                CopyArm(source, SheetFrame(sneeze[k * 3], sheet), sneeze[k * 3 + 1], sneeze[k * 3 + 2], right, pixels, FirstSneezeFrame + k);
+                CopyArm(source, SheetFrame(SneezeFrame[k], sheet), right ? 0 : LeftLayerShift, SneezeDown[k], right, pixels, FirstSneezeFrame + k);
             // Walking needs the walking frames, so only a sheet that has them gets it: frames 5 to 8 copied as they are.
             if (SheetFrames(sheet) >= WalkingSheetFrames)
                 Array.Copy(source, (FirstWalkingSheetFrame - 1) * FramePixels, pixels, FirstWalkingFrame * FramePixels, WalkingFrames * FramePixels);
@@ -258,7 +236,7 @@ namespace SariaMod.Items.Strange
             if (!_attempted[transform, side])
             {
                 _attempted[transform, side] = true;
-                _arms[transform, side] = Build(sheet, transform, right);
+                _arms[transform, side] = Build(sheet);
             }
             return _arms[transform, side] ?? sheet;
         }
@@ -275,38 +253,25 @@ namespace SariaMod.Items.Strange
             }
         }
 
-        // Null when the sheet is not a condensed 10 to 41 frame sheet (it is then used as it is).
-        private static Texture2D Build(Texture2D sheet, int transform, bool right)
+        // Null when the sheet is not a condensed 11 to 42 frame sheet (it is then used as it is).
+        private static Texture2D Build(Texture2D sheet)
         {
             if (!IsCondensed(sheet))
                 return null;
 
             var source = new Color[sheet.Width * sheet.Height];
             sheet.GetData(source);
-            int[] moveRight = SharedRight, moveDown = SharedDown;
-            if (transform == BugTransform)
-            {
-                moveRight = right ? BugRightRight : BugLeftRight;
-                moveDown = right ? BugRightDown : BugLeftDown;
-            }
-
             var pixels = new Color[IdleArmFrames * FramePixels];
             for (int frame = 0; frame < IdleArmFrames; frame++)
             {
-                int slot = SheetFrame(SharedFrame[frame], sheet), dx = moveRight[frame], dy = moveDown[frame];
+                int slot = SheetFrame(SharedFrame[frame], sheet), dy = SharedDown[frame];
                 int target = frame * FramePixels;
                 for (int y = 0; y < FrameHeight; y++)
                 {
                     int sy = y - dy;
                     if (sy < 0 || sy >= FrameHeight)
                         continue;
-                    for (int x = 0; x < FrameWidth; x++)
-                    {
-                        int sx = x - dx;
-                        if (sx < 0 || sx >= FrameWidth)
-                            continue;
-                        pixels[target + y * FrameWidth + x] = source[slot * FramePixels + sy * FrameWidth + sx];
-                    }
+                    Array.Copy(source, slot * FramePixels + sy * FrameWidth, pixels, target + y * FrameWidth, FrameWidth);
                 }
             }
 

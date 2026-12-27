@@ -149,9 +149,9 @@ namespace SariaMod.Items.zTalking
             {
                 // SariaSparksPortrait overlay for electric form — only when sparks are active on Saria
                 bool sparksActive = false;
-                int sparksCharge = 0;
+                Color sparksColor = default;
                 if (_sariaProjectile != null && _sariaProjectile.active && _sariaProjectile.ModProjectile is Saria sparksSaria)
-                    (sparksActive, sparksCharge) = (sparksSaria.SpecialAnimateValue > 0, sparksSaria.ElectricCharge);
+                    (sparksActive, sparksColor) = (sparksSaria.SpecialAnimateValue > 0, sparksSaria.ElectricChargeColor);
 
                 if (sparksActive)
                 {
@@ -168,7 +168,6 @@ namespace SariaMod.Items.zTalking
                         Vector2 sparksOrigin = sparksRect.Size() / 2f;
                         Vector2 sparksPos = panelPos + SparksPortraitOffset * scale;
 
-                        Color sparksColor = SariaChargeSparks.ColorOf(sparksCharge);
                         sparksColor *= 0.85f * alpha;
 
                         spriteBatch.End();
@@ -252,9 +251,9 @@ namespace SariaMod.Items.zTalking
             if (_sariaTransform == 3)
             {
                 bool sparksActive = false;
-                int sparksCharge = 0;
+                Color sparksColor = default;
                 if (_sariaProjectile != null && _sariaProjectile.active && _sariaProjectile.ModProjectile is Saria sparksSaria)
-                    (sparksActive, sparksCharge) = (sparksSaria.SpecialAnimateValue > 0, sparksSaria.ElectricCharge);
+                    (sparksActive, sparksColor) = (sparksSaria.SpecialAnimateValue > 0, sparksSaria.ElectricChargeColor);
 
                 if (sparksActive)
                 {
@@ -271,7 +270,6 @@ namespace SariaMod.Items.zTalking
                         Vector2 sparksOrigin = sparksRect.Size() / 2f;
                         Vector2 sparksPos = panelPos + SparksPortraitOffset * scale;
 
-                        Color sparksColor = SariaChargeSparks.ColorOf(sparksCharge);
                         sparksColor *= 0.85f * alpha;
 
                         spriteBatch.End();

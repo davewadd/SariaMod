@@ -12,6 +12,7 @@
     <Compile Include="SariaWaterDashRuntimeTests.cs" />
     <Compile Include="SariaActuatedProbeRuntimeTests.cs" />
     <Compile Include="HealBallUiInputRuntimeTests.cs" />
+    <Compile Include="SariaFormChangeUIRuntimeTests.cs" />
     <Compile Include="SariaNearbyWallRuntimeTests.cs" />
     <Compile Include="SariaPlatformDropRuntimeTests.cs" />
     <Compile Include="SariaRelaxedFollowRuntimeTests.cs" />

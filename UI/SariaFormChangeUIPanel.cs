@@ -42,7 +42,7 @@ namespace SariaMod.UI
         private const float VignetteInner = 0.5f;
         private const float VignetteOuter = 0.98f;
         private const float VignetteDarkness = 0.4f;
-        private const float VignetteMargin = 40f;
+        private const float VignetteMargin = 40f / 1.15f; // times WheelScale
         private static Texture2D vignetteTexture;
 
         internal static void CacheIconTypes()
@@ -99,7 +99,7 @@ namespace SariaMod.UI
         }
 
         // Screen-pixel vignette around the wheel. The clear circle is the wheel's
-        // finished size (ring plus orb plus a margin) at the current zoom, times
+        // finished size (ring plus orb plus a margin), the same at any zoom, times
         // growth (larger while opening and closing, so the darkness moves in and out).
         private static void DrawVignette(SpriteBatch spriteBatch, float strength, float growth, float orbRadius)
         {
@@ -107,7 +107,7 @@ namespace SariaMod.UI
             if (alpha <= 0f)
                 return;
             float zoom = Main.GameViewMatrix.Zoom.X;
-            float clearRadius = (175f * SariaFormChangeUISystem.WheelScale + orbRadius + VignetteMargin) * zoom * growth;
+            float clearRadius = ((175f + VignetteMargin) * SariaFormChangeUISystem.WheelScale + orbRadius) * zoom * growth;
             float texelSize = clearRadius / VignetteInner * 2f / VignetteSize; // screen pixels per texel
             float half = VignetteSize / 2f;
             Vector2 center = new Vector2(Main.screenWidth, Main.screenHeight) / 2f;
@@ -146,7 +146,7 @@ namespace SariaMod.UI
             Color orbColor = OrbColor * alpha, iconColor = IconColor * alpha;
 
             // The batch state of the projectile pass the overlay drew in. The game view
-            // matrix keeps the ring scaling with zoom about the screen centre, and it
+            // matrix zooms about the screen centre (WheelScale divides that zoom out) and
             // mirrors with gravity just like Main.MouseWorld, which the hit test uses.
             spriteBatch.End();
             spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
